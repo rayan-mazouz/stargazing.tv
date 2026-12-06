@@ -20,7 +20,8 @@ The player's origin, `https://cinesrc.st`, isn't configurable: it is a constant 
   and the end-to-end suite all use the local environment.
 - `app/.env.production` overrides them for production builds (`vite build`, mode `production`).
 
-There is no staging environment.
+There is no staging environment: production deploys from CI on every merge to `main`, after
+`just full` passes.
 
 ## Validation, once, in one place
 

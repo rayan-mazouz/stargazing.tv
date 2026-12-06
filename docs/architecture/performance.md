@@ -8,7 +8,7 @@ a simulated slow CPU (4× slowdown) and a slow 4G network.
 
 ## Budgets
 
-Checked by `just full` (`just budgets`). Raising one needs the
+Checked by `just full` (`just budgets`) on every pull request and push. Raising one needs the
 project owner's approval.
 
 | Budget                                         | Limit           | Checked by                           |

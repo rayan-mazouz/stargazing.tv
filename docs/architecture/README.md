@@ -9,7 +9,7 @@ in the same commit as the code it describes.
 | [Security](security.md)                            | The content security policy, response headers, conventions enforced |
 | [The app shell](shell.md)                          | The frame, error pages, themes, text and artwork                    |
 | [Performance](performance.md)                      | The budgets, how they are measured, the browser target              |
-| [Tooling](tooling.md)                              | Lint, type checks, tests, convention checks                         |
+| [Tooling and CI](tooling.md)                       | Lint, type checks, tests, convention checks, CI and the deploy      |
 
 The overall picture (the app, streamx-api, the CineSrc player, the backend Worker and TURN) is
 in `AGENTS.md`, Architecture. Pages for the catalog, the player, the library, backups, input,
