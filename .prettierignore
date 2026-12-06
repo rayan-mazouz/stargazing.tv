@@ -1,0 +1,11 @@
+pnpm-lock.yaml
+AGENTS.md
+CLAUDE.md
+app/build/
+app/.svelte-kit/
+app/src/lib/i18n/messages/
+app/project.inlang/cache/
+.wrangler/
+test-results/
+playwright-report/
+.lighthouse/

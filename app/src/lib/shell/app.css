@@ -1,0 +1,6 @@
+/*
+ * The app's root stylesheet: Tailwind, then horizon-design's fonts, tokens, theme and base
+ * styles. Every colour, size and motion in the app comes from these tokens.
+ */
+@import 'tailwindcss';
+@import 'horizon-design/horizon-design.css';

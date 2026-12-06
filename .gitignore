@@ -1,0 +1,21 @@
+# Agent scratch files (see AGENTS.md, Notes)
+.agent/
+
+node_modules/
+
+# Build output and generated code
+app/build/
+app/.svelte-kit/
+app/src/lib/i18n/messages/
+app/project.inlang/cache/
+.wrangler/
+vite.config.ts.timestamp-*
+
+# Test output
+test-results/
+playwright-report/
+.lighthouse/
+
+# OS files
+.DS_Store
+Thumbs.db
