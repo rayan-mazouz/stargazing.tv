@@ -1,0 +1,17 @@
+{
+	"$schema": "https://inlang.com/schema/inlang-message-format",
+	"app_name": "stargazing.tv",
+	"app_tagline": "Movies and series, free, with no account.",
+	"skip_to_content": "Skip to content",
+	"navigation_label": "Main",
+	"navigation_home": "Home",
+	"not_found_title": "Page not found",
+	"not_found_message": "This page doesn't exist, or the link that led here is wrong.",
+	"error_title": "Something went wrong",
+	"error_message": "The page couldn't be shown. Reload to try again.",
+	"error_back_home": "Go to the home page",
+	"page_title": "{page} · stargazing.tv",
+	"brand_name": "stargazing",
+	"brand_domain": ".tv",
+	"home_title": "Home"
+}

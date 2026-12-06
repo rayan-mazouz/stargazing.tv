@@ -1,0 +1,8 @@
+{
+	"extends": ["$app/tsconfig", "../tsconfig.base.json"],
+	"compilerOptions": {
+		"types": ["$app/types", "node", "unplugin-icons/types/svelte", "@vitest/browser-playwright"]
+	},
+	"include": ["src", "tests", "scripts", "*.config.ts"],
+	"exclude": ["src/service-worker"]
+}

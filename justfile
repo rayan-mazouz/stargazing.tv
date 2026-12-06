@@ -1,0 +1,69 @@
+# Every recurring command of the project. `just` alone lists the everyday recipes; the others
+# are private building blocks. See README.md.
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+# List the everyday recipes
+list:
+    @just --list --unsorted
+
+# Run the app's development server (local environment)
+dev:
+    pnpm --dir app exec vite dev
+
+# Format, then lint everything: ESLint (with the Svelte rules), the project's conventions, pnpm audit
+lint: generate format eslint conventions audit
+
+# Type-check everything: svelte-check over the app, tsc over the repository's scripts
+check: generate
+    pnpm --dir app exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+    pnpm exec tsc --project tsconfig.json
+
+# Run the unit and component tests
+test: generate
+    pnpm --dir app exec vitest run
+
+# Everything a milestone must pass: lint, check, test, the production build, end-to-end tests and the budgets
+full: lint check test build e2e budgets
+
+# Generate what the code imports but git ignores: SvelteKit's types and tsconfig, Paraglide's messages
+[private]
+generate:
+    pnpm --dir app exec svelte-kit sync
+    node app/scripts/generate-messages.ts
+
+[private]
+format:
+    pnpm exec prettier --write --log-level warn .
+
+[private]
+eslint:
+    pnpm exec eslint --max-warnings 0 .
+
+[private]
+conventions:
+    node scripts/check-file-headers.ts
+    node scripts/check-colour-literals.ts
+    node scripts/check-suppressions.ts
+
+[private]
+audit:
+    pnpm audit --audit-level low
+
+[private]
+build:
+    pnpm --dir app exec vite build
+
+[private]
+e2e:
+    pnpm --dir app exec playwright test
+
+[private]
+budgets:
+    node app/scripts/check-bundle-budget.ts
+    node app/scripts/check-lighthouse.ts
+
+# Regenerate the artwork from horizon-design's tokens (the output is committed)
+[private]
+artwork:
+    node app/scripts/generate-artwork.ts

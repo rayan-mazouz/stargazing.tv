@@ -1,0 +1,15 @@
+packages:
+  - app
+  - backend
+  - packages/*
+
+engineStrict: true
+savePrefix: ''
+
+allowBuilds:
+  esbuild: true
+  workerd: true
+  sharp: false
+minimumReleaseAgeExclude:
+  - horizon-design@3.0.1
+  - horizon-layout@2.1.1
