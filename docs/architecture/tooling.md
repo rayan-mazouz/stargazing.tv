@@ -1,11 +1,11 @@
-# Tooling
+# Tooling and CI
 
 ## Workspace
 
 A pnpm workspace (`pnpm-workspace.yaml`): `app/`, and later `backend/` and `packages/*`. pnpm is
 pinned through `packageManager`, Node through `.node-version`, and `engineStrict` refuses other
 versions. Dependencies are saved at exact versions (`savePrefix: ''`); the lockfile is the
-source of truth, installed with `--frozen-lockfile`. Only `esbuild` and `workerd` may run
+source of truth, and CI installs with `--frozen-lockfile`. Only `esbuild` and `workerd` may run
 install scripts.
 
 ## TypeScript
@@ -50,3 +50,26 @@ are never listed):
 Every test watches its page through `tests/page-health.ts` and fails on any content security
 policy violation, uncaught exception or console error. Each page is checked with axe in the light
 and the dark theme.
+
+## CI
+
+`.github/workflows/ci.yml`, on every pull request and every push to `main`:
+
+1. **`just full`**, then a check that formatting was committed (`git diff --exit-code`).
+2. **Deploy**, after a push to `main` passes: `just deploy` with the `CLOUDFLARE_API_TOKEN`
+   secret and the `CLOUDFLARE_ACCOUNT_ID` variable, in the `production` environment, one deploy
+   at a time.
+
+`.github/workflows/audit.yml` runs `pnpm audit` every day. Every action is pinned to a commit
+SHA, and checkouts don't keep the job's token. The shared setup (pnpm, Node, `just`, the
+dependencies and Playwright's Chromium, cached by version) is the composite action
+`.github/actions/setup`.
+
+## Deploy
+
+`scripts/deploy-website.ts` (`just deploy`) makes sure the Pages project `stargazing` exists,
+uploads `app/build` with `wrangler pages deploy` to the production branch, attaches the custom
+domain (the host of `PUBLIC_WEBSITE_ORIGIN` in `app/.env.production`) and its proxied CNAME
+record. Each step checks what exists first, so running it again changes nothing. It never
+deletes or replaces a DNS record it didn't create: a conflicting record stops the deploy with
+its name. `scripts/cloudflare-api.ts` validates every Cloudflare API response by schema.

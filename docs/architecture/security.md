@@ -74,4 +74,4 @@ Cloudflare Pages adds the headers in `app/static/_headers` to every response:
 `Math.random`; `console` outside a logging module; the deprecated `$app/stores`,
 `$app/environment` and `$env/*` modules; hardcoded colours
 (`scripts/check-colour-literals.ts`); and ESLint suppressions without a rule and a reason
-(`scripts/check-suppressions.ts`). `pnpm audit` runs in `just lint`.
+(`scripts/check-suppressions.ts`). `pnpm audit` runs in `just lint`, in CI and every day.

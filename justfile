@@ -23,8 +23,12 @@ check: generate
 test: generate
     pnpm --dir app exec vitest run
 
-# Everything a milestone must pass: lint, check, test, the production build, end-to-end tests and the budgets
+# Everything CI runs: lint, check, test, the production build, end-to-end tests and the budgets
 full: lint check test build e2e budgets
+
+# Deploy the website to production (CI runs it on every merge to main)
+deploy: build
+    node scripts/deploy-website.ts
 
 # Generate what the code imports but git ignores: SvelteKit's types and tsconfig, Paraglide's messages
 [private]

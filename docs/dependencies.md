@@ -30,6 +30,7 @@ users is only the code bundled from them. Versions are exact; the lockfile pins 
 | `eslint-config-prettier`                                                       | Turns off the lint rules Prettier owns                                          |
 | `prettier`, `prettier-plugin-svelte`, `prettier-plugin-tailwindcss`            | Formatting, Svelte files, sorted Tailwind classes                               |
 | `@types/node`                                                                  | Node's types, for configuration files and scripts                               |
+| `wrangler`                                                                     | Deploys to Cloudflare Pages (and, later, the backend Worker)                    |
 
 ## Tests
 
