@@ -1,0 +1,195 @@
+/*
+ * Unit tests of the stream proxy's fetching (StreamProxy.kt), against a local HTTP server that
+ * stands in for the stream hosts: the connection opener maps every `https://` URL onto it by
+ * path. They check the headers sent, the headers passed through, redirects, failures, cookies
+ * and streaming.
+ */
+package tv.stargazing.app.streams
+
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import java.net.CookieHandler
+import java.net.CookieManager
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.URI
+import java.net.URL
+import java.util.Collections
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+
+class StreamProxyTest {
+    private lateinit var server: HttpServer
+    private val opened: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val received: MutableList<Map<String, String>> = Collections.synchronizedList(mutableListOf())
+
+    /** Opens `https://<host>/<path>` as `http://127.0.0.1:<port>/<path>`, and records the URL asked for. */
+    private val proxy =
+        StreamProxy { url ->
+            opened += url.toString()
+            URL("http://127.0.0.1:${server.address.port}${url.file}").openConnection() as HttpURLConnection
+        }
+
+    @Before
+    fun startServer() {
+        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.start()
+    }
+
+    @After
+    fun stopServer() {
+        server.stop(0)
+        CookieHandler.setDefault(null)
+    }
+
+    private fun route(path: String, handler: (HttpExchange) -> Unit) {
+        server.createContext(path) { exchange ->
+            received += exchange.requestHeaders.mapValues { it.value.joinToString(",") }
+            handler(exchange)
+            exchange.close()
+        }
+    }
+
+    private fun respond(exchange: HttpExchange, status: Int, body: ByteArray, vararg headers: Pair<String, String>) {
+        headers.forEach { (name, value) -> exchange.responseHeaders.add(name, value) }
+        exchange.sendResponseHeaders(status, if (body.isEmpty()) -1 else body.size.toLong())
+        exchange.responseBody.write(body)
+    }
+
+    private fun request(path: String, headers: Map<String, String> = emptyMap()) =
+        StreamProxyRequest.Accepted(URI("https://cdn.example.com$path"), headers)
+
+    @Test
+    fun sendsOnlyTheAcceptedHeaders() {
+        route("/a.m3u8") { respond(it, 200, "#EXTM3U".toByteArray()) }
+        val headers = mapOf("Origin" to "https://cinejoy.pk", "Referer" to "https://cinejoy.pk/", "Range" to "bytes=0-")
+        proxy.fetch(request("/a.m3u8", headers)).body.use { it.readBytes() }
+        val sent = received.single().mapKeys { it.key.lowercase() }
+        assertEquals("https://cinejoy.pk", sent["origin"])
+        assertEquals("https://cinejoy.pk/", sent["referer"])
+        assertEquals("bytes=0-", sent["range"])
+        assertEquals("identity", sent["accept-encoding"])
+        assertNull(sent["cookie"])
+        assertNull(sent["authorization"])
+    }
+
+    @Test
+    fun streamsTheBodyAndPassesThroughOnlyTheListedHeaders() {
+        val segment = ByteArray(256 * 1024) { it.toByte() }
+        route("/segment.ts") {
+            respond(
+                it,
+                206,
+                segment,
+                "Content-Type" to "Video/MP2T; charset=\"binary\"",
+                "Content-Range" to "bytes 0-262143/1000000",
+                "Accept-Ranges" to "bytes",
+                "Set-Cookie" to "tracking=1",
+                "Access-Control-Allow-Origin" to "*",
+                "Content-Security-Policy" to "default-src *",
+                "X-Custom" to "1",
+            )
+        }
+        val response = proxy.fetch(request("/segment.ts"))
+        assertEquals(206, response.status)
+        assertEquals("Partial Content", response.reasonPhrase)
+        assertEquals("video/mp2t", response.mimeType)
+        assertEquals("binary", response.charset)
+        assertEquals(
+            mapOf("Content-Length" to "262144", "Content-Range" to "bytes 0-262143/1000000", "Accept-Ranges" to "bytes"),
+            response.headers,
+        )
+        assertEquals(segment.toList(), response.body.use { it.readBytes() }.toList())
+    }
+
+    @Test
+    fun dropsInvalidHeaderValues() {
+        route("/a.ts") {
+            respond(it, 200, "x".toByteArray(), "Content-Type" to "not a type", "Content-Range" to "items 1-2/3", "Accept-Ranges" to "pages")
+        }
+        val response = proxy.fetch(request("/a.ts"))
+        assertNull(response.mimeType)
+        assertEquals(mapOf("Content-Length" to "1"), response.headers)
+    }
+
+    @Test
+    fun passesThroughErrorStatusesWithTheirBody() {
+        route("/missing.ts") { respond(it, 404, "gone".toByteArray(), "Content-Type" to "text/plain") }
+        val response = proxy.fetch(request("/missing.ts"))
+        assertEquals(404, response.status)
+        assertEquals("Not Found", response.reasonPhrase)
+        assertEquals("gone", response.body.use { it.readBytes().decodeToString() })
+    }
+
+    @Test
+    fun followsRedirectsToPublicHttpsUrls() {
+        route("/start.m3u8") { respond(it, 302, ByteArray(0), "Location" to "https://edge.example.net/next.m3u8") }
+        route("/next.m3u8") { respond(it, 301, ByteArray(0), "Location" to "/final.m3u8") }
+        route("/final.m3u8") { respond(it, 200, "#EXTM3U".toByteArray()) }
+        val response = proxy.fetch(request("/start.m3u8", mapOf("Origin" to "https://cinejoy.pk")))
+        assertEquals(200, response.status)
+        assertEquals("#EXTM3U", response.body.use { it.readBytes().decodeToString() })
+        assertEquals(
+            listOf("https://cdn.example.com/start.m3u8", "https://edge.example.net/next.m3u8", "https://edge.example.net/final.m3u8"),
+            opened,
+        )
+        assertEquals(listOf("https://cinejoy.pk"), received.map { it["Origin"] }.distinct())
+    }
+
+    @Test
+    fun refusesRedirectsTheRulesRefuse() {
+        val targets = listOf("http://edge.example.net/a.ts", "https://127.0.0.1/a.ts", "https://localhost/stream", "file:///etc/hosts", "https://a b")
+        var target = ""
+        route("/a.ts") { respond(it, 302, ByteArray(0), "Location" to target) }
+        for (refused in targets) {
+            target = refused
+            opened.clear()
+            assertEquals(refused, 502, proxy.fetch(request("/a.ts")).status)
+            assertEquals(refused, 1, opened.size)
+        }
+    }
+
+    @Test
+    fun givesUpAfterTooManyRedirects() {
+        route("/loop.ts") { respond(it, 302, ByteArray(0), "Location" to "/loop.ts") }
+        assertEquals(502, proxy.fetch(request("/loop.ts")).status)
+        assertEquals(MAX_REDIRECTS + 1, opened.size)
+    }
+
+    @Test
+    fun refusesTheWholeFileInAnswerToARange() {
+        route("/a.ts") { respond(it, 200, ByteArray(100)) }
+        assertEquals(502, proxy.fetch(request("/a.ts", mapOf("Range" to "bytes=10-19"))).status)
+    }
+
+    @Test
+    fun refusesCompressedBodies() {
+        route("/a.m3u8") { respond(it, 200, "x".toByteArray(), "Content-Encoding" to "gzip") }
+        assertEquals(502, proxy.fetch(request("/a.m3u8")).status)
+    }
+
+    @Test
+    fun answers502WhenTheHostIsUnreachable() {
+        server.stop(0)
+        assertEquals(502, proxy.fetch(request("/a.ts")).status)
+    }
+
+    @Test
+    fun refusesToConnectWhileACookieHandlerIsInstalled() {
+        route("/a.ts") { respond(it, 200, "x".toByteArray()) }
+        CookieHandler.setDefault(CookieManager())
+        assertEquals(500, proxy.fetch(request("/a.ts")).status)
+        assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test
+    fun answersEmptyResponsesWithAReasonPhrase() {
+        val response = emptyResponse(418)
+        assertEquals("Status 418", response.reasonPhrase)
+        assertFalse(response.body.read() >= 0)
+    }
+}

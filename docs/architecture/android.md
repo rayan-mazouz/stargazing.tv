@@ -2,7 +2,8 @@
 
 One Android package, `tv.stargazing.app`, for phones, tablets and Android TV, Android 8.0
 (API 26) and later. It is a [Capacitor](https://capacitorjs.com) shell around the app's static
-build, plus a little Kotlin of our own: for now, the WebView version check. The rules it follows are in `AGENTS.md` (Android, Streams, Security).
+build, plus a little Kotlin of our own: the stream proxy, the navigation rules and the WebView
+version check. The rules it follows are in `AGENTS.md` (Android, Streams, Security).
 
 ```
 app/
@@ -11,10 +12,12 @@ app/
     app/src/main/
       AndroidManifest.xml       launchers, TV banner, features, App Links, one permission
       kotlin/tv/stargazing/app/
-        MainActivity.kt         Capacitor's activity, and the WebView check
-        webview/                the WebView version check
+        MainActivity.kt         Capacitor's activity, the WebView check, our WebView client
+        streams/                the stream proxy: request rules, host rules, fetching
+        webview/                WebView client, navigation rules, range adapter, version check
       res/                      artwork and colours (generated), strings, themes, XML configs
-    app/src/test/               JVM unit tests
+    app/src/test/               JVM unit tests (every rule of the proxy and the navigation)
+    app/src/androidTest/        instrumented tests (the proxy inside a real WebView)
   scripts/android-artwork.ts    launcher icon, TV banner and colours, from horizon-design
 ```
 
@@ -70,6 +73,92 @@ To run the instrumented tests or try the app on an emulator, create one with the
   verifies it against the website's `/.well-known/assetlinks.json`, which lists the release
   key's fingerprint and so comes with signing (M9); until then Android shows the usual chooser.
 
+## The stream proxy
+
+Stream hosts serve files only to requests carrying the `Origin` and `Referer` telescope declares
+(`Stream.headers`), which a page can't set. The proxy fetches them natively, on the app's own
+origin, so the content security policy names no stream host.
+
+```
+page (hls.js)  GET https://localhost/stream?url=<https URL>&origin=<origin>&referer=<URL>  [Range]
+     │
+     ▼
+AppWebViewClient.shouldInterceptRequest   (any other path → Capacitor's local server)
+     │  main-frame request → 403
+     ▼
+parseStreamProxyRequest   GET only (405), every rule below (400)
+     │
+     ▼
+StreamProxy.fetch   HttpURLConnection, redirects followed by hand, each target re-checked
+     │
+     ▼
+host's status + Content-Type, Content-Length, Content-Range, Accept-Ranges, body streamed
+```
+
+**The request** (`streams/StreamProxyRequest.kt`, `streams/PublicHost.kt`):
+
+- `GET` only. The query holds `url` (required), `origin` and `referer` (optional), each once,
+  each encoded with `encodeURIComponent`; any other parameter is refused.
+- `url` and `referer` are absolute `https:` URLs, without credentials or a fragment, on a
+  _public domain name_: at least two labels of letters, digits and hyphens, the last not numeric
+  (so no IPv4 address in any notation), not `localhost` or under it, no IPv6 literal. `origin` is
+  a bare `https:` origin on such a name. A URL can't hold spaces or line breaks, so no value can
+  inject a header.
+- The only headers sent are `Origin`, `Referer` (from the query) and `Range`, if the page sent a
+  single byte range (`bytes=a-b`, `bytes=a-`, `bytes=-n`). Everything else the WebView sends
+  (cookies, the user agent, `X-Requested-With`) is dropped. The connection asks for
+  `Accept-Encoding: identity`, so the body comes as stored and `Content-Length` stays true.
+
+**The answer** (`streams/StreamProxy.kt`):
+
+- Redirects are followed by the proxy (at most 5), and each target must pass the same URL rules;
+  `Origin`, `Referer` and `Range` go along.
+- The status is relayed when the WebView accepts it (200–299, 400–599), with the proxy's own
+  reason phrase (HTTP/2 has none, and the host's is text from outside). Only `Content-Type`
+  (media type and charset, validated), `Content-Length`, `Content-Range` and `Accept-Ranges`
+  (validated) pass through.
+- `502` when the host can't be reached (15 s to connect, 30 s between reads), redirects too
+  often or somewhere refused, answers with a compressed body, or answers a range with the whole
+  file (`200`), which the page would take for the range.
+- The body is streamed: the WebView reads the connection's own stream, and closing it (done or
+  cancelled) closes the connection.
+
+**No cookies.** Capacitor's cookie plugin installs a process-wide `CookieHandler` when it loads,
+and Android's `HttpURLConnection` sends that handler's cookies (the WebView's). `MainActivity`
+removes it once the bridge exists, and the proxy refuses to connect (`500`) while any default
+handler is installed, so a change in Capacitor can't silently start sending cookies.
+
+**Ranges and the WebView.** For an intercepted request with a `Range` header, the WebView assumes
+the body is the whole file: it sizes it with `available()`, refuses a range beyond that size,
+and skips the range's first bytes itself (Chromium's `InputStreamReader`; Capacitor's local
+server relies on this). The proxy forwards the range to the host instead, so seeking never
+downloads a file from its start. `webview/RangedBody.kt` adapts the body: the WebView's skip
+over the range start consumes nothing, and `available()` reports no size. A ranged answer then
+reaches the page unchanged (an instrumented test checks it in a real WebView). A range the
+WebView's own parser refuses (`bytes=9-1`) fails as a network error before the proxy sees it.
+
+**Not a page.** A proxied file is never shown as a document (it would run on the app's origin):
+main-frame requests to `/stream` are refused, and navigating to it is refused too. Frames can't
+load it either: the content security policy's `frame-src` allows only YouTube's player.
+
+**What remains.** The proxy can't stop a domain name from resolving to a private address (DNS
+rebinding): it would have to resolve the name itself, and the connection resolves it again. And
+a frame in the app (YouTube's player) could make the device request a `/stream` URL, without
+reading the answer. Both need code already running in the app; neither exposes the user's data.
+
+## Navigation
+
+`webview/Navigation.kt`, applied by `AppWebViewClient.shouldOverrideUrlLoading`:
+
+| Target                                        | What happens                                              |
+| --------------------------------------------- | --------------------------------------------------------- |
+| `https://localhost/…` (but `/stream`)         | Loads in the WebView (Capacitor's own checks still apply) |
+| `https:` URL on a public domain, main frame   | Opens in the system browser, only on a tap, click or key  |
+| `https:` URL inside a frame                   | Stays in the frame; `frame-src` decides                   |
+| Anything else (`http:`, `intent:`, `tel:`, …) | Refused                                                   |
+
+Capacitor's own rule would hand any other scheme to Android as an intent; ours never does.
+
 ## The WebView check
 
 The build targets Chromium 111 (see [Performance](performance.md)). Before Capacitor starts,
@@ -105,7 +194,13 @@ Since the minimum is Android 8.0, which has adaptive icons, there are no legacy 
 - **Kotlin through the Android Gradle plugin's built-in support** (AGP 9): no Kotlin Gradle plugin
   to add. The template's Firebase (`google-services`) classpath and `core-splashscreen` are
   removed: the app uses neither.
-
+- **The proxy in a `WebViewClient`, not a plugin method:** the WebView must see the stream on the
+  app's own origin, which only request interception gives. Our Capacitor plugin class arrives with
+  its first method the page calls (picture-in-picture, M5).
+- **`origin` and `referer` as query parameters:** they carry telescope's declared playback
+  headers, the only ones a page can ask for, each validated as an `https:` origin or URL.
+- **Redirects by hand, `identity` encoding, no cookie handler:** the rules hold for every hop, the
+  length the page sees is the body's, and nothing of the WebView's leaks to stream hosts.
 - **Generated Capacitor files are not committed:** the recipes regenerate them, so they always
   match the installed packages' paths.
 - **Version 0.0.0, code 1:** releases set them from M9.

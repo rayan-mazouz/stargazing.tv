@@ -52,5 +52,5 @@ output is committed.
 ## The Android app
 
 `just android` builds the app, copies it into `android/` (`cap sync`) and installs a debug APK on
-the connected device or emulator. The native project is described in
+the connected device or emulator. The native project and its stream proxy are described in
 `docs/architecture/android.md`.
