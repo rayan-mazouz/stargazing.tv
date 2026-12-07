@@ -3,15 +3,25 @@
 The settings that exist so far (AGENTS.md, What the interface shows): playback (autoplay next
 episode, skipping intros and outros, the seek step), subtitles (the preferred language and the
 style), content (specials, adult and softcore titles), and appearance (the theme, the visual
-effects, the screen border and its setup). Each change applies at once and is saved on the
-device. The display name, backups, clearing the library and updates arrive with the milestones
-that build them.
+effects, the screen border and its setup), and the library (clearing it, after a confirmation).
+Each change applies at once and is saved on the device. The display name, backups and updates
+arrive with the milestones that build them.
 -->
 <script lang="ts">
-	import { Button, NativeSelect, SegmentGroup, Slider, Switch, ThemeSwitch } from 'horizon-design';
+	import {
+		AlertDialog,
+		Button,
+		buttonVariants,
+		NativeSelect,
+		SegmentGroup,
+		Slider,
+		Switch,
+		ThemeSwitch
+	} from 'horizon-design';
 	import { getVisualEffects } from '#lib/effects/visual-effects.svelte.ts';
 	import { formatLanguage, formatPercent } from '#lib/i18n/format.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { getLibrary } from '#lib/library/library-state.svelte.ts';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
 	import { MAXIMUM_SCREEN_BORDER, type VisualEffectsChoice } from '#lib/library/settings.ts';
 	import { FOCUS_GROUP, WHOLE_AREA } from '#lib/input/spatial-navigation.ts';
@@ -21,6 +31,7 @@ that build them.
 	import { getScreenBorder } from '#lib/shell/screen-border.svelte.ts';
 
 	const settings = getSettings();
+	const library = getLibrary();
 	const visualEffects = getVisualEffects();
 	const screenBorder = getScreenBorder();
 
@@ -34,6 +45,9 @@ that build them.
 	const languages = SUBTITLE_LANGUAGES.map((code) => ({ code, name: formatLanguage(code) })).sort(
 		(first, second) => first.name.localeCompare(second.name)
 	);
+
+	/** Says the library is cleared, once it is. */
+	let libraryStatus = $state<string | undefined>();
 
 	const effectsHint = $derived.by(() => {
 		if (settings.visualEffects !== 'automatic') return undefined;
@@ -220,6 +234,30 @@ that build them.
 					{m.settings_screen_border_setup()}
 				</Button>
 			</div>
+		</div>
+	</section>
+
+	<section class="flex flex-col gap-4" aria-labelledby="library-heading">
+		<h2 id="library-heading" class="text-xl font-semibold">{m.settings_library()}</h2>
+		<div class="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4">
+			<span class="flex flex-col gap-1">
+				<span class="text-md font-medium">{m.settings_clear_library()}</span>
+				<span class="text-sm text-muted">{m.settings_clear_library_hint()}</span>
+			</span>
+			<AlertDialog
+				title={m.settings_clear_library_title()}
+				description={m.settings_clear_library_description()}
+				cancelLabel={m.action_cancel()}
+				actionLabel={m.settings_clear_library_action()}
+				triggerClass={buttonVariants({ variant: 'danger', size: 'lg', className: 'self-start' })}
+				onAction={() => {
+					library.clear();
+					libraryStatus = m.settings_library_cleared();
+				}}
+			>
+				{#snippet trigger()}{m.settings_clear_library()}{/snippet}
+			</AlertDialog>
+			<p role="status" class="text-sm text-fg-2 empty:hidden">{libraryStatus}</p>
 		</div>
 	</section>
 </div>

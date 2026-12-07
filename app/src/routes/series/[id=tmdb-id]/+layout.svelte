@@ -11,6 +11,6 @@ another season changes only the child page.
 	let { data, children }: { data: LayoutData; children: Snippet } = $props();
 </script>
 
-<TitlePage details={data.series}>
+<TitlePage details={data.series} catalog={data.services.catalog}>
 	{@render children()}
 </TitlePage>

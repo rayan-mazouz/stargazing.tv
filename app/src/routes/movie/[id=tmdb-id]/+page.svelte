@@ -9,4 +9,4 @@ A movie's page.
 	let { data }: { data: PageData } = $props();
 </script>
 
-<TitlePage details={data.movie} />
+<TitlePage details={data.movie} catalog={data.services.catalog} />

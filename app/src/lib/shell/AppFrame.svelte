@@ -1,7 +1,7 @@
 <!--
 @component
 The app's frame around every page: a link that skips to the content, the header with the wordmark
-and the main navigation (a bar at the bottom on narrow screens), the storage notice, the page in
+and the main navigation (home, the browse pages, search and the Library page; a bar at the bottom on narrow screens), the storage notice, the page in
 `<main>`, and a footer linking to the About page. The header is a translucent surface over the
 page's artwork. The frame keeps within the screen border (the page scrolls under the header out
 of sight, the border above it included). The skip link, which Tab reaches, stays out of spatial
@@ -23,6 +23,7 @@ the notice, the footer and the navigation are hidden.
 	import type { Snippet } from 'svelte';
 	import AnimeIcon from '~icons/mingcute/planet-line';
 	import HomeIcon from '~icons/mingcute/home-4-line';
+	import LibraryIcon from '~icons/mingcute/bookmarks-line';
 	import MoviesIcon from '~icons/mingcute/movie-line';
 	import SearchIcon from '~icons/mingcute/search-line';
 	import SeriesIcon from '~icons/mingcute/tv-2-line';
@@ -68,7 +69,13 @@ the notice, the footer and the navigation are hidden.
 			href: resolve('/[category=browse-category]', { category: 'anime' }),
 			icon: animeIcon
 		},
-		{ id: 'search', label: m.navigation_search(), href: resolve('/search'), icon: searchIcon }
+		{ id: 'search', label: m.navigation_search(), href: resolve('/search'), icon: searchIcon },
+		{
+			id: 'library',
+			label: m.navigation_library(),
+			href: resolve('/library'),
+			icon: libraryIcon
+		}
 	];
 
 	const settingsHref = resolve('/settings');
@@ -184,3 +191,4 @@ the notice, the footer and the navigation are hidden.
 {#snippet seriesIcon()}<SeriesIcon />{/snippet}
 {#snippet animeIcon()}<AnimeIcon />{/snippet}
 {#snippet searchIcon()}<SearchIcon />{/snippet}
+{#snippet libraryIcon()}<LibraryIcon />{/snippet}

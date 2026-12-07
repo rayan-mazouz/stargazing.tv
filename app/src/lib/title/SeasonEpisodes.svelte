@@ -1,26 +1,45 @@
 <!--
 @component
 A series' seasons and episodes: a link to each aired season (the specials last, when shown), and
-the chosen season's episodes (none when the series' page found no season to open on), each with its still, number, name, air date, runtime, rating and
-synopsis, and a Play button. Choosing another season keeps the scroll position and the focus, so
-the list changes in place.
+the chosen season's episodes (none when the series' page found no season to open on), with a
+button marking the whole season watched or unwatched. Each episode shows its still, number,
+name, air date, runtime, rating and synopsis, whether it is watched or how far the user got, a
+Play (or Resume) button, and a toggle marking it watched. Choosing another season keeps the
+scroll position and the focus, so the list changes in place.
 -->
 <script lang="ts">
-	import { buttonVariants } from 'horizon-design';
+	import { Button, buttonVariants, IconToggle, Progress } from 'horizon-design';
+	import CheckIcon from '~icons/mingcute/check-line';
 	import PlayIcon from '~icons/mingcute/play-fill';
 	import StarIcon from '~icons/mingcute/star-fill';
 	import type { Season } from '#lib/catalog/season.ts';
 	import type { SeriesDetails } from '#lib/catalog/series-details.ts';
 	import TmdbImage from '#lib/catalog/TmdbImage.svelte';
-	import { formatDate, formatRating, formatRuntime } from '#lib/i18n/format.ts';
+	import { formatDate, formatPercent, formatRating, formatRuntime } from '#lib/i18n/format.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { getLibrary } from '#lib/library/library-state.svelte.ts';
+	import { progressFraction } from '#lib/library/watch-progress.ts';
+	import type { StreamMedia } from '#lib/streams/stream-media.ts';
 	import { episodeWatchHref } from '#lib/player/watch-links.ts';
 	import { seasonHref } from './title-links.ts';
 
 	let { series, season }: { series: SeriesDetails; season: Season | undefined } = $props();
 
+	const library = getLibrary();
+
 	const seasons = $derived(
 		series.specials === undefined ? series.seasons : [...series.seasons, series.specials]
+	);
+	const medias = $derived(
+		(season?.episodes ?? []).map((episode): StreamMedia => ({
+			kind: 'episode',
+			seriesId: series.id,
+			season: episode.seasonNumber,
+			episode: episode.episodeNumber
+		}))
+	);
+	const seasonWatched = $derived(
+		medias.length > 0 && medias.every((media) => library.progressOf(media)?.watched === true)
 	);
 </script>
 
@@ -45,9 +64,25 @@ the list changes in place.
 	{#if season?.overview !== undefined}
 		<p class="max-w-prose px-4 text-md text-fg-2 sm:px-8">{season.overview}</p>
 	{/if}
+	{#if season !== undefined && medias.length > 0}
+		<Button
+			variant="tint"
+			size="lg"
+			class="mx-4 self-start sm:mx-8"
+			onclick={() => {
+				library.mark(medias, !seasonWatched);
+			}}
+		>
+			<CheckIcon aria-hidden="true" />
+			{seasonWatched ? m.action_mark_season_unwatched() : m.action_mark_season_watched()}
+		</Button>
+	{/if}
 	{#if season !== undefined}
 		<ol class="grid gap-4 px-4 sm:px-8 lg:grid-cols-2">
-			{#each season.episodes as episode (episode.episodeNumber)}
+			{#each season.episodes as episode, index (episode.episodeNumber)}
+				{@const media = medias[index]}
+				{@const entry = media === undefined ? undefined : library.progressOf(media)}
+				{@const progress = progressFraction(entry)}
 				<li class="flex gap-4 rounded-xl border border-border bg-surface p-3">
 					<div
 						class="relative aspect-video w-36 shrink-0 overflow-hidden rounded-lg bg-sunken sm:w-48"
@@ -59,6 +94,28 @@ the list changes in place.
 							sizes="(min-width: 40rem) 12rem, 9rem"
 							class="size-full object-cover"
 						/>
+						{#if entry?.watched === true}
+							<span
+								class="absolute end-2 top-2 flex items-center gap-1 rounded-full bg-background/80 px-2 py-0.5 text-sm font-medium text-fg"
+							>
+								<CheckIcon aria-hidden="true" class="size-4 text-success" />
+								{m.library_watched()}
+							</span>
+						{:else if progress !== undefined}
+							<!-- The bar is drawn for the eye; its text says the same to assistive technology. -->
+							<Progress
+								label={m.library_progress()}
+								hideLabel
+								value={progress * 100}
+								aria-hidden="true"
+								class="absolute inset-x-2 bottom-2 w-auto rounded-full bg-background/70 p-0.5"
+							/>
+							<span class="sr-only">
+								{m.library_progress_percent({
+									percent: formatPercent(Math.round(progress * 100))
+								})}
+							</span>
+						{/if}
 					</div>
 					<div class="flex min-w-0 flex-col gap-1">
 						<h3 class="text-lg leading-snug font-semibold">
@@ -87,21 +144,36 @@ the list changes in place.
 						{#if episode.overview !== undefined}
 							<p class="line-clamp-3 text-md text-fg-2">{episode.overview}</p>
 						{/if}
-						<a
-							href={episodeWatchHref(series.id, episode.seasonNumber, episode.episodeNumber)}
-							aria-label={m.action_play_episode({
-								number: String(episode.episodeNumber),
-								name: episode.name
-							})}
-							class={buttonVariants({
-								variant: 'tint',
-								size: 'lg',
-								className: 'mt-1 self-start'
-							})}
-						>
-							<PlayIcon aria-hidden="true" />
-							{m.action_play()}
-						</a>
+						<div class="mt-1 flex flex-wrap items-center gap-2">
+							<a
+								href={episodeWatchHref(series.id, episode.seasonNumber, episode.episodeNumber)}
+								aria-label={progress === undefined
+									? m.action_play_episode({
+											number: String(episode.episodeNumber),
+											name: episode.name
+										})
+									: m.action_resume_episode_number({
+											number: String(episode.episodeNumber),
+											name: episode.name
+										})}
+								class={buttonVariants({ variant: 'tint', size: 'lg' })}
+							>
+								<PlayIcon aria-hidden="true" />
+								{progress === undefined ? m.action_play() : m.action_resume()}
+							</a>
+							{#if media !== undefined}
+								<IconToggle
+									label={m.episode_watched_toggle({ number: String(episode.episodeNumber) })}
+									size="lg"
+									pressed={entry?.watched === true}
+									onPressedChange={(pressed: boolean) => {
+										library.mark([media], pressed);
+									}}
+								>
+									<CheckIcon />
+								</IconToggle>
+							{/if}
+						</div>
 					</div>
 				</li>
 			{/each}

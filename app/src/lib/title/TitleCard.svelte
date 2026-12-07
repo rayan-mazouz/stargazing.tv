@@ -1,16 +1,19 @@
 <!--
 @component
-A title in a list: its poster, name, year and TMDB rating, linking to its page. Resting the pointer
+A title in a list: its poster, name, year and TMDB rating, linking to its page, with how far the
+user got when they started it (a movie, or a series' latest episode). Resting the pointer
 on it, or keeping keyboard focus on it, opens its preview after a moment (see `title-preview`).
 The poster grows a little under the pointer or focus, by `transform` only. Its element id, unique
 in the page, lets its row remember it as the card last focused (see `spatial-navigation`).
 -->
 <script lang="ts">
+	import { Progress } from 'horizon-design';
 	import StarIcon from '~icons/mingcute/star-fill';
 	import TmdbImage from '#lib/catalog/TmdbImage.svelte';
 	import type { TitleSummary } from '#lib/catalog/title-summary.ts';
-	import { formatRating, formatYear } from '#lib/i18n/format.ts';
+	import { formatPercent, formatRating, formatYear } from '#lib/i18n/format.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { getLibrary } from '#lib/library/library-state.svelte.ts';
 	import { titleHref } from './title-links.ts';
 	import { getTitlePreview } from './title-preview.svelte.ts';
 
@@ -32,6 +35,9 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 	} = $props();
 
 	const preview = getTitlePreview();
+	const library = getLibrary();
+
+	const progress = $derived(library.progressFor(title));
 </script>
 
 <a
@@ -68,6 +74,19 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 		{#if title.posterPath === undefined}
 			<span class="absolute inset-0 grid place-items-center p-3 text-center text-md text-fg-2">
 				{title.name}
+			</span>
+		{/if}
+		{#if progress !== undefined}
+			<!-- The bar is drawn for the eye; its text says the same to assistive technology. -->
+			<Progress
+				label={m.library_progress()}
+				hideLabel
+				value={progress * 100}
+				aria-hidden="true"
+				class="absolute inset-x-2 bottom-2 w-auto rounded-full bg-background/70 p-0.5"
+			/>
+			<span class="sr-only">
+				{m.library_progress_percent({ percent: formatPercent(Math.round(progress * 100)) })}
 			</span>
 		{/if}
 	</span>

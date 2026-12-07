@@ -13,7 +13,16 @@ down stays in it rather than jumping past the titles still to load.
 	import TitleCard from './TitleCard.svelte';
 	import type { PagedList } from './paged-list.svelte.ts';
 
-	let { list, label }: { list: PagedList<TitleSummary>; label: string } = $props();
+	let {
+		list,
+		label,
+		note
+	}: {
+		list: PagedList<TitleSummary>;
+		label: string;
+		/** A line under a card's year, such as the episode a series goes on with. */
+		note?: ((title: TitleSummary) => string | undefined) | undefined;
+	} = $props();
 
 	const gridId = $props.id();
 
@@ -35,6 +44,7 @@ down stays in it rather than jumping past the titles still to load.
 			<TitleCard
 				elementId={`${gridId}-${title.kind}-${String(title.id)}`}
 				{title}
+				note={note?.(title)}
 				sizes={SIZES}
 				loading={index < 12 ? 'eager' : 'lazy'}
 			/>

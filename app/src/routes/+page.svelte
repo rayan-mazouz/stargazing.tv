@@ -1,8 +1,9 @@
 <!--
 @component
-The home page: the featured title, the week's trending movies, series and anime, and rows by
-genre, each leading to its browse page. Going back to it shows each row as the user left it (see
-`list-place`). Continue watching and the watchlist arrive with the library.
+The home page: the featured title, "continue watching" and the watchlist (when they hold titles,
+each leading to the Library page), the week's trending movies, series and anime, and rows by
+genre, each leading to its browse page. Going back to it shows each catalog row as the user left
+it (see `list-place`).
 -->
 <script lang="ts" module>
 	import type { TitleSummary } from '#lib/catalog/title-summary.ts';
@@ -14,9 +15,12 @@ genre, each leading to its browse page. Going back to it shows each row as the u
 
 <script lang="ts">
 	import { buttonVariants } from 'horizon-design';
+	import { resolve } from '$app/paths';
 	import type { ResolvedPathname } from '$app/types';
 	import { browseHref } from '#lib/browse/browse-links.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { getLibrary } from '#lib/library/library-state.svelte.ts';
+	import { isEmptyList, LibraryLists } from '#lib/library/library-lists.svelte.ts';
 	import TrailerButton from '#lib/trailers/TrailerButton.svelte';
 	import { ListPlace } from '#lib/title/list-place.svelte.ts';
 	import { PagedList } from '#lib/title/paged-list.svelte.ts';
@@ -40,6 +44,12 @@ genre, each leading to its browse page. Going back to it shows each row as the u
 			]),
 		filters: () => data.services.settings.contentFilters
 	});
+
+	const library = getLibrary();
+	// The root layout's services never change.
+	// svelte-ignore state_referenced_locally
+	const libraryLists = new LibraryLists(library, data.services.catalog);
+	const libraryHref = resolve('/library');
 
 	const catalog = $derived(data.services.catalog);
 	const trendingMovies: PagedList<TitleSummary> = $derived(
@@ -96,6 +106,21 @@ genre, each leading to its browse page. Going back to it shows each row as the u
 {/if}
 
 <div class="flex flex-col gap-10 py-8">
+	{#if library.continueWatching.length > 0 && !isEmptyList(libraryLists.continueWatching.list)}
+		<TitleRow
+			heading={m.library_continue_watching()}
+			list={libraryLists.continueWatching.list}
+			note={libraryLists.continueWatchingNote}
+			eager
+		>
+			{#snippet action()}{@render seeAll(libraryHref, m.library_continue_watching())}{/snippet}
+		</TitleRow>
+	{/if}
+	{#if library.watchlist.length > 0 && !isEmptyList(libraryLists.watchlist)}
+		<TitleRow heading={m.library_watchlist()} list={libraryLists.watchlist}>
+			{#snippet action()}{@render seeAll(libraryHref, m.library_watchlist())}{/snippet}
+		</TitleRow>
+	{/if}
 	<TitleRow heading={m.home_trending_movies()} list={trendingMovies} eager>
 		{#snippet action()}{@render seeAll(browseHref('movies'), m.home_trending_movies())}{/snippet}
 	</TitleRow>

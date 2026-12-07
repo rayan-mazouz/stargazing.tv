@@ -26,6 +26,7 @@ it.
 		list,
 		headingLevel = 2,
 		eager = false,
+		note,
 		action
 	}: {
 		heading: string;
@@ -33,6 +34,8 @@ it.
 		headingLevel?: 2 | 3;
 		/** Loads the first posters at once: the row is on the first screen. */
 		eager?: boolean;
+		/** A line under a card's year, such as the episode a series goes on with. */
+		note?: ((title: TitleSummary) => string | undefined) | undefined;
 		/** A link after the heading, such as "See all". */
 		action?: Snippet;
 	} = $props();
@@ -114,6 +117,7 @@ it.
 				<TitleCard
 					elementId={cardId(title)}
 					{title}
+					note={note?.(title)}
 					sizes={SIZES}
 					loading={eager && index < 8 ? 'eager' : 'lazy'}
 				/>
