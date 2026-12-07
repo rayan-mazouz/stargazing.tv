@@ -78,6 +78,7 @@ jobs:
         with:
           browsers: 'true'
           android: 'true'
+          desktop: 'true'
       # Fails when the site's copy can't be downloaded, or when a provider serving the reference
       # titles with the bundled copy doesn't with the new one (the old copy is then kept).
       - name: Refresh crush.wasm, checked live
@@ -152,6 +153,7 @@ jobs:
         with:
           browsers: 'true'
           android: 'true'
+          desktop: 'true'
       - name: Update the dependencies to their latest versions
         id: latest
         run: node scripts/maintenance/update-dependencies.ts --latest
