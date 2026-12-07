@@ -97,7 +97,7 @@ token values.
 	>
 		<a
 			href={resolve('/')}
-			class={buttonVariants({ variant: 'ghost', size: 'lg', className: 'min-h-12 px-2' })}
+			class={buttonVariants({ variant: 'ghost', size: 'lg', className: 'px-2' })}
 		>
 			<Wordmark />
 		</a>
@@ -116,7 +116,7 @@ token values.
 							class={buttonVariants({
 								variant: 'ghost',
 								size: 'lg',
-								className: 'min-h-12 aria-[current=page]:bg-active aria-[current=page]:text-fg'
+								className: 'aria-[current=page]:bg-active aria-[current=page]:text-fg'
 							})}
 						>
 							{destination.label}
@@ -135,7 +135,7 @@ token values.
 						aria-current={isCurrent(settingsHref) ? 'page' : undefined}
 						class={iconButtonVariants({
 							size: 'lg',
-							className: 'size-12 aria-[current=page]:bg-active aria-[current=page]:text-fg'
+							className: 'aria-[current=page]:bg-active aria-[current=page]:text-fg'
 						})}
 					>
 						<SettingsIcon aria-hidden="true" />

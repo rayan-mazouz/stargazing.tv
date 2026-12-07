@@ -1,9 +1,9 @@
 <!--
 @component
 The root layout: loads the app's stylesheet, starts horizon-design's theme controller (which
-follows the OS until a mode is chosen, and keeps `data-theme` on `<html>` in step), connects the
-shell the app runs in (Android's Back button and invite links, the desktop app's invite links;
-each does nothing outside its shell), provides the settings, the visual effects, the input, the
+follows the OS until a mode is chosen, and keeps `data-theme` on `<html>` in step) and the
+density (see `density`), connects the shell the app runs in (Android's Back button and invite
+links, the desktop app's invite links; each does nothing outside its shell), provides the settings, the visual effects, the input, the
 screen border and the title preview to every page, and wraps every page in the app's frame.
 Around each navigation it closes the preview, keeps focus where SvelteKit puts it, and gives
 focus back near where it was on going back to a page. Back closes the preview, or the
@@ -21,6 +21,7 @@ once.
 	import { attachAndroidShell } from '#lib/platform/android-shell.ts';
 	import { attachDesktopShell } from '#lib/platform/desktop-shell.ts';
 	import AppFrame from '#lib/shell/AppFrame.svelte';
+	import { attachDensity } from '#lib/shell/density.ts';
 	import { ScreenBorder, setScreenBorder } from '#lib/shell/screen-border.svelte.ts';
 	import ScreenBorderSetup from '#lib/shell/ScreenBorderSetup.svelte';
 	import TitlePreviewLayer from '#lib/title/TitlePreviewLayer.svelte';
@@ -80,6 +81,7 @@ once.
 <div
 	class="contents"
 	{@attach () => theme.initialize()}
+	{@attach attachDensity}
 	{@attach visualEffects.attach}
 	{@attach input.attach}
 	{@attach screenBorder.attach}

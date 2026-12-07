@@ -180,7 +180,8 @@ largest paint, so neither is there. Motion is horizon-design's own (buttons, the
 confirmation), which ends at once under `prefers-reduced-motion`. The header is a translucent, blurred band that stays at the top, and the
 cards over the sky are translucent; under `prefers-reduced-transparency` both are opaque (the
 `reduced-transparency:` variant in `src/lib/frame/website.css`). Interactive elements are links
-and buttons with horizon-design's focus ring on `:focus-visible`, at least 48 px tall, and a skip
+and buttons with horizon-design's focus ring on `:focus-visible`, at least 48 px tall (the kit's
+touch density, `data-density="touch"` in `app.html`), and a skip
 link leads to the content. There are no screenshots of the app yet.
 
 **Theme.** The website has no theme setting: it follows the system's. `static/theme.js`, a

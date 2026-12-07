@@ -12,6 +12,7 @@ import { createContext, tick } from 'svelte';
 import type { InputController } from '#lib/input/input-controller.ts';
 import { moveFocus, navigationScope, startElement } from '#lib/input/spatial-navigation.ts';
 import type { SettingsState } from '#lib/library/settings-state.svelte.ts';
+import { TV_LAYOUT } from './density.ts';
 import { offersScreenBorderSetup } from './screen-border-check.ts';
 
 /** The screen border and its setup. */
@@ -27,7 +28,7 @@ export class ScreenBorder {
 		input.onFirstInput((first) => {
 			if (settings.screenBorderChecked || settings.storage.kind !== 'saving') return false;
 			settings.checkScreenBorder();
-			if (!offersScreenBorderSetup(first, !matchMedia('(any-pointer: none)').matches)) {
+			if (!offersScreenBorderSetup(first, !matchMedia(TV_LAYOUT).matches)) {
 				return false;
 			}
 			this.openSetup();

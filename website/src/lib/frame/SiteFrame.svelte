@@ -32,7 +32,7 @@ opaque.
 		>
 			<a
 				href={localizedPath('/')}
-				class={buttonVariants({ variant: 'ghost', size: 'lg', className: 'min-h-12 px-2' })}
+				class={buttonVariants({ variant: 'ghost', size: 'lg', className: 'px-2' })}
 			>
 				<Wordmark />
 			</a>
@@ -44,7 +44,7 @@ opaque.
 						class={buttonVariants({
 							variant: 'ghost',
 							size: 'lg',
-							className: 'min-h-12 aria-[current=page]:bg-active aria-[current=page]:text-fg'
+							className: 'aria-[current=page]:bg-active aria-[current=page]:text-fg'
 						})}
 					>
 						<DownloadIcon aria-hidden="true" />
