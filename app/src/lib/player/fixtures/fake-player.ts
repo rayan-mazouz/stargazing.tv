@@ -1,0 +1,160 @@
+/**
+ * A fake `<video>` element and fake player services, for the tests of the player state class
+ * and of what drives it.
+ * @module
+ */
+
+import { failure, success, type Result } from '#lib/result.ts';
+import { seconds, type Seconds } from '#lib/seconds.ts';
+import type { PlayableStream } from '#lib/streams/playable-stream.ts';
+import { NO_SKIP_SEGMENTS } from '#lib/streams/skip-times.ts';
+import type { StreamsError } from '#lib/streams/streams-error.ts';
+import type { EngineEvent } from '../playback-engine.ts';
+import type { PlayerServices, PlayerVideo } from '../player-services.ts';
+
+/** A `<video>` element's behaviour, as far as the player uses it. */
+export class FakeVideo extends EventTarget implements PlayerVideo {
+	paused = true;
+	ended = false;
+	duration = Number.NaN;
+	currentTime = 0;
+	playbackRate = 1;
+	defaultPlaybackRate = 1;
+	volume = 1;
+	muted = false;
+	ranges: (readonly [number, number])[] = [];
+	readonly buffered = {
+		length: 0,
+		start: (index: number): number => this.ranges[index]?.[0] ?? 0,
+		end: (index: number): number => this.ranges[index]?.[1] ?? 0
+	};
+
+	play(): Promise<void> {
+		if (this.paused) {
+			this.paused = false;
+			this.dispatchEvent(new Event('play'));
+		}
+		return Promise.resolve();
+	}
+
+	pause(): void {
+		if (!this.paused) this.systemPause();
+	}
+
+	/** The system pauses the video, as Android does when it takes the audio focus. */
+	systemPause(): void {
+		this.paused = true;
+		this.dispatchEvent(new Event('pause'));
+	}
+
+	/**
+	 * The element reloads, as when its source is removed or replaced: paused without a `pause`
+	 * event, back at 0 and at its default speed. Its `timeupdate` comes later, as a task.
+	 */
+	reload(): void {
+		this.paused = true;
+		this.playbackRate = this.defaultPlaybackRate;
+		this.currentTime = 0;
+	}
+
+	/** Playback reaches `position`. */
+	playTo(position: number): void {
+		this.currentTime = position;
+		this.dispatchEvent(new Event('timeupdate'));
+	}
+
+	/** The video plays to its end. */
+	end(): void {
+		this.ended = true;
+		this.systemPause();
+		this.dispatchEvent(new Event('ended'));
+	}
+}
+
+/** An engine started by the fake services. */
+export interface StartedEngine {
+	readonly provider: string;
+	readonly position: Seconds;
+	readonly fail: () => void;
+	/** The engine rebuilds the media source after a media error. */
+	readonly recover: () => void;
+	destroyed: boolean;
+}
+
+/** Fake player services, and what they were asked for. */
+export interface FakeServices {
+	readonly services: PlayerServices;
+	/** The engines started, in order. */
+	readonly engines: StartedEngine[];
+	/** The signals of the lookups. */
+	readonly signals: AbortSignal[];
+	/** How many wake locks are held. */
+	readonly wakeLocks: { held: number };
+}
+
+/** Fake services: the lookup hands out `streams` in order, skipping failed providers. */
+export function fakeServices(
+	streams: readonly PlayableStream[],
+	lookupError?: StreamsError
+): FakeServices {
+	const engines: StartedEngine[] = [];
+	const signals: AbortSignal[] = [];
+	const wakeLocks = { held: 0 };
+	const services: PlayerServices = {
+		lookUp: (_media, _runtime, signal) => {
+			signals.push(signal);
+			if (lookupError !== undefined) return Promise.resolve(failure(lookupError));
+			return Promise.resolve(
+				success({
+					providers: [],
+					subscribe: () => () => undefined,
+					pick: (excluded): Promise<Result<PlayableStream, StreamsError>> => {
+						const next = streams.find((stream) => !excluded.has(stream.provider));
+						return Promise.resolve(
+							next === undefined ? failure({ kind: 'playbackFailed' }) : success(next)
+						);
+					}
+				})
+			);
+		},
+		fetchSkipSegments: () =>
+			Promise.resolve(
+				success({ ...NO_SKIP_SEGMENTS, intro: [{ start: seconds(30), end: seconds(90) }] })
+			),
+		fetchListedSubtitles: () => Promise.resolve(failure({ kind: 'network' })),
+		startEngine: (_video, stream, position, listener: (event: EngineEvent) => void) => {
+			const engine: StartedEngine = {
+				provider: stream.provider,
+				position,
+				fail: () => {
+					listener({ type: 'failed', reason: 'fatal network error' });
+				},
+				recover: () => {
+					listener({ type: 'recovered' });
+				},
+				destroyed: false
+			};
+			engines.push(engine);
+			return {
+				setQuality: () => undefined,
+				setAudioTrack: () => undefined,
+				destroy: () => {
+					engine.destroyed = true;
+				}
+			};
+		},
+		keepScreenAwake: () => {
+			wakeLocks.held++;
+			return () => {
+				wakeLocks.held--;
+			};
+		},
+		togglePictureInPicture: () => Promise.resolve()
+	};
+	return { services, engines, signals, wakeLocks };
+}
+
+/** Lets the player's promises run. */
+export function settle(): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, 0));
+}
