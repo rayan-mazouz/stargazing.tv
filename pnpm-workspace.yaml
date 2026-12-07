@@ -97,6 +97,6 @@ auditConfig:
     # glob 7 (@electron/asar 3 in app-builder-lib, rimraf 2 in electron-winstaller): an absolute
     # `ignore` pattern is skipped when the folder searched has braces in its path. glob 7 has no
     # fixed release and its callers can't take a newer glob; it runs only when packaging the
-    # desktop app, over our own folders. Pending owner approval, remove once electron-builder
+    # desktop app, over our own folders. Accepted by the owner (2026-12-07); remove once electron-builder
     # depends on a fixed glob.
     - GHSA-c6wh-w8c3-cv3g
