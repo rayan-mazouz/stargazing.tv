@@ -1,15 +1,16 @@
 /**
  * Reading HTTP bodies with a size limit, and simple GET requests with a
  * timeout: the JSON of the library's APIs (provider list, subtitles, skip
- * times) and the text files of stream hosts (thumbnail indexes, chapters).
- * The requests a provider check makes are in `stream-hosts.ts`.
+ * times), the text files of stream hosts (thumbnail indexes, chapters, media
+ * playlists) and the start of their media. The requests a provider check
+ * makes are in `stream-hosts.ts`.
  *
  * @module
  */
 import { startDeadline } from './deadline.ts';
 import { failure, success, type Result } from './result.ts';
 
-/** How long a `getText` or `getJson` request may take, answer included. */
+/** How long a `getText`, `getHead` or `getJson` request may take, answer included. */
 export const API_TIMEOUT_MS = 10_000;
 
 /** Largest JSON reply accepted from an API (the longest subtitle lists are about 200 KiB). */
@@ -66,8 +67,8 @@ export async function readUpTo(
 	return result.slice(0, filled);
 }
 
-/** How `getText` sends its request. */
-export interface TextRequest {
+/** How `getText` and `getHead` send their request. */
+export interface FileRequest {
 	/** Sends the request; defaults to the global `fetch`. */
 	readonly fetch?: (
 		url: string,
@@ -75,7 +76,10 @@ export interface TextRequest {
 	) => Promise<Response>;
 	readonly headers?: Readonly<Record<string, string>>;
 	readonly signal: AbortSignal | undefined;
-	/** Largest body accepted; a longer one is an `invalidResponse`. */
+	/**
+	 * `getText`: largest body accepted, a longer one is an `invalidResponse`. `getHead`: how
+	 * many bytes to read.
+	 */
 	readonly maxBytes: number;
 }
 
@@ -83,20 +87,50 @@ export interface TextRequest {
  * GETs a text file with a timeout (`API_TIMEOUT_MS`) and a size limit, and
  * returns its text, still unvalidated: the caller checks its content.
  */
-export async function getText(url: string, request: TextRequest): Promise<Result<string>> {
+export function getText(url: string, request: FileRequest): Promise<Result<string>> {
+	return send(url, request, async (response) => {
+		const body = await readBody(response, request.maxBytes);
+		if (!body.ok) return failure('invalidResponse', `${describeUrl(url)}: ${body.message}`);
+		return success(new TextDecoder().decode(body.value));
+	});
+}
+
+/**
+ * GETs the first `maxBytes` bytes of a file with a timeout (`API_TIMEOUT_MS`),
+ * then cancels the rest (see `readUpTo`). It sends no `Range`: a host that
+ * ignores one answers with the whole file, which a stream proxy refuses. A
+ * shorter file comes back whole.
+ */
+export function getHead(url: string, request: FileRequest): Promise<Result<Uint8Array>> {
+	return send(url, request, async (response) =>
+		success(await readUpTo(response, request.maxBytes))
+	);
+}
+
+/**
+ * Sends a GET with a timeout (`API_TIMEOUT_MS`), and reads a successful
+ * answer with `read`. Every failure is a value: error statuses, timeouts,
+ * aborts and network errors.
+ */
+async function send<Value>(
+	url: string,
+	request: FileRequest,
+	read: (response: Response) => Promise<Result<Value>>
+): Promise<Result<Value>> {
 	const deadline = startDeadline(request.signal, API_TIMEOUT_MS);
-	const send = request.fetch ?? ((target, init) => fetch(target, init));
+	const fetchFile = request.fetch ?? ((target, init) => fetch(target, init));
 	try {
-		const response = await send(url, { headers: request.headers ?? {}, signal: deadline.signal });
+		const response = await fetchFile(url, {
+			headers: request.headers ?? {},
+			signal: deadline.signal
+		});
 		if (!response.ok) {
 			await response.body?.cancel().catch(() => undefined);
 			const kind = response.status === 404 ? 'notFound' : 'upstream';
 			const status = String(response.status);
 			return failure(kind, `${describeUrl(url)}: HTTP ${status}`, response.status);
 		}
-		const body = await readBody(response, request.maxBytes);
-		if (!body.ok) return failure('invalidResponse', `${describeUrl(url)}: ${body.message}`);
-		return success(new TextDecoder().decode(body.value));
+		return await read(response);
 	} catch (error) {
 		if (deadline.timedOut()) {
 			const seconds = String(API_TIMEOUT_MS / 1000);

@@ -9,6 +9,9 @@
  * - `getThumbnails(url, options)`, `thumbnailAt(thumbnails, seconds)`: a
  *   stream's seek-preview thumbnail sprites, when its provider has them.
  * - `getChapters(url, options)`: a stream's chapters, when its provider has them.
+ * - `probeVariant(stream, variant, options)`, `probeAudioRendition(rendition,
+ *   options)`: the codecs, picture size and channels a playlist doesn't
+ *   declare, read from the media itself.
  * - `unwrapSegment(bytes)`: the video inside a PNG-wrapped segment (Polaris).
  *
  * Expected failures come back as values (`Result`), never as exceptions; only
@@ -20,8 +23,8 @@
  *   but Sirius). Each one is asked with `POST /g`, sealed by the site's own
  *   `crush.wasm` (bundled, see `crush-wasm.ts`). The reply holds an HLS
  *   playlist URL, and sometimes captions, a thumbnail index and chapters; the
- *   library reads that playlist and the first kilobyte of a segment to
- *   describe the stream. A provider outside the verified list is never asked
+ *   library reads that playlist and the start of its media (an init segment,
+ *   or a segment) to describe the stream. A provider outside the verified list is never asked
  *   until its streams have been checked and it has been added.
  * - Subtitles: `subs2.wing.st/subtitles`.
  * - Skip times: TheIntroDB (`api.theintrodb.org`).
@@ -38,7 +41,8 @@ export type { Media } from './media.ts';
 export type { Result, TelescopeError, TelescopeErrorKind } from './result.ts';
 export type { FailureStatus } from './provider-failure.ts';
 export type { Provider } from './stream-api.ts';
-export type { AudioRendition, Encryption, Variant } from './playlist.ts';
+export { nominalHeight, type AudioRendition, type Encryption, type Variant } from './playlist.ts';
+export { probeAudioRendition, probeVariant } from './probe.ts';
 export type { Caption } from './captions.ts';
 export type { Container } from './segments.ts';
 export { PLAYBACK_HEADERS, type StreamHostFetch, type StreamHostOptions } from './stream-hosts.ts';

@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { describeUrl, getText, readBody } from './http.ts';
+import { describeUrl, getHead, getText, readBody } from './http.ts';
 import playbackHeaders from './playback-headers.json' with { type: 'json' };
 import { providerFailure, type ProviderResult } from './provider-failure.ts';
 import type { Result } from './result.ts';
@@ -39,7 +39,7 @@ export type StreamHostFetch = (
 ) => Promise<Response>;
 
 /** Largest playlist accepted (the longest seen, a three-hour movie in 4-second segments, is about 100 KiB). */
-const MAX_PLAYLIST_BYTES = 4 * 1024 * 1024;
+export const MAX_PLAYLIST_BYTES = 4 * 1024 * 1024;
 
 /**
  * Fetches a file from a stream host with `PLAYBACK_HEADERS`.
@@ -86,7 +86,10 @@ export async function fetchPlaylist(
 	return { ok: true, value: text };
 }
 
-/** Options of the functions that read a file from a stream host (`getThumbnails`, `getChapters`). */
+/**
+ * Options of the functions that read a file from a stream host (`getThumbnails`,
+ * `getChapters`, `probeVariant`, `probeAudioRendition`).
+ */
 export interface StreamHostOptions {
 	/** Used for the request, as in `findStreams`. Defaults to the global `fetch`. */
 	readonly fetch?: StreamHostFetch;
@@ -109,5 +112,22 @@ export function getStreamHostText(
 		headers: { ...PLAYBACK_HEADERS },
 		signal: options.signal,
 		maxBytes
+	});
+}
+
+/**
+ * GETs the first `length` bytes of a file from a stream host with `PLAYBACK_HEADERS` and a
+ * timeout (see `getHead`).
+ */
+export function getStreamHostHead(
+	url: string,
+	length: number,
+	options: StreamHostOptions
+): Promise<Result<Uint8Array>> {
+	return getHead(url, {
+		...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+		headers: { ...PLAYBACK_HEADERS },
+		signal: options.signal,
+		maxBytes: length
 	});
 }

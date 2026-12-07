@@ -9,6 +9,7 @@ import type { Caption } from './captions.ts';
 import { startDeadline } from './deadline.ts';
 import { errorMessage, readUpTo } from './http.ts';
 import { assertValidMedia, type Media } from './media.ts';
+import { readMediaFormat } from './media-format.ts';
 import {
 	compareVariants,
 	isMasterPlaylist,
@@ -19,9 +20,16 @@ import {
 	type Encryption,
 	type Variant
 } from './playlist.ts';
+import { probeGroupRendition, withProbedMedia } from './probe.ts';
 import { providerFailure, type FailureStatus, type ProviderResult } from './provider-failure.ts';
-import { failure, type Result } from './result.ts';
-import { detectSegmentFormat, SEGMENT_SNIFF_LENGTH, type Container } from './segments.ts';
+import { failure, success, type Result } from './result.ts';
+import {
+	detectSegmentFormat,
+	mediaHeadOf,
+	type Container,
+	type MediaHead,
+	type SegmentFormat
+} from './segments.ts';
 import {
 	fetchProviders,
 	requestProviderReply,
@@ -111,14 +119,17 @@ export interface Stream {
 	readonly headers: Readonly<Record<string, string>>;
 	/**
 	 * Qualities, best first (see `compareVariants`). A provider without a
-	 * master playlist (Polaris) has a single variant whose resolution is
-	 * unknown.
+	 * master playlist (Polaris) has a single variant. The best one is probed
+	 * when its playlist declares no codecs (see `Variant`).
 	 */
 	readonly variants: readonly Variant[];
 	/**
-	 * Audio tracks served separately from the video (Light's), which a
-	 * downloader has to fetch and mux itself. Empty when the audio is in the
-	 * video's segments (Nebula, Polaris).
+	 * Audio tracks served separately from the video, which a player plays
+	 * with the variants of their group and a downloader fetches and muxes
+	 * itself: Light's always, Nebula's on a few titles (Squid Game, Money
+	 * Heist). Empty when the audio is in the video's segments (most of
+	 * Nebula's, Polaris's). When the best variant is probed, so is the
+	 * rendition it plays by default.
 	 */
 	readonly audioRenditions: readonly AudioRendition[];
 	/** Duration in seconds, from the best variant's media playlist. */
@@ -126,13 +137,14 @@ export interface Stream {
 	/**
 	 * Container of the segments: `mpegTs`, or `fragmentedMp4`, whose media
 	 * playlists start with an init segment (`#EXT-X-MAP`) to put before the
-	 * fragments. Read from the best variant's first segment, after unwrapping.
+	 * fragments. Read from the best variant's init segment when it has one,
+	 * otherwise from its first segment, after unwrapping.
 	 */
 	readonly container: Container;
 	/**
 	 * True when each segment is a PNG image with the real data hidden inside
 	 * (Polaris). Players and downloaders must pass every segment through
-	 * `unwrapSegment` first.
+	 * `unwrapSegment` first. Read from the same file as `container`.
 	 */
 	readonly segmentsWrappedInPng: boolean;
 	/** How segments are encrypted, from the best variant's playlist; `undefined` when they aren't. */
@@ -189,8 +201,10 @@ export interface StreamLookup extends AsyncIterable<ProviderReport> {
  * Fetches the provider list first: that is the only failure returned here
  * (see `TelescopeError`), `invalidResponse` included when the list names none
  * of the verified providers. Then each provider costs four requests (the
- * stream API, the master and media playlists, and the first kilobyte of a
- * segment) and at most `PROVIDER_TIMEOUT_MS`.
+ * stream API, the master and media playlists, and the first
+ * `MEDIA_HEAD_LENGTH` bytes of the init segment or first segment), two more
+ * when the best variant's audio is separate and must be probed, and at most
+ * `PROVIDER_TIMEOUT_MS`.
  *
  * @throws RangeError when `media` holds an invalid id or number, or
  *   `runtimeSeconds` isn't a non-negative finite number.
@@ -222,9 +236,10 @@ export async function findStreams(
 }
 
 /**
- * Orders streams best first, by their best variant: higher resolution, then
- * higher bandwidth; an unknown resolution ranks last. Codecs and HDR aren't
- * considered: check what the device can play first.
+ * Orders streams best first, by their best variant (see `compareVariants`):
+ * higher nominal height, then higher bandwidth; an unknown resolution ranks
+ * last. Codecs and HDR aren't considered: check what the device can play
+ * first.
  */
 export function compareStreams(first: Stream, second: Stream): number {
 	const unknown = unknownVariant('');
@@ -318,12 +333,15 @@ async function checkProvider(
 
 /**
  * Reads a stream's playlists to learn its qualities, audio tracks and
- * duration, then the start of the best quality's first segment to learn its
- * format. Captions, thumbnails and chapters come from the reply as they are.
+ * duration, then the start of the best quality's init segment (or first
+ * segment) to learn its format and, when its playlist doesn't declare them,
+ * its codecs. Captions, thumbnails and chapters come from the reply as they
+ * are.
  *
  * Fails with "unreleased" for a placeholder video; see `fetchPlaylist`,
  * `parseMasterPlaylist`, `parseMediaPlaylist` and `detectSegmentFormat` for
- * the rest. Rejects like `fetch` when a request itself fails.
+ * the rest. Media that can't be probed only leaves the best variant's codecs
+ * unknown. Rejects like `fetch` when a request itself fails.
  */
 async function inspectStream(
 	provider: string,
@@ -339,24 +357,28 @@ async function inspectStream(
 		? parseMasterPlaylist(playlist.value, url)
 		: { ok: true as const, value: { variants: [unknownVariant(url)], audioRenditions: [] } };
 	if (!master.ok) return master;
-	const [best] = master.value.variants;
+	const [best, ...others] = master.value.variants;
 	if (best === undefined) return providerFailure('outdated', 'master playlist lists no variants');
 
 	const mediaPlaylist = best.url === url ? playlist : await fetchPlaylist(fetch, best.url, signal);
 	if (!mediaPlaylist.ok) return mediaPlaylist;
 	const media = parseMediaPlaylist(mediaPlaylist.value, best.url);
 	if (!media.ok) return media;
-	const { duration, firstSegmentUrl, encryption, byteRangeSegments } = media.value;
+	const { duration, encryption, byteRangeSegments } = media.value;
 	if (isPlaceholder(duration, runtime)) {
 		const seconds = String(Math.round(duration));
 		return providerFailure('unreleased', `the stream is a ${seconds} s placeholder, not the title`);
 	}
-	// No `Range`: a host that ignores it answers with the whole file, which a stream proxy must
-	// refuse (a player would take it for the range); `readUpTo` reads the start and cancels.
-	const segment = await fetchFromStreamHost(fetch, firstSegmentUrl, signal);
-	if (!segment.ok) return segment;
-	const format = detectSegmentFormat(await readUpTo(segment.value, SEGMENT_SNIFF_LENGTH));
-	if (!format.ok) return format;
+	const mediaHead = mediaHeadOf(media.value);
+	const probing = best.codecs === undefined && mediaHead.holdsTracks;
+	const [head, rendition] = await Promise.all([
+		readMediaHead(fetch, mediaHead, signal),
+		probing
+			? probeGroupRendition(master.value.audioRenditions, best.audioGroup, { fetch, signal })
+			: success(undefined)
+	]);
+	if (!head.ok) return head;
+	const probed = rendition.ok ? rendition.value : undefined;
 
 	return {
 		ok: true,
@@ -364,11 +386,15 @@ async function inspectStream(
 			provider,
 			url,
 			headers: { ...PLAYBACK_HEADERS },
-			variants: master.value.variants,
-			audioRenditions: master.value.audioRenditions,
+			variants: probing
+				? [probeBest(best, head.value, rendition), ...others].sort(compareVariants)
+				: master.value.variants,
+			audioRenditions: master.value.audioRenditions.map((candidate) =>
+				candidate.url === probed?.url ? probed : candidate
+			),
 			duration,
-			container: format.value.container,
-			segmentsWrappedInPng: format.value.wrappedInPng,
+			container: head.value.container,
+			segmentsWrappedInPng: head.value.wrappedInPng,
 			encryption,
 			byteRangeSegments,
 			captions: reply.captions,
@@ -376,6 +402,39 @@ async function inspectStream(
 			chaptersUrl: reply.chaptersUrl
 		}
 	};
+}
+
+/**
+ * Fetches the first bytes of a stream's init segment or first segment (see `mediaHeadOf`), and
+ * recognises its format (see `fetchFromStreamHost` and `detectSegmentFormat`).
+ */
+async function readMediaHead(
+	fetch: StreamHostFetch,
+	head: MediaHead,
+	signal: AbortSignal
+): Promise<ProviderResult<SegmentFormat>> {
+	// No `Range`: a host that ignores it answers with the whole file, which a stream proxy must
+	// refuse (a player would take it for the range); `readUpTo` reads the start and cancels.
+	const response = await fetchFromStreamHost(fetch, head.url, signal);
+	if (!response.ok) return response;
+	return detectSegmentFormat(await readUpTo(response.value, head.length));
+}
+
+/**
+ * The best variant with what its media's start says (see `withProbedMedia`):
+ * its own audio, or that of `rendition`, the one it plays by default. Left as
+ * declared when its video can't be read.
+ */
+function probeBest(
+	best: Variant,
+	head: SegmentFormat,
+	rendition: Result<AudioRendition | undefined>
+): Variant {
+	const format = readMediaFormat(head.data, head.container);
+	if (!format.ok || format.value.video === undefined) return best;
+	const { video, audio } = format.value;
+	if (audio !== undefined) return withProbedMedia(best, video, success(audio.codec));
+	return withProbedMedia(best, video, rendition.ok ? success(rendition.value?.codec) : rendition);
 }
 
 /**

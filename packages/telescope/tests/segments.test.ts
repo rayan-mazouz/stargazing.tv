@@ -1,6 +1,6 @@
 /**
- * Tests of segment formats: recognising the providers' recorded segments (fMP4, PNG-wrapped
- * MPEG-TS), refusing unknown ones, and unwrapping Polaris's PNG segments.
+ * Tests of segment formats: recognising the providers' recorded init segments and segments
+ * (fMP4, PNG-wrapped MPEG-TS), refusing unknown ones, and unwrapping Polaris's PNG segments.
  * @module
  */
 import { describe, expect, it } from 'vitest';
@@ -22,21 +22,38 @@ function png(chunks: readonly (readonly [type: string, data: readonly number[]])
 }
 
 describe('detectSegmentFormat', () => {
-	it('recognises fMP4 segments (Light, Nebula), whatever their file names say', () => {
-		const fragmentedMp4 = { ok: true, value: { container: 'fragmentedMp4', wrappedInPng: false } };
-		expect(detectSegmentFormat(fixtureBytes('light-segment-head.bin'))).toStrictEqual(
-			fragmentedMp4
-		);
-		expect(detectSegmentFormat(fixtureBytes('nebula-segment-head.bin'))).toStrictEqual(
-			fragmentedMp4
-		);
+	it('recognises fMP4 init segments and segments (Light, Nebula), whatever their names say', () => {
+		for (const name of [
+			'light-segment-head.bin',
+			'nebula-segment-head.bin',
+			'light-1080p-init.mp4',
+			'nebula-init.mp4'
+		]) {
+			const bytes = fixtureBytes(name);
+			expect(detectSegmentFormat(bytes)).toStrictEqual({
+				ok: true,
+				value: { container: 'fragmentedMp4', wrappedInPng: false, data: bytes }
+			});
+		}
 	});
 
-	it("recognises Polaris's MPEG-TS wrapped in PNG", () => {
-		expect(detectSegmentFormat(fixtureBytes('polaris-segment-head.bin'))).toStrictEqual({
+	it('recognises an init segment without its ftyp, starting with moov', () => {
+		// Nebula's ftyp box is the first 28 bytes.
+		const bytes = fixtureBytes('nebula-init.mp4').subarray(28);
+		expect(detectSegmentFormat(bytes)).toStrictEqual({
 			ok: true,
-			value: { container: 'mpegTs', wrappedInPng: true }
+			value: { container: 'fragmentedMp4', wrappedInPng: false, data: bytes }
 		});
+	});
+
+	it("recognises Polaris's MPEG-TS wrapped in PNG, and gives its data from the tsDa chunk", () => {
+		const format = detectSegmentFormat(fixtureBytes('polaris-segment-head.bin'));
+		expect(format).toMatchObject({ ok: true, value: { container: 'mpegTs', wrappedInPng: true } });
+		// The chunk's data starts at byte 64, after the signature and the IHDR and IDAT chunks.
+		expect(format.ok && [format.value.data.length, format.value.data[0]]).toStrictEqual([
+			8192 - 64,
+			0x47
+		]);
 	});
 
 	it('recognises plain MPEG-TS from its sync bytes', () => {
@@ -45,7 +62,7 @@ describe('detectSegmentFormat', () => {
 		mpegTs[188] = 0x47;
 		expect(detectSegmentFormat(mpegTs)).toStrictEqual({
 			ok: true,
-			value: { container: 'mpegTs', wrappedInPng: false }
+			value: { container: 'mpegTs', wrappedInPng: false, data: mpegTs }
 		});
 	});
 

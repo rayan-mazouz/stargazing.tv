@@ -11,7 +11,9 @@
  *   the verified list serving them, or a new provider;
  * - the provider list can't be read;
  * - a thumbnail index or chapter list a stream lists can't be read;
- * - unwrapping a PNG-wrapped segment no longer yields MPEG-TS;
+ * - a stream's codecs can't be read from its media (`probeVariant`);
+ * - a stream's first segment isn't in the format its init segment says (the lookup reads only
+ *   the init segment), or unwrapping a PNG-wrapped segment no longer yields MPEG-TS;
  * - a verified provider answers one of `PLACEHOLDER_CANDIDATES` with an `available` stream
  *   before its release date: a placeholder the library no longer recognises;
  * - subtitles or skip times stop coming back for a title known to have them.
@@ -20,8 +22,9 @@
  * run's result counts, so a provider's short outage doesn't email the owner.
  *
  * Only warns (exit code 0) on a verified provider `failed` (usually a temporary outage), on
- * streams that start using encryption or byte ranges (downloads may need work), and on
- * captions, thumbnails or chapters that stop being listed or fetched. Only notes
+ * streams that start using encryption or byte ranges (downloads and probing may need work), on
+ * codecs that couldn't be read for a temporary reason, and on captions, thumbnails or chapters
+ * that stop being listed or fetched. Only notes
  * (`::notice::`) when no provider currently answers a candidate with a placeholder, since that
  * depends on the providers, not on this library.
  *
@@ -34,12 +37,14 @@ import {
 	getSkipTimes,
 	getSubtitles,
 	getThumbnails,
+	probeVariant,
 	unwrapSegment,
 	type Media,
 	type ProviderReport,
 	type Result,
 	type Stream
 } from '../src/index.ts';
+import { detectSegmentFormat, MEDIA_HEAD_LENGTH } from '../src/segments.ts';
 import { fetchProviders, requestProviderReply, type Provider } from '../src/stream-api.ts';
 import { createStreamLookup } from '../src/streams.ts';
 import { VERIFIED_PROVIDERS, verifiedProviders } from '../src/verified-providers.ts';
@@ -121,7 +126,8 @@ if (listed.ok) {
 for (const report of allReports) {
 	if (report.status !== 'available' || !VERIFIED_PROVIDERS.includes(report.provider)) continue;
 	checkDownloadFacts(report.stream);
-	if (report.stream.segmentsWrappedInPng) await checkUnwrapping(report.stream);
+	await checkCodecs(report.stream);
+	await checkFirstSegment(report.stream);
 	await checkStreamFiles(report.stream);
 }
 checkKnownStreamFiles();
@@ -155,23 +161,42 @@ function checkDownloadFacts(stream: Stream): void {
 		warnings.push(`${stream.provider} now encrypts segments (${method}): check downloads`);
 	}
 	if (stream.byteRangeSegments) {
-		warnings.push(`${stream.provider} now uses byte-range segments: check downloads`);
+		warnings.push(`${stream.provider} now uses byte-range segments: check downloads and probing`);
 	}
 }
 
-/** Downloads one whole PNG-wrapped segment and checks that unwrapping it yields MPEG-TS packets. */
-async function checkUnwrapping(stream: Stream): Promise<void> {
+/**
+ * The lookup reads the best variant's codecs from its media when its playlist declares none;
+ * when they are still unknown, probing again says why.
+ */
+async function checkCodecs(stream: Stream): Promise<void> {
+	const [best] = stream.variants;
+	if (best === undefined || best.codecs !== undefined) return;
+	const probed = await probeVariant(stream, best);
+	if (probed.ok) {
+		warnings.push(`${stream.provider}: codecs read only on a second try`);
+	} else {
+		const list = probed.error.kind === 'invalidResponse' ? errors : warnings;
+		list.push(`${stream.provider}: can't read the codecs: ${probed.error.message}`);
+	}
+}
+
+/**
+ * Checks the best variant's first segment is in the format the lookup read from its init
+ * segment (or from that segment itself), and that unwrapping a PNG-wrapped one, downloaded
+ * whole, yields MPEG-TS.
+ */
+async function checkFirstSegment(stream: Stream): Promise<void> {
 	try {
-		const problem = await unwrappingProblem(stream);
-		if (problem !== undefined)
-			errors.push(`${stream.provider}: unwrapping segments broke: ${problem}`);
+		const problem = await firstSegmentProblem(stream);
+		if (problem !== undefined) errors.push(`${stream.provider}'s first segment: ${problem}`);
 	} catch (error) {
-		errors.push(`${stream.provider}: unwrapping segments broke: ${errorMessage(error)}`);
+		warnings.push(`${stream.provider}'s first segment not checked: ${errorMessage(error)}`);
 	}
 }
 
-/** What is wrong with unwrapping a stream's first segment, or `undefined` when nothing is. */
-async function unwrappingProblem(stream: Stream): Promise<string | undefined> {
+/** What is wrong with a stream's first segment, or `undefined` when nothing is. */
+async function firstSegmentProblem(stream: Stream): Promise<string | undefined> {
 	const mediaPlaylistUrl = stream.variants[0]?.url ?? stream.url;
 	const mediaPlaylist = await (await fetch(mediaPlaylistUrl, { headers: stream.headers })).text();
 	const firstSegment = mediaPlaylist
@@ -179,14 +204,26 @@ async function unwrappingProblem(stream: Stream): Promise<string | undefined> {
 		.map((line) => line.trim())
 		.find((line) => line !== '' && !line.startsWith('#'));
 	if (firstSegment === undefined) return 'media playlist lists no segments';
+	const range = { Range: `bytes=0-${String(MEDIA_HEAD_LENGTH - 1)}` };
 	const response = await fetch(new URL(firstSegment, mediaPlaylistUrl), {
-		headers: stream.headers
+		headers: stream.segmentsWrappedInPng ? stream.headers : { ...stream.headers, ...range }
 	});
-	const unwrapped = unwrapSegment(new Uint8Array(await response.arrayBuffer()));
-	if (!unwrapped.ok) return unwrapped.error.message;
+	const bytes = new Uint8Array(await response.arrayBuffer());
+	const format = detectSegmentFormat(bytes);
+	if (!format.ok) return format.reason;
+	if (
+		format.value.container !== stream.container ||
+		format.value.wrappedInPng !== stream.segmentsWrappedInPng
+	) {
+		const found = `${format.value.container}${format.value.wrappedInPng ? ' in PNG' : ''}`;
+		return `in ${found}, not as its init segment says`;
+	}
+	if (!stream.segmentsWrappedInPng) return undefined;
+	const unwrapped = unwrapSegment(bytes);
+	if (!unwrapped.ok) return `unwrapping broke: ${unwrapped.error.message}`;
 	const packets = unwrapped.value;
 	if (packets[0] !== MPEG_TS_SYNC_BYTE || packets[MPEG_TS_PACKET_LENGTH] !== MPEG_TS_SYNC_BYTE) {
-		return 'unwrapped segment is not MPEG-TS';
+		return 'unwrapping broke: unwrapped segment is not MPEG-TS';
 	}
 	return undefined;
 }
@@ -310,11 +347,14 @@ function printTable(): void {
 		if (report.status !== 'available') return `${report.status}: ${report.reason}`;
 		const { variants, container, segmentsWrappedInPng, audioRenditions } = report.stream;
 		const best = variants[0];
-		const quality =
-			best?.height === undefined
-				? 'unknown quality'
-				: `${String(best.height)}p${best.hdr ? ' HDR' : ''}`;
+		const size =
+			best?.width === undefined || best.height === undefined
+				? 'unknown size'
+				: `${String(best.width)}×${String(best.height)}`;
+		const frameRate = best?.frameRate === undefined ? '' : ` ${String(best.frameRate)} fps`;
+		const quality = `${size}${frameRate}${best?.hdr === true ? ' HDR' : ''}`;
 		const details = [
+			best?.codecs ?? 'codecs unknown',
 			container,
 			segmentsWrappedInPng ? 'PNG-wrapped' : '',
 			audioRenditions.length > 0 ? 'separate audio' : ''
