@@ -17,7 +17,7 @@ import {
 import type { StreamHostFetch } from '#lib/platform/stream-proxy.ts';
 import { failure, success, type Result } from '#lib/result.ts';
 import type { Seconds } from '#lib/seconds.ts';
-import { decodabilityOf, type MediaSupport } from './decoding.ts';
+import { decodes, type MediaSupport } from './decoding.ts';
 import { playableStream, type PlayableStream } from './playable-stream.ts';
 import type { ProviderHistory } from './provider-history.ts';
 import { decideStream, type PendingProvider } from './stream-choice.ts';
@@ -152,10 +152,10 @@ export class StreamLookup {
 			return;
 		}
 		const { stream } = report;
-		const decodabilities = await Promise.all(
-			stream.variants.map((variant) => decodabilityOf(variant, this.#options.support))
+		const decodable = await Promise.all(
+			stream.variants.map((variant) => decodes(variant, this.#options.support))
 		).catch(() => []);
-		const playable = playableStream(stream, decodabilities);
+		const playable = playableStream(stream, decodable);
 		this.#set(
 			playable === undefined
 				? { name: report.provider, status: 'undecodable' }

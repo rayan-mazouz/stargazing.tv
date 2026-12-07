@@ -23,10 +23,10 @@ to a stream host goes through the stream proxy (`fetchThroughStreamProxy`, a sam
 
 - **Decoding.** Each variant is checked with `MediaSource.isTypeSupported` (every declared codec,
   in fragmented MP4, which hls.js feeds MSE), then `navigator.mediaCapabilities` for the video at
-  its size, frame rate, bitrate and dynamic range. A variant is `smooth`, `supported` (decodes,
-  but not smoothly: software decoding of 4K HEVC) or `unsupported`. A stream keeps its supported
-  variants (the quality menu) and starts at the best smooth one, or the best one if none is
-  smooth, so a cheap device isn't started on a picture it stutters on but can still choose it.
+  its size, frame rate, bitrate and dynamic range. A variant decodes or doesn't; whether it
+  decodes smoothly is left out on purpose (the owner's decision): software decoding counts, the
+  stream starts at the best variant that decodes, and the player never lowers it on its own. A
+  stream keeps every variant that decodes (the quality menu).
   Playlists without `CODECS` (Nebula, Polaris) are assumed H.264 High and AAC-LC.
 - **Early start** (`decideStream`). The best playable stream so far starts once no pending
   provider could beat it: a provider whose site claims 4K could offer 2160p, any other 1080p, and

@@ -7,7 +7,6 @@
 
 import type { Stream, Variant } from '@stargazing/telescope';
 import { seconds, type Seconds } from '#lib/seconds.ts';
-import type { Decodability } from './decoding.ts';
 
 /** A quality of a stream that this device decodes. */
 export interface PlayableVariant {
@@ -19,8 +18,6 @@ export interface PlayableVariant {
 	readonly bandwidth: number | undefined;
 	readonly hdr: boolean;
 	readonly frameRate: number | undefined;
-	/** Whether it decodes smoothly here (see `Decodability`). */
-	readonly smooth: boolean;
 }
 
 /** A caption file the provider serves with its stream, timed to its cut. */
@@ -43,7 +40,10 @@ export interface PlayableStream {
 	readonly playlistUrl: string;
 	/** The variants this device decodes, best first; never empty. */
 	readonly variants: readonly PlayableVariant[];
-	/** The variant to start with: the best smooth one, or the best one if none is smooth. */
+	/**
+	 * The variant to start with: the best one this device decodes, smoothly or not (the player
+	 * never lowers the quality on its own; the user can pick a lower one).
+	 */
 	readonly startVariant: PlayableVariant;
 	readonly duration: Seconds;
 	/** Every segment is a PNG image to unwrap first (Polaris). */
@@ -54,33 +54,29 @@ export interface PlayableStream {
 }
 
 /** `variant` as a playable variant. */
-function playableVariant(variant: Variant, smooth: boolean): PlayableVariant {
+function playableVariant(variant: Variant): PlayableVariant {
 	const { url, width, height, bandwidth, hdr, frameRate } = variant;
-	return { url, width, height, bandwidth, hdr, frameRate, smooth };
+	return { url, width, height, bandwidth, hdr, frameRate };
 }
 
 /**
- * `stream` as a playable stream, given how each of its variants decodes here (in the same
+ * `stream` as a playable stream, given whether each of its variants decodes here (in the same
  * order), or `undefined` when this device decodes none of them.
  */
 export function playableStream(
 	stream: Stream,
-	decodabilities: readonly Decodability[]
+	decodable: readonly boolean[]
 ): PlayableStream | undefined {
-	const variants: PlayableVariant[] = [];
-	for (const [index, variant] of stream.variants.entries()) {
-		const decodability = decodabilities[index] ?? 'unsupported';
-		if (decodability !== 'unsupported') {
-			variants.push(playableVariant(variant, decodability === 'smooth'));
-		}
-	}
+	const variants = stream.variants
+		.filter((_variant, index) => decodable[index] === true)
+		.map(playableVariant);
 	const [best] = variants;
 	if (best === undefined) return undefined;
 	return {
 		provider: stream.provider,
 		playlistUrl: stream.url,
 		variants,
-		startVariant: variants.find((variant) => variant.smooth) ?? best,
+		startVariant: best,
 		duration: seconds(stream.duration),
 		segmentsWrappedInPng: stream.segmentsWrappedInPng,
 		captions: stream.captions,

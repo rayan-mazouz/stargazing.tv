@@ -22,10 +22,10 @@ const media: StreamMedia = {
 	episode: v.parse(episodeNumberSchema, 1)
 };
 
-/** A device that decodes H.264 and AAC, smoothly, and nothing else. */
+/** A device that decodes H.264 and AAC, and nothing else. */
 const device: MediaSupport = {
 	isTypeSupported: (type) => type.includes('avc1') || type.includes('mp4a'),
-	decodingInfo: () => Promise.resolve({ supported: true, smooth: true })
+	decodingInfo: () => Promise.resolve({ supported: true })
 };
 
 const providers: readonly Provider[] = [

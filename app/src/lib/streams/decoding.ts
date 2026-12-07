@@ -1,19 +1,14 @@
 /**
  * Whether this device can decode a stream's variant, from the codecs its playlist declares:
  * `MediaSource.isTypeSupported` for each codec, then `navigator.mediaCapabilities` for the
- * video at its resolution, frame rate, bitrate and dynamic range, which also says whether it
- * decodes smoothly. The checks run through {@link MediaSupport}, so tests replace the browser.
+ * video at its resolution, frame rate, bitrate and dynamic range. A variant that decodes counts,
+ * smoothly or not (software decoding of a large picture still plays): the player starts on the
+ * best one and never lowers the quality on its own. The checks run through {@link MediaSupport},
+ * so tests replace the browser.
  * @module
  */
 
 import type { Variant } from '@stargazing/telescope';
-
-/**
- * How well a variant decodes here: `smooth` (supported and smooth, as `mediaCapabilities` judges
- * it), `supported` (decodes, maybe not smoothly: software decoding of a large picture) or
- * `unsupported`.
- */
-export type Decodability = 'smooth' | 'supported' | 'unsupported';
 
 /** The browser's media checks, as the decoding rules use them. */
 export interface MediaSupport {
@@ -21,13 +16,12 @@ export interface MediaSupport {
 	readonly isTypeSupported: (type: string) => boolean;
 	/**
 	 * `navigator.mediaCapabilities.decodingInfo`; rejects on a configuration the browser refuses.
-	 * `undefined` where the API is missing: `isTypeSupported` alone decides, and every supported
-	 * variant counts as smooth.
+	 * `undefined` where the API is missing: `isTypeSupported` alone decides.
 	 */
 	readonly decodingInfo:
 		| ((
 				configuration: MediaDecodingConfiguration
-		  ) => Promise<Pick<MediaCapabilitiesDecodingInfo, 'supported' | 'smooth'>>)
+		  ) => Promise<Pick<MediaCapabilitiesDecodingInfo, 'supported'>>)
 		| undefined;
 }
 
@@ -75,15 +69,12 @@ export function codecsOf(variant: Pick<Variant, 'codecs'>): readonly string[] {
 	return declared.length > 0 ? declared : UNDECLARED_CODECS;
 }
 
-/** How well `variant` decodes on the device `support` describes. */
-export async function decodabilityOf(
-	variant: Variant,
-	support: MediaSupport
-): Promise<Decodability> {
+/** Whether the device `support` describes decodes `variant`, smoothly or not. */
+export async function decodes(variant: Variant, support: MediaSupport): Promise<boolean> {
 	const codecs = codecsOf(variant);
-	if (!codecs.every((codec) => support.isTypeSupported(mimeTypeOf(codec)))) return 'unsupported';
+	if (!codecs.every((codec) => support.isTypeSupported(mimeTypeOf(codec)))) return false;
 	const video = codecs.find(isVideoCodec);
-	if (video === undefined || support.decodingInfo === undefined) return 'smooth';
+	if (video === undefined || support.decodingInfo === undefined) return true;
 	try {
 		const info = await support.decodingInfo({
 			type: 'media-source',
@@ -96,11 +87,10 @@ export async function decodabilityOf(
 				...(variant.hdr ? { transferFunction: 'pq' } : {})
 			}
 		});
-		if (!info.supported) return 'unsupported';
-		return info.smooth ? 'smooth' : 'supported';
+		return info.supported;
 	} catch {
 		// A configuration the browser can't judge: `isTypeSupported` already accepted each codec.
-		return 'supported';
+		return true;
 	}
 }
 

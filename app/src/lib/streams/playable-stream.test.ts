@@ -14,24 +14,16 @@ describe('playableStream', () => {
 		telescopeVariant(720)
 	]);
 
-	it('keeps the decodable variants and starts with the best smooth one', () => {
-		const result = playableStream(stream, ['supported', 'smooth', 'unsupported']);
-		expect(result?.variants.map((variant) => [variant.height, variant.smooth])).toEqual([
-			[2160, false],
-			[1080, true]
-		]);
+	it('keeps the decodable variants and starts with the best of them', () => {
+		const result = playableStream(stream, [false, true, true]);
+		expect(result?.variants.map((variant) => variant.height)).toEqual([1080, 720]);
 		expect(result?.startVariant.height).toBe(1080);
 		expect(result?.duration).toBe(3600);
-	});
-
-	it('starts with the best variant when none is smooth', () => {
-		expect(
-			playableStream(stream, ['supported', 'supported', 'supported'])?.startVariant.height
-		).toBe(2160);
+		expect(playableStream(stream, [true, true, false])?.startVariant.height).toBe(2160);
 	});
 
 	it('gives nothing when no variant decodes', () => {
-		expect(playableStream(stream, ['unsupported', 'unsupported', 'unsupported'])).toBeUndefined();
+		expect(playableStream(stream, [false, false, false])).toBeUndefined();
 		expect(playableStream(stream, [])).toBeUndefined();
 	});
 });
