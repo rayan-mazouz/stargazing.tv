@@ -8,6 +8,14 @@
  * bundled files and navigates nowhere else (see `docs/architecture/android.md`). WebView
  * debugging follows the build: on in debug builds, off in release builds (Capacitor's default
  * for `android.webContentsDebuggingEnabled`).
+ *
+ * Capacitor's HTTP and cookie plugins are disabled, so they never load: the page could otherwise
+ * call `CapacitorHttp.request` for any URL, method and headers, past the content security policy
+ * and the stream proxy's rules, and the cookie plugin would install a process-wide
+ * `CookieHandler` that sends the WebView's cookies with every native connection. `SystemBars`
+ * stays: it fits the WebView inside the system bars (edge to edge is enforced from Android 15)
+ * and gives the bars' icons the theme's contrast, and its methods only show, hide or restyle the
+ * app's own bars.
  * @module
  */
 
@@ -17,7 +25,11 @@ const config: CapacitorConfig = {
 	appId: 'tv.stargazing.app',
 	appName: 'stargazing.tv',
 	webDir: 'build',
-	server: { androidScheme: 'https', hostname: 'localhost' }
+	server: { androidScheme: 'https', hostname: 'localhost' },
+	plugins: {
+		CapacitorHttp: { disabled: true },
+		CapacitorCookies: { disabled: true }
+	}
 };
 
 export default config;

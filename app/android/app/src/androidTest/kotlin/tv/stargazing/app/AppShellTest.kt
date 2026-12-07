@@ -1,8 +1,9 @@
 /*
  * Instrumented tests of the Android shell, on a device or emulator (`just android-device-test`):
  * the stream proxy answers the page's requests on the app's origin and refuses what its rules
- * refuse, Android's HttpURLConnection sends the playback headers (the JVM's drops Origin), and no
- * cookie handler is left installed. None of them reaches the network.
+ * refuse, Android's HttpURLConnection sends the playback headers (the JVM's drops Origin),
+ * Capacitor's HTTP and cookie plugins never load, and no cookie handler is installed. None of them
+ * reaches the network.
  */
 package tv.stargazing.app
 
@@ -81,6 +82,14 @@ class AppShellTest {
     @Test
     fun otherPathsStillServeTheApp() {
         assertEquals("200", statusOf("fetch('/streams')"))
+    }
+
+    @Test
+    fun capacitorsHttpAndCookiePluginsNeverLoad() {
+        scenario.onActivity {
+            assertNull(it.bridge.getPlugin("CapacitorHttp"))
+            assertNull(it.bridge.getPlugin("CapacitorCookies"))
+        }
     }
 
     @Test

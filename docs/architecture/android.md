@@ -128,10 +128,11 @@ host's status + Content-Type, Content-Length, Content-Range, Accept-Ranges, body
 - The body is streamed: the WebView reads the connection's own stream, and closing it (done or
   cancelled) closes the connection.
 
-**No cookies.** Capacitor's cookie plugin installs a process-wide `CookieHandler` when it loads,
-and Android's `HttpURLConnection` sends that handler's cookies (the WebView's). `MainActivity`
-removes it once the bridge exists, and the proxy refuses to connect (`500`) while any default
-handler is installed, so a change in Capacitor can't silently start sending cookies.
+**No cookies.** Capacitor's cookie plugin would install a process-wide `CookieHandler` when it
+loads, and Android's `HttpURLConnection` sends that handler's cookies (the WebView's). The plugin
+is disabled in `capacitor.config.ts` (`CapacitorCookies.disabled`), so it never loads, and the
+proxy refuses to connect (`500`) while any default handler is installed, so a change in Capacitor
+can't silently start sending cookies.
 
 **Ranges and the WebView.** For an intercepted request with a `Range` header, the WebView assumes
 the body is the whole file: it sizes it with `available()`, refuses a range beyond that size,
@@ -221,6 +222,10 @@ Since the minimum is Android 8.0, which has adaptive icons, there are no legacy 
 - **Capacitor 9** with its App plugin: the validated shell. Its CLI depends on `tar` 7, which
   every 2026 `tar` advisory affects; a pnpm override moves it to `tar` 8 (same `extract` API)
   until the CLI updates (see `pnpm-workspace.yaml`).
+- **Capacitor's HTTP and cookie plugins disabled** (`disabled: true` in `capacitor.config.ts`, not
+  only their `enabled` patches): loaded, `CapacitorHttp.request` would let the page send any
+  request past the content security policy and the proxy's rules. `SystemBars` stays loaded: it
+  keeps the WebView inside the system bars, edge to edge being enforced from Android 15.
 - **Kotlin through the Android Gradle plugin's built-in support** (AGP 9): no Kotlin Gradle plugin
   to add. The template's Firebase (`google-services`) classpath and `core-splashscreen` are
   removed: the app uses neither.
