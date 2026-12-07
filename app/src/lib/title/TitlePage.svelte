@@ -73,7 +73,7 @@ that build them.
 					{#each makers as person (person.id)}
 						<a
 							href={personHref(person.id)}
-							class="inline-flex min-h-touch-target items-center font-medium text-fg hover:underline"
+							class="inline-flex min-h-touch-target min-w-touch-target items-center justify-center font-medium text-fg hover:underline"
 						>
 							{person.name}
 						</a>
