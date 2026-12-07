@@ -1,7 +1,8 @@
 /**
- * Formatting of dates, runtimes and numbers with `Intl`, in the user's own locale (AGENTS.md,
- * Documentation): the interface's words are English, but a French user still reads 7,8 and
- * 1 h 52 min. Calendar dates are formatted as the day they name, whatever the time zone.
+ * Formatting of dates, runtimes, playback times, languages and numbers with `Intl`, in the user's
+ * own locale (AGENTS.md, Documentation): the interface's words are English, but a French user
+ * still reads 7,8 and 1 h 52 min. Calendar dates are formatted as the day they name, whatever the
+ * time zone; language names, being words, are in English.
  * @module
  */
 
@@ -73,4 +74,36 @@ export function yearsBetween(birth: CalendarDate, end: CalendarDate): number {
 	const years = Number(end.slice(0, 4)) - Number(birth.slice(0, 4));
 	// Month and day compare as strings (`MM-DD`): before the birthday, a year is still to come.
 	return end.slice(5) < birth.slice(5) ? years - 1 : years;
+}
+
+const clockFormat = new Intl.DateTimeFormat(LOCALES, { timeStyle: 'short' });
+/** Language names are words of the interface, so they are in its language. */
+const languageNames = new Intl.DisplayNames(['en'], { type: 'language' });
+
+/**
+ * A position or duration in a video, as players write it: "4:05", "1:02:09". Digits only, the
+ * same in every locale; a negative value counts as 0.
+ */
+export function formatPlaybackTime(totalSeconds: number): string {
+	const whole = Math.max(0, Math.floor(totalSeconds));
+	const hours = Math.floor(whole / 3600);
+	const minutes = Math.floor((whole % 3600) / 60);
+	const secondsPart = String(whole % 60).padStart(2, '0');
+	if (hours === 0) return `${String(minutes)}:${secondsPart}`;
+	return `${String(hours)}:${String(minutes).padStart(2, '0')}:${secondsPart}`;
+}
+
+/** The local clock time of `time` (milliseconds since the Unix epoch), such as "9:41 PM". */
+export function formatClockTime(time: number): string {
+	return clockFormat.format(new Date(time));
+}
+
+/** The name of the language `code` (ISO 639-1) in the interface's language, or the code. */
+export function formatLanguage(code: string): string {
+	try {
+		return languageNames.of(code) ?? code;
+	} catch {
+		// A code `Intl` refuses (a provider's own label): shown as it is.
+		return code;
+	}
 }

@@ -7,7 +7,7 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { calendarDateSchema } from '#lib/catalog/calendar-date.ts';
-import { yearsBetween } from './format.ts';
+import { formatPlaybackTime, yearsBetween } from './format.ts';
 
 const date = (text: string) => v.parse(calendarDateSchema, text);
 
@@ -19,5 +19,18 @@ describe('yearsBetween', () => {
 		['2000-02-29', '2001-02-28', 0]
 	])('from %s to %s: %i', (birth, end, expected) => {
 		expect(yearsBetween(date(birth), date(end))).toBe(expected);
+	});
+});
+
+describe('formatPlaybackTime', () => {
+	it.each([
+		[0, '0:00'],
+		[5.9, '0:05'],
+		[245, '4:05'],
+		[3600, '1:00:00'],
+		[3729, '1:02:09'],
+		[-3, '0:00']
+	])('%f s: %s', (value, expected) => {
+		expect(formatPlaybackTime(value)).toBe(expected);
 	});
 });
