@@ -1,7 +1,7 @@
 <!--
 @component
 A series' seasons and episodes: a link to each aired season (the specials last, when shown), and
-the chosen season's episodes, each with its still, number, name, air date, runtime, rating and
+the chosen season's episodes (none when the series' page found no season to open on), each with its still, number, name, air date, runtime, rating and
 synopsis. Choosing another season keeps the scroll position and the focus, so the list changes in
 place.
 -->
@@ -14,7 +14,7 @@ place.
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { seasonHref } from './title-links.ts';
 
-	let { series, season }: { series: SeriesDetails; season: Season } = $props();
+	let { series, season }: { series: SeriesDetails; season: Season | undefined } = $props();
 
 	const seasons = $derived(
 		series.specials === undefined ? series.seasons : [...series.seasons, series.specials]
@@ -30,7 +30,7 @@ place.
 					<a
 						href={seasonHref(series.id, entry.seasonNumber)}
 						data-sveltekit-reset="false"
-						aria-current={entry.seasonNumber === season.seasonNumber ? 'page' : undefined}
+						aria-current={entry.seasonNumber === season?.seasonNumber ? 'page' : undefined}
 						class="flex h-12 items-center rounded-full border border-border bg-surface px-4 text-md font-medium text-fg-2 hover:bg-hover hover:text-fg aria-[current=page]:border-primary aria-[current=page]:bg-primary-subtle aria-[current=page]:text-primary"
 					>
 						{entry.name}
@@ -39,52 +39,54 @@ place.
 			{/each}
 		</ul>
 	</nav>
-	{#if season.overview !== undefined}
+	{#if season?.overview !== undefined}
 		<p class="max-w-prose px-4 text-md text-fg-2 sm:px-8">{season.overview}</p>
 	{/if}
-	<ol class="grid gap-4 px-4 sm:px-8 lg:grid-cols-2">
-		{#each season.episodes as episode (episode.episodeNumber)}
-			<li class="flex gap-4 rounded-xl border border-border bg-surface p-3">
-				<div
-					class="relative aspect-video w-36 shrink-0 overflow-hidden rounded-lg bg-sunken sm:w-48"
-				>
-					<TmdbImage
-						path={episode.stillPath}
-						kind="still"
-						alt=""
-						sizes="(min-width: 40rem) 12rem, 9rem"
-						class="size-full object-cover"
-					/>
-				</div>
-				<div class="flex min-w-0 flex-col gap-1">
-					<h3 class="text-lg leading-snug font-semibold">
-						<span class="text-muted">
-							{m.episode_number({ number: String(episode.episodeNumber) })}
-						</span>
-						{episode.name}
-					</h3>
-					<p class="flex flex-wrap gap-x-2 text-sm text-muted">
-						{#if episode.airDate !== undefined}
-							<span>{formatDate(episode.airDate)}</span>
-						{/if}
-						{#if episode.runtimeMinutes !== undefined}
-							<span aria-hidden="true">·</span>
-							<span>{formatRuntime(episode.runtimeMinutes)}</span>
-						{/if}
-						{#if episode.rating !== undefined}
-							<span aria-hidden="true">·</span>
-							<span class="flex items-center gap-0.5">
-								<StarIcon class="size-3 text-warning" aria-hidden="true" />
-								<span class="sr-only">{m.rating_label()}</span>
-								{formatRating(episode.rating.average)}
+	{#if season !== undefined}
+		<ol class="grid gap-4 px-4 sm:px-8 lg:grid-cols-2">
+			{#each season.episodes as episode (episode.episodeNumber)}
+				<li class="flex gap-4 rounded-xl border border-border bg-surface p-3">
+					<div
+						class="relative aspect-video w-36 shrink-0 overflow-hidden rounded-lg bg-sunken sm:w-48"
+					>
+						<TmdbImage
+							path={episode.stillPath}
+							kind="still"
+							alt=""
+							sizes="(min-width: 40rem) 12rem, 9rem"
+							class="size-full object-cover"
+						/>
+					</div>
+					<div class="flex min-w-0 flex-col gap-1">
+						<h3 class="text-lg leading-snug font-semibold">
+							<span class="text-muted">
+								{m.episode_number({ number: String(episode.episodeNumber) })}
 							</span>
+							{episode.name}
+						</h3>
+						<p class="flex flex-wrap gap-x-2 text-sm text-muted">
+							{#if episode.airDate !== undefined}
+								<span>{formatDate(episode.airDate)}</span>
+							{/if}
+							{#if episode.runtimeMinutes !== undefined}
+								<span aria-hidden="true">·</span>
+								<span>{formatRuntime(episode.runtimeMinutes)}</span>
+							{/if}
+							{#if episode.rating !== undefined}
+								<span aria-hidden="true">·</span>
+								<span class="flex items-center gap-0.5">
+									<StarIcon class="size-3 text-warning" aria-hidden="true" />
+									<span class="sr-only">{m.rating_label()}</span>
+									{formatRating(episode.rating.average)}
+								</span>
+							{/if}
+						</p>
+						{#if episode.overview !== undefined}
+							<p class="line-clamp-3 text-md text-fg-2">{episode.overview}</p>
 						{/if}
-					</p>
-					{#if episode.overview !== undefined}
-						<p class="line-clamp-3 text-md text-fg-2">{episode.overview}</p>
-					{/if}
-				</div>
-			</li>
-		{/each}
-	</ol>
+					</div>
+				</li>
+			{/each}
+		</ol>
+	{/if}
 </section>
