@@ -28,7 +28,7 @@ import { backStep } from './back-step.ts';
 import { FocusKeeper, type FocusPlace } from './focus-keeper.ts';
 import { describeControl, keepsDirection, keepsEscape } from './focused-control.ts';
 import type { GamepadListener } from './gamepad-loop.ts';
-import { PressDeduplication } from './press-deduplication.ts';
+import { PressDeduplication, type Press } from './press-deduplication.ts';
 import {
 	isNavigable,
 	moveFocus,
@@ -164,8 +164,7 @@ export class InputController {
 	readonly #gamepadListener: GamepadListener = {
 		action: (action, time) => {
 			if (this.#takeFirstInput({ kind: 'gamepad', action })) return;
-			if (!this.#presses.accept({ action, source: 'gamepad', time, repeat: false })) return;
-			this.#perform(action, 'gamepad');
+			this.#press({ action, source: 'gamepad', time, repeat: false });
 		},
 		held: (actions) => {
 			this.#presses.setGamepadHeld(actions);
@@ -183,10 +182,11 @@ export class InputController {
 		const taken = this.#takeFirstInput({ kind: 'keys', action });
 		if (action === undefined) return;
 		const handled =
-			!taken &&
-			this.#presses.accept({ action, source: 'keys', time: event.timeStamp, repeat: event.repeat })
-				? this.#perform(action, 'keys', event.key)
-				: true;
+			taken ||
+			this.#press(
+				{ action, source: 'keys', time: event.timeStamp, repeat: event.repeat },
+				event.key
+			);
 		if (!handled) return;
 		// The action is done: nothing else may act on the key (a slider's own arrows, the browser's
 		// scrolling).
@@ -201,6 +201,18 @@ export class InputController {
 		const listener = this.#firstInput;
 		this.#firstInput = undefined;
 		return listener?.(input) ?? false;
+	}
+
+	/**
+	 * Performs a new press, or does what the press a copy repeats did (see `press-deduplication`):
+	 * whether the app did something with it, so the key it came from must do nothing else.
+	 */
+	#press(press: Press, key?: string): boolean {
+		const verdict = this.#presses.accept(press);
+		if (verdict.kind === 'copy') return verdict.originalHandled;
+		const handled = this.#perform(press.action, press.source, key);
+		verdict.settle(handled);
+		return handled;
 	}
 
 	/** Performs `action`; whether it did something, so the key it came from must do nothing else. */

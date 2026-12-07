@@ -54,7 +54,8 @@ On Android, a controller's D-pad and buttons also reach the page as keys (and B 
 Back). `press-deduplication.ts` makes each press one action: a key action and a controller
 action that are the same and arrive within 150 ms, in either order, are one press, and the
 system's key repeats are dropped while the controller holds that direction (it repeats it
-itself). A controller sends the arrows a slider or a menu reads to them as key events; a native
+itself). The copy does what the original did: its key is cancelled when the app acted on the
+original, and left to the browser and the control when it didn't. A controller sends the arrows a slider or a menu reads to them as key events; a native
 radio button, which only moves on a real key, is moved by the controller itself.
 
 ## Spatial navigation
