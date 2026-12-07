@@ -15,6 +15,7 @@ import { app, ipcMain, net, protocol, session, shell, type BrowserWindow } from 
 import { setApplicationMenu } from './application-menu.ts';
 import { headerPolicy, policyFromIndexHtml } from './content-security-policy.ts';
 import { createAppProtocolHandler } from './app-protocol.ts';
+import { createDevelopmentRequestHandler } from './development-stream-proxy.ts';
 import {
 	DEEP_LINK_SCHEME,
 	DeepLinkDelivery,
@@ -31,6 +32,7 @@ import { APP_ORIGIN, APP_SCHEME } from './page-origin.ts';
 import { receivePageMessages } from './page-messages.ts';
 import { lockPermissions } from './permissions.ts';
 import { clearTrailerData, refuseResponseCookies, sendWebsiteReferrer } from './trailers.ts';
+import { proxyStream, type StreamFetch } from './stream-proxy.ts';
 
 /** The in-memory session the stream proxy fetches with: it keeps no cookies, cache or storage. */
 const STREAM_PROXY_PARTITION = 'stream-proxy';
@@ -88,19 +90,37 @@ function builtAppPolicy(root: string): string {
 	return headerPolicy(policy);
 }
 
+/** The stream proxy's fetch: `net.request` on a session that keeps nothing. */
+function streamFetch(): StreamFetch {
+	const streamSession = session.fromPartition(STREAM_PROXY_PARTITION, { cache: false });
+	return createStreamFetch((url, headers) =>
+		net.request(streamRequestOptions(streamSession, url, headers))
+	);
+}
+
 /** Registers the `app` scheme's handler: the bundled app and the stream proxy. */
 function serveBundledApp(): void {
 	const root = join(import.meta.dirname, '../app');
-	const streamSession = session.fromPartition(STREAM_PROXY_PARTITION, { cache: false });
-	filterAppRequests(session.defaultSession);
+	filterAppRequests(session.defaultSession, APP_ORIGIN);
 	protocol.handle(
 		APP_SCHEME,
-		createAppProtocolHandler({
-			root,
-			policy: builtAppPolicy(root),
-			fetchStream: createStreamFetch((url, headers) =>
-				net.request(streamRequestOptions(streamSession, url, headers))
-			)
+		createAppProtocolHandler({ root, policy: builtAppPolicy(root), fetchStream: streamFetch() })
+	);
+}
+
+/**
+ * In `just dev`, serves the stream proxy at `/stream` on the dev server's origin, so the player
+ * plays real streams (`development-stream-proxy.ts`).
+ */
+function serveDevelopmentStreamProxy(origin: string): void {
+	const fetchStream = streamFetch();
+	filterAppRequests(session.defaultSession, origin);
+	protocol.handle(
+		'http',
+		createDevelopmentRequestHandler({
+			developmentOrigin: origin,
+			proxy: (request) => proxyStream(request, fetchStream),
+			passThrough: (request) => net.fetch(request, { bypassCustomProtocolHandlers: true })
 		})
 	);
 }
@@ -145,6 +165,7 @@ function start(): void {
 		lockNavigation(contents, pageOrigin, openExternally);
 	});
 	if (developmentOrigin === undefined) serveBundledApp();
+	else serveDevelopmentStreamProxy(developmentOrigin);
 	openMainWindow();
 }
 

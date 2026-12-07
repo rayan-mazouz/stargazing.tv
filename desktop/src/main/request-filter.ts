@@ -1,5 +1,6 @@
 /**
- * Cancels the requests to the `app` scheme that must never reach its handler:
+ * Cancels the requests to the page's origin (the `app` scheme, or Vite's dev server during
+ * `just dev`) that must never reach the app's files or the stream proxy:
  *
  * - **Other sites' frames.** A frame inside the page (the trailer player, on YouTube's origin)
  *   may otherwise request `app://stargazing/…` URLs, the stream proxy included, even though it
@@ -12,12 +13,11 @@
  */
 
 import type { Session } from 'electron';
-import { APP_ORIGIN, APP_SCHEME } from './page-origin.ts';
 import { STREAM_PROXY_PATH } from './stream-proxy.ts';
 
 /** What the filter needs to know about a request. */
 export interface AppRequest {
-	/** The request's URL, under the `app` scheme. */
+	/** The request's URL, on the page's origin. */
 	readonly url: string;
 	/** The kind of resource (`mainFrame` and `subFrame` for documents). */
 	readonly resourceType: string;
@@ -28,23 +28,23 @@ export interface AppRequest {
 /** The resource types of documents, as Electron names them. */
 const DOCUMENT_TYPES: ReadonlySet<string> = new Set(['mainFrame', 'subFrame']);
 
-/** Whether `request`, to the `app` scheme, is cancelled. */
-export function isRefusedAppRequest(request: AppRequest): boolean {
+/** Whether `request`, to the page's origin `pageOrigin`, is cancelled. */
+export function isRefusedAppRequest(request: AppRequest, pageOrigin: string): boolean {
 	if (DOCUMENT_TYPES.has(request.resourceType) && URL.canParse(request.url)) {
 		if (new URL(request.url).pathname === STREAM_PROXY_PATH) return true;
 	}
 	if (request.resourceType === 'mainFrame') return false;
-	return request.frameOrigin !== undefined && request.frameOrigin !== APP_ORIGIN;
+	return request.frameOrigin !== undefined && request.frameOrigin !== pageOrigin;
 }
 
-/** Applies the filter to every `app` request of `session`. */
-export function filterAppRequests(session: Session): void {
-	session.webRequest.onBeforeRequest({ urls: [`${APP_SCHEME}://*/*`] }, (details, callback) => {
+/** Applies the filter to every request of `session` to the page's origin `pageOrigin`. */
+export function filterAppRequests(session: Session, pageOrigin: string): void {
+	session.webRequest.onBeforeRequest({ urls: [`${pageOrigin}/*`] }, (details, callback) => {
 		const request = {
 			url: details.url,
 			resourceType: details.resourceType,
 			frameOrigin: details.frame?.origin
 		};
-		callback({ cancel: isRefusedAppRequest(request) });
+		callback({ cancel: isRefusedAppRequest(request, pageOrigin) });
 	});
 }
