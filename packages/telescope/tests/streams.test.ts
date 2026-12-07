@@ -70,11 +70,11 @@ async function lookUp(
 	providers: readonly Provider[],
 	playlists: Readonly<Record<string, string | ProviderReply | ProviderFailure>>,
 	hosts: Parameters<typeof fakeStreamHost>[0] = HOSTS,
-	expectedDurationSeconds?: number
+	runtimeSeconds?: number
 ): Promise<Map<string, ProviderReport>> {
 	const options = {
 		fetch: fakeStreamHost(hosts).fetch,
-		...(expectedDurationSeconds === undefined ? {} : { expectedDurationSeconds })
+		...(runtimeSeconds === undefined ? {} : { runtimeSeconds })
 	};
 	const lookup = createStreamLookup(providers, INCEPTION, options, (name) => {
 		const answer = playlists[name];
@@ -159,17 +159,17 @@ describe('stream lookup', () => {
 		});
 	});
 
-	it('tells a placeholder from short content by the expected duration', async () => {
+	it('tells a placeholder from short content by the runtime', async () => {
 		const hosts = {
 			...HOSTS,
 			[`${NEBULA}1080p/playlist.jpg`]: fixtureText('nebula-placeholder.m3u8')
 		};
-		const statusWith = async (expectedDurationSeconds: number): Promise<string | undefined> => {
+		const statusWith = async (runtimeSeconds: number): Promise<string | undefined> => {
 			const reports = await lookUp(
 				[provider('Nebula')],
 				{ Nebula: `${NEBULA}master.m3u8` },
 				hosts,
-				expectedDurationSeconds
+				runtimeSeconds
 			);
 			return reports.get('Nebula')?.status;
 		};
@@ -329,29 +329,43 @@ describe('stream lookup', () => {
 });
 
 describe('findStreams', () => {
-	it("refuses an expected duration that isn't a positive number, before any request", async () => {
+	it("refuses a runtime that isn't a non-negative number, before any request", async () => {
 		const fetch = vi.fn<typeof globalThis.fetch>();
 		vi.stubGlobal('fetch', fetch);
-		for (const expectedDurationSeconds of [0, -60, Number.NaN, Number.POSITIVE_INFINITY]) {
-			await expect(findStreams(INCEPTION, { expectedDurationSeconds })).rejects.toThrow(RangeError);
+		for (const runtimeSeconds of [-60, Number.NaN, Number.POSITIVE_INFINITY]) {
+			await expect(findStreams(INCEPTION, { runtimeSeconds })).rejects.toThrow(RangeError);
 		}
 		expect(fetch).not.toHaveBeenCalled();
 	});
 });
 
 describe('isPlaceholder', () => {
-	it('without an expected duration, takes every stream of 90 s or less for a placeholder', () => {
-		expect(isPlaceholder(60, undefined)).toBe(true);
-		expect(isPlaceholder(90, undefined)).toBe(true);
-		expect(isPlaceholder(90.5, undefined)).toBe(false);
+	it('takes a 2.5-minute trailer for a placeholder of a feature film', () => {
+		expect(isPlaceholder(150, 148 * 60)).toBe(true);
 	});
 
-	it('with one, only a stream of 90 s or less that is under half of it', () => {
+	it('keeps a 3-minute short whose runtime is 3 minutes', () => {
+		expect(isPlaceholder(180, 180)).toBe(false);
+	});
+
+	it('keeps a full movie', () => {
+		expect(isPlaceholder(8820, 148 * 60)).toBe(false);
+	});
+
+	it('with a runtime, needs at most 300 s and under half of the runtime', () => {
+		expect(isPlaceholder(300, 7200)).toBe(true);
+		expect(isPlaceholder(300.5, 7200)).toBe(false);
 		expect(isPlaceholder(60, 121)).toBe(true);
 		expect(isPlaceholder(60, 120)).toBe(false);
-		expect(isPlaceholder(60, 60)).toBe(false);
-		// Far shorter than expected, but longer than any placeholder seen.
-		expect(isPlaceholder(600, 8880)).toBe(false);
+	});
+
+	it('without a runtime (missing or 0), takes only streams of 90 s or less', () => {
+		for (const runtime of [undefined, 0]) {
+			expect(isPlaceholder(60, runtime)).toBe(true);
+			expect(isPlaceholder(90, runtime)).toBe(true);
+			expect(isPlaceholder(90.5, runtime)).toBe(false);
+			expect(isPlaceholder(150, runtime)).toBe(false);
+		}
 	});
 });
 

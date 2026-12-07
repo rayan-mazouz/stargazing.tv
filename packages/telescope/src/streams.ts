@@ -46,39 +46,37 @@ import { verifiedProviders } from './verified-providers.ts';
 export const PROVIDER_TIMEOUT_MS = 8_000;
 
 /**
- * Longest placeholder, in seconds. Nebula answers for some titles it expects
- * but that aren't out with a 60-second video (15 segments of exactly 4 s) of
- * white text on black: "Avengers Doomsday is not out until December 18,
- * 2026" (TMDB 1003596, seen in December 2026). 90 s leaves room for a
- * slightly longer one, and stays far below any feature or episode.
- *
- * Only streams this short can be placeholders. Without
- * `LookupOptions.expectedDurationSeconds`, every one of them is reported
- * `unreleased`, so real content this short (a one-minute anime short or
- * special) is mistaken for a placeholder: pass the expected duration to
- * tell them apart.
+ * Longest placeholder, in seconds, when the title's runtime is known. Some providers answer a
+ * title that isn't out with a short video instead: Nebula with 60 s of white text on black
+ * ("Avengers Doomsday is not out until December 18, 2026", TMDB 1003596, December 2026), others
+ * with a trailer. Five minutes covers both, and stays far below any feature or episode.
  */
-export const PLACEHOLDER_MAX_DURATION = 90;
+export const PLACEHOLDER_MAX_DURATION = 300;
 
 /**
- * With an expected duration, a stream of at most `PLACEHOLDER_MAX_DURATION`
- * is a placeholder only when it is shorter than this share of the expected
- * duration. Real streams run close to their listed runtime: TMDB rounds it to
- * the minute, and a provider's cut may lack a few minutes (credits, another
- * edition), but never half of it. A 60-second placeholder is under half of
- * any runtime of two minutes or more, while a one-minute short listed at one
- * minute stays `available`.
+ * A stream of at most `PLACEHOLDER_MAX_DURATION` is a placeholder only when it is also shorter
+ * than this share of the runtime. Real streams run close to their listed runtime: TMDB rounds it
+ * to the minute, and a provider's cut may lack a few minutes (credits, another edition), but
+ * never half of it. A 2.5-minute trailer is under half of any feature's runtime, while a
+ * three-minute short listed at three minutes stays `available`.
  */
-export const PLACEHOLDER_MAX_SHARE_OF_EXPECTED = 0.5;
+export const PLACEHOLDER_MAX_SHARE_OF_RUNTIME = 0.5;
+
+/**
+ * Longest placeholder, in seconds, when the runtime is unknown (missing on TMDB, or 0). Nothing
+ * tells a trailer from a short film then, so only streams as short as the "not out until …"
+ * videos seen count: real content this short is rare, and a real stream is never hidden for
+ * being a few minutes long.
+ */
+export const PLACEHOLDER_MAX_DURATION_WITHOUT_RUNTIME = 90;
 
 /**
  * What one provider said about the requested movie or episode.
  *
  * - `available`: it has it, and this library can read its stream.
  * - `notFound`: it doesn't have it.
- * - `unreleased`: it answered with a "not out until …" placeholder video
- *   instead of the title (see `PLACEHOLDER_MAX_DURATION` and
- *   `PLACEHOLDER_MAX_SHARE_OF_EXPECTED`).
+ * - `unreleased`: it answered with a placeholder video (a "not out until …"
+ *   clip, or a trailer) instead of the title (see `isPlaceholder`).
  * - `failed`: the provider or its host failed (an error status, a network
  *   error, no answer within `PROVIDER_TIMEOUT_MS`, marked offline by the
  *   site). Usually temporary.
@@ -164,12 +162,11 @@ export interface LookupOptions {
 	/** Stops the lookup: pending requests are aborted and no more reports come. */
 	readonly signal?: AbortSignal;
 	/**
-	 * How long the movie or episode should run, in seconds (its runtime on
-	 * TMDB: for an episode, its own, not the series' usual one). Lets a short
-	 * stream be told apart from a placeholder (see
-	 * `PLACEHOLDER_MAX_SHARE_OF_EXPECTED`). Leave it out when unknown.
+	 * The movie's or episode's runtime on TMDB, in seconds (for an episode, its
+	 * own, not the series' usual one). Tells a placeholder from short content
+	 * (see `isPlaceholder`). Leave it out, or pass TMDB's 0, when unknown.
 	 */
-	readonly expectedDurationSeconds?: number;
+	readonly runtimeSeconds?: number;
 }
 
 /**
@@ -196,9 +193,9 @@ export interface StreamLookup extends AsyncIterable<ProviderReport> {
  * segment) and at most `PROVIDER_TIMEOUT_MS`.
  *
  * @throws RangeError when `media` holds an invalid id or number, or
- *   `expectedDurationSeconds` isn't a positive finite number.
+ *   `runtimeSeconds` isn't a non-negative finite number.
  * @example
- * const lookup = await findStreams({ kind: "movie", tmdbId: 27205 }, { fetch: proxyFetch, expectedDurationSeconds: 148 * 60 });
+ * const lookup = await findStreams({ kind: "movie", tmdbId: 27205 }, { fetch: proxyFetch, runtimeSeconds: 148 * 60 });
  * if (lookup.ok) {
  *   for await (const report of lookup.value) {
  *     if (report.status === "available") console.log(report.provider, report.stream.variants[0]?.height);
@@ -211,11 +208,9 @@ export async function findStreams(
 	options: LookupOptions = {}
 ): Promise<Result<StreamLookup>> {
 	assertValidMedia(media);
-	const expected = options.expectedDurationSeconds;
-	if (expected !== undefined && !(Number.isFinite(expected) && expected > 0)) {
-		throw new RangeError(
-			`expectedDurationSeconds must be a positive number, got ${String(expected)}`
-		);
+	const runtime = options.runtimeSeconds;
+	if (runtime !== undefined && !(Number.isFinite(runtime) && runtime >= 0)) {
+		throw new RangeError(`runtimeSeconds must be a non-negative number, got ${String(runtime)}`);
 	}
 	const listed = await fetchProviders(options.signal);
 	if (!listed.ok) return listed;
@@ -261,7 +256,7 @@ export function createStreamLookup(
 					checkProvider(
 						provider,
 						media,
-						options.expectedDurationSeconds,
+						options.runtimeSeconds,
 						streamHostFetch,
 						controller.signal,
 						requestReply
@@ -286,7 +281,7 @@ export function createStreamLookup(
 async function checkProvider(
 	provider: Provider,
 	media: Media,
-	expectedDuration: number | undefined,
+	runtime: number | undefined,
 	fetch: StreamHostFetch,
 	signal: AbortSignal,
 	requestReply: typeof requestProviderReply
@@ -308,7 +303,7 @@ async function checkProvider(
 	try {
 		const reply = await requestReply(name, media, deadline.signal);
 		const stream = reply.ok
-			? await inspectStream(name, reply.value, expectedDuration, fetch, deadline.signal)
+			? await inspectStream(name, reply.value, runtime, fetch, deadline.signal)
 			: reply;
 		if (deadline.timedOut()) return timedOut;
 		if (!stream.ok) return { provider: name, status: stream.status, reason: stream.reason };
@@ -333,7 +328,7 @@ async function checkProvider(
 async function inspectStream(
 	provider: string,
 	reply: ProviderReply,
-	expectedDuration: number | undefined,
+	runtime: number | undefined,
 	fetch: StreamHostFetch,
 	signal: AbortSignal
 ): Promise<ProviderResult<Stream>> {
@@ -352,7 +347,7 @@ async function inspectStream(
 	const media = parseMediaPlaylist(mediaPlaylist.value, best.url);
 	if (!media.ok) return media;
 	const { duration, firstSegmentUrl, encryption, byteRangeSegments } = media.value;
-	if (isPlaceholder(duration, expectedDuration)) {
+	if (isPlaceholder(duration, runtime)) {
 		const seconds = String(Math.round(duration));
 		return providerFailure('unreleased', `the stream is a ${seconds} s placeholder, not the title`);
 	}
@@ -383,13 +378,16 @@ async function inspectStream(
 }
 
 /**
- * True when a stream of `duration` seconds is a placeholder rather than the
- * title; see `PLACEHOLDER_MAX_DURATION` and `PLACEHOLDER_MAX_SHARE_OF_EXPECTED`.
+ * True when a stream of `duration` seconds is a placeholder rather than the title: with a known
+ * runtime (in seconds), at most `PLACEHOLDER_MAX_DURATION` and under
+ * `PLACEHOLDER_MAX_SHARE_OF_RUNTIME` of it; without one (`undefined` or TMDB's 0), at most
+ * `PLACEHOLDER_MAX_DURATION_WITHOUT_RUNTIME`.
  */
-export function isPlaceholder(duration: number, expectedDuration: number | undefined): boolean {
-	if (duration > PLACEHOLDER_MAX_DURATION) return false;
+export function isPlaceholder(duration: number, runtime: number | undefined): boolean {
+	if (runtime === undefined || runtime === 0) {
+		return duration <= PLACEHOLDER_MAX_DURATION_WITHOUT_RUNTIME;
+	}
 	return (
-		expectedDuration === undefined ||
-		duration < expectedDuration * PLACEHOLDER_MAX_SHARE_OF_EXPECTED
+		duration <= PLACEHOLDER_MAX_DURATION && duration < runtime * PLACEHOLDER_MAX_SHARE_OF_RUNTIME
 	);
 }

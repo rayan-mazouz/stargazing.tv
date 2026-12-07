@@ -18,4 +18,4 @@ Recorded once from the live services in December 2026, then trimmed, and read by
 | `subtitles-breaking-bad-s1e1.json`                                                                               | `GET https://subs2.wing.st/subtitles?type=tv&tmdb=1396&season=1&episode=1`, four entries kept                                                   |
 | `skip-times-*.json`                                                                                              | `GET https://api.theintrodb.org/v2/media` for Breaking Bad S1E1 and Inception                                                                   |
 
-Cut playlists end with `#EXT-X-ENDLIST` and stay longer than `PLACEHOLDER_MAX_DURATION`, except the placeholder.
+Cut playlists end with `#EXT-X-ENDLIST` and stay longer than `PLACEHOLDER_MAX_DURATION_WITHOUT_RUNTIME`, except the placeholder; tests that pass a runtime keep it short enough for them.

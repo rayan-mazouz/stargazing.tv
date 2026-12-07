@@ -45,8 +45,10 @@ export { PLAYBACK_HEADERS, type StreamHostFetch, type StreamHostOptions } from '
 export {
 	compareStreams,
 	findStreams,
+	isPlaceholder,
 	PLACEHOLDER_MAX_DURATION,
-	PLACEHOLDER_MAX_SHARE_OF_EXPECTED,
+	PLACEHOLDER_MAX_DURATION_WITHOUT_RUNTIME,
+	PLACEHOLDER_MAX_SHARE_OF_RUNTIME,
 	PROVIDER_TIMEOUT_MS,
 	type LookupOptions,
 	type ProviderReport,

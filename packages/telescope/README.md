@@ -33,7 +33,7 @@ const media = { kind: 'episode', tmdbId: 1396, season: 1, episode: 1 } as const;
 const lookup = await findStreams(media, {
 	fetch: proxyFetch,
 	signal,
-	expectedDurationSeconds: 58 * 60
+	runtimeSeconds: 58 * 60
 });
 if (lookup.ok) {
 	console.log(lookup.value.providers); // [{ name: "Light", supports4k: true, siteStatus: "ok" }, …]
@@ -56,7 +56,7 @@ const subtitles = await getSubtitles(media, { signal }); // Result<Subtitle[]>
 const skipTimes = await getSkipTimes(media, { signal }); // Result<SkipTimes>, in seconds
 ```
 
-A `Media` is `{ kind: "movie", tmdbId }` or `{ kind: "episode", tmdbId, season, episode }`, numbered as on TMDB (anime included). An invalid id or number, or an `expectedDurationSeconds` that isn't a positive number, throws a `RangeError`; every other failure is a value:
+A `Media` is `{ kind: "movie", tmdbId }` or `{ kind: "episode", tmdbId, season, episode }`, numbered as on TMDB (anime included). An invalid id or number, or a `runtimeSeconds` that isn't a non-negative number, throws a `RangeError`; every other failure is a value:
 
 ```ts
 type Result<Value> = { ok: true; value: Value } | { ok: false; error: TelescopeError };
@@ -130,10 +130,10 @@ Fetch every one of these files like a segment, through the same `StreamHostFetch
 
 ### Placeholders
 
-Some providers answer a title that isn't out with a short "not out until …" video instead (Nebula: 60 s of white text on black, for Avengers: Doomsday before December 18, 2026). Only a stream of at most 90 s (`PLACEHOLDER_MAX_DURATION`) can be one:
+Some providers answer a title that isn't out with a short video instead: a "not out until …" clip (Nebula: 60 s of white text on black, for Avengers: Doomsday before December 18, 2026) or a trailer. `isPlaceholder` decides, from the stream's duration and `runtimeSeconds` (the title's runtime on TMDB; for an episode, its own):
 
-- With `expectedDurationSeconds` (the title's runtime on TMDB; for an episode, its own), such a stream is `unreleased` only when it is also shorter than half of it (`PLACEHOLDER_MAX_SHARE_OF_EXPECTED`): real streams run close to their listed runtime, give or take credits or another edition. A one-minute short listed at one minute stays `available`.
-- Without it, every stream of 90 s or less is `unreleased`, so real content that short (an anime short, a one-minute special) is mistaken for a placeholder. Pass the expected duration whenever it is known.
+- With a runtime, a stream is `unreleased` when it lasts at most 5 minutes (`PLACEHOLDER_MAX_DURATION`) and less than half of the runtime (`PLACEHOLDER_MAX_SHARE_OF_RUNTIME`): real streams run close to their listed runtime. A 2.5-minute trailer of a feature film is `unreleased`; a three-minute short listed at three minutes stays `available`.
+- Without one (left out, or TMDB's 0), only a stream of at most 90 s (`PLACEHOLDER_MAX_DURATION_WITHOUT_RUNTIME`) is, so real short videos are never hidden.
 
 ## Providers
 

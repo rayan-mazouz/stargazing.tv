@@ -49,7 +49,7 @@ import { judgeProviders } from './provider-health.ts';
 interface ReferenceTitle {
 	readonly name: string;
 	readonly media: Media;
-	readonly expectedDurationSeconds: number;
+	readonly runtimeSeconds: number;
 }
 
 /** Titles the providers have carried for years: a movie, a series episode, an anime episode. */
@@ -57,17 +57,17 @@ const REFERENCE_TITLES: readonly ReferenceTitle[] = [
 	{
 		name: 'Inception (movie)',
 		media: { kind: 'movie', tmdbId: 27205 },
-		expectedDurationSeconds: 148 * 60
+		runtimeSeconds: 148 * 60
 	},
 	{
 		name: 'Breaking Bad S1E1 (TV)',
 		media: { kind: 'episode', tmdbId: 1396, season: 1, episode: 1 },
-		expectedDurationSeconds: 58 * 60
+		runtimeSeconds: 58 * 60
 	},
 	{
 		name: 'Frieren S1E1 (anime)',
 		media: { kind: 'episode', tmdbId: 209867, season: 1, episode: 1 },
-		expectedDurationSeconds: 25 * 60
+		runtimeSeconds: 25 * 60
 	}
 ];
 
@@ -77,6 +77,13 @@ interface PlaceholderCandidate {
 	readonly media: Media;
 	readonly releaseDate: string;
 }
+
+/**
+ * The runtime candidates are looked up with. Every candidate is a feature film, whose runtime TMDB
+ * often doesn't list before its release; any feature runs longer than this, so a trailer or a
+ * "not out until …" clip is recognised as a placeholder.
+ */
+const CANDIDATE_RUNTIME_SECONDS = 90 * 60;
 
 /**
  * Announced titles a provider may answer with a "not out until …"
@@ -123,7 +130,7 @@ const listedProviders = listed.ok ? listed.value : [];
 const reportsByTitle = await Promise.all(
 	REFERENCE_TITLES.map(async (title) => ({
 		title,
-		reports: await collectReports(listedProviders, title.media, title.expectedDurationSeconds)
+		reports: await collectReports(listedProviders, title.media, title.runtimeSeconds)
 	}))
 );
 const allReports = reportsByTitle.flatMap(({ reports }) => reports);
@@ -156,9 +163,9 @@ process.exitCode = errors.length > 0 ? 1 : 0;
 async function collectReports(
 	providers: readonly Provider[],
 	media: Media,
-	expectedDurationSeconds?: number
+	runtimeSeconds?: number
 ): Promise<ProviderReport[]> {
-	const options = expectedDurationSeconds === undefined ? {} : { expectedDurationSeconds };
+	const options = runtimeSeconds === undefined ? {} : { runtimeSeconds };
 	const reports: ProviderReport[] = [];
 	for await (const report of createStreamLookup(providers, media, options, requestProviderReply)) {
 		reports.push(report);
@@ -281,7 +288,8 @@ async function checkPlaceholders(providers: readonly Provider[]): Promise<void> 
 	const candidates = PLACEHOLDER_CANDIDATES.filter((candidate) => today < candidate.releaseDate);
 	let recognised = 0;
 	for (const candidate of candidates) {
-		for (const report of await collectReports(providers, candidate.media)) {
+		const reports = await collectReports(providers, candidate.media, CANDIDATE_RUNTIME_SECONDS);
+		for (const report of reports) {
 			if (report.status === 'unreleased') recognised++;
 			if (report.status === 'available') {
 				const seconds = String(Math.round(report.stream.duration));
