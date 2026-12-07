@@ -37,6 +37,15 @@ describe('detectSegmentFormat', () => {
 		}
 	});
 
+	it('recognises an init segment without its ftyp, starting with moov', () => {
+		// Nebula's ftyp box is the first 28 bytes.
+		const bytes = fixtureBytes('nebula-init.mp4').subarray(28);
+		expect(detectSegmentFormat(bytes)).toStrictEqual({
+			ok: true,
+			value: { container: 'fragmentedMp4', wrappedInPng: false, data: bytes }
+		});
+	});
+
 	it("recognises Polaris's MPEG-TS wrapped in PNG, and gives its data from the tsDa chunk", () => {
 		const format = detectSegmentFormat(fixtureBytes('polaris-segment-head.bin'));
 		expect(format).toMatchObject({ ok: true, value: { container: 'mpegTs', wrappedInPng: true } });

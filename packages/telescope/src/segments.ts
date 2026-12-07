@@ -18,8 +18,8 @@ export const MEDIA_HEAD_LENGTH = 8 * 1024;
 /** PNG chunk that Polaris hides its MPEG-TS data in. */
 const WRAPPED_SEGMENT_CHUNK = 'tsDa';
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-/** Boxes an fMP4 media or init segment may start with. */
-const MP4_FIRST_BOXES = new Set(['ftyp', 'styp', 'moof', 'sidx', 'emsg', 'prft']);
+/** Boxes an fMP4 media or init segment may start with (`ftyp` is optional before `moov`). */
+const MP4_FIRST_BOXES = new Set(['ftyp', 'moov', 'styp', 'moof', 'sidx', 'emsg', 'prft']);
 const MPEG_TS_SYNC_BYTE = 0x47;
 const MPEG_TS_PACKET_LENGTH = 188;
 
