@@ -8,8 +8,8 @@
  *   text field, a slider, a menu), or focuses the page's first element when nothing has focus;
  * - `select` activates the focused element where the browser doesn't (a controller's button, a
  *   switch, a native select);
- * - `back` closes the open dialog or menu, then lets a handler close what it has open (a title's
- *   preview), then goes back in history.
+ * - `back` closes the open dialog or menu (leaving Escape untouched to it), then lets a handler
+ *   close what it has open (a title's preview), then goes back in history (see `back-step`).
  *
  * Focus is never lost meanwhile (see `focus-keeper`). The first input of the session is reported
  * to one listener, which may take it (the screen-border setup on a TV).
@@ -24,6 +24,7 @@ import {
 	type InputAction,
 	type InputSource
 } from './actions.ts';
+import { backStep } from './back-step.ts';
 import { FocusKeeper, type FocusPlace } from './focus-keeper.ts';
 import { describeControl, keepsDirection, keepsEscape } from './focused-control.ts';
 import type { GamepadListener } from './gamepad-loop.ts';
@@ -204,10 +205,18 @@ export class InputController {
 
 	/** Performs `action`; whether it did something, so the key it came from must do nothing else. */
 	#perform(action: InputAction, source: InputSource, key?: string): boolean {
-		if (action === 'back' && this.#closeLayer(source, key)) return true;
-		if (action === 'back' && key === 'Escape') {
+		if (action === 'back') {
 			const active = document.activeElement;
-			if (active !== null && keepsEscape(describeControl(active))) return false;
+			const step = backStep({
+				layerOpen: document.querySelector(OPEN_LAYER) !== null,
+				escapeKey: key === 'Escape',
+				controlKeepsEscape: active !== null && keepsEscape(describeControl(active))
+			});
+			if (step === 'leaveKey') return false;
+			if (step === 'closeLayer') {
+				sendKey(active ?? document.body, 'Escape');
+				return true;
+			}
 		}
 		const handlers = this.#handlers.get(action) ?? [];
 		if (handlers.toReversed().some((handler) => handler())) return true;
@@ -228,17 +237,6 @@ export class InputController {
 				return unknownAction;
 			}
 		}
-	}
-
-	/**
-	 * Closes the open dialog or menu, if there is one. Escape closes it by itself; any other Back
-	 * sends it the Escape it closes on.
-	 */
-	#closeLayer(source: InputSource, key: string | undefined): boolean {
-		if (document.querySelector(OPEN_LAYER) === null) return false;
-		if (source === 'keys' && key === 'Escape') return false;
-		sendKey(document.activeElement ?? document.body, 'Escape');
-		return true;
 	}
 
 	#move(direction: Direction, source: InputSource): boolean {
