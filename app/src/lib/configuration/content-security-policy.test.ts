@@ -24,16 +24,21 @@ describe('contentSecurityPolicyDirectives', () => {
 	it('allows exactly the production origins', () => {
 		expect(contentSecurityPolicyDirectives(production)).toEqual({
 			'default-src': ['none'],
-			'script-src': ['self'],
+			'script-src': ['self', 'wasm-unsafe-eval'],
 			'style-src': ['self'],
 			'style-src-attr': ['unsafe-hashes', 'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='],
 			'connect-src': [
 				'self',
 				'https://api.themoviedb.org',
+				'https://api2.wing.st',
+				'https://subs2.wing.st',
+				'https://api.theintrodb.org',
 				'https://api.stargazing.tv',
 				'wss://api.stargazing.tv'
 			],
 			'img-src': ['self', 'https://image.tmdb.org'],
+			'media-src': ['self', 'blob:'],
+			'worker-src': ['self'],
 			'font-src': ['self'],
 			'frame-src': ['https://www.youtube-nocookie.com'],
 			'object-src': ['none'],
@@ -46,6 +51,9 @@ describe('contentSecurityPolicyDirectives', () => {
 		expect(contentSecurityPolicyDirectives(local)['connect-src']).toEqual([
 			'self',
 			'https://api.themoviedb.org',
+			'https://api2.wing.st',
+			'https://subs2.wing.st',
+			'https://api.theintrodb.org',
 			'http://localhost:8787',
 			'ws://localhost:8787'
 		]);

@@ -1,0 +1,535 @@
+/**
+ * The player state class: the one interface everything that drives the player goes through (the
+ * controls, keys, the Media Session, solo playback and, later, watch together). It owns the
+ * `<video>` element (which lives in the root layout, so picture-in-picture outlives the player's
+ * page) and the playback engine; nothing else touches either.
+ *
+ * It exposes the playback state (position, duration, paused, buffering, ended, speed, volume, the
+ * qualities and audio tracks, the providers and the stream playing, skip times and subtitle
+ * files), commands (`open`, `play`, `pause`, `seek`, …, `close`) and events. Opening a movie or
+ * episode looks its streams up (with the skip times and the subtitle list alongside), starts the
+ * best stream as soon as the early-start rule allows, and moves to the next provider when one
+ * fails to play. A pause the player didn't command (`pausedBySystem`) is told apart from the
+ * user's. Closing releases everything: the lookup, the engine and its media source, the wake
+ * lock.
+ * @module
+ */
+
+import { createContext } from 'svelte';
+import { finiteSeconds, seconds, type Seconds } from '#lib/seconds.ts';
+import type { PlayableStream, PlayableVariant } from '#lib/streams/playable-stream.ts';
+import { NO_SKIP_SEGMENTS, type SkipSegments } from '#lib/streams/skip-times.ts';
+import type { ProviderState } from '#lib/streams/stream-lookup.ts';
+import type { StreamMedia } from '#lib/streams/stream-media.ts';
+import type { StreamsError } from '#lib/streams/streams-error.ts';
+import {
+	subtitleSources,
+	type ListedSubtitle,
+	type SubtitleSource
+} from '#lib/streams/subtitle-sources.ts';
+import { PauseTracker } from './pause-tracker.ts';
+import type { AudioTrack, EngineEvent } from './playback-engine.ts';
+import { NORMAL_SPEED, type PlaybackSpeed } from './playback-speed.ts';
+import type { PlayerServices, PlayerVideo } from './player-services.ts';
+import { createPlayerSession, EventListeners, type PlayerSession } from './player-session.ts';
+import { clampPosition } from './seeking.ts';
+
+/**
+ * Where the player stands: nothing open (`idle`), looking for a stream (`loading`), a stream
+ * attached (`playing`, whether paused, buffering or ended), or nothing to play (`failed`, with
+ * `error`).
+ */
+export type PlayerStatus = 'idle' | 'loading' | 'playing' | 'failed';
+
+/** What to play. */
+export interface OpenOptions {
+	readonly media: StreamMedia;
+	/** Its runtime on TMDB, which tells a placeholder from short content. */
+	readonly runtime: Seconds | undefined;
+	/** Where to start (see `resumePosition`). */
+	readonly startPosition: Seconds;
+}
+
+/** Why a stream started: the first of a video, the next after one failed, or the user's pick. */
+export type StreamStartReason = 'first' | 'fallback' | 'chosen';
+
+/** What happens in the player, for those who react to it. */
+export type PlayerEvent =
+	/** The system paused the video (see `pausedBySystem`). */
+	| { readonly type: 'pausedBySystem' }
+	/** The video played to its end. */
+	| { readonly type: 'ended' }
+	/** A provider's stream started; after a `fallback`, sync with a room may be off. */
+	| {
+			readonly type: 'streamStarted';
+			readonly provider: string;
+			readonly reason: StreamStartReason;
+	  }
+	/** Nothing can play; `error` says why. */
+	| { readonly type: 'failed'; readonly error: StreamsError };
+
+/** Loads the app's services, with telescope and hls.js, on first use. */
+async function loadPlayerServices(): Promise<PlayerServices> {
+	const { createPlayerServices } = await import('./player-services.ts');
+	return createPlayerServices();
+}
+
+/** The player's state and commands. Create one per app, in the root layout. */
+export class PlayerState {
+	#status = $state<PlayerStatus>('idle');
+	#error = $state.raw<StreamsError | undefined>();
+	#media = $state.raw<StreamMedia | undefined>();
+	#position = $state(seconds(0));
+	#duration = $state<Seconds | undefined>();
+	#paused = $state(true);
+	#buffering = $state(false);
+	#ended = $state(false);
+	#pausedBySystem = $state(false);
+	#speed = $state<PlaybackSpeed>(NORMAL_SPEED);
+	#volume = $state(1);
+	#muted = $state(false);
+	#stream = $state.raw<PlayableStream | undefined>();
+	#providers = $state.raw<readonly ProviderState[]>([]);
+	#qualities = $state.raw<readonly PlayableVariant[]>([]);
+	#quality = $state.raw<PlayableVariant | undefined>();
+	#audioTracks = $state.raw<readonly AudioTrack[]>([]);
+	#audioTrack = $state<number | undefined>();
+	#skipSegments = $state.raw<SkipSegments>(NO_SKIP_SEGMENTS);
+	#listedSubtitles = $state.raw<readonly ListedSubtitle[]>([]);
+	readonly #subtitles = $derived(
+		subtitleSources(this.#stream?.captions ?? [], this.#listedSubtitles)
+	);
+
+	readonly #loadServices: () => Promise<PlayerServices>;
+	#services: Promise<PlayerServices> | undefined;
+	#video: PlayerVideo | undefined;
+	#session: PlayerSession | undefined;
+	readonly #pauses = new PauseTracker();
+	/** Set while the engine replaces the source, whose events are no pauses. */
+	#replacingSource = false;
+	#releaseWakeLock: (() => void) | undefined;
+	readonly #listeners = new EventListeners<PlayerEvent>();
+
+	/** `loadServices` replaces the app's services in tests. */
+	constructor(loadServices: () => Promise<PlayerServices> = loadPlayerServices) {
+		this.#loadServices = loadServices;
+	}
+
+	get status(): PlayerStatus {
+		return this.#status;
+	}
+	/** Why nothing plays, when `status` is `failed`. */
+	get error(): StreamsError | undefined {
+		return this.#error;
+	}
+	/** The movie or episode open. */
+	get media(): StreamMedia | undefined {
+		return this.#media;
+	}
+	get position(): Seconds {
+		return this.#position;
+	}
+	/** `undefined` until the stream's metadata arrived. */
+	get duration(): Seconds | undefined {
+		return this.#duration;
+	}
+	get paused(): boolean {
+		return this.#paused;
+	}
+	/** Waiting for data: show that it loads. */
+	get buffering(): boolean {
+		return this.#buffering;
+	}
+	get ended(): boolean {
+		return this.#ended;
+	}
+	/**
+	 * Paused by the system, not by a command (Android taking the audio focus, headphones unplugged,
+	 * the picture-in-picture window closed), until the next play.
+	 */
+	get pausedBySystem(): boolean {
+		return this.#pausedBySystem;
+	}
+	get speed(): PlaybackSpeed {
+		return this.#speed;
+	}
+	/** From 0 to 1. */
+	get volume(): number {
+		return this.#volume;
+	}
+	get muted(): boolean {
+		return this.#muted;
+	}
+	/** The stream playing (its `provider` names the provider). */
+	get stream(): PlayableStream | undefined {
+		return this.#stream;
+	}
+	/** Every provider asked, with its state: the provider menu. */
+	get providers(): readonly ProviderState[] {
+		return this.#providers;
+	}
+	/** The qualities the playing stream offers here, best first: the quality menu. */
+	get qualities(): readonly PlayableVariant[] {
+		return this.#qualities;
+	}
+	get quality(): PlayableVariant | undefined {
+		return this.#quality;
+	}
+	get audioTracks(): readonly AudioTrack[] {
+		return this.#audioTracks;
+	}
+	get audioTrack(): number | undefined {
+		return this.#audioTrack;
+	}
+	/** The intro, recap and outro, once known (empty lists until then, or when unknown). */
+	get skipSegments(): SkipSegments {
+		return this.#skipSegments;
+	}
+	/** The subtitle files offered: the provider's captions first, then the service's. */
+	get subtitles(): readonly SubtitleSource[] {
+		return this.#subtitles;
+	}
+
+	/** Calls `listener` with each event. Returns the function that stops. */
+	onEvent(listener: (event: PlayerEvent) => void): () => void {
+		return this.#listeners.add(listener);
+	}
+
+	/**
+	 * Gives the player its `<video>` element: a Svelte attachment for the root layout's element.
+	 * Detaching it closes the player.
+	 */
+	attach(video: PlayerVideo): () => void {
+		this.#video = video;
+		video.volume = this.#volume;
+		video.muted = this.#muted;
+		const handlers: Readonly<Record<string, () => void>> = {
+			timeupdate: () => {
+				this.#position = finiteSeconds(video.currentTime) ?? seconds(0);
+			},
+			durationchange: () => {
+				// A live stream's `Infinity` has no duration to show.
+				this.#duration = finiteSeconds(video.duration);
+			},
+			play: () => {
+				this.#paused = false;
+				this.#ended = false;
+				this.#pausedBySystem = false;
+			},
+			pause: () => {
+				this.#onPause(video);
+			},
+			playing: () => {
+				this.#buffering = false;
+				this.#replacingSource = false;
+				this.#holdWakeLock();
+			},
+			waiting: () => {
+				this.#buffering = true;
+			},
+			seeking: () => {
+				this.#buffering = true;
+			},
+			seeked: () => {
+				this.#buffering = false;
+			},
+			canplay: () => {
+				this.#buffering = false;
+				this.#replacingSource = false;
+			},
+			ended: () => {
+				this.#ended = true;
+				this.#paused = true;
+				this.#releaseWakeLockNow();
+				if (this.#session !== undefined) this.#emit({ type: 'ended' });
+			},
+			volumechange: () => {
+				this.#volume = video.volume;
+				this.#muted = video.muted;
+			},
+			error: () => {
+				this.#streamFailed();
+			}
+		};
+		for (const [type, handler] of Object.entries(handlers)) video.addEventListener(type, handler);
+		this.#session?.waiting?.();
+		return () => {
+			for (const [type, handler] of Object.entries(handlers)) {
+				video.removeEventListener(type, handler);
+			}
+			this.close();
+			this.#video = undefined;
+		};
+	}
+
+	/**
+	 * Opens `options.media`, closing whatever was open: looks its streams up and plays the best
+	 * one from `options.startPosition`, at normal speed.
+	 */
+	open(options: OpenOptions): void {
+		this.close();
+		const session = createPlayerSession(options.media, options.runtime);
+		this.#session = session;
+		this.#status = 'loading';
+		this.#media = options.media;
+		this.#position = options.startPosition;
+		this.#speed = NORMAL_SPEED;
+		void this.#start(session, options.startPosition);
+	}
+
+	/** Closes the player: stops the lookup and the engine, releases the media and the wake lock. */
+	close(): void {
+		const session = this.#session;
+		if (session === undefined) return;
+		this.#session = undefined;
+		session.controller.abort();
+		session.stopListening?.();
+		session.engine?.destroy();
+		this.#releaseWakeLockNow();
+		this.#pauses.reset();
+		this.#replacingSource = false;
+		this.#status = 'idle';
+		this.#error = undefined;
+		this.#media = undefined;
+		this.#position = seconds(0);
+		this.#duration = undefined;
+		this.#paused = true;
+		this.#buffering = false;
+		this.#ended = false;
+		this.#pausedBySystem = false;
+		this.#stream = undefined;
+		this.#providers = [];
+		this.#qualities = [];
+		this.#quality = undefined;
+		this.#audioTracks = [];
+		this.#audioTrack = undefined;
+		this.#skipSegments = NO_SKIP_SEGMENTS;
+		this.#listedSubtitles = [];
+	}
+
+	/** Plays (or resumes after a pause the system made). */
+	play(): void {
+		const video = this.#video;
+		if (video === undefined || this.#session?.engine === undefined) return;
+		this.#pausedBySystem = false;
+		video.play().catch(() => {
+			// Refused (the source changed meanwhile): the video stays paused, as shown.
+		});
+	}
+
+	/** Pauses. */
+	pause(): void {
+		const video = this.#video;
+		if (video === undefined || video.paused) return;
+		this.#pauses.expectPause();
+		video.pause();
+	}
+
+	/** Plays when paused, pauses when playing. */
+	togglePlay(): void {
+		if (this.#paused) this.play();
+		else this.pause();
+	}
+
+	/** Moves to `position`, kept within the video. */
+	seek(position: number): void {
+		const video = this.#video;
+		if (video === undefined || this.#session?.engine === undefined) return;
+		const target = clampPosition(position, this.#duration);
+		video.currentTime = target;
+		this.#position = target;
+	}
+
+	/** Moves by `delta` seconds (negative: back). */
+	seekBy(delta: number): void {
+		this.seek(this.#position + delta);
+	}
+
+	/** Plays at `speed`, for the current video only. */
+	setSpeed(speed: PlaybackSpeed): void {
+		this.#speed = speed;
+		if (this.#video !== undefined) this.#video.playbackRate = speed;
+	}
+
+	/** Sets the volume, from 0 to 1. */
+	setVolume(volume: number): void {
+		if (this.#video === undefined) return;
+		this.#video.volume = Math.min(1, Math.max(0, volume));
+		if (volume > 0) this.#video.muted = false;
+	}
+
+	setMuted(muted: boolean): void {
+		if (this.#video !== undefined) this.#video.muted = muted;
+	}
+
+	/** Switches to `variant` (one of `qualities`), keeping the position. */
+	setQuality(variant: PlayableVariant): void {
+		this.#session?.engine?.setQuality(variant);
+	}
+
+	/** Switches to the audio track `id` (one of `audioTracks`). */
+	setAudioTrack(id: number): void {
+		this.#session?.engine?.setAudioTrack(id);
+	}
+
+	/** Plays the stream of the provider `name` (a `playable` one of `providers`) from here. */
+	switchProvider(name: string): void {
+		const session = this.#session;
+		const state = this.#providers.find((provider) => provider.name === name);
+		if (session === undefined || state?.status !== 'playable') return;
+		session.failed.delete(name);
+		this.#startStream(session, state.stream, this.#position, 'chosen');
+	}
+
+	/** Looks the streams up and starts the first; skip times and subtitles come alongside. */
+	async #start(session: PlayerSession, startPosition: Seconds): Promise<void> {
+		this.#services ??= this.#loadServices();
+		const services = await this.#services;
+		if (session !== this.#session) return;
+		session.services = services;
+		const { media, controller } = session;
+		void services.fetchSkipSegments(media, controller.signal).then((result) => {
+			if (session === this.#session && result.ok) this.#skipSegments = result.value;
+		});
+		void services.fetchListedSubtitles(media, controller.signal).then((result) => {
+			if (session === this.#session && result.ok) this.#listedSubtitles = result.value;
+		});
+		const source = await services.lookUp(media, session.runtime, controller.signal);
+		if (session !== this.#session) return;
+		if (!source.ok) {
+			this.#fail(source.error);
+			return;
+		}
+		session.source = source.value;
+		this.#providers = source.value.providers;
+		session.stopListening = source.value.subscribe(() => {
+			if (session === this.#session) this.#providers = source.value.providers;
+		});
+		await this.#playNext(session, startPosition, 'first');
+	}
+
+	/** Starts the best stream not yet failed, once the early-start rule allows. */
+	async #playNext(
+		session: PlayerSession,
+		position: Seconds,
+		reason: StreamStartReason
+	): Promise<void> {
+		if (session.source === undefined) return;
+		const picked = await session.source.pick(session.failed);
+		if (session !== this.#session) return;
+		if (!picked.ok) {
+			if (picked.error.kind !== 'aborted') this.#fail(picked.error);
+			return;
+		}
+		this.#startStream(session, picked.value, position, reason);
+	}
+
+	/** Plays `stream` from `position`, replacing the stream playing. */
+	#startStream(
+		session: PlayerSession,
+		stream: PlayableStream,
+		position: Seconds,
+		reason: StreamStartReason
+	): void {
+		const video = this.#video;
+		const services = session.services;
+		if (video === undefined || services === undefined) {
+			session.waiting = () => {
+				session.waiting = undefined;
+				this.#startStream(session, stream, position, reason);
+			};
+			return;
+		}
+		const keepPaused = reason !== 'first' && this.#paused;
+		session.engine?.destroy();
+		this.#pauses.reset();
+		this.#replacingSource = true;
+		this.#stream = stream;
+		this.#qualities = [];
+		this.#quality = undefined;
+		this.#audioTracks = [];
+		this.#audioTrack = undefined;
+		this.#ended = false;
+		this.#position = position;
+		session.engine = services.startEngine(video, stream, position, (event) => {
+			if (session === this.#session) this.#onEngineEvent(stream, event);
+		});
+		video.playbackRate = this.#speed;
+		this.#status = 'playing';
+		this.#emit({ type: 'streamStarted', provider: stream.provider, reason });
+		if (!keepPaused) this.play();
+	}
+
+	#onEngineEvent(stream: PlayableStream, event: EngineEvent): void {
+		if (stream !== this.#stream) return;
+		switch (event.type) {
+			case 'qualities':
+				this.#qualities = event.options.map((option) => option.variant);
+				this.#quality = event.current;
+				return;
+			case 'audioTracks':
+				this.#audioTracks = event.tracks;
+				this.#audioTrack = event.current;
+				return;
+			case 'failed':
+				this.#streamFailed();
+				return;
+			default: {
+				const unhandled: never = event;
+				throw new Error(`Unhandled engine event: ${String(unhandled)}`);
+			}
+		}
+	}
+
+	/** The stream playing can't play: the next provider takes over from the same position. */
+	#streamFailed(): void {
+		const session = this.#session;
+		const stream = this.#stream;
+		if (session === undefined || stream === undefined || session.failed.has(stream.provider)) {
+			return;
+		}
+		session.failed.add(stream.provider);
+		// Tearing the engine down may pause the video: no pause of anyone's.
+		this.#replacingSource = true;
+		session.engine?.destroy();
+		session.engine = undefined;
+		this.#status = 'loading';
+		void this.#playNext(session, this.#position, 'fallback');
+	}
+
+	#onPause(video: PlayerVideo): void {
+		this.#paused = true;
+		this.#releaseWakeLockNow();
+		if (this.#session === undefined) return;
+		const cause = this.#pauses.classify({
+			ended: video.ended,
+			replacingSource: this.#replacingSource
+		});
+		if (cause !== 'uncommanded') return;
+		this.#pausedBySystem = true;
+		this.#emit({ type: 'pausedBySystem' });
+	}
+
+	#fail(error: StreamsError): void {
+		this.#status = 'failed';
+		this.#error = error;
+		this.#emit({ type: 'failed', error });
+	}
+
+	#holdWakeLock(): void {
+		const services = this.#session?.services;
+		if (services !== undefined) this.#releaseWakeLock ??= services.keepScreenAwake();
+	}
+
+	#releaseWakeLockNow(): void {
+		this.#releaseWakeLock?.();
+		this.#releaseWakeLock = undefined;
+	}
+
+	#emit(event: PlayerEvent): void {
+		this.#listeners.emit(event);
+	}
+}
+
+/** The app's player, provided by the root layout to every page. */
+export const [getPlayer, setPlayer] = createContext<PlayerState>();

@@ -1,0 +1,169 @@
+/**
+ * The playback engine: hls.js on Media Source Extensions, playing one provider's stream in the
+ * player's `<video>`. Its worker is served from the app's own files (`worker-src 'self'`), every
+ * request goes through the stream proxy (`proxy-loader.ts`), and the built-in subtitle, caption
+ * and DRM handling is off (subtitles are our own overlay). Adaptive switching is off: the engine
+ * starts at the stream's start variant and changes quality only when asked, so it never lowers
+ * the quality on its own. A fatal error it can't recover from is reported once, for the player
+ * to try another provider. Loaded on demand with the player.
+ * @module
+ */
+
+import Hls, { ErrorTypes, Events, FetchLoader, type HlsConfig } from 'hls.js';
+import hlsWorkerUrl from 'hls.js/dist/hls.worker.js?url';
+import { streamProxyUrl } from '#lib/platform/stream-proxy.ts';
+import type { Seconds } from '#lib/seconds.ts';
+import type { PlayableStream, PlayableVariant } from '#lib/streams/playable-stream.ts';
+import { unwrappedSegment } from '#lib/streams/segments.ts';
+import { proxyLoaderClass } from './proxy-loader.ts';
+import { qualityOptions, type QualityOption } from './quality-levels.ts';
+
+/**
+ * How much already-played video stays buffered, in seconds: enough to seek back a little without
+ * refetching, while keeping memory bounded on cheap devices over a long movie.
+ */
+const BACK_BUFFER_SECONDS = 60;
+
+/** An audio track of the stream (Light serves several on some titles: commentaries). */
+export interface AudioTrack {
+	readonly id: number;
+	readonly name: string;
+	/** RFC 5646, when the playlist says. */
+	readonly language: string | undefined;
+}
+
+/** What the engine tells the player. */
+export type EngineEvent =
+	| {
+			readonly type: 'qualities';
+			readonly options: readonly QualityOption[];
+			readonly current: PlayableVariant | undefined;
+	  }
+	| {
+			readonly type: 'audioTracks';
+			readonly tracks: readonly AudioTrack[];
+			readonly current: number | undefined;
+	  }
+	/** The stream can't play (or no longer plays) here: try another provider. */
+	| { readonly type: 'failed'; readonly reason: string };
+
+/** A running engine. */
+export interface PlaybackEngine {
+	/** Switches to `variant`, at the current position. */
+	setQuality(variant: PlayableVariant): void;
+	/** Switches to the audio track `id`. */
+	setAudioTrack(id: number): void;
+	/** Stops loading, releases the media source and every listener. */
+	destroy(): void;
+}
+
+/** The engine's configuration for `stream`, starting at `startPosition`. */
+function configurationFor(stream: PlayableStream, startPosition: Seconds): Partial<HlsConfig> {
+	return {
+		autoStartLoad: false,
+		startPosition,
+		enableWorker: true,
+		workerPath: hlsWorkerUrl,
+		loader: proxyLoaderClass(FetchLoader, {
+			proxyUrl: streamProxyUrl,
+			unwrapSegment: stream.segmentsWrappedInPng ? unwrappedSegment : undefined
+		}),
+		capLevelToPlayerSize: false,
+		capLevelOnFPSDrop: false,
+		backBufferLength: BACK_BUFFER_SECONDS,
+		enableWebVTT: false,
+		enableIMSC1: false,
+		enableCEA708Captions: false,
+		renderTextTracksNatively: false,
+		enableDateRangeMetadataCues: false,
+		enableEmsgMetadataCues: false,
+		enableID3MetadataCues: false,
+		emeEnabled: false
+	};
+}
+
+/**
+ * Starts playing `stream` in `video` from `startPosition`, at its start variant. `listener`
+ * hears of the qualities, the audio tracks and a fatal failure.
+ */
+export function startPlaybackEngine(
+	video: HTMLVideoElement,
+	stream: PlayableStream,
+	startPosition: Seconds,
+	listener: (event: EngineEvent) => void
+): PlaybackEngine {
+	const hls = new Hls(configurationFor(stream, startPosition));
+	let options: readonly QualityOption[] = [];
+	let recoveredMediaError = false;
+	let failed = false;
+
+	const fail = (reason: string): void => {
+		if (failed) return;
+		failed = true;
+		hls.stopLoad();
+		listener({ type: 'failed', reason });
+	};
+	const currentVariant = (): PlayableVariant | undefined =>
+		options.find((option) => option.level === hls.currentLevel)?.variant;
+	const reportAudioTracks = (): void => {
+		listener({
+			type: 'audioTracks',
+			tracks: hls.audioTracks.map(({ id, name, lang }) => ({ id, name, language: lang })),
+			current: hls.audioTrack < 0 ? undefined : hls.audioTrack
+		});
+	};
+
+	hls.on(Events.MANIFEST_PARSED, () => {
+		const levels = hls.levels.map((level) => ({
+			url: level.uri,
+			height: level.height,
+			bitrate: level.bitrate
+		}));
+		options = qualityOptions(levels, stream.variants);
+		const start =
+			options.find((option) => option.variant.url === stream.startVariant.url) ?? options[0];
+		if (start === undefined) {
+			fail('hls.js offers none of the playable variants');
+			return;
+		}
+		// A manual level turns adaptive switching off for good.
+		hls.loadLevel = start.level;
+		hls.startLoad(startPosition);
+		listener({ type: 'qualities', options, current: start.variant });
+	});
+	hls.on(Events.LEVEL_SWITCHED, () => {
+		listener({ type: 'qualities', options, current: currentVariant() });
+	});
+	hls.on(Events.AUDIO_TRACKS_UPDATED, reportAudioTracks);
+	hls.on(Events.AUDIO_TRACK_SWITCHED, reportAudioTracks);
+	hls.on(Events.ERROR, (_event, data) => {
+		if (!data.fatal) return;
+		if (data.type === ErrorTypes.MEDIA_ERROR && !recoveredMediaError) {
+			// A decoding hiccup: hls.js recovers by rebuilding the media source once.
+			recoveredMediaError = true;
+			hls.recoverMediaError();
+			return;
+		}
+		fail(`${data.type}: ${data.details}`);
+	});
+
+	hls.attachMedia(video);
+	hls.loadSource(stream.playlistUrl);
+
+	return {
+		setQuality(variant) {
+			const option = options.find((each) => each.variant.url === variant.url);
+			// Switches now, flushing the buffer; the video keeps its position.
+			if (option !== undefined && !failed) hls.currentLevel = option.level;
+		},
+		setAudioTrack(id) {
+			if (!failed) hls.audioTrack = id;
+		},
+		destroy() {
+			failed = true;
+			// Removes every listener, detaches the media (revoking the media source) and stops
+			// the worker.
+			hls.destroy();
+		}
+	};
+}
