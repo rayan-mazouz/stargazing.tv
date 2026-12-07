@@ -116,7 +116,11 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
 - **Layout.** `PlayerHost` sits at the top of the page's `<main>` on the player's page (the
   picture, then the page's text below), fills the window in cinema mode (`NowPlaying.cinema`,
   the app's frame hiding around it) and on a phone held sideways (a short landscape viewport), and
-  is out of sight, alive, elsewhere. It is always in the dark theme (`data-theme="dark"`), so the
+  is out of sight, alive, elsewhere. Fullscreen is the whole document's (`documentElement`), laid
+  out like cinema mode, never the player's element: `horizon-design`'s sheets, dialogs and
+  tooltips are placed at the end of `<body>`, outside the player, and would stay hidden behind
+  an element in fullscreen. A trailer's fullscreen (its frame's) isn't the player's. Leaving the
+  player's page leaves fullscreen. It is always in the dark theme (`data-theme="dark"`), so the
   picture's surroundings are dark in both themes. Inside that scope, arbitrary CSS uses the raw
   theme variables (`var(--sunken)`): Tailwind's `--color-*` aliases resolve at the root, in the
   page's theme.
@@ -130,7 +134,7 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   (`PlayerScreen.action`; see [Input](input.md)): play and pause and seeking wherever the player
   plays, and on its page, from the picture (or nothing focused), the arrows seek and change the
   volume and `select` brings the controls with the focus on play. On a control, the arrows move
-  focus. `back` leaves cinema mode first, then goes back (closing the player). The keys no action
+  focus. `back` leaves fullscreen, then cinema mode, then goes back (closing the player). The keys no action
   uses reach the player's shortcuts (`#lib/input/player-shortcuts.ts`); Space plays and pauses
   only from the picture, since on a control it presses the control.
 - **Seek bar.** Our own `slider`: the buffered range, the intro, recap and credits, and a preview

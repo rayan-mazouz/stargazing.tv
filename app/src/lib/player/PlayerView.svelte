@@ -74,17 +74,10 @@ countdown, another provider taking over.
 		if (event.pointerType === 'mouse' && nowPlaying.onPlayerPage) screen.input();
 	}}
 />
-<svelte:document
-	onfullscreenchange={() => {
-		screen.fullscreenChanged();
-	}}
-/>
 
 <div
 	class={[
-		'absolute',
-		// Fullscreen, the player fills the screen: its controls keep within the screen border.
-		screen.fullscreen ? 'inset-x-(--screen-border-x) inset-y-(--screen-border-y)' : 'inset-0',
+		'absolute inset-0',
 		!screen.controls.visible && player.status === 'playing' && 'cursor-none'
 	]}
 	{@attach () => screen.attach(host)}
@@ -114,7 +107,7 @@ countdown, another provider taking over.
 			if (!isTouchClick(event)) screen.togglePlay();
 		}}
 		ondblclick={(event) => {
-			if (!isTouchClick(event)) screen.toggleFullscreen();
+			if (!isTouchClick(event)) nowPlaying.toggleFullscreen();
 		}}
 	></button>
 

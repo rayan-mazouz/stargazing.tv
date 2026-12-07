@@ -134,7 +134,6 @@ export class PlayerScreen {
 	previewing = $state(false);
 
 	#host: HTMLElement | undefined;
-	#fullscreen = $state(false);
 	#thumbnails = $state.raw<SeekThumbnails | undefined>();
 	#thumbnailsController: AbortController | undefined;
 	#notice = $state.raw<PlayerNotice | undefined>();
@@ -168,9 +167,6 @@ export class PlayerScreen {
 	/** The movie or episode open. */
 	get item(): WatchItem | undefined {
 		return this.nowPlaying.item;
-	}
-	get fullscreen(): boolean {
-		return this.#fullscreen;
 	}
 	/** The thumbnails of the stream playing, when its provider has them. */
 	get thumbnails(): SeekThumbnails | undefined {
@@ -222,7 +218,7 @@ export class PlayerScreen {
 
 	/**
 	 * Listens to the player and the Media Session while the view shows: the attachment of the
-	 * view's root. `host` holds the picture and the controls, and goes fullscreen.
+	 * view's root. `host` holds the picture and the controls.
 	 */
 	attach = (host: HTMLElement): (() => void) =>
 		// Nothing read here may run the attachment again: tearing it down stops the view.
@@ -289,7 +285,12 @@ export class PlayerScreen {
 				this.player.seekBy(this.seekStep);
 				return true;
 			case 'back':
-				if (!this.nowPlaying.onPlayerPage || !this.nowPlaying.cinema) return false;
+				if (!this.nowPlaying.onPlayerPage) return false;
+				if (this.nowPlaying.fullscreen) {
+					this.nowPlaying.toggleFullscreen();
+					return true;
+				}
+				if (!this.nowPlaying.cinema) return false;
 				this.nowPlaying.cinema = false;
 				return true;
 			case 'menu':
@@ -347,7 +348,7 @@ export class PlayerScreen {
 				this.togglePlay();
 				return;
 			case 'fullscreen':
-				this.toggleFullscreen();
+				this.nowPlaying.toggleFullscreen();
 				return;
 			case 'mute':
 				this.toggleMute();
@@ -390,22 +391,6 @@ export class PlayerScreen {
 	toggleMute(): void {
 		this.player.setMuted(!this.player.muted);
 		this.#rememberVolume();
-	}
-
-	/** The player fills the screen, or comes back. */
-	toggleFullscreen(): void {
-		if (document.fullscreenElement !== null) {
-			document.exitFullscreen().catch(() => undefined);
-		} else {
-			this.#host?.requestFullscreen().catch(() => {
-				// Refused (no fullscreen in this window): the player stays as it is.
-			});
-		}
-	}
-
-	/** The document entered or left fullscreen. */
-	fullscreenChanged(): void {
-		this.#fullscreen = document.fullscreenElement !== null;
 	}
 
 	/** Pressing the time: the next mode, remembered. */

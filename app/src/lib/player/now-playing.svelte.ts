@@ -2,9 +2,11 @@
  * What the player holds open, across pages (AGENTS.md, Player): the root layout tells it of each
  * navigation, and it opens the player's page's movie or episode, keeps it while the video plays
  * in picture-in-picture as the user browses, and closes the player on leaving its page
- * otherwise. Cinema mode (the player filling the window, everything else hidden) is kept here, so
- * the app's frame can hide around it. Light, and in the root layout: the controls and the rest of
- * the player load on demand.
+ * otherwise. Cinema mode (the player filling the window, everything else hidden) and fullscreen
+ * are kept here, so the app's frame can hide around the player. Fullscreen is the whole
+ * document's, laid out like cinema mode: the player's menus and dialogs, which horizon-design
+ * places at the end of `<body>`, then show in fullscreen too. Light, and in the root layout: the
+ * controls and the rest of the player load on demand.
  * @module
  */
 
@@ -20,6 +22,7 @@ export class NowPlaying {
 	#item = $state.raw<WatchItem | undefined>();
 	#onPlayerPage = $state(false);
 	#startPosition = $state<Seconds | undefined>();
+	#fullscreen = $state(false);
 	/** Cinema mode: the player fills the app's window, everything else hidden. */
 	cinema = $state(false);
 
@@ -43,9 +46,32 @@ export class NowPlaying {
 	get active(): boolean {
 		return this.#item !== undefined && (this.#onPlayerPage || this.#player.pictureInPicture);
 	}
-	/** Whether the app's frame hides around the player. */
+	/** Whether the app fills the screen, for the player. */
+	get fullscreen(): boolean {
+		return this.#fullscreen;
+	}
+	/** Whether the app's frame hides around the player: in cinema mode, or fullscreen. */
 	get immersive(): boolean {
-		return this.#onPlayerPage && this.cinema;
+		return this.#onPlayerPage && (this.cinema || this.#fullscreen);
+	}
+
+	/** The player fills the screen, or comes back. */
+	toggleFullscreen(): void {
+		if (this.#fullscreen) {
+			exitFullscreen();
+			return;
+		}
+		document.documentElement.requestFullscreen().catch(() => {
+			// Refused (no fullscreen in this window): the player stays as it is.
+		});
+	}
+
+	/**
+	 * The document entered or left fullscreen. Only the whole document's counts: a trailer's
+	 * player going fullscreen is not the player's.
+	 */
+	fullscreenChanged(): void {
+		this.#fullscreen = document.fullscreenElement === document.documentElement;
 	}
 
 	/**
@@ -56,6 +82,7 @@ export class NowPlaying {
 	navigated(watch: WatchItem | undefined): void {
 		this.#onPlayerPage = watch !== undefined;
 		if (watch === undefined) {
+			if (this.#fullscreen) exitFullscreen();
 			if (this.#player.pictureInPicture) return;
 			this.#player.close();
 			this.#item = undefined;
@@ -78,6 +105,14 @@ export class NowPlaying {
 		this.#startPosition = startPosition > 0 ? startPosition : undefined;
 		this.#player.open({ media: item.media, runtime: item.runtime, startPosition });
 	}
+}
+
+/** Leaves fullscreen, if the document still is. */
+function exitFullscreen(): void {
+	if (document.fullscreenElement === null) return;
+	document.exitFullscreen().catch(() => {
+		// Already left (the system's own gesture won the race): nothing to undo.
+	});
 }
 
 /** The app's {@link NowPlaying}, provided by the root layout. */

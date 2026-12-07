@@ -211,15 +211,17 @@ and fullscreen. Hidden, they can't take the focus.
 				</IconButton>
 				{#if fullscreenAvailable}
 					<IconButton
-						label={screen.fullscreen ? m.player_exit_fullscreen() : m.player_fullscreen()}
+						label={screen.nowPlaying.fullscreen
+							? m.player_exit_fullscreen()
+							: m.player_fullscreen()}
 						variant="ghost"
 						size="lg"
 						class={button}
 						onclick={() => {
-							screen.toggleFullscreen();
+							screen.nowPlaying.toggleFullscreen();
 						}}
 					>
-						{#if screen.fullscreen}<FullscreenExitIcon />{:else}<FullscreenIcon />{/if}
+						{#if screen.nowPlaying.fullscreen}<FullscreenExitIcon />{:else}<FullscreenIcon />{/if}
 					</IconButton>
 				{/if}
 			</div>

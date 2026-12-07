@@ -2,8 +2,8 @@
 @component
 The player's place in the root layout (AGENTS.md, Player): its `<video>` element, attached to the
 player state class once for the app's life, so picture-in-picture outlives the player's page.
-On the player's page it shows at the top of the page (filling the window in cinema mode, and on
-a phone held sideways), with the player's view over it: subtitles and controls, loaded on demand.
+On the player's page it shows at the top of the page (filling the window in cinema mode and
+fullscreen, and on a phone held sideways), with the player's view over it: subtitles and controls, loaded on demand.
 Elsewhere, while picture-in-picture plays, it stays in the page, out of sight; leaving
 picture-in-picture from another page leads back to the player's page.
 -->
@@ -44,6 +44,12 @@ picture-in-picture from another page leads back to the player's page.
 		};
 	}
 </script>
+
+<svelte:document
+	onfullscreenchange={() => {
+		nowPlaying.fullscreenChanged();
+	}}
+/>
 
 <div
 	bind:this={host}
