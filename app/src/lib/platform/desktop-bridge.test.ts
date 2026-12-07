@@ -8,25 +8,29 @@ import { describe, expect, it } from 'vitest';
 import { desktopShell } from './desktop-bridge.ts';
 
 /**
- * A fake desktop bridge whose `send` delivers a link as the preload would, and which counts the
- * trailer messages it was asked to send.
+ * A fake desktop bridge whose `send` delivers a link as the preload would, which counts the
+ * trailer clearings it was asked for and answers them with `clearing`.
  */
-function fakeDesktop(version: unknown = 0): {
+function fakeDesktop(
+	version: unknown = 0,
+	clearing: () => unknown = () => Promise.resolve()
+): {
 	host: object;
 	send: (link: unknown) => void;
 	listening: () => number;
-	trailersClosed: () => number;
+	trailerClearings: () => number;
 } {
 	const listeners = new Set<(link: unknown) => void>();
-	let trailersClosed = 0;
+	let trailerClearings = 0;
 	const bridge = {
 		version,
 		listenToDeepLinks(listener: (link: unknown) => void) {
 			listeners.add(listener);
 			return () => listeners.delete(listener);
 		},
-		trailerClosed() {
-			trailersClosed += 1;
+		clearTrailerData() {
+			trailerClearings += 1;
+			return clearing();
 		}
 	};
 	return {
@@ -35,7 +39,7 @@ function fakeDesktop(version: unknown = 0): {
 			for (const listener of listeners) listener(link);
 		},
 		listening: () => listeners.size,
-		trailersClosed: () => trailersClosed
+		trailerClearings: () => trailerClearings
 	};
 }
 
@@ -93,10 +97,28 @@ describe('listenToDeepLinks', () => {
 	});
 });
 
-describe('trailerClosed', () => {
-	it('tells the shell the trailer dialog closed', () => {
-		const desktop = fakeDesktop();
-		desktopShell(desktop.host)?.trailerClosed();
-		expect(desktop.trailersClosed()).toBe(1);
+describe('clearTrailerData', () => {
+	it('asks the shell to clear the trailer data, and settles once it is done', async () => {
+		const shellClearing = Promise.withResolvers<undefined>();
+		const desktop = fakeDesktop(0, () => shellClearing.promise);
+		let settled = false;
+		const clearing = desktopShell(desktop.host)
+			?.clearTrailerData()
+			.then(() => {
+				settled = true;
+			});
+		await Promise.resolve();
+		expect(desktop.trailerClearings()).toBe(1);
+		expect(settled).toBe(false);
+		shellClearing.resolve(undefined);
+		await clearing;
+		expect(settled).toBe(true);
+	});
+
+	it('settles when the shell fails or hands back something else', async () => {
+		const failing = fakeDesktop(0, () => Promise.reject(new Error('gone')));
+		await expect(desktopShell(failing.host)?.clearTrailerData()).resolves.toBeUndefined();
+		const odd = fakeDesktop(0, () => 'done');
+		await expect(desktopShell(odd.host)?.clearTrailerData()).resolves.toBeUndefined();
 	});
 });

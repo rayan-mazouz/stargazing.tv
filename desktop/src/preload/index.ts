@@ -5,8 +5,8 @@
  *
  * It tells the main process the page is ready for deep links as soon as it loads, validates each
  * link that arrives, and keeps the newest one until the app listens (the app subscribes after it
- * starts, which may be after the link that launched it arrived). It tells the main process when
- * the trailer dialog closes.
+ * starts, which may be after the link that launched it arrived). It asks the main process to
+ * clear the trailer player's data, and waits for it.
  * @module
  */
 
@@ -21,7 +21,7 @@ import {
 	type DeepLink,
 	type DeepLinksReadyMessage
 } from '@stargazing/bridge/deep-link';
-import type { TrailerClosedMessage } from '@stargazing/bridge/trailers';
+import type { ClearTrailerDataMessage } from '@stargazing/bridge/trailers';
 import { contextBridge, ipcRenderer } from 'electron';
 import * as v from 'valibot';
 
@@ -50,9 +50,10 @@ const bridge: DesktopBridge = {
 			listeners.delete(listener);
 		};
 	},
-	trailerClosed() {
-		const message: TrailerClosedMessage = { type: 'trailerClosed', version: BRIDGE_VERSION };
-		ipcRenderer.send(CHANNELS.trailerClosed, message);
+	async clearTrailerData() {
+		const message: ClearTrailerDataMessage = { type: 'clearTrailerData', version: BRIDGE_VERSION };
+		// The main process answers nothing worth reading; a failure there is logged there.
+		await ipcRenderer.invoke(CHANNELS.clearTrailerData, message).catch(() => undefined);
 	}
 };
 

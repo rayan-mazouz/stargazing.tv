@@ -71,11 +71,13 @@ function openExternally(url: string): void {
 	});
 }
 
-/** Clears what the trailer player left in the page's session. */
-function forgetTrailer(): void {
-	clearTrailerData(session.defaultSession).catch((error: unknown) => {
+/** Clears what the trailer player left in the page's session. Never rejects: it logs a failure. */
+async function forgetTrailer(): Promise<void> {
+	try {
+		await clearTrailerData(session.defaultSession);
+	} catch (error: unknown) {
 		logError("could not clear the trailer player's data", error);
-	});
+	}
 }
 
 /** The policy of the built app, which the `app` scheme sends as a header. */
@@ -116,7 +118,7 @@ function openMainWindow(): void {
 		deepLinksReady: () => {
 			deepLinks.pageReady();
 		},
-		trailerClosed: forgetTrailer
+		clearTrailerData: forgetTrailer
 	});
 	contents.on('did-start-navigation', (details) => {
 		if (details.isMainFrame && !details.isSameDocument) deepLinks.pageGone();
@@ -136,7 +138,7 @@ function start(): void {
 	lockPermissions(session.defaultSession);
 	sendWebsiteReferrer(session.defaultSession);
 	// The app may have quit with the trailer dialog open.
-	forgetTrailer();
+	void forgetTrailer();
 	app.on('web-contents-created', (_event, contents) => {
 		// The window's, and any other that should never exist.
 		lockNavigation(contents, pageOrigin, openExternally);

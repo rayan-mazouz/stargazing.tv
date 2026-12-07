@@ -1,15 +1,15 @@
 /**
  * The IPC messages the page sends the main process, received and checked here: each must come
  * from the main frame of our window, showing our page, and match its schema. Anything else is
- * dropped and logged. The page sends two messages: it is ready for deep links, and the trailer
- * dialog closed.
+ * dropped and logged. The page sends two messages: it is ready for deep links, and, waiting for
+ * the answer, clear the trailer player's data.
  * @module
  */
 
 import { CHANNELS } from '@stargazing/bridge/contract';
 import { deepLinksReadyMessageSchema } from '@stargazing/bridge/deep-link';
-import { trailerClosedMessageSchema } from '@stargazing/bridge/trailers';
-import type { IpcMain, IpcMainEvent, WebContents } from 'electron';
+import { clearTrailerDataMessageSchema } from '@stargazing/bridge/trailers';
+import type { IpcMain, IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron';
 import * as v from 'valibot';
 import { logWarning } from './log.ts';
 import { isPageUrl } from './page-origin.ts';
@@ -39,7 +39,7 @@ export function isTrustedSender(
 }
 
 /** The sender of `event`, as {@link isTrustedSender} checks it. */
-function senderOf(event: IpcMainEvent): MessageSender {
+function senderOf(event: IpcMainEvent | IpcMainInvokeEvent): MessageSender {
 	const frame = event.senderFrame;
 	return {
 		contentsId: event.sender.id,
@@ -52,36 +52,37 @@ function senderOf(event: IpcMainEvent): MessageSender {
 export interface PageMessageHandlers {
 	/** The page is ready to receive deep links. */
 	readonly deepLinksReady: () => void;
-	/** The trailer dialog closed. */
-	readonly trailerClosed: () => void;
+	/** Clear the trailer player's data; the page waits until it settles. Never rejects. */
+	readonly clearTrailerData: () => Promise<void>;
 }
 
-/** A listener of one channel. */
-type ChannelListener = (event: IpcMainEvent, message: unknown) => void;
+/** Where a message must come from: the main frame of the web contents `contentsId`, showing `pageOrigin`. */
+interface ExpectedSender {
+	readonly contentsId: number;
+	readonly pageOrigin: string;
+}
 
 /**
- * The listener of `channel`: calls `handle` for a message from the main frame of the web
- * contents `contentsId`, showing `pageOrigin`, that `schema` accepts, and drops anything else.
+ * Whether the message `event` brought on `channel` comes from `expected` and `schema` accepts it.
+ * Logs why when it doesn't.
  */
-function checkedListener(
+function isAccepted(
 	channel: string,
 	schema: v.GenericSchema,
-	contentsId: number,
-	pageOrigin: string,
-	handle: () => void
-): ChannelListener {
-	return (event, message) => {
-		if (!isTrustedSender(senderOf(event), contentsId, pageOrigin)) {
-			logWarning(`dropped a message on ${channel} from an unknown sender`);
-			return;
-		}
-		const result = v.safeParse(schema, message);
-		if (!result.success) {
-			logWarning(`dropped an invalid message on ${channel}: ${result.issues[0].message}`);
-			return;
-		}
-		handle();
-	};
+	expected: ExpectedSender,
+	event: IpcMainEvent | IpcMainInvokeEvent,
+	message: unknown
+): boolean {
+	if (!isTrustedSender(senderOf(event), expected.contentsId, expected.pageOrigin)) {
+		logWarning(`dropped a message on ${channel} from an unknown sender`);
+		return false;
+	}
+	const result = v.safeParse(schema, message);
+	if (!result.success) {
+		logWarning(`dropped an invalid message on ${channel}: ${result.issues[0].message}`);
+		return false;
+	}
+	return true;
 }
 
 /**
@@ -94,30 +95,21 @@ export function receivePageMessages(
 	pageOrigin: string,
 	handlers: PageMessageHandlers
 ): () => void {
-	const listeners: readonly (readonly [string, ChannelListener])[] = [
-		[
-			CHANNELS.deepLinksReady,
-			checkedListener(
-				CHANNELS.deepLinksReady,
-				deepLinksReadyMessageSchema,
-				contents.id,
-				pageOrigin,
-				handlers.deepLinksReady
-			)
-		],
-		[
-			CHANNELS.trailerClosed,
-			checkedListener(
-				CHANNELS.trailerClosed,
-				trailerClosedMessageSchema,
-				contents.id,
-				pageOrigin,
-				handlers.trailerClosed
-			)
-		]
-	];
-	for (const [channel, listener] of listeners) ipc.on(channel, listener);
+	const expected: ExpectedSender = { contentsId: contents.id, pageOrigin };
+	const onDeepLinksReady = (event: IpcMainEvent, message: unknown): void => {
+		if (isAccepted(CHANNELS.deepLinksReady, deepLinksReadyMessageSchema, expected, event, message))
+			handlers.deepLinksReady();
+	};
+	ipc.on(CHANNELS.deepLinksReady, onDeepLinksReady);
+	// A refused message is answered too (with nothing), so the page never waits forever.
+	ipc.handle(CHANNELS.clearTrailerData, async (event, message: unknown) => {
+		if (
+			isAccepted(CHANNELS.clearTrailerData, clearTrailerDataMessageSchema, expected, event, message)
+		)
+			await handlers.clearTrailerData();
+	});
 	return () => {
-		for (const [channel, listener] of listeners) ipc.off(channel, listener);
+		ipc.off(CHANNELS.deepLinksReady, onDeepLinksReady);
+		ipc.removeHandler(CHANNELS.clearTrailerData);
 	};
 }

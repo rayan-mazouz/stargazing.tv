@@ -2,7 +2,8 @@
  * Clears what YouTube's trailer player left in the WebView (AGENTS.md, Privacy): every cookie
  * (the app sets none of its own, and third-party cookies are off, so there should be none) and
  * the WebView storage of YouTube's and Google's sites. The app's own origin is never touched.
- * Called when the trailer dialog closes, and at start in case the app quit with it open.
+ * Called when the trailer dialog opens (before its frame loads) and closes, and at start in case
+ * the app quit with it open.
  */
 package tv.stargazing.app.trailers
 

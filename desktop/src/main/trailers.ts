@@ -2,10 +2,11 @@
  * What the shell does for the trailer player (`AGENTS.md`, Trailers and Privacy). YouTube's
  * embedded player refuses to play without a web origin in the referrer, and a page served from
  * `app://stargazing` has none: the requests to `www.youtube-nocookie.com`, and only those, carry
- * the website's origin as their `Referer`. When the trailer dialog closes (and at start, in case
- * the app quit with it open), the shell clears every cookie of the page's session (the app sets
- * none of its own) and the storage of YouTube's and Google's origins, in every context, so the
- * player leaves nothing behind.
+ * the website's origin as their `Referer`. When the trailer dialog opens (before its frame loads)
+ * and closes, and at start in case the app quit with it open, the shell clears every cookie of the
+ * page's session (the app sets none of its own) and the storage of YouTube's and Google's origins,
+ * in every context, so the player leaves nothing behind. Clearing again on open catches what the
+ * closing player's last requests wrote after the clearing on close.
  * @module
  */
 

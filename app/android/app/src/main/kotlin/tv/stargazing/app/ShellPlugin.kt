@@ -1,7 +1,7 @@
 /*
  * Our own Capacitor plugin, `Shell`: what the app asks of the Android shell
- * (`app/src/lib/platform/android-plugin.ts`). For now, clearing what the trailer player left
- * once its dialog closes. Every method is harmless whatever page calls it.
+ * (`app/src/lib/platform/android-plugin.ts`). For now, clearing what the trailer player left,
+ * when its dialog opens and closes. Every method is harmless whatever page calls it.
  */
 package tv.stargazing.app
 

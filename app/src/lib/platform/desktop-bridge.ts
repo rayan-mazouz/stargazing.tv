@@ -18,8 +18,8 @@ export interface DesktopShell {
 	 * launched the app. Returns the function that stops listening.
 	 */
 	readonly listenToDeepLinks: (listener: (link: DeepLink) => void) => () => void;
-	/** Tells the shell the trailer dialog closed, so it clears what YouTube's player left. */
-	readonly trailerClosed: () => void;
+	/** Asks the shell to clear what YouTube's player left. Settles once done; never rejects. */
+	readonly clearTrailerData: () => Promise<void>;
 }
 
 /** What the bridge's `listenToDeepLinks` hands back: the function that stops listening. */
@@ -46,8 +46,13 @@ export function desktopShell(host: object): DesktopShell | undefined {
 				if (stop.success) stop.output();
 			};
 		},
-		trailerClosed() {
-			bridge.trailerClosed();
+		async clearTrailerData() {
+			try {
+				// A promise of nothing: only that it settled matters.
+				await bridge.clearTrailerData();
+			} catch {
+				// The shell logs its failures, and clears again when the dialog opens or closes next.
+			}
 		}
 	};
 }

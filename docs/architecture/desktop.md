@@ -81,12 +81,15 @@ sandboxed frame (AGENTS.md, Trailers). `trailers.ts`:
   `app://stargazing` doesn't have: the session's `webRequest.onBeforeSendHeaders` replaces the
   `Referer` of every request to `https://www.youtube-nocookie.com/*`, and only those, with
   `https://stargazing.tv/`.
-- **Clean-up.** When the trailer dialog closes, the app calls the bridge's `trailerClosed`; the
-  preload sends `trailers:closed` (`{ type: 'trailerClosed', version: 0 }`), checked like every
-  message. The main process then clears every cookie of the page's session (the app sets none of
-  its own) and the storage of YouTube's and Google's origins in every context
-  (`session.clearData` with `originMatchingMode: 'origin-in-all-contexts'`, so their storage as a
-  frame of the app goes too). It does the same at start, in case the app quit with the dialog
+- **Clean-up.** When the trailer dialog opens, and again once it closes, the app calls the
+  bridge's `clearTrailerData`; the preload asks `trailers:clear`
+  (`{ type: 'clearTrailerData', version: 0 }`, `ipcRenderer.invoke`), checked like every message,
+  and the main process answers once it has cleared every cookie of the page's session (the app
+  sets none of its own) and the storage of YouTube's and Google's origins in every context
+  (`session.clearData` with `originMatchingMode: 'origin-in-all-contexts'`, so their
+  storage as a frame of the app goes too). The dialog renders the frame only after the clearing
+  on open settled, which also catches what a closing player's last requests wrote after the
+  clearing on close. The shell does the same at start, in case the app quit with the dialog
   open. The app's own origin is never in the list, so the library is never touched.
 - The request filter above doesn't apply to the frame's own requests: it cancels only requests
   to the `app` scheme.
@@ -127,7 +130,7 @@ it can't pass for a Chromium switch; macOS and Linux get it from the package.
 
 The main process holds the newest link until the page says it is ready, and the preload holds it
 until the app listens. The bridge (`window.stargazingDesktop`: its version, `listenToDeepLinks`
-and `trailerClosed`) is validated by the app as any input, and every link again
+and `clearTrailerData`) is validated by the app as any input, and every link again
 (`app/src/lib/platform/desktop-bridge.ts`); a missing or invalid bridge means the app isn't in the
 desktop shell. The app opens `/together/{code}` exactly as for Android's invite links
 (`open-room-page.ts`); the room page comes with watch together (M10), and until then the app stays
