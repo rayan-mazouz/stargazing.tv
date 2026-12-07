@@ -54,8 +54,10 @@ function redirectTo(location: string): HostAnswer {
 describe('isAllowedStreamUrl', () => {
 	it.each([
 		'https://cdn.example.com/a.m3u8',
-		'https://a.b.example.co.uk:8443/path/seg-1.ts?token=x#y',
-		'https://cdn.example.com./a.m3u8'
+		'https://a.b.example.co.uk:8443/path/seg-1.ts?token=a%2Fb&x=1',
+		'https://cdn.example.com./a.m3u8',
+		'HTTPS://CDN.Example.COM/a.m3u8',
+		'https://xn--bcher-kva.example/a.m3u8'
 	])('allows %s', (url) => {
 		expect(isAllowedStreamUrl(url)).toBe(true);
 	});
@@ -70,7 +72,25 @@ describe('isAllowedStreamUrl', () => {
 		['https://localhost/a', 'localhost'],
 		['https://stream.localhost/a', 'a localhost subdomain'],
 		['https://intranet/a', 'a single-label host'],
+		['https://[::1]:443/a', 'an IPv6 address with a port'],
+		['https://127.1/a', 'a shortened IPv4 address'],
+		['https://example.1a/a', 'a last label starting with a digit'],
+		['https://under_score.example.com/a', 'an underscore'],
+		['https://ex..ample.com/a', 'an empty label'],
+		['https://cdn.example.com../a', 'two final dots'],
+		['https://bücher.example/a', 'a host that is not ASCII'],
+		['https://cdn%2Eexample.com/a', 'an escaped host'],
+		['https://cdn.example.com:0/a', 'port 0'],
+		['https://cdn.example.com:65536/a', 'a port above 65535'],
+		['https://cdn.example.com:/a', 'an empty port'],
 		['https://user:secret@cdn.example.com/a', 'credentials'],
+		['https://@cdn.example.com/a', 'empty credentials'],
+		['https://cdn.example.com/a.m3u8#x', 'a fragment'],
+		['https://cdn.example.com/a b.m3u8', 'a space'],
+		['https://cdn.example.com/a\r\nX: 1', 'a line break'],
+		['https://cdn.example.com/a|b', 'a character URLs exclude'],
+		['https://cdn.example.com/a%ZZ', 'a broken escape'],
+		['https:cdn.example.com/a', 'no authority'],
 		['not a url', 'no URL at all'],
 		[`https://cdn.example.com/${'a'.repeat(8200)}`, 'an overlong URL']
 	])('refuses %s (%s)', (url) => {
@@ -289,11 +309,22 @@ describe('proxyStream', () => {
 		expect(response.status).toBe(502);
 	});
 
+	it('resolves a query-only redirect against the file it came from', async () => {
+		const answers = [redirectTo('?token=2'), new Response('#EXTM3U')];
+		const host = fakeHost(() => answers.shift() ?? new Response(null, { status: 500 }));
+		await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+		expect(host.calls.map(({ url }) => url)).toEqual([PLAYLIST, `${PLAYLIST}?token=2`]);
+	});
+
 	it.each([
 		['http://cdn.example.com/a.m3u8', 'plain HTTP'],
 		['https://192.168.1.1/a.m3u8', 'an IP address'],
-		['https://localhost/a.m3u8', 'localhost']
-	])('refuses a redirect to %s (%s) with 502', async (location) => {
+		['https://localhost/a.m3u8', 'localhost'],
+		['', 'nowhere'],
+		['https:a.m3u8', 'a scheme without an authority'],
+		['/a b.m3u8', 'a space'],
+		['//cdn.example.com:70000/a.m3u8', 'an invalid port']
+	])('refuses a redirect to %j (%s) with 502', async (location) => {
 		const host = fakeHost(() => redirectTo(location));
 		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
 		expect(response.status).toBe(502);

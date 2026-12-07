@@ -34,8 +34,11 @@ Stream hosts serve files only to requests carrying telescope's playback headers
 fetches the file (`stream-proxy.ts`):
 
 - `GET` only (405). The query holds `url` alone, once (400 otherwise): the page never chooses a
-  header. `url` is `https:`, without credentials, at most 8 KiB, on a dotted domain name: no IP
-  address (in any notation `URL` normalizes), no `localhost`.
+  header. `url` is `https:`, at most 8 KiB, written with URL characters only (no space, line
+  break, non-ASCII character or broken escape: a malformed URL is refused, never repaired), without
+  credentials or a fragment, on a public domain name (dotted labels of letters, digits and inner
+  hyphens, the last starting with a letter: no IP address in any notation, no `localhost`) and
+  an optional port from 1 to 65535.
 - Sent: telescope's playback headers, imported from `@stargazing/telescope` (so they can't
   drift), and `Range` if the page sent one single byte range (`bytes=a-b`, `a-`, `-n`); nothing
   else. Fetched with `net.request` on an in-memory session (no cookies, cache or storage),
@@ -43,7 +46,8 @@ fetches the file (`stream-proxy.ts`):
   with telescope's `Origin` a host that sends no CORS headers fails, and its `redirect: 'manual'`
   rejects instead of returning the redirect. `net.request` makes a no-CORS request with exactly
   these headers and reports each redirect unfollowed.
-- Redirects are followed by the proxy (at most 5): each target is checked by the same URL rule,
+- Redirects are followed by the proxy (at most 5): each target (a reference with a scheme as it
+  is, any other resolved against the file it came from) is checked by the same URL rule,
   then asked as a new request with the same headers (Chromium's own redirect would send
   `Origin: null` to another origin). A refused one is a 502, as is a host that can't be reached.
 - Releasing requests: Electron never aborts the `request.signal` `protocol.handle` gives, so a

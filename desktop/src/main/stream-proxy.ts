@@ -6,7 +6,8 @@
  * so the content security policy allows no stream host.
  *
  * The rules (`AGENTS.md`, Streams): only `GET`, with an optional single `Range`; the query holds
- * `url` alone, an `https:` URL whose host is a domain name, never an IP address; the page never
+ * `url` alone, an `https:` URL whose host is a public domain name, never an IP address, written
+ * with URL characters only (no repair of a malformed one); the page never
  * chooses a header: the proxy sends telescope's playback headers and the range, nothing else;
  * no cookies or credentials; the body streamed through, never buffered; and only the status,
  * `Content-Type`, `Content-Length`, `Content-Range` and `Accept-Ranges` passed back. Redirects
@@ -79,26 +80,81 @@ export type StreamFetch = (
 	headers: Readonly<Record<string, string>>
 ) => Promise<HostAnswer>;
 
-/** Whether `hostname` (as `URL` normalized it) is an IP address: IPv4 or a bracketed IPv6. */
-function isIpAddress(hostname: string): boolean {
-	return hostname.startsWith('[') || /^\d+\.\d+\.\d+\.\d+$/.test(hostname);
+/**
+ * The characters a URL may hold: RFC 3986's, without `#` (no fragment) or brackets (no IPv6
+ * literal), each `%` starting an escape. Spaces, line breaks and non-ASCII characters are refused
+ * rather than encoded, so the URL checked is the URL asked.
+ */
+const URL_CHARACTERS = /^(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[0-9A-Fa-f]{2})*$/;
+
+/** How a URL the proxy accepts starts, in any case: an `https:` URL with an authority. */
+const URL_PREFIX = 'https://';
+
+/** A URL's authority: a host and an optional port, without credentials. */
+const AUTHORITY = /^([^:]*)(?::([0-9]{1,5}))?$/;
+
+/** The highest port number. */
+const MAX_PORT = 65_535;
+
+/** The longest domain name. */
+const MAX_HOST_LENGTH = 253;
+
+/** A label of a domain name: letters, digits and inner hyphens. */
+const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/**
+ * The last label of a domain name, which starts with a letter: a host whose last label is numeric
+ * is an IPv4 address in some notation (`127.1`, `0x7f.1`).
+ */
+const LAST_LABEL = /^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** Last labels that name the device itself. */
+const LOCAL_NAMES: ReadonlySet<string> = new Set(['localhost']);
+
+/** A reference that names its scheme, so is resolved against nothing. */
+const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
+
+/**
+ * Whether `host` (as written in a URL) is a public domain name: at least two dotted labels (an
+ * optional final dot allowed), the last starting with a letter and not `localhost`. IP addresses
+ * in every notation, single-label names and anything under `localhost` are refused.
+ */
+function isPublicDomainName(host: string): boolean {
+	const name = host.toLowerCase().replace(/\.$/, '');
+	if (name === '' || name.length > MAX_HOST_LENGTH) return false;
+	const labels = name.split('.');
+	const last = labels.at(-1) ?? '';
+	if (labels.length < 2 || !labels.every((label) => LABEL.test(label))) return false;
+	return LAST_LABEL.test(last) && !LOCAL_NAMES.has(last);
 }
 
 /**
- * Whether `text` is a URL the proxy may contact: `https:`, no credentials, and a host that is a
- * public-looking domain name (dotted, not an IP address, not `localhost`).
+ * Whether `text` is a URL the proxy may contact: written with URL characters only, `https:`, with
+ * an authority that is a public domain name and an optional port, and no credentials or fragment.
+ * The rules read the URL as written, not as a lenient parser would repair it.
  *
  * @example
  * isAllowedStreamUrl('https://cdn.example.com/a.m3u8'); // true
  * isAllowedStreamUrl('https://127.0.0.1/a.m3u8'); // false
  */
 export function isAllowedStreamUrl(text: string): boolean {
-	if (text.length > MAX_URL_LENGTH || !URL.canParse(text)) return false;
-	const url = new URL(text);
-	if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') return false;
-	const hostname = url.hostname.replace(/\.$/, '');
-	if (isIpAddress(hostname) || !hostname.includes('.')) return false;
-	return hostname !== 'localhost' && !hostname.endsWith('.localhost');
+	if (text.length > MAX_URL_LENGTH || !URL_CHARACTERS.test(text)) return false;
+	if (text.slice(0, URL_PREFIX.length).toLowerCase() !== URL_PREFIX) return false;
+	const [authority = ''] = text.slice(URL_PREFIX.length).split(/[/?]/, 1);
+	const [, host = '', port] = AUTHORITY.exec(authority) ?? [];
+	if (port !== undefined && (Number(port) < 1 || Number(port) > MAX_PORT)) return false;
+	return isPublicDomainName(host) && URL.canParse(text);
+}
+
+/**
+ * The target of a redirect to `location` from `from`, or `undefined` when it breaks the rules: a
+ * reference with a scheme stands on its own, any other is resolved against `from`.
+ */
+function redirectTarget(location: string, from: URL): URL | undefined {
+	if (location === '' || !URL_CHARACTERS.test(location)) return undefined;
+	if (!SCHEME.test(location) && !URL.canParse(location, from)) return undefined;
+	const target = SCHEME.test(location) ? location : new URL(location, from).href;
+	return isAllowedStreamUrl(target) ? new URL(target) : undefined;
 }
 
 /** Refuses with `reason`. */
@@ -169,9 +225,8 @@ async function fetchFromHost(request: StreamRequest, fetchStream: StreamFetch): 
 			await answer.response.body?.cancel();
 			return emptyResponse(502);
 		}
-		if (!URL.canParse(answer.location, url)) return emptyResponse(502);
-		const target = new URL(answer.location, url);
-		if (!isAllowedStreamUrl(target.href)) return emptyResponse(502);
+		const target = redirectTarget(answer.location, url);
+		if (target === undefined) return emptyResponse(502);
 		url = target;
 	}
 	return emptyResponse(502);
