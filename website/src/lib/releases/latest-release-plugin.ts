@@ -3,7 +3,8 @@
  * is built: the virtual module `virtual:latest-release` exports `latestRelease`, the release
  * manifest (see `release-manifest.ts`), or `undefined` before the first release. The pages
  * import it like any module, so the release is part of the built pages and scripts: nothing is
- * fetched when someone visits.
+ * fetched when someone visits. The client build also gets `_redirects`, the short links and
+ * invite rules generated from the same release (see `redirects.ts`).
  *
  * The manifest comes from the releases repository's latest release on GitHub
  * (`github-release.ts`), or, for tests and the development server, from a file
@@ -16,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
 import type { ReleasesRepository } from '#lib/configuration/website-configuration.ts';
 import { latestReleaseFromGitHub } from './github-release.ts';
+import { redirectsFile } from './redirects.ts';
 import { parseReleaseManifest, type ReleaseManifest } from './release-manifest.ts';
 
 /** The virtual module's name, as the pages import it. */
@@ -69,11 +71,29 @@ async function latestRelease(source: LatestReleaseSource): Promise<ReleaseManife
 	}
 }
 
-/** The plugin, serving the latest release from `source`. */
-export function latestReleasePlugin(source: LatestReleaseSource): Plugin {
+/**
+ * The plugin, serving the latest release from `source`; the short links point into `repository`.
+ */
+export function latestReleasePlugin(
+	source: LatestReleaseSource,
+	repository: ReleasesRepository
+): Plugin {
 	let release: Promise<ReleaseManifest | undefined> | undefined;
 	return {
 		name: 'stargazing-latest-release',
+		async generateBundle() {
+			// The client build's output is what the adapter copies to the site's root.
+			if (this.environment.name !== 'client') return;
+			const value =
+				source.from === 'file'
+					? await latestRelease(source)
+					: await (release ??= latestRelease(source));
+			this.emitFile({
+				type: 'asset',
+				fileName: '_redirects',
+				source: redirectsFile(value, repository)
+			});
+		},
 		resolveId(id) {
 			return id === MODULE_ID ? RESOLVED_ID : undefined;
 		},

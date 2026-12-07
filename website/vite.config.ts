@@ -18,7 +18,10 @@ import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { messageCompilerOptions } from './i18n.config.ts';
 import { CONTENT_SECURITY_POLICY_DIRECTIVES } from './src/lib/configuration/content-security-policy.ts';
-import { releasesRepositorySchema } from './src/lib/configuration/website-configuration.ts';
+import {
+	releasesRepositorySchema,
+	type ReleasesRepository
+} from './src/lib/configuration/website-configuration.ts';
 import {
 	latestReleasePlugin,
 	type LatestReleaseSource
@@ -38,17 +41,18 @@ const PRERENDERED_PAGES = ['/', '/download', '/404', '/fr', '/fr/download', '/fr
  * (the tests' fixture, set by `just`'s recipes; a release being previewed), otherwise the releases
  * repository's latest release on GitHub (`just deploy`), with CI's `GITHUB_TOKEN` when set.
  */
-function releaseSource(mode: string): LatestReleaseSource {
+function releaseSource(repository: ReleasesRepository): LatestReleaseSource {
 	const manifestPath = process.env['RELEASE_MANIFEST'];
 	if (manifestPath !== undefined && manifestPath !== '')
 		return { from: 'file', path: manifestPath };
-	const { PUBLIC_RELEASES_REPOSITORY } = loadEnv(mode, import.meta.dirname, 'PUBLIC_');
 	const token = process.env['GITHUB_TOKEN'];
-	return {
-		from: 'github',
-		repository: v.parse(releasesRepositorySchema, PUBLIC_RELEASES_REPOSITORY),
-		token: token === '' ? undefined : token
-	};
+	return { from: 'github', repository, token: token === '' ? undefined : token };
+}
+
+/** The releases repository of the build's environment (`PUBLIC_RELEASES_REPOSITORY`). */
+function releasesRepository(mode: string): ReleasesRepository {
+	const { PUBLIC_RELEASES_REPOSITORY } = loadEnv(mode, import.meta.dirname, 'PUBLIC_');
+	return v.parse(releasesRepositorySchema, PUBLIC_RELEASES_REPOSITORY);
 }
 
 export default defineConfig(({ mode }) => ({
@@ -71,7 +75,7 @@ export default defineConfig(({ mode }) => ({
 			strategy: [...messageCompilerOptions.strategy]
 		}),
 		Icons({ compiler: 'svelte' }),
-		latestReleasePlugin(releaseSource(mode))
+		latestReleasePlugin(releaseSource(releasesRepository(mode)), releasesRepository(mode))
 	],
 	server: { port: 5174, strictPort: true },
 	build: { target: BROWSER_TARGET, cssTarget: BROWSER_TARGET },

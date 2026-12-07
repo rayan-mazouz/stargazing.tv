@@ -3,8 +3,8 @@
  * French, in both themes, renders with its heading, title and language and passes axe; the
  * language switcher; the download page with the tests' release (`fixtures/release.json`, which
  * `just build` builds the website with); the invite page with valid and
- * invalid room codes, and in the browser's language; the not-found page and its status; and the
- * response headers.
+ * invalid room codes, and in the browser's language; the not-found page and its status; the
+ * short links; and the response headers.
  * @module
  */
 
@@ -230,6 +230,22 @@ test('every page comes with the security headers', async ({ page }) => {
 		expect(headers['cross-origin-opener-policy']).toBe('same-origin');
 		expect(headers['strict-transport-security']).toBe('max-age=63072000; includeSubDomains');
 		expect(headers['permissions-policy']).toMatch(/^accelerometer=\(\), /);
+	}
+});
+
+test('the short links lead to the latest builds and to the download page', async ({ request }) => {
+	const releases = `https://github.com/rayan-mazouz/stargazing.tv-releases/releases/download/v${releaseFixture.release}`;
+	const expected = {
+		'/apk': `${releases}/stargazing-1.4.0.apk`,
+		'/android': `${releases}/stargazing-1.4.0.apk`,
+		'/windows': `${releases}/stargazing-1.4.0-windows-setup.exe`,
+		'/mac': '/download#macos',
+		'/linux': '/download#linux'
+	};
+	for (const [path, target] of Object.entries(expected)) {
+		const response = await request.get(path, { maxRedirects: 0 });
+		expect(response.status()).toBe(302);
+		expect(response.headers()['location']).toBe(target);
 	}
 });
 
