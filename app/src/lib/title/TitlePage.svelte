@@ -64,7 +64,7 @@ marks and Watch together arrive with the milestones that build them.
 					href={details.imdbLink.url}
 					target="_blank"
 					rel="external noopener noreferrer"
-					class={buttonVariants({ variant: 'art', size: 'lg' })}
+					class={buttonVariants({ variant: 'art', size: 'lg', className: 'min-h-12' })}
 				>
 					{m.title_imdb()}
 					<ExternalIcon aria-hidden="true" />
