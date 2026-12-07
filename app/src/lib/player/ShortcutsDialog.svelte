@@ -1,6 +1,7 @@
 <!--
 @component
-The player's keyboard shortcuts, listed (AGENTS.md, Player).
+The player's keyboard shortcuts, listed (AGENTS.md, Player). The arrows act from the picture:
+on a control they move between the controls (the volume among them).
 -->
 <script lang="ts">
 	import { Dialog, Kbd } from 'horizon-design';
@@ -11,7 +12,7 @@ The player's keyboard shortcuts, listed (AGENTS.md, Player).
 	const SHORTCUTS: readonly { readonly keys: readonly string[]; readonly label: () => string }[] = [
 		{ keys: [m.key_space(), 'K'], label: m.player_play_pause },
 		{ keys: ['←', '→'], label: m.player_shortcut_seek },
-		{ keys: ['↑', '↓'], label: m.player_shortcut_volume },
+		{ keys: ['↑', '↓', m.key_enter()], label: m.player_shortcut_controls },
 		{ keys: ['M'], label: m.player_mute },
 		{ keys: ['F'], label: m.player_fullscreen },
 		{ keys: ['C'], label: m.player_subtitles },

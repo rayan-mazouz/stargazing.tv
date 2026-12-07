@@ -33,9 +33,6 @@ import { SubtitleTrack } from './subtitles/subtitle-track.svelte.ts';
 import { nextTimeDisplayMode, timeDisplay, type TimeDisplay } from './time-display.ts';
 import type { WatchItem } from './watch-item.ts';
 
-/** How much a volume shortcut changes the volume. */
-const VOLUME_STEP = 0.1;
-
 /** How long the provider notice stays. */
 const NOTICE_DURATION_MS = 6000;
 
@@ -267,8 +264,10 @@ export class PlayerScreen {
 	 * An action of any input (`#lib/input/actions.ts`), before its default; whether the player
 	 * took it. Play and pause and seeking act wherever the player plays (in picture-in-picture
 	 * too), without showing the controls. On the player's page, with the focus on the picture (or
-	 * nowhere), the arrows seek and change the volume and `select` brings the controls with the
-	 * focus on play; on a control, they are the control's. Back leaves cinema mode first.
+	 * nowhere), as on a TV's player: left and right seek, without showing the controls either; up,
+	 * down and `select` bring the controls, with the focus on play. On a control, they are the
+	 * control's (the volume is a control the arrows reach). Back leaves fullscreen, then cinema
+	 * mode.
 	 */
 	action(action: InputAction): boolean {
 		this.nextCard.cancelCountdown();
@@ -299,8 +298,10 @@ export class PlayerScreen {
 			case 'down':
 			case 'select':
 				if (!this.nowPlaying.onPlayerPage) return false;
-				this.controls.show();
-				if (this.panel !== undefined || !isPlayerFocus(document.activeElement)) return false;
+				if (this.panel !== undefined || !isPlayerFocus(document.activeElement)) {
+					this.controls.show();
+					return false;
+				}
 				this.#onPicture(action);
 				return true;
 			default: {
@@ -320,12 +321,9 @@ export class PlayerScreen {
 				this.player.seekBy(this.seekStep);
 				return;
 			case 'up':
-				this.setVolume(this.player.volume + VOLUME_STEP);
-				return;
 			case 'down':
-				this.setVolume(this.player.volume - VOLUME_STEP);
-				return;
 			case 'select':
+				this.controls.show();
 				// Once the controls show (they can't take the focus while hidden).
 				void tick().then(() => {
 					const play = this.#host?.querySelector('[data-player-play]');

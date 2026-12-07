@@ -143,9 +143,11 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   The panels (episodes, subtitles, playback settings) are `horizon-design` sheets.
 - **Input.** The view registers a handler for every action of the input module while it shows
   (`PlayerScreen.action`; see [Input](input.md)): play and pause and seeking wherever the player
-  plays, and on its page, from the picture (or nothing focused), the arrows seek and change the
-  volume and `select` brings the controls with the focus on play. On a control, the arrows move
-  focus. `back` leaves fullscreen, then cinema mode, then goes back (closing the player). The keys no action
+  plays, and on its page, from the picture (or nothing focused), as on a TV's player: left and
+  right seek by the seek step without showing the controls, up, down and `select` bring the
+  controls with the focus on play. On a control, the arrows move focus; the volume is one of the
+  controls (a slider moving by 5 % per arrow), and the arrows never change it directly (`M`
+  mutes). `back` leaves fullscreen, then cinema mode, then goes back (closing the player). The keys no action
   uses reach the player's shortcuts (`#lib/input/player-shortcuts.ts`); Space plays and pauses
   only from the picture, since on a control it presses the control.
 - **Seek bar.** Our own `slider`: the buffered range, the intro, recap and credits, and a preview

@@ -66,6 +66,8 @@ they hide, so keyboard and remote never lose it.
 		'pictureInPictureEnabled' in document && document.pictureInPictureEnabled;
 	const fullscreenAvailable = document.fullscreenEnabled;
 	const button = 'size-12 text-on-art hover:text-on-art [&_svg]:size-6';
+	/** How far an arrow moves the volume, in percent: the arrows are how a remote changes it. */
+	const VOLUME_STEP_PERCENT = 5;
 
 	/**
 	 * Runs as `visible` changes. Hiding makes the controls inert, which would drop focus on one of
@@ -168,6 +170,7 @@ they hide, so keyboard and remote never lose it.
 				{...WHOLE_AREA}
 				min={0}
 				max={100}
+				step={VOLUME_STEP_PERCENT}
 				value={[Math.round(player.volume * 100)]}
 				onValueChange={(details: { value: number[] }) => {
 					const volume = (details.value[0] ?? 0) / 100;

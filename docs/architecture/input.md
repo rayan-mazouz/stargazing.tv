@@ -21,8 +21,9 @@ by `KeyboardEvent.key` only; a key pressed with a modifier is left to the browse
 
 The player takes the actions first while it shows (`PlayerScreen.action`): `playPause` and
 seeking wherever it plays (picture-in-picture included), and on its page, with the focus on the
-picture or nowhere, the arrows seek and change the volume and `select` shows the controls with
-the focus on play; on a control, the arrows move focus as anywhere else. Its seek bar is a
+picture or nowhere, left and right seek without showing the controls, and up, down and `select`
+show them with the focus on play; on a control, the arrows move focus as anywhere else (the
+volume is a control: the arrows never change it from the picture). Its seek bar is a
 horizontal `slider`, so it keeps left and right, which move its preview; `select` seeks there
 and `back` cancels. The keys no action uses reach the player's own shortcuts
 (`player-shortcuts.ts`): Space and K, F, M, C, N and `MediaTrackNext`, P, T, `<` and `>`.
