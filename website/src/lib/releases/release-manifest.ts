@@ -34,17 +34,14 @@ const MAX_BUILDS = 32;
  */
 export const BUILD_KINDS = {
 	windows: {
-		installer: { extension: '.exe', architectures: ['universal'] },
-		portable: { extension: '.exe', architectures: ['x64', 'arm64'] }
+		installer: { extension: '.exe', architectures: ['universal'] }
 	},
 	macos: {
-		installer: { extension: '.dmg', architectures: ['x64', 'arm64'] },
-		portable: { extension: '.zip', architectures: ['x64', 'arm64'] }
+		installer: { extension: '.dmg', architectures: ['x64', 'arm64'] }
 	},
 	linux: {
 		deb: { extension: '.deb', architectures: ['x64', 'arm64'] },
-		rpm: { extension: '.rpm', architectures: ['x64', 'arm64'] },
-		appimage: { extension: '.AppImage', architectures: ['x64', 'arm64'] }
+		rpm: { extension: '.rpm', architectures: ['x64', 'arm64'] }
 	},
 	android: {
 		apk: { extension: '.apk', architectures: ['universal'] }
@@ -111,17 +108,17 @@ const buildSchema = v.pipe(
 	v.variant('platform', [
 		v.strictObject({
 			platform: v.literal('windows'),
-			kind: v.picklist(['installer', 'portable']),
+			kind: v.literal('installer'),
 			...fileFields
 		}),
 		v.strictObject({
 			platform: v.literal('macos'),
-			kind: v.picklist(['installer', 'portable']),
+			kind: v.literal('installer'),
 			...fileFields
 		}),
 		v.strictObject({
 			platform: v.literal('linux'),
-			kind: v.picklist(['deb', 'rpm', 'appimage']),
+			kind: v.picklist(['deb', 'rpm']),
 			...fileFields
 		}),
 		v.strictObject({ platform: v.literal('android'), kind: v.literal('apk'), ...fileFields })

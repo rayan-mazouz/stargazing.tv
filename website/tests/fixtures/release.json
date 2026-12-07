@@ -12,22 +12,6 @@
 			"sha256": "1111111111111111111111111111111111111111111111111111111111111111"
 		},
 		{
-			"platform": "windows",
-			"architecture": "arm64",
-			"kind": "portable",
-			"file": "stargazing-1.4.0-windows-arm64-portable.exe",
-			"size": 91000000,
-			"sha256": "2222222222222222222222222222222222222222222222222222222222222222"
-		},
-		{
-			"platform": "windows",
-			"architecture": "x64",
-			"kind": "portable",
-			"file": "stargazing-1.4.0-windows-x64-portable.exe",
-			"size": 92345678,
-			"sha256": "3333333333333333333333333333333333333333333333333333333333333333"
-		},
-		{
 			"platform": "macos",
 			"architecture": "arm64",
 			"kind": "installer",
@@ -38,18 +22,10 @@
 		{
 			"platform": "macos",
 			"architecture": "x64",
-			"kind": "portable",
-			"file": "stargazing-1.4.0-macos-x64.zip",
+			"kind": "installer",
+			"file": "stargazing-1.4.0-macos-x64.dmg",
 			"size": 105000000,
 			"sha256": "5555555555555555555555555555555555555555555555555555555555555555"
-		},
-		{
-			"platform": "linux",
-			"architecture": "x64",
-			"kind": "appimage",
-			"file": "stargazing-1.4.0-linux-x86_64.AppImage",
-			"size": 120000000,
-			"sha256": "6666666666666666666666666666666666666666666666666666666666666666"
 		},
 		{
 			"platform": "linux",
@@ -58,6 +34,14 @@
 			"file": "stargazing-1.4.0-linux-amd64.deb",
 			"size": 80000000,
 			"sha256": "7777777777777777777777777777777777777777777777777777777777777777"
+		},
+		{
+			"platform": "linux",
+			"architecture": "arm64",
+			"kind": "rpm",
+			"file": "stargazing-1.4.0-linux-aarch64.rpm",
+			"size": 79000000,
+			"sha256": "6666666666666666666666666666666666666666666666666666666666666666"
 		},
 		{
 			"platform": "android",

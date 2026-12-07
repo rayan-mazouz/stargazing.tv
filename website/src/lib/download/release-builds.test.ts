@@ -23,29 +23,27 @@ describe('PLATFORMS', () => {
 
 describe('buildsFor', () => {
 	it('orders a platform by kind, then by architecture, the most common first', () => {
-		expect(buildsFor(fixture(), 'windows').map((build) => build.file)).toEqual([
-			'stargazing-1.4.0-windows-setup.exe',
-			'stargazing-1.4.0-windows-x64-portable.exe',
-			'stargazing-1.4.0-windows-arm64-portable.exe'
+		expect(buildsFor(fixture(), 'macos').map((build) => build.file)).toEqual([
+			'stargazing-1.4.0-macos-x64.dmg',
+			'stargazing-1.4.0-macos-arm64.dmg'
 		]);
-		expect(buildsFor(fixture(), 'linux').map((build) => build.kind)).toEqual(['deb', 'appimage']);
+		expect(buildsFor(fixture(), 'linux').map((build) => build.file)).toEqual([
+			'stargazing-1.4.0-linux-amd64.deb',
+			'stargazing-1.4.0-linux-aarch64.rpm'
+		]);
 	});
 });
 
 describe('buildLabel', () => {
 	it('names the kind and the architecture as each platform calls them', () => {
-		expect(buildsFor(fixture(), 'windows').map(buildLabel)).toEqual([
-			'Installer, x64 and ARM64',
-			'Portable, x64',
-			'Portable, ARM64'
-		]);
+		expect(buildsFor(fixture(), 'windows').map(buildLabel)).toEqual(['Installer, x64 and ARM64']);
 		expect(buildsFor(fixture(), 'macos').map(buildLabel)).toEqual([
-			'Disk image, Apple silicon',
-			'App in a .zip, Intel'
+			'Disk image, Intel',
+			'Disk image, Apple silicon'
 		]);
 		expect(buildsFor(fixture(), 'linux').map(buildLabel)).toEqual([
 			'Debian and Ubuntu (.deb), x64',
-			'AppImage, any distribution, x64'
+			'Fedora and openSUSE (.rpm), ARM64'
 		]);
 		expect(buildsFor(fixture(), 'android').map(buildLabel)).toEqual(['APK']);
 	});

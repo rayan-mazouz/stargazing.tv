@@ -59,8 +59,9 @@ under `/fr`. The routes exist once: the `reroute` hook (`src/hooks.ts`) strips t
 
 ## The download page and the release manifest
 
-The download page lists the builds of the latest release, for Windows, macOS and Linux (each x64
-and ARM64, installer and portable; `.deb`, `.rpm` and AppImage on Linux) and Android (one APK for
+The download page lists the builds of the latest release, for Windows (one installer for x64
+and ARM64), macOS (a disk image for Apple silicon and one for Intel), Linux (`.deb` and `.rpm`,
+x64 and ARM64) and Android (one APK for
 phones, tablets and Android TV), with each platform's requirements and install steps: Windows
 SmartScreen ("More info", then "Run anyway"), macOS Gatekeeper (System Settings, Privacy &
 Security, "Open Anyway"), Linux's packages, Android's "unknown apps", and Android TV through a
@@ -105,16 +106,16 @@ builds. Its format, version 0, is defined and validated in
 }
 ```
 
-| Field                  | Rule                                                                                                                                                                                                                                                                                                               |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `format`, `version`    | `stargazing-release`, `0`; another version is refused, naming both versions                                                                                                                                                                                                                                        |
-| `release`              | The app's version, `major.minor.patch` without leading zeros; the release's tag is `v{release}`                                                                                                                                                                                                                    |
-| `builds`               | 1 to 32 builds, at most one per platform, architecture and kind, each with its own file                                                                                                                                                                                                                            |
-| `platform`             | `windows`, `macos`, `linux` or `android`                                                                                                                                                                                                                                                                           |
-| `kind`, `architecture` | Windows: `installer` (`.exe`, `universal`: x64 and arm64 in one file) or `portable` (`.exe`, `x64` or `arm64`); macOS: `installer` (`.dmg`) or `portable` (`.zip`), `x64` or `arm64`; Linux: `deb`, `rpm` or `appimage` (`.AppImage`), `x64` or `arm64`; Android: `apk`, `universal` (one APK for every processor) |
-| `file`                 | A plain file name (letters, digits, `.`, `-`, `_`) with its kind's extension: a release asset                                                                                                                                                                                                                      |
-| `size`                 | Bytes, 1 to 2 GiB (GitHub's limit per asset)                                                                                                                                                                                                                                                                       |
-| `sha256`               | The file's SHA-256, 64 lower-case hex digits                                                                                                                                                                                                                                                                       |
+| Field                  | Rule                                                                                                                                                                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `format`, `version`    | `stargazing-release`, `0`; another version is refused, naming both versions                                                                                                                                              |
+| `release`              | The app's version, `major.minor.patch` without leading zeros; the release's tag is `v{release}`                                                                                                                          |
+| `builds`               | 1 to 32 builds, at most one per platform, architecture and kind, each with its own file                                                                                                                                  |
+| `platform`             | `windows`, `macos`, `linux` or `android`                                                                                                                                                                                 |
+| `kind`, `architecture` | Windows: `installer` (`.exe`, `universal`: x64 and arm64 in one file); macOS: `installer` (`.dmg`), `x64` or `arm64`; Linux: `deb` or `rpm`, `x64` or `arm64`; Android: `apk`, `universal` (one APK for every processor) |
+| `file`                 | A plain file name (letters, digits, `.`, `-`, `_`) with its kind's extension: a release asset                                                                                                                            |
+| `size`                 | Bytes, 1 to 2 GiB (GitHub's limit per asset)                                                                                                                                                                             |
+| `sha256`               | The file's SHA-256, 64 lower-case hex digits                                                                                                                                                                             |
 
 Unknown fields are refused. The website never takes a URL from the manifest: each download link
 is built from the configured repository, the tag and the validated file name

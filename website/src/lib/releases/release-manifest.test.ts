@@ -24,10 +24,10 @@ function refusal(value: unknown): string {
 	return result.ok ? 'accepted' : result.error;
 }
 
-/** The index of the fixture's Windows installer (`universal`) and its x64 portable build. */
+/** The indexes of the fixture's Windows installer (`universal`), Intel disk image and APK. */
 const WINDOWS_INSTALLER = 0;
-const WINDOWS_PORTABLE_X64 = 2;
-const ANDROID = 7;
+const MACOS_X64 = 2;
+const ANDROID = 5;
 
 describe('parseReleaseManifest', () => {
 	it('accepts a valid manifest as it is', () => {
@@ -61,10 +61,10 @@ describe('parseReleaseManifest', () => {
 		['an unknown platform', { platform: 'ios' }],
 		['an unknown architecture', { architecture: 'ia32' }],
 		['a kind of another platform', { kind: 'deb' }],
-		["an extension that doesn't match its kind", { file: 'stargazing-portable.msi' }],
+		["an extension that doesn't match its kind", { file: 'stargazing-installer.zip' }],
 		['an architecture its kind never comes in', { architecture: 'universal' }],
-		['a file name with a path', { file: '../stargazing-portable.exe' }],
-		['a file name with a space', { file: 'stargazing portable.exe' }],
+		['a file name with a path', { file: '../stargazing.dmg' }],
+		['a file name with a space', { file: 'stargazing app.dmg' }],
 		['a size of zero', { size: 0 }],
 		['a size over 2 GiB', { size: 2 * 1024 ** 3 + 1 }],
 		['a size that is not an integer', { size: 1.5 }],
@@ -72,9 +72,7 @@ describe('parseReleaseManifest', () => {
 		['a short hash', { sha256: '1'.repeat(63) }],
 		['an unknown field', { signature: 'none' }]
 	])('refuses a build with %s', (_case, changes) => {
-		expect(refusal(withBuild(WINDOWS_PORTABLE_X64, changes))).toMatch(
-			/^invalid release manifest:\nbuilds\.2/
-		);
+		expect(refusal(withBuild(MACOS_X64, changes))).toMatch(/^invalid release manifest:\nbuilds\.2/);
 	});
 
 	it('refuses a Windows installer or an APK for one architecture only', () => {
@@ -82,20 +80,18 @@ describe('parseReleaseManifest', () => {
 			/^invalid release manifest:\nbuilds\.0/
 		);
 		expect(refusal(withBuild(ANDROID, { architecture: 'arm64' }))).toMatch(
-			/^invalid release manifest:\nbuilds\.7/
+			/^invalid release manifest:\nbuilds\.5/
 		);
 	});
 
 	it('refuses two builds of the same platform, architecture and kind', () => {
-		expect(
-			refusal(withBuild(1, { architecture: 'x64', file: 'stargazing-other-portable.exe' }))
-		).toBe(
+		expect(refusal(withBuild(1, { architecture: 'x64', file: 'stargazing-other.dmg' }))).toBe(
 			'invalid release manifest:\nbuilds: expected one build per platform, architecture and kind'
 		);
 	});
 
 	it('refuses two builds with the same file', () => {
-		expect(refusal(withBuild(1, { file: 'stargazing-1.4.0-windows-x64-portable.exe' }))).toBe(
+		expect(refusal(withBuild(1, { file: 'stargazing-1.4.0-macos-x64.dmg' }))).toBe(
 			'invalid release manifest:\nbuilds: expected a different file for every build'
 		);
 	});

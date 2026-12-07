@@ -18,8 +18,8 @@ describe('releaseTag', () => {
 
 describe('downloadUrl', () => {
 	it('points at the release asset', () => {
-		expect(downloadUrl(repository, '1.4.0', 'stargazing-1.4.0-linux-x86_64.AppImage')).toBe(
-			'https://github.com/rayan-mazouz/stargazing.tv-releases/releases/download/v1.4.0/stargazing-1.4.0-linux-x86_64.AppImage'
+		expect(downloadUrl(repository, '1.4.0', 'stargazing-1.4.0-linux-x86_64.rpm')).toBe(
+			'https://github.com/rayan-mazouz/stargazing.tv-releases/releases/download/v1.4.0/stargazing-1.4.0-linux-x86_64.rpm'
 		);
 	});
 
