@@ -74,6 +74,23 @@ describe('parseInitSegment', () => {
 		}
 	});
 
+	it('reads an init segment followed by the start of a media segment, cut anywhere', () => {
+		const init = fixtureBytes('nebula-init.mp4');
+		const segment = fixtureBytes('nebula-segment-head.bin');
+		const expected = {
+			ok: true,
+			value: {
+				video: { codec: 'avc1.4d4032', width: 2592, height: 1080, frameRate: 23.976, hdr: false },
+				audio: { codec: 'mp4a.40.2', channels: 2 }
+			}
+		};
+		// The segment's boxes: styp (24 bytes), sidx (52), then a moof the 1024 bytes cut.
+		for (const length of [4, 24, 40, 1024]) {
+			const head = new Uint8Array([...init, ...segment.subarray(0, length)]);
+			expect(parseInitSegment(head)).toStrictEqual(expected);
+		}
+	});
+
 	it('refuses cut, malformed and foreign data', () => {
 		const init = fixtureBytes('nebula-init.mp4');
 		expect(failureOf(parseInitSegment(init.subarray(0, 700)))).toBe(

@@ -37,13 +37,13 @@ interface Box {
 
 /**
  * Reads the tracks of an fMP4 init segment: the first H.264 video track and the first AAC audio
- * track.
+ * track. The bytes may go on after the init segment's `moov`, and end anywhere there.
  *
  * Fails with `invalidResponse` when a box is malformed or cut short, no track is found, or a
  * track uses a codec this library can't describe (HEVC, AV1, AC-3, encrypted…).
  */
 export function parseInitSegment(bytes: Uint8Array): Result<MediaFormat> {
-	const boxes = readBoxes(bytes);
+	const boxes = readTopLevelBoxes(bytes);
 	if (!boxes.ok) return boxes;
 	const movie = boxes.value.find((box) => box.type === 'moov');
 	if (movie === undefined) return failure('invalidResponse', 'MP4: no moov box');
@@ -172,37 +172,65 @@ function readSampleEntryBoxes(bytes: Uint8Array): Result<readonly Box[]> {
 	return readBoxes(bytes.subarray(0, end));
 }
 
+/** Boxes read from the start of some bytes, and why reading stopped before their end. */
+interface BoxList {
+	readonly boxes: readonly Box[];
+	/** Set when the bytes don't end where a box ends; `cut` when the next box runs past them. */
+	readonly stop: { readonly message: string; readonly cut: boolean } | undefined;
+}
+
 /**
  * Splits `bytes` into the boxes they hold, one after the other.
  *
  * Fails with `invalidResponse` when a box's size is invalid or runs past the end.
  */
 function readBoxes(bytes: Uint8Array): Result<readonly Box[]> {
+	const { boxes, stop } = splitBoxes(bytes);
+	return stop === undefined ? success(boxes) : failure('invalidResponse', stop.message);
+}
+
+/**
+ * The top-level boxes of an init segment. The bytes read may go on past it, into a media
+ * segment of the same file, and end inside one of its boxes: once `moov` is whole, a box that
+ * runs past the end ends the list.
+ *
+ * Fails with `invalidResponse` when a box's size is invalid, or one runs past the end before
+ * `moov` is whole.
+ */
+function readTopLevelBoxes(bytes: Uint8Array): Result<readonly Box[]> {
+	const { boxes, stop } = splitBoxes(bytes);
+	if (stop === undefined || (stop.cut && boxes.some((box) => box.type === 'moov'))) {
+		return success(boxes);
+	}
+	return failure('invalidResponse', stop.message);
+}
+
+function splitBoxes(bytes: Uint8Array): BoxList {
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	const boxes: Box[] = [];
+	const stop = (message: string, cut: boolean): BoxList => ({ boxes, stop: { message, cut } });
 	let offset = 0;
-	while (offset + 8 <= bytes.length) {
+	while (offset < bytes.length) {
+		if (offset + 8 > bytes.length) return stop('MP4: box is cut short', true);
 		let size = view.getUint32(offset);
 		let headerLength = 8;
 		if (size === 1) {
-			// A 64-bit size follows the type; init segments are far below 4 GiB.
-			if (offset + 16 > bytes.length || view.getUint32(offset + 8) !== 0) {
-				return failure('invalidResponse', 'MP4: box is cut short or too large');
-			}
-			size = view.getUint32(offset + 12);
+			if (offset + 16 > bytes.length) return stop('MP4: box is cut short', true);
+			// A 64-bit size follows the type: only a media segment's mdat can need it.
+			size = view.getUint32(offset + 8) * 2 ** 32 + view.getUint32(offset + 12);
 			headerLength = 16;
 		} else if (size === 0) {
 			size = bytes.length - offset;
 		}
-		if (size < headerLength || offset + size > bytes.length) {
-			return failure('invalidResponse', 'MP4: box is cut short or has an invalid size');
+		if (size < headerLength) return stop('MP4: box is cut short or has an invalid size', false);
+		if (offset + size > bytes.length) {
+			return stop('MP4: box is cut short or has an invalid size', true);
 		}
 		const type = readType(bytes, offset + 4);
 		boxes.push({ type, content: bytes.subarray(offset + headerLength, offset + size) });
 		offset += size;
 	}
-	if (offset !== bytes.length) return failure('invalidResponse', 'MP4: box is cut short');
-	return success(boxes);
+	return { boxes, stop: undefined };
 }
 
 /** The four-character code at `offset`. */
