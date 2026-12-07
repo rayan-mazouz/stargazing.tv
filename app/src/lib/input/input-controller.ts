@@ -9,7 +9,8 @@
  * - `select` activates the focused element where the browser doesn't (a controller's button or
  *   text field, a switch, a list's highlighted item);
  * - `back` closes the open dialog or menu (leaving Escape untouched to it), then lets a handler
- *   close what it has open (a title's preview), then goes back in history (see `back-step`).
+ *   close what it has open (a title's preview), then goes back: in history, or as the shell
+ *   decides (see `goBackWith`; `back-step`).
  *
  * Focus is never lost meanwhile (see `focus-keeper`). The first input of the session is reported
  * to one listener, which may take it (the screen-border setup on a TV).
@@ -63,6 +64,11 @@ const ARROW_KEYS: Readonly<Record<Direction, string>> = {
 	right: 'ArrowRight'
 };
 
+/** What `back` does by default, when nothing takes it. */
+function historyBack(): void {
+	history.back();
+}
+
 /** Dispatches a key press of `key` to `target`, for controls that read keys themselves. */
 function sendKey(target: Element, key: string): boolean {
 	return target.dispatchEvent(
@@ -90,6 +96,7 @@ export class InputController {
 	readonly #focus = new FocusKeeper();
 	#firstInput: ((input: FirstInput) => boolean) | undefined;
 	#sawInput = false;
+	#goBack: () => void = historyBack;
 
 	/**
 	 * Lets `handler` take `action` before the default, until the returned function is called. The
@@ -105,6 +112,27 @@ export class InputController {
 			);
 		};
 	}
+
+	/**
+	 * Makes `goBack` what `back` does when nothing else takes it, instead of going back in history,
+	 * until the returned function is called: the Android shell's rules (leave the app from the home
+	 * page).
+	 */
+	goBackWith(goBack: () => void): () => void {
+		this.#goBack = goBack;
+		return () => {
+			if (this.#goBack === goBack) this.#goBack = historyBack;
+		};
+	}
+
+	/**
+	 * A Back the system reports outside the page's keys (Android's Back button, gesture or remote
+	 * key), taken as a `back` key press. A controller's B also reaches the app through the Gamepad
+	 * API on Android, and the two are one press (see `press-deduplication`).
+	 */
+	systemBack = (): void => {
+		this.#press({ action: 'back', source: 'keys', time: performance.now(), repeat: false });
+	};
 
 	/**
 	 * Calls `listener` with the session's first input, unless it has happened. When the listener
@@ -237,7 +265,7 @@ export class InputController {
 			case 'select':
 				return this.#select(source);
 			case 'back':
-				history.back();
+				this.#goBack();
 				return true;
 			case 'playPause':
 			case 'seekForward':

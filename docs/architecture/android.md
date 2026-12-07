@@ -204,18 +204,20 @@ Privacy: nothing left once the dialog closes) comes with the end-to-end suites, 
 
 ## Back and invite links
 
-Capacitor's App plugin turns the system's Back (the gesture, the button, a remote's Back key) into
-a `backButton` event once the app listens to it. `app/src/lib/platform/android-shell.ts`, attached
-by the root layout, listens and applies `backAction` (`android-navigation.ts`):
+Capacitor's App plugin turns the system's Back (the gesture, the button, a remote's Back key, and
+a controller's B, which Android also sends as Back) into a `backButton` event once the app listens
+to it. `app/src/lib/platform/android-shell.ts`, attached by the root layout, hands it to the input
+module as a `back` press (`InputController.systemBack`), so it does what Back does everywhere
+([input](input.md)), and a controller's B, which also reaches the app through the Gamepad API,
+counts once:
 
-1. A dialog, menu or list is open (horizon-design's, built on Ark UI, which marks it
-   `data-state="open"`): it gets an Escape key press and closes, as with a keyboard.
-2. On the home page: the app exits (`App.exitApp`), as TV and phone apps do.
-3. Elsewhere: back in history, or to the home page when the page was opened with no history
-   (from an invite link).
+1. An open dialog, menu or list closes, then a title's preview or the screen-border setup.
+2. When nothing in the app took it, `backAction` (`android-navigation.ts`) decides, in place of
+   going back in history (`InputController.goBackWith`): on the home page, the app exits
+   (`App.exitApp`), as TV and phone apps do; elsewhere, back in history (`navigation.canGoBack`),
+   or to the home page when the page was opened with no history (from an invite link).
 
-The player (M5) and a room (M10) add their own steps; M4's input module turns Back into the
-`back` action every component reacts to.
+The player (M5) and a room (M10) add their own steps, as handlers of the `back` action.
 
 Invite links reach the app as `appUrlOpen` (Capacitor keeps the one that launched the app until
 the listener exists, so cold starts arrive too). `inviteLinkCode` accepts only

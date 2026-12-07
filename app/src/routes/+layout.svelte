@@ -86,7 +86,7 @@ once.
 	{@attach () => input.handle('back', screenBorder.closeSetup)}
 	{@attach () => input.handle('back', preview.dismiss)}
 	{@attach () => input.handle('menu', preview.openFocused)}
-	{@attach attachAndroidShell}
+	{@attach attachAndroidShell(input)}
 	{@attach attachDesktopShell}
 >
 	<div class="contents" inert={screenBorder.setupOpen}>

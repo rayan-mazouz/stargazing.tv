@@ -1,32 +1,32 @@
 /**
- * The Android app's navigation rules, pure so they are tested alone: what the system's Back
- * button (or a remote's Back key) does, and which room an invite link opens. The Android
- * shell (`android-shell.ts`) applies them.
+ * The Android app's navigation rules, pure so they are tested alone: what Back does once nothing
+ * in the app took it, and which room an invite link opens. The Android shell (`android-shell.ts`)
+ * applies them.
  * @module
  */
 
 import { parseRoomCode, type RoomCode } from '@stargazing/room-protocol';
 
-/** What Back does: close the open dialog or menu, go back, go to the home page, or leave the app. */
-export type BackAction = 'closeLayer' | 'historyBack' | 'goHome' | 'exit';
+/**
+ * What Back does once nothing in the app took it (the input module closes an open dialog, menu,
+ * preview or setup first): go back, go to the home page, or leave the app.
+ */
+export type BackAction = 'historyBack' | 'goHome' | 'exit';
 
 /** What Back depends on. */
 export interface BackState {
-	/** Whether a dialog, menu or other dismissable layer is open. */
-	readonly layerOpen: boolean;
 	/** Whether the current page is the home page. */
 	readonly atHome: boolean;
-	/** Whether the WebView has an earlier entry in its history. */
+	/** Whether there is an earlier entry in the app's history. */
 	readonly canGoBack: boolean;
 }
 
 /**
- * What Back does in `state`, in order: close the open layer; leave the app from the home page (as
- * TV and phone apps do); go back in history; and, on a page opened with no history before it (an
- * invite link), go to the home page rather than leave.
+ * What Back does in `state`, in order: leave the app from the home page (as TV and phone apps
+ * do); go back in history; and, on a page opened with no history before it (an invite link), go
+ * to the home page rather than leave.
  */
 export function backAction(state: BackState): BackAction {
-	if (state.layerOpen) return 'closeLayer';
 	if (state.atHome) return 'exit';
 	return state.canGoBack ? 'historyBack' : 'goHome';
 }

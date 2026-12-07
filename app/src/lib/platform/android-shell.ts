@@ -1,9 +1,12 @@
 /**
- * The app's side of the Android shell. In the Android app, the system's Back button and a
- * remote's Back key reach the app through Capacitor's App plugin (`backButton`) and follow
- * `backAction`: close the open dialog or menu, go back, go home, or leave the app. Invite links
- * that open the app (Android App Links, `appUrlOpen`) open their room page, once validated by
- * `inviteLinkCode`. Capacitor is loaded on demand, and outside the Android app this does nothing.
+ * The app's side of the Android shell. The system's Back (the button, the gesture, a remote's Back
+ * key, and a controller's B, which Android also sends as Back) reaches the app through
+ * Capacitor's App plugin (`backButton`) and goes to the input module as a `back` press, which
+ * closes an open dialog, menu, preview or setup first, and counts a controller's B once. When
+ * nothing in the app took it, `backAction` decides: go back, go home, or leave the app. Invite
+ * links that open the app (Android App Links, `appUrlOpen`) open their room page, once validated
+ * by `inviteLinkCode`. Capacitor is loaded on demand, and outside the Android app this does
+ * nothing.
  * @module
  */
 
@@ -11,31 +14,27 @@ import { PUBLIC_WEBSITE_ORIGIN } from '$app/env/public';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
+import type { InputController } from '#lib/input/input-controller.ts';
 import { backAction, inviteLinkCode } from './android-navigation.ts';
 import { openRoomPage } from './open-room-page.ts';
 
 /**
- * The open layers Back closes: horizon-design's dialogs, menus and lists (built on Ark UI, which
- * marks an open one with `data-state="open"` and closes it on Escape).
- */
-const OPEN_LAYER = ['dialog', 'alertdialog', 'menu', 'listbox']
-	.map((role) => `[role="${role}"][data-state="open"]`)
-	.join(', ');
-
-/**
  * Connects the app to the Android shell for as long as the element it is attached to lives (the
- * root layout's): a Svelte attachment, which returns the function that disconnects it.
+ * root layout's), with Back going to `input`: a Svelte attachment, which returns the function that
+ * disconnects it.
  */
-export function attachAndroidShell(): () => void {
-	let disconnect: (() => void) | undefined;
-	let detached = false;
-	void connect().then((connected) => {
-		if (detached) connected?.();
-		else disconnect = connected;
-	});
+export function attachAndroidShell(input: InputController): () => () => void {
 	return () => {
-		detached = true;
-		disconnect?.();
+		let disconnect: (() => void) | undefined;
+		let detached = false;
+		void connect(input).then((connected) => {
+			if (detached) connected?.();
+			else disconnect = connected;
+		});
+		return () => {
+			detached = true;
+			disconnect?.();
+		};
 	};
 }
 
@@ -44,7 +43,7 @@ export function attachAndroidShell(): () => void {
  * `undefined` outside the Android app or if the plugin can't be reached. In that case the shell
  * keeps its own Back behaviour (back in the WebView's history), so nothing is lost.
  */
-async function connect(): Promise<(() => void) | undefined> {
+async function connect(input: InputController): Promise<(() => void) | undefined> {
 	try {
 		const [{ Capacitor }, { App }] = await Promise.all([
 			import('@capacitor/core'),
@@ -52,9 +51,7 @@ async function connect(): Promise<(() => void) | undefined> {
 		]);
 		if (Capacitor.getPlatform() !== 'android') return undefined;
 		const listeners = await Promise.all([
-			App.addListener('backButton', ({ canGoBack }) => {
-				goBack(canGoBack, () => void App.exitApp());
-			}),
+			App.addListener('backButton', input.systemBack),
 			// The shell keeps the link that launched the app until this listener exists, so a cold
 			// start through an invite link arrives here too.
 			App.addListener('appUrlOpen', ({ url }) => {
@@ -62,7 +59,11 @@ async function connect(): Promise<(() => void) | undefined> {
 				if (code !== undefined) openRoomPage(code);
 			})
 		]);
+		const stopGoingBack = input.goBackWith(() => {
+			goBack(() => void App.exitApp());
+		});
 		return () => {
+			stopGoingBack();
 			for (const listener of listeners) void listener.remove();
 		};
 	} catch {
@@ -70,21 +71,10 @@ async function connect(): Promise<(() => void) | undefined> {
 	}
 }
 
-/** Applies Back: `canGoBack` comes from the WebView, `exit` leaves the app. */
-function goBack(canGoBack: boolean, exit: () => void): void {
-	const layer = document.querySelector(OPEN_LAYER);
-	const action = backAction({
-		layerOpen: layer !== null,
-		atHome: page.route.id === '/',
-		canGoBack
-	});
+/** Goes back as `backAction` decides, once nothing in the app took Back; `exit` leaves the app. */
+function goBack(exit: () => void): void {
+	const action = backAction({ atHome: page.route.id === '/', canGoBack: navigation.canGoBack });
 	switch (action) {
-		case 'closeLayer':
-			// The layer closes on Escape, from wherever focus is inside it.
-			(document.activeElement ?? document.body).dispatchEvent(
-				new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
-			);
-			return;
 		case 'historyBack':
 			history.back();
 			return;
