@@ -2,11 +2,12 @@
  * What the shell does for the trailer player (`AGENTS.md`, Trailers and Privacy). YouTube's
  * embedded player refuses to play without a web origin in the referrer, and a page served from
  * `app://stargazing` has none: the requests to `www.youtube-nocookie.com`, and only those, carry
- * the website's origin as their `Referer`. When the trailer dialog opens (before its frame loads)
- * and closes, and at start in case the app quit with it open, the shell clears every cookie of the
- * page's session (the app sets none of its own) and the storage of YouTube's and Google's origins,
- * in every context, so the player leaves nothing behind. Clearing again on open catches what the
- * closing player's last requests wrote after the clearing on close.
+ * the website's origin as their `Referer`. The page's session stores no cookie a response sets
+ * (the app sets none of its own). When the trailer dialog opens (before its frame loads) and
+ * closes, and at start in case the app quit with it open, the shell clears every cookie of the
+ * page's session (the player can still set some from script) and the storage of YouTube's and
+ * Google's origins, in every context, so the player leaves nothing behind. Clearing again on open
+ * catches what the closing player's last requests wrote after the clearing on close.
  * @module
  */
 
@@ -50,6 +51,26 @@ export function withWebsiteReferrer(
 ): Record<string, string> {
 	const kept = Object.entries(headers).filter(([name]) => name.toLowerCase() !== 'referer');
 	return { ...Object.fromEntries(kept), Referer: WEBSITE_REFERRER };
+}
+
+/** `headers`, the response headers of a request, without `Set-Cookie`. */
+export function withoutSetCookie(
+	headers: Readonly<Record<string, readonly string[]>>
+): Record<string, string[]> {
+	const kept = Object.entries(headers).filter(([name]) => name.toLowerCase() !== 'set-cookie');
+	return Object.fromEntries(kept.map(([name, values]) => [name, [...values]]));
+}
+
+/**
+ * Keeps `session` from storing the cookies responses set: it drops `Set-Cookie` from every
+ * response. Electron keeps one `onHeadersReceived` listener per session, and this is the page's
+ * session's only one.
+ */
+export function refuseResponseCookies(session: Session): void {
+	session.webRequest.onHeadersReceived((details, callback) => {
+		const headers = details.responseHeaders;
+		callback(headers === undefined ? {} : { responseHeaders: withoutSetCookie(headers) });
+	});
 }
 
 /** Sends the website's origin as the referrer of every request of `session` to the player. */

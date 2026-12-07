@@ -30,7 +30,7 @@ import { lockNavigation } from './navigation.ts';
 import { APP_ORIGIN, APP_SCHEME } from './page-origin.ts';
 import { receivePageMessages } from './page-messages.ts';
 import { lockPermissions } from './permissions.ts';
-import { clearTrailerData, sendWebsiteReferrer } from './trailers.ts';
+import { clearTrailerData, refuseResponseCookies, sendWebsiteReferrer } from './trailers.ts';
 
 /** The in-memory session the stream proxy fetches with: it keeps no cookies, cache or storage. */
 const STREAM_PROXY_PARTITION = 'stream-proxy';
@@ -137,6 +137,7 @@ function start(): void {
 	setApplicationMenu(process.platform);
 	lockPermissions(session.defaultSession);
 	sendWebsiteReferrer(session.defaultSession);
+	refuseResponseCookies(session.defaultSession);
 	// The app may have quit with the trailer dialog open.
 	void forgetTrailer();
 	app.on('web-contents-created', (_event, contents) => {

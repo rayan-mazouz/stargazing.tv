@@ -81,13 +81,16 @@ sandboxed frame (AGENTS.md, Trailers). `trailers.ts`:
   `app://stargazing` doesn't have: the session's `webRequest.onBeforeSendHeaders` replaces the
   `Referer` of every request to `https://www.youtube-nocookie.com/*`, and only those, with
   `https://stargazing.tv/`.
+- **No cookies from responses.** The session's `webRequest.onHeadersReceived` (its only
+  listener: Electron keeps one per session) drops `Set-Cookie` from every response; the app sets
+  no cookie of its own.
 - **Clean-up.** When the trailer dialog opens, and again once it closes, the app calls the
   bridge's `clearTrailerData`; the preload asks `trailers:clear`
   (`{ type: 'clearTrailerData', version: 0 }`, `ipcRenderer.invoke`), checked like every message,
-  and the main process answers once it has cleared every cookie of the page's session (the app
-  sets none of its own) and the storage of YouTube's and Google's origins in every context
-  (`session.clearData` with `originMatchingMode: 'origin-in-all-contexts'`, so their
-  storage as a frame of the app goes too). The dialog renders the frame only after the clearing
+  and the main process answers once it has cleared every cookie of the page's session (the
+  player can still set some from script) and the storage of YouTube's and Google's origins in
+  every context (`session.clearData` with `originMatchingMode: 'origin-in-all-contexts'`, so
+  their storage as a frame of the app goes too). The dialog renders the frame only after the clearing
   on open settled, which also catches what a closing player's last requests wrote after the
   clearing on close. The shell does the same at start, in case the app quit with the dialog
   open. The app's own origin is never in the list, so the library is never touched.
