@@ -22,7 +22,7 @@ import type * as v from 'valibot';
 import type { Clock } from '#lib/clock.ts';
 import type { TmdbApiKey } from '#lib/configuration/public-configuration.ts';
 import { success } from '#lib/result.ts';
-import { today } from './calendar-date.ts';
+import { today, type CalendarDate } from './calendar-date.ts';
 import type { CatalogResult } from './catalog-error.ts';
 import type { CatalogRules, ContentFilters, TitleAudience } from './content-rules.ts';
 import { genreListSchema, type Genre } from './genres.ts';
@@ -231,8 +231,13 @@ export class CatalogClient {
 		return result.ok ? personDetails(result.value, this.#rules()) : result;
 	}
 
+	/** The user's "today": the day the rules judge what has aired by, in their time zone. */
+	today(): CalendarDate {
+		return today(this.#clock, this.#timeZone);
+	}
+
 	#rules(): CatalogRules {
-		return { today: today(this.#clock, this.#timeZone), filters: this.#contentFilters() };
+		return { today: this.today(), filters: this.#contentFilters() };
 	}
 
 	/** The pages of a list of titles of `kind`, the rules applied with the day of each page. */

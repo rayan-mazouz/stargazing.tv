@@ -47,6 +47,16 @@ export const calendarDateSchema = v.pipe(
 export type CalendarDate = v.InferOutput<typeof calendarDateSchema>;
 
 /**
+ * The year of `date`.
+ *
+ * @example
+ * calendarYear(date('2026-12-07')); // 2026
+ */
+export function calendarYear(date: CalendarDate): number {
+	return Number(date.slice(0, 4));
+}
+
+/**
  * Today's date in `timeZone` (an IANA time zone name, the user's own in the app), from `clock`.
  *
  * @example

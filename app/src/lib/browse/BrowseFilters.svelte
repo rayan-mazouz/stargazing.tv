@@ -21,11 +21,14 @@ use; a change goes into the page's URL, which loads the new list and keeps it on
 		category,
 		filters,
 		genres,
+		currentYear,
 		onchange
 	}: {
 		category: BrowseCategory;
 		filters: BrowseFilters;
 		genres: readonly Genre[];
+		/** The user's current year: the latest the year filter offers. */
+		currentYear: number;
 		onchange: (filters: BrowseFilters) => void;
 	} = $props();
 
@@ -35,10 +38,9 @@ use; a change goes into the page's URL, which loads the new list and keeps it on
 		releaseDate: m.browse_sort_release_date
 	};
 
-	const years = $derived.by(() => {
-		const current = new Date().getFullYear();
-		return Array.from({ length: current - FIRST_YEAR + 1 }, (_, index) => current - index);
-	});
+	const years = $derived(
+		Array.from({ length: currentYear - FIRST_YEAR + 1 }, (_, index) => currentYear - index)
+	);
 
 	/** `text` as a number, or `undefined` for the "any" option's empty value. */
 	function numberOf(text: string): number | undefined {

@@ -7,7 +7,7 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { fixedClock } from '#lib/clock.ts';
-import { calendarDateSchema, today } from './calendar-date.ts';
+import { calendarDateSchema, calendarYear, today } from './calendar-date.ts';
 
 describe('calendarDateSchema', () => {
 	it.each([
@@ -41,5 +41,12 @@ describe('today', () => {
 
 	it('is still yesterday west of UTC', () => {
 		expect(today(fixedClock('2026-12-08T03:00:00Z'), 'America/New_York')).toBe('2026-12-07');
+	});
+});
+
+describe('calendarYear', () => {
+	it("is the year of the user's day, which may be ahead of UTC's", () => {
+		expect(calendarYear(today(fixedClock('2026-12-31T23:30:00Z'), 'Pacific/Auckland'))).toBe(2027);
+		expect(calendarYear(today(fixedClock('2026-12-31T23:30:00Z'), 'UTC'))).toBe(2026);
 	});
 });

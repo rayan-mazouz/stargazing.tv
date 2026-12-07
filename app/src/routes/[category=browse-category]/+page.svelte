@@ -35,6 +35,7 @@ loads page by page.
 		category={data.category}
 		filters={data.filters}
 		genres={data.genres}
+		currentYear={data.currentYear}
 		onchange={(filters: Filters) => {
 			void goto(browseHref(data.category, filters), { reset: false });
 		}}
