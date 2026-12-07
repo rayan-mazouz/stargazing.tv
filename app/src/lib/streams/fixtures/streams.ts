@@ -44,12 +44,13 @@ export function telescopeStream(provider: string, variants: readonly Variant[]):
 	};
 }
 
-/** A playable variant of `height`. */
+/** A playable variant of `height`, 16:9. */
 export function playableVariant(height: number | undefined): PlayableVariant {
 	return {
 		url: `https://cdn.example.com/${String(height ?? 'unknown')}.m3u8`,
 		width: undefined,
 		height,
+		nominalHeight: height,
 		bandwidth: height === undefined ? undefined : height * 5000,
 		hdr: false,
 		frameRate: undefined

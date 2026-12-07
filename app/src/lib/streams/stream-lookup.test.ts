@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { Provider, ProviderReport, Stream } from '@stargazing/telescope';
+import type { Provider, ProviderReport, Stream, Variant } from '@stargazing/telescope';
 import { describe, expect, it } from 'vitest';
 import { episodeNumberSchema, seasonNumberSchema, tmdbIdSchema } from '#lib/catalog/ids.ts';
 import { seconds } from '#lib/seconds.ts';
@@ -12,7 +12,12 @@ import * as v from 'valibot';
 import type { MediaSupport } from './decoding.ts';
 import { telescopeStream, telescopeVariant } from './fixtures/streams.ts';
 import { ProviderHistory } from './provider-history.ts';
-import { lookUpStreams, type FindStreams, type StreamLookup } from './stream-lookup.ts';
+import {
+	lookUpStreams,
+	type FindStreams,
+	type ProbeVariant,
+	type StreamLookup
+} from './stream-lookup.ts';
 import type { StreamMedia } from './stream-media.ts';
 
 const media: StreamMedia = {
@@ -67,8 +72,16 @@ function reportQueue(): {
 	};
 }
 
+/** A probe that finds nothing to read: every variant stays as its playlist describes it. */
+const unreadable: ProbeVariant = () =>
+	Promise.resolve({ ok: false, error: { kind: 'network', message: 'offline' } });
+
 /** Starts a lookup over a report queue. */
-async function start(history = new ProviderHistory(), controller = new AbortController()) {
+async function start(
+	history = new ProviderHistory(),
+	controller = new AbortController(),
+	probe: ProbeVariant = unreadable
+) {
 	const queue = reportQueue();
 	const asked: Parameters<FindStreams>[] = [];
 	const find: FindStreams = (...parameters) => {
@@ -84,7 +97,8 @@ async function start(history = new ProviderHistory(), controller = new AbortCont
 			history,
 			fetch: () => Promise.reject(new Error('unused'))
 		},
-		find
+		find,
+		probe
 	);
 	if (!result.ok) throw new Error('expected a lookup');
 	return { lookup: result.value, queue, asked, controller, history };
@@ -160,6 +174,56 @@ describe('lookUpStreams', () => {
 			'Light: playable',
 			'Nebula: undecodable',
 			'Polaris: notFound'
+		]);
+	});
+
+	it('probes the variants a playlist leaves undescribed, and ranks them as probed', async () => {
+		const probed: string[] = [];
+		const media: Readonly<Record<string, Partial<Variant>>> = {
+			// The playlist's "1080p" is a 2592×1080 needing High 5.0; its "720p" is HEVC.
+			'https://cdn.example.com/1080.m3u8': { width: 2592, height: 1080, codecs: 'avc1.640032' },
+			'https://cdn.example.com/720.m3u8': { width: 1280, height: 720, codecs: 'hvc1.1.6.L93.B0' }
+		};
+		const probe: ProbeVariant = (_stream, variant) => {
+			probed.push(variant.url);
+			const found = media[variant.url];
+			return Promise.resolve(
+				found === undefined
+					? { ok: false, error: { kind: 'invalidResponse', message: 'unreadable' } }
+					: { ok: true, value: { ...variant, ...found } }
+			);
+		};
+		const { lookup, queue } = await start(undefined, undefined, probe);
+		const declared = telescopeVariant(2160, { codecs: 'avc1.640033,mp4a.40.2', bandwidth: 1 });
+		queue.send(
+			available(
+				telescopeStream('Light', [
+					declared,
+					telescopeVariant(1080),
+					telescopeVariant(720),
+					telescopeVariant(480)
+				])
+			)
+		);
+		const picked = await lookup.pick(new Set());
+		if (!picked.ok) throw new Error('expected a stream');
+		expect(probed).toEqual([
+			declared.url,
+			'https://cdn.example.com/1080.m3u8',
+			'https://cdn.example.com/720.m3u8',
+			'https://cdn.example.com/480.m3u8'
+		]);
+		// HEVC doesn't decode here; the unreadable 480p is checked with the assumed H.264 and AAC.
+		expect(
+			picked.value.variants.map(({ width, height, nominalHeight }) => [
+				width,
+				height,
+				nominalHeight
+			])
+		).toEqual([
+			[3840, 2160, 2160],
+			[2592, 1080, 1458],
+			[853, 480, 480]
 		]);
 	});
 

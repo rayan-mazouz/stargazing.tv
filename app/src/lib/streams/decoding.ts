@@ -1,7 +1,8 @@
 /**
- * Whether this device can decode a stream's variant, from the codecs its playlist declares:
- * `MediaSource.isTypeSupported` for each codec, then `navigator.mediaCapabilities` for the
- * video at its resolution, frame rate, bitrate and dynamic range. A variant that decodes counts,
+ * Whether this device can decode a stream's variant, from its codecs (as its playlist declares
+ * them, or as telescope probed them from its media): `MediaSource.isTypeSupported` for each
+ * codec, then `navigator.mediaCapabilities` for the video at its real picture size, frame rate,
+ * bitrate and dynamic range. A variant that decodes counts,
  * smoothly or not (software decoding of a large picture still plays): the player starts on the
  * best one and never lowers the quality on its own. The checks run through {@link MediaSupport},
  * so tests replace the browser.
@@ -26,8 +27,9 @@ export interface MediaSupport {
 }
 
 /**
- * The codecs assumed for a variant whose playlist declares none (Nebula's and Polaris's, in
- * December 2026): H.264 High profile at level 4.0 (1080p) and AAC-LC, what both serve.
+ * The codecs assumed, as a last resort, for a variant whose playlist declares none and whose
+ * media couldn't be probed (Nebula and Polaris declare none, in December 2026): H.264 High
+ * profile at level 4.0 (1080p) and AAC-LC, what both serve.
  */
 const UNDECLARED_CODECS: readonly string[] = ['avc1.640028', 'mp4a.40.2'];
 
@@ -45,11 +47,12 @@ const VIDEO_CODEC_PREFIXES: readonly string[] = [
 ];
 
 /**
- * What the decoding check assumes of a variant whose playlist leaves a value out: 1080p at
- * 5 Mbit/s, a typical stream of the providers, and 60 frames per second. The frame rate is
- * unknown when a stream doesn't keep a fixed one (every Polaris stream so far, whose real rates
- * were 23.976 and 60, and whose playlists declare none); 60 is the highest rate a survey of the
- * providers' streams found, so a variant that decodes at 60 also decodes at any lower rate.
+ * What the decoding check assumes of a variant when neither its playlist nor its media gives a
+ * value: 1080p (only when probing failed) at 5 Mbit/s, a typical stream of the providers, and 60
+ * frames per second. The frame rate stays unknown when a stream doesn't keep a fixed one (every
+ * Polaris stream so far, whose real rates were 23.976 and 60, and whose playlists declare none);
+ * 60 is the highest rate a survey of the providers' streams found, so a variant that decodes at
+ * 60 also decodes at any lower rate.
  */
 const ASSUMED_VIDEO = { width: 1920, height: 1080, bitrate: 5_000_000, framerate: 60 } as const;
 
@@ -74,7 +77,7 @@ function mimeTypeOf(codec: string): string {
 	return `${isVideoCodec(codec) ? 'video' : 'audio'}/mp4; codecs="${codec}"`;
 }
 
-/** The codecs of `variant`, as declared or as assumed. */
+/** The codecs of `variant`, as declared or probed, or else as assumed. */
 export function codecsOf(variant: Pick<Variant, 'codecs'>): readonly string[] {
 	const declared = (variant.codecs ?? '')
 		.split(',')

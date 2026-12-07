@@ -1,7 +1,8 @@
 /**
  * The stream lookup of one movie or episode: asks every verified provider at once (telescope's
  * `findStreams`), keeps each provider's state as its report arrives, checks which of its variants
- * this device decodes, and hands the player a stream as soon as the early-start rule allows
+ * this device decodes (probing first the codecs, picture size and frame rate a playlist leaves
+ * out, with telescope's `probeVariant`), and hands the player a stream as soon as the early-start rule allows
  * (`stream-choice.ts`). Placeholders are never played: a provider that served one is
  * `unreleased`. After a stream fails to play, the next one comes from the same lookup.
  * @module
@@ -9,10 +10,13 @@
 
 import {
 	findStreams,
+	probeVariant,
 	type FailureStatus,
 	type Provider,
 	type ProviderReport,
-	type StreamLookup as TelescopeLookup
+	type Stream,
+	type StreamLookup as TelescopeLookup,
+	type Variant
 } from '@stargazing/telescope';
 import type { StreamHostFetch } from '#lib/platform/stream-proxy.ts';
 import { failure, success, type Result } from '#lib/result.ts';
@@ -51,6 +55,9 @@ export interface StreamLookupOptions {
 /** telescope's `findStreams`, replaced in tests. */
 export type FindStreams = typeof findStreams;
 
+/** telescope's `probeVariant`, replaced in tests. */
+export type ProbeVariant = typeof probeVariant;
+
 /** The error once nothing is left to try, from every provider's final state. */
 function exhaustedError(states: readonly ProviderState[]): StreamsError {
 	const has = (status: ProviderState['status']): boolean =>
@@ -68,13 +75,19 @@ function exhaustedError(states: readonly ProviderState[]): StreamsError {
 export class StreamLookup {
 	readonly #providers: readonly Provider[];
 	readonly #options: StreamLookupOptions;
+	readonly #probe: ProbeVariant;
 	readonly #states = new Map<string, ProviderState>();
 	readonly #listeners = new Set<() => void>();
 	/** Each waiting pick, which resolves itself and returns `true` once it is decided. */
 	readonly #waiting = new Set<() => boolean>();
-	constructor(providers: readonly Provider[], options: StreamLookupOptions) {
+	constructor(
+		providers: readonly Provider[],
+		options: StreamLookupOptions,
+		probe: ProbeVariant = probeVariant
+	) {
 		this.#providers = providers;
 		this.#options = options;
+		this.#probe = probe;
 		for (const { name } of providers) this.#states.set(name, { name, status: 'pending' });
 		options.signal.addEventListener(
 			'abort',
@@ -153,14 +166,32 @@ export class StreamLookup {
 		}
 		const { stream } = report;
 		const decodable = await Promise.all(
-			stream.variants.map((variant) => decodes(variant, this.#options.support))
+			stream.variants.map((variant) => this.#decodable(stream, variant))
 		).catch(() => []);
-		const playable = playableStream(stream, decodable);
+		const playable = playableStream(
+			stream,
+			decodable.flatMap((variant) => variant ?? [])
+		);
 		this.#set(
 			playable === undefined
 				? { name: report.provider, status: 'undecodable' }
 				: { name: report.provider, status: 'playable', stream: playable }
 		);
+	}
+
+	/**
+	 * `variant` as its media describes it, when this device decodes it: probed first when its
+	 * playlist leaves its codecs out (telescope probes only the best variant during the lookup).
+	 * A variant whose media can't be read is checked as its playlist describes it, with the
+	 * codecs the providers serve assumed (`decoding.ts`).
+	 */
+	async #decodable(stream: Stream, variant: Variant): Promise<Variant | undefined> {
+		const probed = await this.#probe(stream, variant, {
+			fetch: this.#options.fetch,
+			signal: this.#options.signal
+		});
+		const described = probed.ok ? probed.value : variant;
+		return (await decodes(described, this.#options.support)) ? described : undefined;
 	}
 
 	#set(state: ProviderState): void {
@@ -199,7 +230,8 @@ export class StreamLookup {
 export async function lookUpStreams(
 	media: StreamMedia,
 	options: StreamLookupOptions,
-	find: FindStreams = findStreams
+	find: FindStreams = findStreams,
+	probe: ProbeVariant = probeVariant
 ): Promise<Result<StreamLookup, StreamsError>> {
 	const found: Awaited<ReturnType<FindStreams>> = await find(telescopeMedia(media), {
 		fetch: options.fetch,
@@ -208,7 +240,7 @@ export async function lookUpStreams(
 	});
 	if (!found.ok) return failure(streamsErrorOf(found.error));
 	const reports: TelescopeLookup = found.value;
-	const lookup = new StreamLookup(reports.providers, options);
+	const lookup = new StreamLookup(reports.providers, options, probe);
 	void lookup.consume(reports);
 	return success(lookup);
 }

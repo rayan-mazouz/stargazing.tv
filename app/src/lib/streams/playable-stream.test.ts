@@ -14,22 +14,37 @@ describe('playableStream', () => {
 		telescopeVariant(720)
 	]);
 
+	const [uhd, fullHd, hd] = stream.variants;
+
 	it('keeps the decodable variants and starts with the best of them', () => {
-		const result = playableStream(stream, [false, true, true]);
+		const result = playableStream(
+			stream,
+			[fullHd, hd].filter((each) => each !== undefined)
+		);
 		expect(result?.variants.map((variant) => variant.height)).toEqual([1080, 720]);
 		expect(result?.startVariant.height).toBe(1080);
 		expect(result?.duration).toBe(3600);
-		expect(playableStream(stream, [true, true, false])?.startVariant.height).toBe(2160);
+		const all = [uhd, fullHd].filter((each) => each !== undefined);
+		expect(playableStream(stream, all)?.startVariant.height).toBe(2160);
+	});
+
+	it('ranks the variants as probed, by nominal height', () => {
+		// Probing found a letterboxed 2592×1080 behind one "1080p", and 1920×802 behind the other.
+		const wide = telescopeVariant(1080, { width: 2592, height: 1080, url: 'https://a/wide' });
+		const letterboxed = telescopeVariant(1080, { width: 1920, height: 802, bandwidth: 1 });
+		const result = playableStream(stream, [letterboxed, telescopeVariant(720), wide]);
+		expect(result?.variants.map((variant) => variant.nominalHeight)).toEqual([1458, 1080, 720]);
+		expect(result?.startVariant.url).toBe('https://a/wide');
+		expect(result?.variants[1]?.height).toBe(802);
 	});
 
 	it('gives nothing when no variant decodes', () => {
-		expect(playableStream(stream, [false, false, false])).toBeUndefined();
 		expect(playableStream(stream, [])).toBeUndefined();
 	});
 });
 
 describe('comparePlayableStreams', () => {
-	it('orders by resolution, then bandwidth, an unknown resolution last', () => {
+	it('orders by nominal height, then bandwidth, an unknown size last', () => {
 		const streams = [
 			playable('Polaris', undefined),
 			playable('Nebula', 720),

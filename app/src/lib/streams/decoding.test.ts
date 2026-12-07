@@ -92,7 +92,7 @@ describe('decodes', () => {
 		]);
 	});
 
-	it('assumes 1080p at 60 frames per second when the playlist doesn’t say', async () => {
+	it('assumes 1080p at 60 frames per second when neither the playlist nor the media says', async () => {
 		const asked: MediaDecodingConfiguration[] = [];
 		const support: MediaSupport = {
 			isTypeSupported: () => true,

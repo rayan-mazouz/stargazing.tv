@@ -119,11 +119,7 @@ export function startPlaybackEngine(
 		return option === undefined ? undefined : hls.levels[option.level]?.uri;
 	};
 	const matchLevels = (): void => {
-		const levels = hls.levels.map((level) => ({
-			url: level.uri,
-			height: level.height,
-			bitrate: level.bitrate
-		}));
+		const levels = hls.levels.map((level) => ({ url: level.uri, bitrate: level.bitrate }));
 		options = qualityOptions(levels, stream.variants);
 	};
 	const currentVariant = (): PlayableVariant | undefined =>

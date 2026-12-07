@@ -1,8 +1,9 @@
 /**
  * The qualities the player offers, matched with hls.js's levels. hls.js parses the master
  * playlist itself; each of the stream's playable variants is found among its levels by URL (or,
- * failing that, by resolution and bandwidth), so the quality menu lists exactly the variants this
- * device decodes that hls.js can play.
+ * failing that, by the bandwidth the master playlist declares, when one level alone has it), so
+ * the quality menu lists exactly the variants this device decodes that hls.js can play. Never by
+ * picture size: a variant's is probed from its media, a level's is the playlist's label.
  * @module
  */
 
@@ -12,7 +13,7 @@ import type { PlayableVariant } from '#lib/streams/playable-stream.ts';
 export interface LevelDescription {
 	/** The level's media playlist URL (`Level.uri`). */
 	readonly url: string;
-	readonly height: number;
+	/** Its bandwidth, as the master playlist declares it (`Level.bitrate`). */
 	readonly bitrate: number;
 }
 
@@ -29,13 +30,10 @@ export function levelOf(
 ): number | undefined {
 	const byUrl = levels.findIndex((level) => level.url === variant.url);
 	if (byUrl >= 0) return byUrl;
-	const byPicture = levels.findIndex(
-		(level) =>
-			variant.height !== undefined &&
-			level.height === variant.height &&
-			level.bitrate === variant.bandwidth
+	const byBandwidth = levels.flatMap((level, index) =>
+		level.bitrate === variant.bandwidth ? [index] : []
 	);
-	return byPicture >= 0 ? byPicture : undefined;
+	return byBandwidth.length === 1 ? byBandwidth[0] : undefined;
 }
 
 /** The menu's qualities: the playable variants hls.js has a level for, best first. */

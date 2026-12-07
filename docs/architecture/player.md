@@ -24,17 +24,29 @@ functions (`stream-lookup.ts`, `segments.ts`, `thumbnails.ts`, `fetch-skip-times
 `fetch-subtitle-list.ts`); the rest import its types only, so the root layout, which holds the
 player state class, never bundles telescope.
 
-- **Decoding.** Each variant is checked with `MediaSource.isTypeSupported` (every declared codec,
-  in fragmented MP4, which hls.js feeds MSE), then `navigator.mediaCapabilities` for the video at
-  its size, frame rate, bitrate and dynamic range. A variant decodes or doesn't; whether it
+- **Probing.** Nebula's and Polaris's playlists declare no `CODECS`, and Nebula's `RESOLUTION`
+  is a label (its "1080p" measures from 1920×802 to 2592×1080). telescope probes the best
+  variant during the lookup; `stream-lookup.ts` probes every other variant whose codecs are
+  unknown (`probeVariant`, through the proxy, in parallel) before checking it, so each is checked,
+  ranked and named as its media really is. A variant whose media can't be read is checked as its
+  playlist describes it, with H.264 High and AAC-LC assumed (what both serve) as a last resort.
+- **Decoding.** Each variant is checked with `MediaSource.isTypeSupported` (every codec, in
+  fragmented MP4, which hls.js feeds MSE), then `navigator.mediaCapabilities` for the video at
+  its real size, frame rate, bitrate and dynamic range. A variant decodes or doesn't; whether it
   decodes smoothly is left out on purpose (the owner's decision): software decoding counts, the
   stream starts at the best variant that decodes, and the player never lowers it on its own. A
   stream keeps every variant that decodes (the quality menu).
-  Playlists without `CODECS` (Nebula, Polaris) are assumed H.264 High and AAC-LC; a frame rate
-  they leave out is checked at 60 fps, the highest the providers serve, which covers any lower.
+  A frame rate neither the playlist nor the media gives (a stream without a fixed rate) is
+  checked at 60 fps, the highest the providers serve, which covers any lower.
+- **Ranking and naming.** Variants and streams rank by nominal height (telescope's
+  `nominalHeight`: the height of a 16:9 picture of the same width or height, 1080 for
+  1920×802, 1458 for 2592×1080), then bandwidth, re-sorted after probing. The quality menu
+  names each by the usual resolution nearest its nominal height (`qualityHeight`: 1458 is
+  "1440p", a 1916×800 "1080p"), with its bitrate when two share a name.
 - **Early start** (`decideStream`). The best playable stream so far starts once no pending
-  provider could beat it: a provider whose site claims 4K could offer 2160p, any other 1080p, and
-  a stream of unknown resolution (Polaris) can be beaten by anyone. A provider whose last two
+  provider could beat it, by nominal height: a provider whose site claims 4K could offer 2160p,
+  any other 1080p (a wider 1080p, such as Nebula's 2592×1080, doesn't hold a 1920×1080 back),
+  and a stream of unknown size (Polaris, when its media can't be read) can be beaten by anyone. A provider whose last two
   lookups failed (`ProviderHistory`, kept for the session) doesn't hold the start back.
 - **Fallback.** When a stream fails to play, the player asks the same lookup for the best stream
   of the providers not yet failed, under the same rule.
@@ -58,7 +70,8 @@ hls.js 1.7 (full build: Light's audio is a separate rendition), on Media Source 
 - **Quality**: `autoStartLoad` off; once the manifest is parsed, the start variant's level is set
   as a manual level (`loadLevel`), then loading starts. A manual choice uses `currentLevel` (an
   immediate switch at the same position). Variants are matched with hls.js's levels by URL, then
-  by resolution and bandwidth. A manual level isn't enough on its own: after a load error, hls.js
+  by a declared bandwidth only one level has (never by size: a level's is the playlist's label,
+  a variant's the probed one). A manual level isn't enough on its own: after a load error, hls.js
   turns adaptive switching back on unless `preserveManualLevelOnError` is set, and even then
   moves to another level by itself. So the engine sets it, and takes any `LEVEL_SWITCHING` to a
   level other than the chosen one (compared by playlist URL) as the stream failing: the player

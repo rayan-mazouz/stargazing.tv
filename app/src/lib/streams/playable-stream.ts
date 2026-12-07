@@ -5,16 +5,23 @@
  * @module
  */
 
-import type { Stream, Variant } from '@stargazing/telescope';
+import { nominalHeight, type Stream, type Variant } from '@stargazing/telescope';
 import { seconds, type Seconds } from '#lib/seconds.ts';
 
 /** A quality of a stream that this device decodes. */
 export interface PlayableVariant {
 	/** Its media playlist, as the master playlist names it (resolved): the key hls.js matches. */
 	readonly url: string;
+	/** Its picture's real width, once probed; as the playlist declares it otherwise. */
 	readonly width: number | undefined;
-	/** `undefined` when the playlist doesn't say (Polaris's single quality). */
+	/** `undefined` when neither the playlist nor the media says. */
 	readonly height: number | undefined;
+	/**
+	 * Its quality as the height of a 16:9 picture of the same width or height (telescope's
+	 * `nominalHeight`: 1080 for a letterboxed 1920×802), which ranks and names it; `undefined`
+	 * when its size is unknown.
+	 */
+	readonly nominalHeight: number | undefined;
 	readonly bandwidth: number | undefined;
 	readonly hdr: boolean;
 	readonly frameRate: number | undefined;
@@ -56,20 +63,30 @@ export interface PlayableStream {
 /** `variant` as a playable variant. */
 function playableVariant(variant: Variant): PlayableVariant {
 	const { url, width, height, bandwidth, hdr, frameRate } = variant;
-	return { url, width, height, bandwidth, hdr, frameRate };
+	return { url, width, height, nominalHeight: nominalHeight(variant), bandwidth, hdr, frameRate };
 }
 
 /**
- * `stream` as a playable stream, given whether each of its variants decodes here (in the same
- * order), or `undefined` when this device decodes none of them.
+ * Orders variants best first: higher nominal height, then higher bandwidth; an unknown size ranks
+ * last.
+ */
+function compareVariants(first: PlayableVariant, second: PlayableVariant): number {
+	return (
+		(second.nominalHeight ?? 0) - (first.nominalHeight ?? 0) ||
+		(second.bandwidth ?? 0) - (first.bandwidth ?? 0)
+	);
+}
+
+/**
+ * `stream` as a playable stream, from its variants this device decodes (as probed: a probed
+ * picture can rank a variant differently from its playlist's order), or `undefined` when there
+ * are none.
  */
 export function playableStream(
 	stream: Stream,
-	decodable: readonly boolean[]
+	decodable: readonly Variant[]
 ): PlayableStream | undefined {
-	const variants = stream.variants
-		.filter((_variant, index) => decodable[index] === true)
-		.map(playableVariant);
+	const variants = decodable.map(playableVariant).toSorted(compareVariants);
 	const [best] = variants;
 	if (best === undefined) return undefined;
 	return {
@@ -85,11 +102,9 @@ export function playableStream(
 }
 
 /**
- * Orders playable streams best first, by the variant each starts with: higher resolution, then
- * higher bandwidth; an unknown resolution ranks last.
+ * Orders playable streams best first, by the variant each starts with: higher nominal height,
+ * then higher bandwidth; an unknown size ranks last.
  */
 export function comparePlayableStreams(first: PlayableStream, second: PlayableStream): number {
-	const a = first.startVariant;
-	const b = second.startVariant;
-	return (b.height ?? 0) - (a.height ?? 0) || (b.bandwidth ?? 0) - (a.bandwidth ?? 0);
+	return compareVariants(first.startVariant, second.startVariant);
 }
