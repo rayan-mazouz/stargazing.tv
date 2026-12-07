@@ -62,10 +62,14 @@ export type PlayerEvent =
 	| { readonly type: 'timeUpdated'; readonly position: Seconds }
 	/** The subtitle service's list arrived (the provider's captions come with the stream). */
 	| { readonly type: 'subtitlesListed' }
+	/** The video paused, whoever paused it. */
+	| { readonly type: 'paused' }
 	/** The system paused the video (see `pausedBySystem`). */
 	| { readonly type: 'pausedBySystem' }
 	/** The video played to its end. */
 	| { readonly type: 'ended' }
+	/** The movie or episode open is closing: the state still shows where it stood. */
+	| { readonly type: 'closing'; readonly media: StreamMedia }
 	/** A provider's stream started; after a `fallback`, sync with a room may be off. */
 	| {
 			readonly type: 'streamStarted';
@@ -314,6 +318,7 @@ export class PlayerState {
 	close(): void {
 		const session = this.#session;
 		if (session === undefined) return;
+		this.#emit({ type: 'closing', media: session.media });
 		this.#session = undefined;
 		session.controller.abort();
 		session.stopListening?.();
@@ -601,6 +606,7 @@ export class PlayerState {
 		this.#paused = true;
 		this.#releaseWakeLockNow();
 		if (this.#session === undefined) return;
+		this.#emit({ type: 'paused' });
 		const cause = this.#pauses.classify({
 			ended: video.ended,
 			replacingSource: this.#replacingSource

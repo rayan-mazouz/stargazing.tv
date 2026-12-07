@@ -17,6 +17,7 @@ import { goto } from '$app/navigation';
 import type { CatalogResult } from '#lib/catalog/catalog-error.ts';
 import type { Episode } from '#lib/catalog/season.ts';
 import type { Seconds } from '#lib/seconds.ts';
+import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import type { PlayerState } from './player-state.svelte.ts';
 import { resumePosition } from './resume-position.ts';
 import { sameMedia, type WatchItem } from './watch-item.ts';
@@ -28,10 +29,14 @@ export type EpisodeLoader = (
 	signal: AbortSignal
 ) => Promise<CatalogResult<WatchItem>>;
 
+/** Where a movie or episode's saved progress stopped, if it has any to resume (the library's). */
+export type SavedPosition = (media: StreamMedia) => Seconds | undefined;
+
 /** The movie or episode the player holds, and how it shows. */
 export class NowPlaying {
 	readonly #player: PlayerState;
 	readonly #loadEpisode: EpisodeLoader;
+	readonly #savedPosition: SavedPosition;
 	/** The episode loading to play in picture-in-picture, while another page shows. */
 	#loading: AbortController | undefined;
 	#item = $state.raw<WatchItem | undefined>();
@@ -41,9 +46,10 @@ export class NowPlaying {
 	/** Cinema mode: the player fills the app's window, everything else hidden. */
 	cinema = $state(false);
 
-	constructor(player: PlayerState, loadEpisode: EpisodeLoader) {
+	constructor(player: PlayerState, loadEpisode: EpisodeLoader, savedPosition: SavedPosition) {
 		this.#player = player;
 		this.#loadEpisode = loadEpisode;
+		this.#savedPosition = savedPosition;
 	}
 
 	/** The movie or episode open (`undefined` once the player closed). */
@@ -108,7 +114,7 @@ export class NowPlaying {
 		this.#item = watch;
 		const open = this.#player.media;
 		if (open !== undefined && sameMedia(open, watch.media)) return;
-		this.#open(watch, resumePosition(undefined, watch.runtime));
+		this.#resume(watch);
 	}
 
 	/**
@@ -134,7 +140,7 @@ export class NowPlaying {
 			// one it plays, whose next-episode card still offers it.
 			if (!result.ok) return;
 			this.#item = result.value;
-			this.#open(result.value, resumePosition(undefined, result.value.runtime));
+			this.#resume(result.value);
 		});
 	}
 
@@ -147,6 +153,11 @@ export class NowPlaying {
 	#cancelLoading(): void {
 		this.#loading?.abort();
 		this.#loading = undefined;
+	}
+
+	/** Opens `item` where its saved progress stopped, a little earlier, or from its start. */
+	#resume(item: WatchItem): void {
+		this.#open(item, resumePosition(this.#savedPosition(item.media), item.runtime));
 	}
 
 	#open(item: WatchItem, startPosition: Seconds): void {

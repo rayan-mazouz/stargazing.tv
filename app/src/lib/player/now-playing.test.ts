@@ -1,6 +1,7 @@
 /**
  * Tests of what the player holds open across pages: an episode loading for picture-in-picture
- * keeps loading while the user browses, and only reaching a player's page cancels it.
+ * keeps loading while the user browses, and only reaching a player's page cancels it; a video
+ * opens where its saved progress stopped.
  * @module
  */
 
@@ -61,7 +62,8 @@ async function loadingInPictureInPicture() {
 		() =>
 			new Promise((resolve) => {
 				finishLoading = resolve;
-			})
+			}),
+		() => undefined
 	);
 	nowPlaying.navigated(watchItem(episode(1)));
 	await settle();
@@ -93,5 +95,26 @@ describe('NowPlaying', () => {
 		await finishLoading(success(watchItem(episode(2))));
 		expect(nowPlaying.item?.episode?.episodeNumber).toBe(1);
 		expect(player.media).toEqual(watchItem(episode(1)).media);
+	});
+
+	it('opens a video a few seconds before where its saved progress stopped', async () => {
+		const fake = fakeServices([playable('Light', 1080)]);
+		const player = new PlayerState(() => Promise.resolve(fake.services));
+		player.attach(new FakeVideo());
+		const nowPlaying = new NowPlaying(
+			player,
+			() => new Promise(() => undefined),
+			(media) => (media.kind === 'episode' && media.episode === 2 ? seconds(600) : undefined)
+		);
+
+		nowPlaying.navigated(watchItem(episode(2)));
+		await settle();
+		expect(fake.engines[0]?.position).toBe(595);
+		expect(nowPlaying.startPosition).toBe(595);
+
+		nowPlaying.navigated(watchItem(episode(1)));
+		await settle();
+		expect(fake.engines[1]?.position).toBe(0);
+		expect(nowPlaying.startPosition).toBeUndefined();
 	});
 });
