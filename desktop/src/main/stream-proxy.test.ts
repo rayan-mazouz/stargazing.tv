@@ -247,6 +247,39 @@ describe('proxyStream', () => {
 		expect(await response.text()).toBe('0123456789');
 	});
 
+	it('passes back the media type and charset of Content-Type, normalized', async () => {
+		const host = fakeHost(
+			() => new Response('x', { headers: { 'content-type': 'Video/MP2T; Charset="binary"; x=1' } })
+		);
+		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+		expect(response.headers.get('content-type')).toBe('video/mp2t; charset=binary');
+	});
+
+	it('drops invalid header values', async () => {
+		const host = fakeHost(
+			() =>
+				new Response('x', {
+					status: 206,
+					headers: {
+						'content-type': 'not a type',
+						'content-length': '-1',
+						'content-range': 'items 1-2/3',
+						'accept-ranges': 'pages'
+					}
+				})
+		);
+		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+		expect([...response.headers.keys()]).toEqual([]);
+	});
+
+	it('drops an invalid charset, keeping the media type', async () => {
+		const host = fakeHost(
+			() => new Response('x', { headers: { 'content-type': 'text/plain; charset=a b' } })
+		);
+		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+		expect(response.headers.get('content-type')).toBe('text/plain');
+	});
+
 	it.each(['gzip', 'br'])('answers 502 for a body encoded with %s', async (encoding) => {
 		const host = fakeHost(
 			() => new Response('x', { headers: { 'content-encoding': encoding, 'content-length': '1' } })

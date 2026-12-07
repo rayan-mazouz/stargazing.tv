@@ -63,8 +63,9 @@ fetches the file (`stream-proxy.ts`):
   hold the session's six connections to it for good.
 - The smoke test checks it end to end against a local HTTPS host that sends no CORS headers,
   through a redirect to another origin.
-- Answered: the host's status, `Content-Type`, `Content-Length`, `Content-Range` and
-  `Accept-Ranges`; a body compressed anyway is a 502; the body streamed, never
+- Answered: the host's status, `Content-Type` (its media type and charset), `Content-Length`,
+  `Content-Range` and `Accept-Ranges`, each only when its value is valid; a body compressed
+  anyway is a 502; the body streamed, never
   buffered.
 - **Never a document.** A proxied file shown as a page would run on the app's origin: a
   navigation to `/stream` is refused (`navigation.ts`), and the request filter cancels any

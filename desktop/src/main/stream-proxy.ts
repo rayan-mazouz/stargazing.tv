@@ -11,7 +11,8 @@
  * chooses a header: the proxy sends telescope's playback headers, the range and
  * `Accept-Encoding: identity`, nothing else, and refuses a compressed body;
  * no cookies or credentials; the body streamed through, never buffered; and only the status,
- * `Content-Type`, `Content-Length`, `Content-Range` and `Accept-Ranges` passed back. Redirects
+ * `Content-Type`, `Content-Length`, `Content-Range` and `Accept-Ranges` passed back, each only
+ * when its value is valid. Redirects
  * are followed here, each target checked by the same rules and asked with the same headers. A host
  * that doesn't answer in time is a `504`.
  * @module
@@ -28,13 +29,18 @@ const MAX_URL_LENGTH = 8192;
 /** How many redirects a request may follow before it fails. */
 const MAX_REDIRECTS = 5;
 
-/** The response headers passed back to the page. */
-const PASSED_HEADERS = [
-	'content-type',
-	'content-length',
-	'content-range',
-	'accept-ranges'
-] as const;
+/** The response headers passed back besides `Content-Type`, each with its valid values. */
+const PASSED_HEADERS: ReadonlyMap<string, RegExp> = new Map([
+	['content-length', /^[0-9]{1,18}$/],
+	['content-range', /^bytes (?:[0-9]{1,18}-[0-9]{1,18}|\*)\/(?:[0-9]{1,18}|\*)$/],
+	['accept-ranges', /^(?:bytes|none)$/]
+]);
+
+/** A media type, lowercased: `video/mp2t`. */
+const MEDIA_TYPE = /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/;
+
+/** The value of a `charset` parameter. */
+const CHARSET = /^[A-Za-z0-9!#$%&'+.^_`|~-]+$/;
 
 /**
  * The encoding asked of hosts: the body as stored, so `Content-Length` stays true and the page
@@ -207,12 +213,32 @@ export function parseStreamRequest(request: Request): StreamRequestResult {
 	return { ok: true, value: { url: new URL(url), headers } };
 }
 
-/** The headers passed back to the page. */
+/**
+ * The `Content-Type` passed back for the host's `value`: its media type, lowercased, and its
+ * charset, if valid; `undefined` when the media type isn't.
+ *
+ * @example
+ * contentType('Video/MP2T; charset="binary"'); // 'video/mp2t; charset=binary'
+ */
+function contentType(value: string): string | undefined {
+	const [first = '', ...parameters] = value.split(';').map((part) => part.trim());
+	const mediaType = first.toLowerCase();
+	if (!MEDIA_TYPE.test(mediaType)) return undefined;
+	const parameter = parameters.find((part) => part.toLowerCase().startsWith('charset='));
+	const charset = parameter?.slice('charset='.length).replace(/^"+|"+$/g, '');
+	return charset !== undefined && CHARSET.test(charset)
+		? `${mediaType}; charset=${charset}`
+		: mediaType;
+}
+
+/** The headers passed back to the page, each only when its value is valid. */
 function passedHeaders(upstream: Headers): Headers {
 	const headers = new Headers();
-	for (const name of PASSED_HEADERS) {
+	const type = contentType(upstream.get('content-type') ?? '');
+	if (type !== undefined) headers.set('content-type', type);
+	for (const [name, pattern] of PASSED_HEADERS) {
 		const value = upstream.get(name);
-		if (value !== null) headers.set(name, value);
+		if (value !== null && pattern.test(value)) headers.set(name, value);
 	}
 	return headers;
 }
