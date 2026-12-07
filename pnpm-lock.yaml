@@ -277,8 +277,8 @@ importers:
         specifier: 4.3.5
         version: 4.3.5(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0))
       horizon-design:
-        specifier: 3.0.1
-        version: 3.0.1(svelte@5.59.2(@typescript-eslint/types@8.74.0))
+        specifier: 3.3.0
+        version: 3.3.0(svelte@5.59.2(@typescript-eslint/types@8.74.0))
       idb:
         specifier: 8.0.4
         version: 8.0.4
@@ -334,8 +334,8 @@ importers:
         specifier: 26.18.0
         version: 26.18.0(electron-builder-squirrel-windows@26.18.0)(supports-color@10.2.2)
       horizon-design:
-        specifier: 3.0.1
-        version: 3.0.1(svelte@5.59.2(@typescript-eslint/types@8.74.0))
+        specifier: 3.3.0
+        version: 3.3.0(svelte@5.59.2(@typescript-eslint/types@8.74.0))
       playwright:
         specifier: 1.65.1
         version: 1.65.1
@@ -446,8 +446,8 @@ importers:
         specifier: 4.3.5
         version: 4.3.5(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0))
       horizon-design:
-        specifier: 3.0.1
-        version: 3.0.1(svelte@5.59.2(@typescript-eslint/types@8.74.0))
+        specifier: 3.3.0
+        version: 3.3.0(svelte@5.59.2(@typescript-eslint/types@8.74.0))
       playwright:
         specifier: 1.65.1
         version: 1.65.1
@@ -3054,8 +3054,8 @@ packages:
   hookified@2.2.0:
     resolution: {integrity: sha512-p/LgFzRN5FeoD3DLS6bkUapeye6E4SI6yJs6KetENd18S+FBthqYq2amJUWpt5z0EQwwHemidjY5OqJGEKm5uA==}
 
-  horizon-design@3.0.1:
-    resolution: {integrity: sha512-4KYOjdgVVB2ApkZiwgbqdTYf1nWHci+riG5Hto80EzKqs8/AIVI4d/6mteZ+ib1YJdm34TBRp6pQNRAKA/0wBg==}
+  horizon-design@3.3.0:
+    resolution: {integrity: sha512-6RTUFfXbOEWnN6jILie4eh8y4I0eUoBedEfHaNQKU2NIkPpsBC91s1L8zN4E9ZokV2zXGNmV/J2XxDbpInu9Rg==}
     peerDependencies:
       svelte: ^5.29.0
 
@@ -7462,7 +7462,7 @@ snapshots:
 
   hookified@2.2.0: {}
 
-  horizon-design@3.0.1(svelte@5.59.2(@typescript-eslint/types@8.74.0)):
+  horizon-design@3.3.0(svelte@5.59.2(@typescript-eslint/types@8.74.0)):
     dependencies:
       '@ark-ui/svelte': 5.25.2(svelte@5.59.2(@typescript-eslint/types@8.74.0))
       '@atlaskit/pragmatic-drag-and-drop': 4.0.0
