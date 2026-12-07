@@ -11,6 +11,7 @@ side can drift from the other.
 | `conformance.json`   | Cases: a request to the proxy and how each host asked behaves, and what the page must get (status, URLs asked, `Range` sent, headers passed back, body)                                                                                    |
 | `src/rules.ts`       | `STREAM_PROXY_RULES`, typed, and `wholeMatch(pattern)`                                                                                                                                                                                     |
 | `src/conformance.ts` | `CONFORMANCE_CASES`, validated with their defaults applied, and `caseQuery(request)`                                                                                                                                                       |
+| `src/stream-url.ts`  | `isAllowedStreamUrl(text)`: the URL and host rules, applied to a URL as written                                                                                                                                                            |
 
 Telescope's playback headers stay in telescope (`packages/telescope/src/playback-headers.json`);
 `rules.json` names that file (`playbackHeaders`), and every request carries them, plus
@@ -22,7 +23,7 @@ always match a whole value.
 ## How both sides are held to it
 
 - **Desktop** imports `STREAM_PROXY_RULES` from `@stargazing/stream-proxy` (no constant of its
-  own), and its unit tests run every conformance case against the real proxy, with a fake
+  own) and `isAllowedStreamUrl` from `@stargazing/stream-proxy/stream-url`, and its unit tests run every conformance case against the real proxy, with a fake
   Electron request answering as each case's hosts do.
 - **Android** keeps its rules as Kotlin constants (the app runs no JavaScript for them). Its JVM
   unit tests read `rules.json` and `conformance.json` from the repository (Gradle passes the

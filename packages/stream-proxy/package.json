@@ -4,7 +4,8 @@
 	"type": "module",
 	"exports": {
 		".": "./src/rules.ts",
-		"./conformance": "./src/conformance.ts"
+		"./conformance": "./src/conformance.ts",
+		"./stream-url": "./src/stream-url.ts"
 	},
 	"dependencies": {
 		"valibot": "1.5.0"
