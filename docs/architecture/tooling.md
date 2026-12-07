@@ -2,8 +2,9 @@
 
 ## Workspace
 
-A pnpm workspace (`pnpm-workspace.yaml`): `app/`, `website/`, `packages/*` (room codes in
-`packages/room-protocol/`, telescope in `packages/telescope/`), and later `backend/`. pnpm is
+A pnpm workspace (`pnpm-workspace.yaml`): `app/`, `desktop/`, `website/`, `packages/*` (room
+codes in `packages/room-protocol/`, telescope in `packages/telescope/`, the desktop bridge in
+`packages/bridge/`), and later `backend/`. pnpm is
 pinned through `packageManager`, Node through `.node-version`, and `engineStrict` refuses other
 versions. Dependencies are saved at exact versions (`savePrefix: ''`); the lockfile is the
 source of truth, and CI installs with `--frozen-lockfile`. Only `esbuild` and `workerd` may run
@@ -12,8 +13,8 @@ install scripts.
 ## TypeScript
 
 `tsconfig.base.json` holds the strict options `AGENTS.md` requires. `app/tsconfig.json` and
-`website/tsconfig.json` extend SvelteKit's generated `$app/tsconfig` and the base; each package
-has its own; the root `tsconfig.json` covers the repository's scripts and configuration files,
+`website/tsconfig.json` extend SvelteKit's generated `$app/tsconfig` and the base; the desktop
+shell (and its smoke test) and each package have their own; the root `tsconfig.json` covers the repository's scripts and configuration files,
 which Node runs directly (type stripping, hence
 `erasableSyntaxOnly` and `.ts` extensions in imports).
 
@@ -29,12 +30,14 @@ Paraglide's compiled messages (`scripts/generate-messages.ts` in each, with the 
 (`typescript-eslint`'s `strictTypeChecked` and `stylisticTypeChecked`, `eslint-plugin-svelte`,
 and the restrictions listed in [Security](security.md)), the convention checks below and
 `pnpm audit`, then Android lint. `just check` runs `svelte-check` over the app and the website
-(which also covers their TypeScript) and `tsc` over the packages and the scripts. `just test`
-runs the unit tests (Vitest, in Node) of the app and the website (`src/**/*.test.ts`), then the
-root `vitest.config.ts` (the packages' tests, telescope's offline from recorded fixtures, and the
-scripts'), then the Android app's JVM unit tests. There are no component tests: the end-to-end
-suites check the interface. `just full` adds the production builds of both,
-their end-to-end suites, the budgets ([Performance](performance.md)) and the Android release APK.
+(which also covers their TypeScript) and `tsc` over the desktop shell, the packages and the
+scripts. `just test` runs the unit tests (Vitest, in Node) of the app and the website
+(`src/**/*.test.ts`), then the root `vitest.config.ts` (the desktop shell's tests, the packages',
+telescope's offline from recorded fixtures, and the scripts'), then the Android app's JVM unit
+tests. There are no component tests: the end-to-end suites check the interface. `just full` adds
+the production builds of both, their end-to-end suites, the budgets
+([Performance](performance.md)), the desktop app's smoke test and packages
+([The desktop app](desktop.md)) and the Android release APK.
 The Android steps need the Android SDK and JDK 21; without an SDK they are skipped with a
 message, except in CI, where that is an error ([The Android app](android.md)).
 
@@ -81,7 +84,8 @@ runs locally, and in Daily maintenance.
 On `main`, CI also runs when Daily maintenance dispatches it after pushing there (pushes made with
 a workflow's token start no workflow); a dispatched run deploys like a push. Every action is
 pinned to a commit SHA, and checkouts don't keep the job's token. The shared setup (pnpm, Node,
-`just`, the dependencies, and when asked Playwright's Chromium and JDK 21) is the composite
+`just`, the dependencies, and when asked Playwright's Chromium, JDK 21, and for the desktop app's
+smoke test and packages Electron's downloads cached and its sandbox allowed) is the composite
 action `.github/actions/setup`.
 
 ## Dependencies' age

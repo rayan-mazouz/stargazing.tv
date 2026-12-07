@@ -1,5 +1,6 @@
 packages:
   - app
+  - desktop
   - website
   - backend
   - packages/*
@@ -14,6 +15,7 @@ minimumReleaseAge: 10080
 minimumReleaseAgeExcludePrune: true
 
 allowBuilds:
+  electron-winstaller: false
   esbuild: true
   workerd: true
   sharp: false
@@ -25,7 +27,8 @@ minimumReleaseAgeExclude:
   # Owner-announced release of horizon-design's companion package (2026-12-06); 7 days old on
   # 2026-12-13.
   - horizon-layout@2.1.1
-  # The version the override below moves tar to, fixing its advisories; 7 days old on 2026-12-13.
+  # The version the tar override below moves tar to, fixing its advisories; 7 days old on
+  # 2026-12-13.
   - tar@8.1.4
   # Locked before the 7-day rule arrived (2026-12-07); 7 days old on 2026-12-07.
   - '@capacitor/app@9.0.2'
@@ -75,8 +78,25 @@ minimumReleaseAgeExclude:
   - '@inlang/paraglide-js@3.5.0'
   - tapable@2.3.6
 
+# Security overrides of transitive dependencies (AGENTS.md, Dependencies), each with the advisories
+# it fixes and when to remove it.
 overrides:
-  # @capacitor/cli 9.1.0 depends on tar ^7, which every tar advisory of 2026 affects (GHSA-25mm-r35j-6hgm,
-  # GHSA-p96f-8xj2-g85p and 18 others, all fixed in 8.0.2 or later). The CLI only calls tar's `extract`,
-  # whose API 8 keeps. Remove once @capacitor/cli depends on tar ^8.
-  '@capacitor/cli>tar': 8.1.4
+  # @capacitor/cli 9.1.0 and electron-builder's app-builder-lib depend on tar 7, which every tar
+  # advisory of 2026 affects (GHSA-25mm-r35j-6hgm, GHSA-p96f-8xj2-g85p and 18 others, all fixed in
+  # 8.0.2 or later). Both only call tar's `extract` and `create`, whose API 8 keeps. Remove once
+  # both depend on tar 8.
+  tar@<8.0.2: 8.1.4
+  # electron-builder (app-builder-lib, @electron/universal) depends on minimatch 9 and 10:
+  # GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4, fixed in 11.0.8, whose API they use unchanged.
+  # Remove once electron-builder depends on a fixed minimatch.
+  minimatch@>=7.0.0 <11.0.8: 11.0.10
+
+# Advisories accepted, each with its reason.
+auditConfig:
+  ignoreGhsas:
+    # glob 7 (@electron/asar 3 in app-builder-lib, rimraf 2 in electron-winstaller): an absolute
+    # `ignore` pattern is skipped when the folder searched has braces in its path. glob 7 has no
+    # fixed release and its callers can't take a newer glob; it runs only when packaging the
+    # desktop app, over our own folders. Pending owner approval, remove once electron-builder
+    # depends on a fixed glob.
+    - GHSA-c6wh-w8c3-cv3g

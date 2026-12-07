@@ -1,6 +1,7 @@
 /**
- * Vitest configuration of the tests outside the app, which has its own: each workspace package
- * with tests (its own `vitest.config.ts`), and the repository's scripts (`scripts/**`, in Node).
+ * Vitest configuration of the tests outside the app and the website, which have their own: the
+ * desktop shell and each workspace package with tests (each with its own `vitest.config.ts`), and
+ * the repository's scripts (`scripts/**`, in Node).
  * `just test` runs it after the app's tests.
  * @module
  */
@@ -10,6 +11,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
 	test: {
 		projects: [
+			'desktop',
 			'packages/*',
 			{
 				test: {

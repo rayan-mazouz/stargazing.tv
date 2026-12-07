@@ -4,8 +4,8 @@ Every dependency is validated by the project's owner before it is added (`AGENTS
 Dependencies). The app and the website use only development dependencies: both are static
 builds, so what reaches users is only the code bundled from them. The workspace packages
 (`packages/*`) are TypeScript source their users bundle; each declares what its code imports as
-a dependency (`valibot` for `@stargazing/room-protocol` and `@stargazing/telescope`, its only
-runtime dependency). Versions are exact; the lockfile pins
+a dependency (`valibot` for `@stargazing/room-protocol`, `@stargazing/telescope` and
+`@stargazing/bridge`, its only runtime dependency). Versions are exact; the lockfile pins
 the rest. The app and the website use the same versions.
 
 ## Framework (bundled into the app)
@@ -35,8 +35,28 @@ The native project adds no library of its own: AndroidX `appcompat`, `coordinato
 `webkit` (the WebView package's version) are Capacitor's, JUnit and AndroidX Test are its
 template's, and Kotlin is compiled by the Android Gradle plugin.
 
-`pnpm-workspace.yaml` overrides `@capacitor/cli`'s `tar` (7, which every 2026 `tar` advisory
-affects) with `tar` 8.1.4; remove the override once `@capacitor/cli` depends on `tar` 8.
+`@capacitor/cli` depends on `tar` 7, which every 2026 `tar` advisory affects:
+`pnpm-workspace.yaml` overrides it (see below).
+
+## The desktop app
+
+| Package            | Why                                                                                                                                                                  |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `electron`         | The desktop shell. Its binary is downloaded on first use                                                                                                             |
+| `electron-builder` | Packages the desktop app for each platform and flips Electron's fuses. Its `electron-winstaller` (for Squirrel.Windows, which we don't build) runs no install script |
+
+The desktop shell also uses `vite` (bundling the main process and the preload), `valibot` (the
+bridge's schemas), `horizon-design` (the window's background colour) and Playwright (the smoke
+test). `electron-updater` comes with updates (M9).
+
+## Security overrides
+
+`pnpm-workspace.yaml` moves vulnerable transitive dependencies to fixed releases (`overrides`,
+each with its advisories and when to remove it): `tar` 7 (`@capacitor/cli`, electron-builder) to
+8.1.4, and `minimatch` 9 and 10 (electron-builder) to 11.0.10. The advisory of `glob` 7
+(GHSA-c6wh-w8c3-cv3g, in electron-builder, run only when packaging) has no fixed release its
+callers can take: it is ignored by `auditConfig.ignoreGhsas`, with its reason, pending the
+project owner's approval.
 
 ## Tooling
 

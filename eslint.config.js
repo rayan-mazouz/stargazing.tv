@@ -52,6 +52,8 @@ export default defineConfig(
 		'website/project.inlang/',
 		'app/android/app/src/main/assets/',
 		'app/android/capacitor-cordova-android-plugins/',
+		'desktop/dist/',
+		'desktop/release/',
 		'test-results/',
 		'playwright-report/',
 		'.lighthouse/',
@@ -91,7 +93,8 @@ export default defineConfig(
 			'website/*.config.{js,ts}',
 			'website/src/env.ts',
 			'website/src/lib/releases/latest-release-plugin.ts',
-			'packages/*/*.config.ts'
+			'packages/*/*.config.ts',
+			'desktop/**'
 		],
 		languageOptions: { globals: globals.node }
 	},
@@ -152,6 +155,7 @@ export default defineConfig(
 			'app/*.config.{js,ts}',
 			'website/*.config.{js,ts}',
 			'packages/*/*.config.ts',
+			'desktop/*.config.ts',
 			'backend/src/index.ts',
 			'app/src/routes/**',
 			'website/src/routes/**'

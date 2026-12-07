@@ -1,0 +1,23 @@
+{
+	"name": "@stargazing/desktop",
+	"productName": "stargazing.tv",
+	"version": "0.0.0",
+	"description": "Movies, series and anime, free, with no account.",
+	"homepage": "https://stargazing.tv",
+	"author": "stargazing.tv",
+	"private": true,
+	"type": "module",
+	"devDependencies": {
+		"@playwright/test": "1.65.2",
+		"@stargazing/bridge": "workspace:*",
+		"@stargazing/room-protocol": "workspace:*",
+		"@stargazing/telescope": "workspace:*",
+		"electron": "45.5.0",
+		"electron-builder": "26.18.0",
+		"horizon-design": "3.0.1",
+		"playwright": "1.65.2",
+		"valibot": "1.6.0",
+		"vite": "8.4.1",
+		"vitest": "5.1.2"
+	}
+}

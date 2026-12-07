@@ -1,0 +1,12 @@
+{
+	"extends": "../tsconfig.base.json",
+	"compilerOptions": {
+		"target": "es2024",
+		"module": "preserve",
+		"moduleResolution": "bundler",
+		// DOM for telescope's sources, which the stream proxy imports (they use its WebAssembly types).
+		"lib": ["es2024", "DOM"],
+		"types": ["node"]
+	},
+	"include": ["src", "scripts", "*.config.ts"]
+}

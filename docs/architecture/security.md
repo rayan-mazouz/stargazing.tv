@@ -1,7 +1,9 @@
 # Security
 
 This page covers the parts in place so far: the app's content security policy, the website's
-policy and response headers, and the conventions the tooling enforces. The rules themselves are in `AGENTS.md`, Security.
+policy and response headers, and the conventions the tooling enforces. The shells' own rules (the
+stream proxy, navigation, permissions) are in [The desktop app](desktop.md) and
+[The Android app](android.md). The rules themselves are in `AGENTS.md`, Security.
 
 ## The app's content security policy
 
@@ -40,6 +42,10 @@ CSS through `style:--name={value}`, which Svelte applies through the CSSOM.
 
 **The pre-paint theme script** (`app/static/theme.js`) is a file, loaded with
 `<script src>`, so `script-src 'self'` covers it with no hash or exception.
+
+**In the desktop app** the `app` scheme also sends the same policy as a header, plus
+`frame-ancestors 'none'`, read back from the built `index.html` at start
+([The desktop app](desktop.md#the-apps-origin)).
 
 **Order in `<head>`.** A policy in a `<meta>` tag applies only to what comes after it, so
 `app/src/app.html` puts `%sveltekit.head%` (where SvelteKit writes the policy, first) before

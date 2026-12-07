@@ -1,0 +1,126 @@
+# The desktop app
+
+Electron around the app's static build, for Windows, macOS and Linux. The code is in `desktop/`
+([README](../../desktop/README.md)); its contract with the app is `packages/bridge/`. The rules
+it follows are in `AGENTS.md` (Desktop, Streams, Security, Distribution).
+
+```
+main process                                          renderer (sandboxed)
+ ├─ app:// handler ── app files (ASAR) ─────────────▶ the app, at app://stargazing/
+ │    └─ /stream ── stream proxy ── session.fetch ──▶ stream hosts
+ ├─ navigation, permissions, request filter           preload ── contextBridge
+ └─ deep links (argv, open-url) ── IPC ─────────────▶   window.stargazingDesktop
+```
+
+## The app's origin
+
+`app` is registered before start as a privileged, standard, secure scheme and handled with
+`protocol.handle` (`app-protocol.ts`): a stable origin of its own for IndexedDB and the content
+security policy's `'self'`. A path names a file under the app's folder or nothing (decoded once,
+NUL and backslashes refused, resolved inside the folder: `static-files.ts`); a path with no file
+gets `index.html` if it is a route (no extension), a 404 otherwise.
+
+Every response carries `X-Content-Type-Options: nosniff` and the policy SvelteKit wrote into the
+built `index.html`, read back at start (`content-security-policy.ts`) plus
+`frame-ancestors 'none'`: the header can't drift from the page, and also covers worker scripts.
+A build without exactly one policy refuses to start.
+
+## The stream proxy
+
+Stream hosts serve files only to requests carrying telescope's playback headers
+(`PLAYBACK_HEADERS`, an `Origin` and `Referer`), which a page can't set. The player asks
+`app://stargazing/stream?url=<encodeURIComponent(https URL)>`, same-origin as on Android
+(`https://localhost/stream?url=…`), so the policy names no stream host, and the main process
+fetches the file (`stream-proxy.ts`):
+
+- `GET` only (405). The query holds `url` alone, once (400 otherwise): the page never chooses a
+  header. `url` is `https:`, without credentials, at most 8 KiB, on a dotted domain name: no IP
+  address (in any notation `URL` normalizes), no `localhost`.
+- Sent: telescope's playback headers, imported from `@stargazing/telescope` (so they can't
+  drift), and `Range` if the page sent one single byte range (`bytes=a-b`, `a-`, `-n`); nothing
+  else. Fetched with `session.fetch` of an in-memory session (no cookies, cache or storage),
+  `credentials: 'omit'`.
+- Redirects are followed by the proxy (at most 5), each target checked by the same URL rule,
+  with the same headers; a refused one is a 502, as is a host that can't be reached.
+- Answered: the host's status, `Content-Type`, `Content-Range`, `Accept-Ranges`, and
+  `Content-Length` when the body isn't decompressed on the way; the body streamed, never
+  buffered.
+- **Never a document.** A proxied file shown as a page would run on the app's origin: a
+  navigation to `/stream` is refused (`navigation.ts`), and the request filter cancels any
+  `mainFrame` or `subFrame` request to it.
+- **Other sites' frames.** The trailer player (YouTube's origin) is the one foreign frame the app
+  will hold. `request-filter.ts` cancels every `app` request the network stack attributes to a
+  frame of another origin, so it can't reach the proxy; workers carry no frame, so the app's own
+  pass.
+
+What remains: a domain name can still resolve to a private address (DNS rebinding); the proxy
+would have to resolve names itself to refuse that, and only code already running in the app can
+ask it.
+
+In `just dev`, the page comes from Vite's dev server (its hot reload needs its own origin), so
+the `app` scheme and the proxy exist only in builds and in the smoke test.
+
+## The window and its security
+
+- `contextIsolation`, `sandbox` and `webSecurity` on; `nodeIntegration` (and in subframes),
+  `webviewTag` and insecure content off; no spell checker (it downloads dictionaries); DevTools
+  only unpackaged. `autoplayPolicy: 'no-user-gesture-required'`: a room plays once the user
+  pressed Join.
+- **Navigation** (`navigation.ts`): the main frame stays on the page's origin. An `https:` link
+  without credentials opens in the system browser (`shell.openExternal`), whether followed or
+  opened as a new window; anything else is refused. No window ever opens, redirects of the main
+  frame away are cancelled, `<webview>` can't attach.
+- **Permissions** (`permissions.ts`): only `fullscreen` and `screen-wake-lock` are granted, to
+  requests and checks; picture-in-picture needs no permission in Electron. Device pickers never
+  open, and downloads the page starts are cancelled (the shell makes them natively, M7).
+- **IPC** (`page-messages.ts`): every message is validated by its schema, and its sender must be
+  the main frame of our window, on our page's origin.
+- **Menu**: macOS gets its standard menus (its copy and paste shortcuts need them); Windows and
+  Linux none, so no reload or DevTools shortcut.
+- **Fuses**, flipped in every package (`electron-builder.config.ts`): `runAsNode`,
+  `NODE_OPTIONS` and the inspector arguments off; ASAR integrity validation and loading the app
+  only from the ASAR on; cookie encryption on; no `file://` privileges. With the inspector off,
+  Playwright can't drive a package: the smoke test launches the same build unpackaged (`dist/`).
+- **Window state** (`window-state.ts`): size, position and maximized state in
+  `window-state.json` (format `stargazing-window-state`, version 0), validated on reading, written
+  atomically on close; kept only if the title bar is on a current display.
+
+## Deep links and the bridge
+
+`stargazing://together/{code}` opens a room (the website's invite page links it). A second launch
+hands its arguments to the running instance (`requestSingleInstanceLock`), which comes to the
+front; on macOS links arrive through `open-url`. `deep-links.ts` reads only an argument that is
+exactly such a link (no user, port, query or fragment), its code through `parseRoomCode` of
+`@stargazing/room-protocol`. Windows registers the scheme at start, with `--` before the link so
+it can't pass for a Chromium switch; macOS and Linux get it from the package.
+
+The main process holds the newest link until the page says it is ready, and the preload holds it
+until the app listens. The bridge (`window.stargazingDesktop`: its version and
+`listenToDeepLinks`) is validated by the app as any input, and every link again
+(`app/src/lib/platform/desktop-bridge.ts`); a missing or invalid bridge means the app isn't in the
+desktop shell. The app opens `/together/{code}` exactly as for Android's invite links
+(`open-room-page.ts`); the room page comes with watch together (M10), and until then the app stays
+where it is.
+
+## Building and packaging
+
+`scripts/bundle.ts` bundles the main process (ES module) and the preload (CommonJS, the only
+format a sandboxed preload loads) with Vite, `electron` left external; `scripts/build.ts` adds
+`app/build` in `dist/app/`, which electron-builder packages as the app, so no `node_modules` is
+packaged. `scripts/package.ts` makes the packages of `AGENTS.md`, Distribution: one NSIS
+installer per user holding x64 and arm64, and per architecture the macOS `.dmg` and `.zip` and
+the Linux `.deb` and `.rpm`. On Linux it runs in electron-builder's Docker image
+(`electronuserland/builder:wine`, pinned by digest) as the current user, whose home
+(`~/.cache/stargazing-packaging`) keeps Electron's downloads and Wine's prefix between runs.
+`just full` runs it; CI builds packages from M11.
+
+## Decisions
+
+- **A custom scheme, not `file://`**: a real origin for storage and the policy, and the fuse
+  turns `file://` privileges off.
+- **The policy read from the build**: one source of truth for the page and the header.
+- **The playback headers in the shell, not the URL**: the page can't choose what the proxy
+  sends, as on Android.
+- **Vite for the main process and preload**: already validated, and it bundles the workspace's
+  TypeScript packages.
+- **Quit when the window closes, on every platform**: one window, no background work.

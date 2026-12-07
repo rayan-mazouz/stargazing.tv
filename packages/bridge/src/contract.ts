@@ -1,0 +1,56 @@
+/**
+ * The contract between the app and the desktop shell: the bridge's version, the name under which
+ * the preload exposes it to the app, its shape, and the IPC channels the preload and the main
+ * process talk over. The app, the preload and the main process all import it, so none of them
+ * can drift from the others.
+ * @module
+ */
+
+import * as v from 'valibot';
+import type { DeepLink } from './deep-link.ts';
+
+/**
+ * The bridge's protocol version. Every message carries it, and every reader refuses any other
+ * (`AGENTS.md`, Formats).
+ */
+export const BRIDGE_VERSION = 0;
+
+/** The global under which the preload exposes the bridge to the app (`window.stargazingDesktop`). */
+export const BRIDGE_GLOBAL_NAME = 'stargazingDesktop';
+
+/** The IPC channels between the preload and the main process. */
+export const CHANNELS = {
+	/** Preload to main: the page is ready to receive deep links ({@link DeepLinksReadyMessage}). */
+	deepLinksReady: 'deep-links:ready',
+	/** Main to preload: a deep link for the app ({@link DeepLinkMessage}). */
+	deepLink: 'deep-links:link'
+} as const;
+
+/** Validates a message's `version` against {@link BRIDGE_VERSION}, naming both on a mismatch. */
+export const bridgeVersionSchema = v.literal(
+	BRIDGE_VERSION,
+	(issue) =>
+		`bridge version ${issue.received} is not the supported version ${String(BRIDGE_VERSION)}`
+);
+
+/**
+ * The shape of the bridge the preload exposes, as the app validates it: its version and its
+ * functions. Functions crossing `contextBridge` arrive as proxies, so only their kind is checked;
+ * what they hand back is validated where it arrives.
+ */
+export const desktopBridgeSchema = v.object({
+	version: bridgeVersionSchema,
+	listenToDeepLinks: v.function()
+});
+
+/** The bridge as the preload defines it. */
+export interface DesktopBridge {
+	/** {@link BRIDGE_VERSION}, so the app can refuse a bridge it doesn't speak. */
+	readonly version: typeof BRIDGE_VERSION;
+	/**
+	 * Calls `listener` with each deep link the shell receives, including the one that launched
+	 * the app. A link that arrives while nothing listens waits for the next listener (only the
+	 * newest one is kept). Returns the function that stops listening.
+	 */
+	readonly listenToDeepLinks: (listener: (link: DeepLink) => void) => () => void;
+}

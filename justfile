@@ -7,34 +7,39 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 release_fixture := justfile_directory() / "website/tests/fixtures/release.json"
 # The Android SDK: $ANDROID_HOME, or Android Studio's default folder on Linux
 android_home := env('ANDROID_HOME', home_directory() / 'Android' / 'Sdk')
+# electron-builder's build image (Wine and rpm), pinned by digest
+builder_image := "electronuserland/builder:wine@sha256:f3a8d451994c881d0972e7b1846ee4d4fdc15eb41fc6b1f350b38cbf99ca90fe"
 
 # List the everyday recipes
 list:
     @just --list --unsorted
 
-# Run the app's development server (local environment)
+# Run the app in Electron against Vite's dev server (local environment)
 dev:
-    pnpm --dir app exec vite dev
+    node desktop/scripts/dev.ts
 
 # Format, then lint everything: ESLint (with the Svelte rules), the project's conventions, pnpm audit, Android lint
 lint: generate format eslint conventions audit android-lint
 
-# Type-check everything: svelte-check over the app and the website, tsc over the packages and scripts
+# Type-check everything: svelte-check over the app and the website, tsc over the desktop shell, the packages and scripts
 check: generate
     pnpm --dir app exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
     pnpm --dir website exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+    pnpm exec tsc --project desktop/tsconfig.json
+    pnpm exec tsc --project desktop/tests/tsconfig.json
+    pnpm exec tsc --project packages/bridge/tsconfig.json
     pnpm exec tsc --project packages/room-protocol/tsconfig.json
     pnpm exec tsc --project packages/telescope/tsconfig.json
     pnpm exec tsc --project tsconfig.json
 
-# Run the unit tests of the app, the website, the packages and the scripts, and the Android app's
+# Run the unit tests of the app, the website, the desktop shell, the packages and the scripts, and the Android app's
 test: generate && android-test
     pnpm --dir app exec vitest run
     pnpm --dir website exec vitest run
     pnpm exec vitest run
 
-# Everything CI runs: lint, check, test, the production builds, end-to-end tests, the budgets and the Android APK
-full: lint check test build e2e budgets android-apk
+# Everything before a merge: lint, check, test, the production builds, end-to-end tests, the budgets and the packages
+full: lint check test build e2e budgets e2e-desktop package-desktop android-apk
 
 # Build the Android app (debug) and install and start it on the connected device or emulator
 android: build (android-gradle "sync" "installDebug")
@@ -42,7 +47,7 @@ android: build (android-gradle "sync" "installDebug")
 
 # `just full` without `pnpm audit`, which Daily maintenance runs in a job of its own
 [private]
-full-without-audit: generate format eslint conventions android-lint check test build e2e budgets android-apk
+full-without-audit: generate format eslint conventions android-lint check test build e2e budgets e2e-desktop package-desktop android-apk
 
 # Build the website with the latest release and deploy it to production (CI runs it on every merge to main)
 deploy: generate
@@ -89,6 +94,43 @@ build:
 e2e:
     pnpm --dir app exec playwright test
     pnpm --dir website exec playwright test
+
+# The desktop app, unpackaged, in desktop/dist: the shell's bundles and the app's build
+[private]
+build-desktop: build
+    node desktop/scripts/build.ts
+
+# The desktop smoke test, on a virtual display when there is no real one
+[private]
+e2e-desktop: build-desktop
+    if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then cd desktop && pnpm exec playwright test; else cd desktop && xvfb-run --auto-servernum pnpm exec playwright test; fi
+
+# The desktop packages this machine can make, in desktop/release. On Linux, the Linux and Windows
+# packages, in electron-builder's image (Wine for Windows, rpm), as the current user with a home of
+# its own (Wine refuses a prefix it doesn't own), which keeps Electron's downloads and Wine's prefix
+# between runs; XZ_OPT lets xz use every core.
+[private]
+[linux]
+package-desktop: build-desktop
+    rm -rf desktop/release
+    mkdir -p "$HOME/.cache/stargazing-packaging"
+    docker run --rm --user "$(id -u):$(id -g)" \
+        --env HOME=/home/builder --env XZ_OPT=-T0 \
+        --volume "$HOME/.cache/stargazing-packaging:/home/builder" \
+        --volume "$PWD:$PWD" --workdir "$PWD" \
+        {{ builder_image }} node desktop/scripts/package.ts linux windows
+
+[private]
+[macos]
+package-desktop: build-desktop
+    rm -rf desktop/release
+    node desktop/scripts/package.ts mac
+
+[private]
+[windows]
+package-desktop: build-desktop
+    rm -rf desktop/release
+    node desktop/scripts/package.ts windows
 
 [private]
 budgets:
