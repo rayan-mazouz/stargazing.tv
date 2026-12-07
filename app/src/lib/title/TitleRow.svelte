@@ -15,7 +15,6 @@ for a mouse; touch swipes it, and focus moving along it scrolls it into view.
 	import ListStatus from './ListStatus.svelte';
 	import TitleCard from './TitleCard.svelte';
 	import type { PagedList } from './paged-list.svelte.ts';
-	import { whenNear } from './when-near.ts';
 
 	let {
 		heading,
@@ -46,14 +45,7 @@ for a mouse; touch swipes it, and focus moving along it scrolls it into view.
 	}
 </script>
 
-<section
-	aria-labelledby={headingId}
-	class="flex flex-col gap-3"
-	{@attach list.attach}
-	{@attach whenNear(() => {
-		if (list.isEmpty) void list.loadMore();
-	})}
->
+<section aria-labelledby={headingId} class="flex flex-col gap-3" {@attach list.attach}>
 	<div class="flex items-center gap-3 px-4 sm:px-8">
 		<svelte:element this={`h${String(headingLevel)}`} id={headingId} class="text-xl font-semibold">
 			{heading}
