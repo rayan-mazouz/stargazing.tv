@@ -23,15 +23,3 @@ export function airedDate(
 ): CalendarDate | undefined {
 	return date !== undefined && date <= today ? date : undefined;
 }
-
-/**
- * A movie's release date when it is released, else `undefined`: TMDB's status is `Released`, and
- * its primary release date (its earliest release anywhere) is today or earlier.
- */
-export function releasedDate(
-	status: string | undefined,
-	releaseDate: CalendarDate | undefined,
-	today: CalendarDate
-): CalendarDate | undefined {
-	return status === 'Released' ? airedDate(releaseDate, today) : undefined;
-}

@@ -1,7 +1,7 @@
 /**
  * Tests of a movie's page, on the recorded Spirited Away (an anime movie with releases in many
- * countries), and on hand-written variants of it for the edge cases: not released, a status
- * other than `Released`, no dates, a collection, missing appended parts.
+ * countries), and on hand-written variants of it for the edge cases: not released, no dates, a
+ * collection, missing appended parts.
  * @module
  */
 
@@ -82,7 +82,6 @@ describe('movieDetails', () => {
 
 	it.each([
 		['before its primary release date', {}, rulesOn('2001-07-19')],
-		['in post-production', { status: 'Post Production' }, rules],
 		['without a release date', { release_date: '' }, rules],
 		['for adults, by default', { adult: true }, rules],
 		[
@@ -106,7 +105,6 @@ describe('movieDetails', () => {
 
 	it("shows a room's movie whatever its date and flags", () => {
 		const unreleased = variant({
-			status: 'Post Production',
 			adult: true,
 			release_dates: { results: [] }
 		});

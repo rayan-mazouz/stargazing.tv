@@ -140,17 +140,12 @@ through it.
 The app uses no region: everything is in English (`language=en-US`), and the rules are the same
 for every user.
 
-- **A movie's page**: TMDB's status must be `Released`, and its primary release date (TMDB's
-  `release_date`, its earliest release anywhere) must be today or earlier. A movie that fails is
+- **A movie's page**: its primary release date (TMDB's `release_date`, its earliest release
+  anywhere) must be today or earlier; TMDB's status isn't used, since list items don't carry it. A movie that fails is
   `notFound`, like a missing one, so a direct link to it shows the not-found page.
 - **Lists** (trending, discover, search, recommendations, filmographies) judge a movie by the
-  same date, which every list item carries; discover also asks TMDB for it
-  (`primary_release_date.lte`). Items without a date are dropped. A list item carries no status,
-  so lists can't check it: checking it would take one request per movie in every list, and
-  filmographies list hundreds. The status matters once a movie's date has passed only when TMDB
-  hasn't marked the movie `Released` yet; where the page's details are loaded anyway, the status
-  is checked: the home page's featured title is the first of the trending movies (with a
-  backdrop) whose page opens, out of the first three.
+  same date, which every list item carries, so a list never shows a movie whose page is not found;
+  discover also asks TMDB for it (`primary_release_date.lte`). Items without a date are dropped.
 - **A series' page**: its first episode has aired. **A season**: its first episode (TMDB's
   `air_date` of the season) has aired; the season of the latest aired episode counts its
   episodes only up to that one, since TMDB counts announced episodes too. **Episodes**: only

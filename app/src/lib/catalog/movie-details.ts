@@ -1,17 +1,16 @@
 /**
  * A movie's page: the schema of TMDB's `/movie/{id}` with everything the page needs appended
  * (release dates, credits, videos, recommendations, external ids, keywords, logos), and its
- * mapping to {@link MovieDetails}, which applies the rule for movies: TMDB's status is `Released`
- * and its primary release date (its earliest release anywhere) has come, the date lists judge it
- * by too. A movie that isn't released, or
- * that the content filters hide, is `notFound`, like a missing one; a room's movie is shown
+ * mapping to {@link MovieDetails}, which applies the rule for movies: its primary release date (its
+ * earliest release anywhere) has come, the date lists judge it by too. A movie that isn't released,
+ * or that the content filters hide, is `notFound`, like a missing one; a room's movie is shown
  * whatever its date and flags.
  * @module
  */
 
 import * as v from 'valibot';
 import { failure, success } from '#lib/result.ts';
-import { releasedDate } from './aired.ts';
+import { airedDate } from './aired.ts';
 import { isAnime, keywordSchema } from './anime.ts';
 import type { CalendarDate } from './calendar-date.ts';
 import type { CatalogResult } from './catalog-error.ts';
@@ -88,7 +87,6 @@ export const movieDetailsSchema = v.object({
 	poster_path: optionalImageField,
 	backdrop_path: optionalImageField,
 	release_date: optionalDateField,
-	status: optionalTextField,
 	runtime: optionalCountField,
 	vote_average: optionalCountField,
 	vote_count: optionalCountField,
@@ -113,7 +111,7 @@ export type MovieResponse = v.InferOutput<typeof movieDetailsSchema>;
 
 /**
  * The movie's page, or `notFound` when the content filters hide it or it isn't released (see
- * {@link releasedDate}); for a room, the page whatever its date and flags.
+ * {@link airedDate}); for a room, the page whatever its date and flags.
  */
 export function movieDetails(
 	movie: MovieResponse,
@@ -121,9 +119,7 @@ export function movieDetails(
 	audience: TitleAudience
 ): CatalogResult<MovieDetails> {
 	const releaseDate =
-		audience === 'room'
-			? movie.release_date
-			: releasedDate(movie.status, movie.release_date, rules.today);
+		audience === 'room' ? movie.release_date : airedDate(movie.release_date, rules.today);
 	const shown =
 		audience === 'room' || (releaseDate !== undefined && passesFilters(movie, rules.filters));
 	if (!shown) return failure({ kind: 'notFound' });

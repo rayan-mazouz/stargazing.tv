@@ -15,9 +15,9 @@ import { pageValue } from '#lib/shell/page-errors.ts';
 import type { PageLoad } from './$types';
 
 /**
- * How many trending movies the featured title is looked for among. A list's movie is out by its
- * date, but its page also needs TMDB's status to be `Released`, which a list item doesn't carry:
- * a few are tried before the page goes without a featured title.
+ * How many trending movies the featured title is looked for among. A list's movie passes the same
+ * rules as its page, but TMDB's details can disagree with its list item (a date or a flag changed
+ * since): a few are tried before the page goes without a featured title.
  */
 const FEATURED_CANDIDATES = 3;
 
