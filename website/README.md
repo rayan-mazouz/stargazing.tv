@@ -15,7 +15,7 @@ message catalogs. Cloudflare Pages serves it as static files. How it works and w
 | `/together/{code}`, `/fr/together/{code}` | The invite page: the room code, a button that opens the desktop app, the downloads    |
 | Any other address                         | The not-found page (`404.html`, `fr/404.html`), with the status 404                   |
 
-Every page carries the TMDB attribution in its footer. `/.well-known/assetlinks.json` (Android
+`/.well-known/assetlinks.json` (Android
 App Links) comes with the Android release key, in milestone M9.
 
 ## Layout

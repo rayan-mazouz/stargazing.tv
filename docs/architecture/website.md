@@ -202,5 +202,3 @@ horizon-design's token values while prerendering (`src/hooks.server.ts`).
 - **`/.well-known/assetlinks.json`** (Android App Links for `/together/*`) needs the Android
   release key's certificate fingerprint, which comes with the release signing in M9.
 - **Screenshots** of the app, once it has screens worth showing.
-- **TMDB's logo**: the footer carries TMDB's attribution sentence; the logo is the app's About
-  page's (M3).

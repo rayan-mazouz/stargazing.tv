@@ -1,7 +1,7 @@
 <!--
 @component
-The footer of every page: the wordmark and what the app is, the TMDB attribution its terms
-require, and the links to the download page and to this page in the other languages.
+The footer of every page: the wordmark and what the app is, and the links to the download page
+and to this page in the other languages.
 -->
 <script lang="ts">
 	import { buttonVariants } from 'horizon-design';
@@ -18,7 +18,6 @@ require, and the links to the download page and to this page in the other langua
 		<div class="flex max-w-md flex-col gap-2">
 			<Wordmark class="text-xl" />
 			<p class="text-md text-fg-2">{m.footer_tagline()}</p>
-			<p class="text-sm text-muted">{m.footer_tmdb_attribution()}</p>
 		</div>
 		<nav aria-label={m.footer_label()} class="flex flex-wrap items-center gap-1">
 			<a
