@@ -76,7 +76,15 @@ export default defineConfig(
 		languageOptions: { globals: globals.browser }
 	},
 	{
-		files: ['scripts/**', '*.config.{js,ts}', 'app/*.config.{js,ts}', 'app/src/env.ts'],
+		files: [
+			'scripts/**',
+			'*.config.{js,ts}',
+			'app/*.config.{js,ts}',
+			'app/src/env.ts',
+			'packages/*/scripts/**',
+			'packages/*/tests/**',
+			'packages/*/*.config.ts'
+		],
 		languageOptions: { globals: globals.node }
 	},
 	{
@@ -127,6 +135,7 @@ export default defineConfig(
 		ignores: [
 			'*.config.{js,ts}',
 			'app/*.config.{js,ts}',
+			'packages/*/*.config.ts',
 			'backend/src/index.ts',
 			'app/src/routes/**'
 		],

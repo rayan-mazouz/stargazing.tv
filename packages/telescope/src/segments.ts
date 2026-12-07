@@ -1,0 +1,136 @@
+/**
+ * Recognising segment formats, and unwrapping Polaris's PNG-wrapped segments.
+ * Pure functions over segment bytes.
+ *
+ * @module
+ */
+import { providerFailure, type ProviderResult } from './provider-failure.ts';
+import { failure, success, type Result } from './result.ts';
+
+/** How many bytes of a segment `detectSegmentFormat` needs. */
+export const SEGMENT_SNIFF_LENGTH = 1024;
+
+/** PNG chunk that Polaris hides its MPEG-TS data in. */
+const WRAPPED_SEGMENT_CHUNK = 'tsDa';
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+/** Boxes an fMP4 media or init segment may start with. */
+const MP4_FIRST_BOXES = new Set(['ftyp', 'styp', 'moof', 'sidx', 'emsg', 'prft']);
+const MPEG_TS_SYNC_BYTE = 0x47;
+const MPEG_TS_PACKET_LENGTH = 188;
+
+/** Container of a stream's segments. */
+export type Container = 'mpegTs' | 'fragmentedMp4';
+
+/** What the start of a segment says about its format. */
+export interface SegmentFormat {
+	readonly container: Container;
+	readonly wrappedInPng: boolean;
+}
+
+/**
+ * Returns the playable MPEG-TS data inside a PNG-wrapped segment (see
+ * `Stream.segmentsWrappedInPng`). Any other segment is returned unchanged, so
+ * every segment of every stream can go through it.
+ *
+ * Polaris segments are valid 1×1 PNG images; the video sits in a made-up
+ * `tsDa` chunk, which image decoders skip and video players don't look for.
+ * The result is a view on the same buffer, without copying.
+ *
+ * Fails with `invalidResponse` when the bytes are a PNG without a complete
+ * `tsDa` chunk.
+ *
+ * @example
+ * // hls.js: unwrap every fragment before it reaches the demuxer.
+ * class UnwrappingLoader extends Hls.DefaultConfig.loader {
+ *   load(context, config, callbacks) {
+ *     super.load(context, config, {
+ *       ...callbacks,
+ *       onSuccess: (response, stats, context, details) => {
+ *         const unwrapped = unwrapSegment(new Uint8Array(response.data));
+ *         if (!unwrapped.ok) return callbacks.onError({ code: 0, text: unwrapped.error.message }, context, details, stats);
+ *         response.data = unwrapped.value.slice().buffer;
+ *         callbacks.onSuccess(response, stats, context, details);
+ *       },
+ *     });
+ *   }
+ * }
+ * new Hls({ fLoader: UnwrappingLoader });
+ */
+export function unwrapSegment(bytes: Uint8Array): Result<Uint8Array> {
+	if (!isPng(bytes)) return success(bytes);
+	const chunk = findPngChunk(bytes, WRAPPED_SEGMENT_CHUNK);
+	if (chunk === undefined)
+		return failure('invalidResponse', `PNG segment has no ${WRAPPED_SEGMENT_CHUNK} chunk`);
+	if (chunk.start + chunk.length > bytes.length) {
+		return failure('invalidResponse', `PNG segment's ${WRAPPED_SEGMENT_CHUNK} chunk is truncated`);
+	}
+	return success(bytes.subarray(chunk.start, chunk.start + chunk.length));
+}
+
+/**
+ * Recognises a segment's format from its first `SEGMENT_SNIFF_LENGTH` bytes.
+ *
+ * Fails with "outdated" when the format is unknown.
+ */
+export function detectSegmentFormat(head: Uint8Array): ProviderResult<SegmentFormat> {
+	if (!isPng(head)) return withContainer(head, false);
+	const chunk = findPngChunk(head, WRAPPED_SEGMENT_CHUNK);
+	if (chunk === undefined) {
+		const reason = `segments are PNG images without a ${WRAPPED_SEGMENT_CHUNK} chunk`;
+		return providerFailure('outdated', reason);
+	}
+	return withContainer(head.subarray(chunk.start), true);
+}
+
+/** The format of segments whose (unwrapped) data starts with `bytes`. */
+function withContainer(bytes: Uint8Array, wrappedInPng: boolean): ProviderResult<SegmentFormat> {
+	const container = detectContainer(bytes);
+	if (container === undefined) {
+		return providerFailure('outdated', 'segments are in an unknown format');
+	}
+	return { ok: true, value: { container, wrappedInPng } };
+}
+
+/** The container `bytes` start, or `undefined` when they are neither MPEG-TS nor fMP4. */
+function detectContainer(bytes: Uint8Array): Container | undefined {
+	if (
+		bytes[0] === MPEG_TS_SYNC_BYTE &&
+		(bytes.length <= MPEG_TS_PACKET_LENGTH || bytes[MPEG_TS_PACKET_LENGTH] === MPEG_TS_SYNC_BYTE)
+	) {
+		return 'mpegTs';
+	}
+	// An MP4 box's 4-character type sits at bytes 4 to 8.
+	if (MP4_FIRST_BOXES.has(readAscii(bytes, 4, 8))) return 'fragmentedMp4';
+	return undefined;
+}
+
+function isPng(bytes: Uint8Array): boolean {
+	return PNG_SIGNATURE.every((byte, index) => bytes[index] === byte);
+}
+
+/**
+ * Finds a chunk in PNG bytes and returns where its data starts and how long
+ * it is. The data may run past the end of `bytes`, so a chunk can be located
+ * from just the start of a file.
+ */
+function findPngChunk(
+	bytes: Uint8Array,
+	type: string
+): { start: number; length: number } | undefined {
+	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	// Each chunk is: 4-byte length, 4-byte type, data, 4-byte CRC.
+	for (
+		let position = PNG_SIGNATURE.length;
+		position + 8 <= bytes.length;
+		position += 12 + view.getUint32(position)
+	) {
+		if (readAscii(bytes, position + 4, position + 8) === type) {
+			return { start: position + 8, length: view.getUint32(position) };
+		}
+	}
+	return undefined;
+}
+
+function readAscii(bytes: Uint8Array, start: number, end: number): string {
+	return String.fromCharCode(...bytes.subarray(start, end));
+}

@@ -1,0 +1,32 @@
+{
+	"servers": [
+		{
+			"name": "Light",
+			"status": "ok",
+			"language": "https://flagsapi.com/US/flat/64.png",
+			"description": "",
+			"4k": true
+		},
+		{
+			"name": "Nebula",
+			"status": "ok",
+			"language": "https://flagsapi.com/US/flat/64.png",
+			"description": "",
+			"4k": false
+		},
+		{
+			"name": "Sirius",
+			"status": "ok",
+			"language": "https://flagsapi.com/US/flat/64.png",
+			"description": "",
+			"4k": true
+		},
+		{
+			"name": "Polaris",
+			"status": "ok",
+			"language": "https://flagsapi.com/US/flat/64.png",
+			"description": "",
+			"4k": false
+		}
+	]
+}

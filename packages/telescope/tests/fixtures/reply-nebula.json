@@ -1,0 +1,13 @@
+{
+	"data": {
+		"stream": [
+			{
+				"type": "hls",
+				"id": "primary",
+				"playlist": "https://nebula.bright67.online/hls/1daa855b-5c23-436b-92a3-d9d273dd13d6/master.m3u8",
+				"captions": []
+			}
+		]
+	},
+	"status": 200
+}

@@ -1,0 +1,41 @@
+{
+	"total": 4,
+	"subtitles": [
+		{
+			"id": "https://subs2.wing.st/sub/aHR0cHM6Ly9tYnBpbWFnZXMuY2h1YXhpbi5jb20vbW92aWVfYm94L3R2L3NydC8xLzUvMTI1Lzc4MjcwOS9CcmVha2luZyBCYWQgU2Vhc29uIDEgRXBpc29kZSAwMSAtIFBpbG90LnNydA",
+			"language": "en",
+			"url": "https://subs2.wing.st/sub/aHR0cHM6Ly9tYnBpbWFnZXMuY2h1YXhpbi5jb20vbW92aWVfYm94L3R2L3NydC8xLzUvMTI1Lzc4MjcwOS9CcmVha2luZyBCYWQgU2Vhc29uIDEgRXBpc29kZSAwMSAtIFBpbG90LnNydA",
+			"type": "srt",
+			"display": "Breaking Bad Season 1 Episode 01 - Pilot.srt",
+			"source": "shegu",
+			"voteRef": "btdao2DQ6Onlp9GGVzv-iA.xpoaaKK7xpN45OSF"
+		},
+		{
+			"id": "https://subs2.wing.st/sub/aHR0cHM6Ly9tYnBpbWFnZXMuY2h1YXhpbi5jb20vbW92aWVfYm94L3R2L3NydC8xLzUvMTI1Lzg0NDQ3Ny9FcGlzb2RlIDEgLSBQaWxvdC5zcnQ",
+			"language": "ar",
+			"url": "https://subs2.wing.st/sub/aHR0cHM6Ly9tYnBpbWFnZXMuY2h1YXhpbi5jb20vbW92aWVfYm94L3R2L3NydC8xLzUvMTI1Lzg0NDQ3Ny9FcGlzb2RlIDEgLSBQaWxvdC5zcnQ",
+			"type": "srt",
+			"display": "Episode 1 - Pilot.srt",
+			"source": "shegu",
+			"voteRef": "XF_ohvFKkmBAgDyQRl7mDg.ON52kd9JTcfCXUJd"
+		},
+		{
+			"id": "https://subs2.wing.st/sub/aHR0cHM6Ly9zdWJzNS5zdHJlbS5pby9lbi9kb3dubG9hZC9zdWJlbmNvZGluZy1zdHJlbWlvLXV0Zjgvc3JjLWFwaS9maWxlLzE5NTIxNjA1OTI",
+			"language": "en",
+			"url": "https://subs2.wing.st/sub/aHR0cHM6Ly9zdWJzNS5zdHJlbS5pby9lbi9kb3dubG9hZC9zdWJlbmNvZGluZy1zdHJlbWlvLXV0Zjgvc3JjLWFwaS9maWxlLzE5NTIxNjA1OTI",
+			"type": "srt",
+			"display": "English (orpheus)",
+			"source": "opensubs",
+			"voteRef": "rxNAZQLGRmKuZAar1qYTuw.1yoU0BhUWT8aH7ge"
+		},
+		{
+			"id": "https://subs2.wing.st/sub/aHR0cHM6Ly9zdWJzNS5zdHJlbS5pby9lbi9kb3dubG9hZC9zdWJlbmNvZGluZy1zdHJlbWlvLXV0Zjgvc3JjLWFwaS9maWxlLzE5NTI5NzExNTI",
+			"language": "en",
+			"url": "https://subs2.wing.st/sub/aHR0cHM6Ly9zdWJzNS5zdHJlbS5pby9lbi9kb3dubG9hZC9zdWJlbmNvZGluZy1zdHJlbWlvLXV0Zjgvc3JjLWFwaS9maWxlLzE5NTI5NzExNTI",
+			"type": "srt",
+			"display": "English (4414598)",
+			"source": "opensubs",
+			"voteRef": "JUusLJnZbRZ4T5D4qrQ8-A.uC7T7nsC5ftOg9hm"
+		}
+	]
+}

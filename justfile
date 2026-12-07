@@ -14,14 +14,16 @@ dev:
 # Format, then lint everything: ESLint (with the Svelte rules), the project's conventions, pnpm audit
 lint: generate format eslint conventions audit
 
-# Type-check everything: svelte-check over the app, tsc over the repository's scripts
+# Type-check everything: svelte-check over the app, tsc over the packages and the scripts
 check: generate
     pnpm --dir app exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+    pnpm exec tsc --project packages/telescope/tsconfig.json
     pnpm exec tsc --project tsconfig.json
 
-# Run the unit and component tests
+# Run the unit and component tests of the app and the packages
 test: generate
     pnpm --dir app exec vitest run
+    pnpm exec vitest run
 
 # Everything CI runs: lint, check, test, the production build, end-to-end tests and the budgets
 full: lint check test build e2e budgets
@@ -71,3 +73,13 @@ budgets:
 [private]
 artwork:
     node app/scripts/generate-artwork.ts
+
+# The live check of telescope's providers and services (Daily maintenance runs it)
+[private]
+check-providers:
+    node packages/telescope/scripts/check-providers.ts
+
+# Refresh telescope's bundled crush.wasm from the stream API; with `--check`, only compare
+[private]
+update-crush-wasm *arguments:
+    node packages/telescope/scripts/update-crush-wasm.ts {{ arguments }}
