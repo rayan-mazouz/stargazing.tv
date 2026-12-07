@@ -7,14 +7,14 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { recordedFixture } from './fixtures/recorded-fixtures.ts';
-import { date } from './fixtures/values.ts';
+import { rulesOn } from './fixtures/values.ts';
 import { personDetails, personSchema } from './person.ts';
 
 const fixture = recordedFixture('person-denis-villeneuve');
 
 describe('personDetails', () => {
 	it('maps the recorded person, with aired titles only, newest first', () => {
-		const result = personDetails(v.parse(personSchema, fixture.body), fixture.recordedOn);
+		const result = personDetails(v.parse(personSchema, fixture.body), rulesOn(fixture.recordedOn));
 		if (!result.ok) throw new Error('expected the person');
 		const person = result.value;
 		expect(person).toMatchObject({
@@ -62,7 +62,7 @@ describe('personDetails', () => {
 				]
 			}
 		});
-		const result = personDetails(person, date('2026-12-07'));
+		const result = personDetails(person, rulesOn('2026-12-07'));
 		expect(
 			result.ok &&
 				result.value.credits.map((credit) => [credit.title.kind, credit.title.id, credit.roles])
@@ -72,12 +72,15 @@ describe('personDetails', () => {
 		]);
 	});
 
-	it("is notFound for an adult performer's page", () => {
-		expect(
-			personDetails(v.parse(personSchema, { id: 2, name: 'B', adult: true }), date('2026-12-07'))
-		).toEqual({
+	it("is notFound for an adult performer's page, unless adult titles are shown", () => {
+		const performer = v.parse(personSchema, { id: 2, name: 'B', adult: true });
+		expect(personDetails(performer, rulesOn('2026-12-07'))).toEqual({
 			ok: false,
 			error: { kind: 'notFound' }
+		});
+		expect(personDetails(performer, rulesOn('2026-12-07', { showAdult: true }))).toMatchObject({
+			ok: true,
+			value: { id: 2, name: 'B' }
 		});
 	});
 });

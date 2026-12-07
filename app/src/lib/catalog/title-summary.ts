@@ -1,14 +1,16 @@
 /**
  * What a list shows of a title (home rows, browse, search, recommendations, filmographies): the
  * schemas of TMDB's list items for movies and series, and their mapping to {@link TitleSummary},
- * which drops adult titles and anything unaired. A list item carries no status nor regional
- * dates, so lists judge a movie by TMDB's own release date; its page then applies the full rule.
+ * which drops anything unaired and the titles the content filters hide. A list item carries no
+ * status nor regional dates, so lists judge a movie by TMDB's own release date (its earliest
+ * anywhere); its page then applies the full rule.
  * @module
  */
 
 import * as v from 'valibot';
 import { airedDate } from './aired.ts';
 import type { CalendarDate } from './calendar-date.ts';
+import { passesFilters, type CatalogRules } from './content-rules.ts';
 import { genreIdSchema, tmdbIdSchema, type GenreId, type TitleKind, type TmdbId } from './ids.ts';
 import type { ImagePath } from './images.ts';
 import { ratingOf, type Rating } from './rating.ts';
@@ -47,7 +49,8 @@ const commonEntries = {
 	vote_average: optionalCountField,
 	vote_count: optionalCountField,
 	genre_ids: listOf(genreIdSchema),
-	adult: flagField
+	adult: flagField,
+	softcore: flagField
 };
 
 /** The entries of a movie in TMDB's lists. */
@@ -77,12 +80,12 @@ export type MovieItem = v.InferOutput<typeof movieItemSchema>;
 export type SeriesItem = v.InferOutput<typeof seriesItemSchema>;
 
 /**
- * The summary of a movie from a list, or `undefined` when it is an adult title, has no release
- * date, or isn't released by `today`.
+ * The summary of a movie from a list, or `undefined` when the content filters hide it, or it has
+ * no release date or isn't released by the rules' day.
  */
-export function movieSummary(item: MovieItem, today: CalendarDate): TitleSummary | undefined {
-	const releaseDate = airedDate(item.release_date, today);
-	if (item.adult || releaseDate === undefined) return undefined;
+export function movieSummary(item: MovieItem, rules: CatalogRules): TitleSummary | undefined {
+	const releaseDate = airedDate(item.release_date, rules.today);
+	if (!passesFilters(item, rules.filters) || releaseDate === undefined) return undefined;
 	return {
 		kind: 'movie',
 		id: item.id,
@@ -97,12 +100,12 @@ export function movieSummary(item: MovieItem, today: CalendarDate): TitleSummary
 }
 
 /**
- * The summary of a series from a list, or `undefined` when it is an adult title, or its first
- * episode has no date or hasn't aired by `today`.
+ * The summary of a series from a list, or `undefined` when the content filters hide it, or its
+ * first episode has no date or hasn't aired by the rules' day.
  */
-export function seriesSummary(item: SeriesItem, today: CalendarDate): TitleSummary | undefined {
-	const releaseDate = airedDate(item.first_air_date, today);
-	if (item.adult || releaseDate === undefined) return undefined;
+export function seriesSummary(item: SeriesItem, rules: CatalogRules): TitleSummary | undefined {
+	const releaseDate = airedDate(item.first_air_date, rules.today);
+	if (!passesFilters(item, rules.filters) || releaseDate === undefined) return undefined;
 	return {
 		kind: 'tv',
 		id: item.id,

@@ -2,7 +2,7 @@
  * The lists of titles the home and browse pages show, as requests to TMDB.
  *
  * - **Trending movies and series** come from TMDB's weekly trending lists. Those take no filters,
- *   so the rules (aired, not adult) are applied to each page, and the cursor loads the next page
+ *   so the rules (aired, the content filters) are applied to each page, and the cursor loads the next page
  *   when they empty one: trending titles are mostly out already, so this rarely happens.
  * - **Everything else** (trending anime, rows by genre, browse with filters and sorts) comes from
  *   TMDB's discover, which filters on the server: release date up to today (so the client's rule
@@ -33,6 +33,14 @@ export interface DiscoverQuery {
 	readonly sort: DiscoverSort;
 }
 
+/** The content a discover request lets TMDB include. */
+export interface DiscoverContent {
+	/** The day of the newest titles. */
+	readonly today: CalendarDate;
+	/** Whether TMDB includes adult titles. */
+	readonly includeAdult: boolean;
+}
+
 /**
  * The votes a title needs to be ranked by its rating, or kept by a minimum rating: without it, a
  * title rated 10 by two people would top every list.
@@ -57,14 +65,15 @@ const SORT_PARAMETERS: Readonly<Record<TitleKind, Readonly<Record<DiscoverSort, 
 	}
 };
 
-/** The request for page `page` of the discover list `query`, of titles out by `today`. */
+/** The request for page `page` of the discover list `query`, of titles out by `content.today`. */
 export function discoverRequest(
 	query: DiscoverQuery,
-	today: CalendarDate,
+	content: DiscoverContent,
 	page: number
 ): TmdbRequest {
+	const { today } = content;
 	const parameters: Record<string, string> = {
-		include_adult: 'false',
+		include_adult: String(content.includeAdult),
 		sort_by: SORT_PARAMETERS[query.kind][query.sort],
 		page: String(page)
 	};

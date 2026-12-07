@@ -57,21 +57,13 @@ export class ListCursor<Item extends ListItem> {
 		this.#seen = seen;
 	}
 
-	/**
-	 * Loads the page this cursor points to. Loading the same cursor again loads the same page.
-	 *
-	 * @throws The reason of `context.signal`, when it aborts first.
-	 */
+	/** Loads the page this cursor points to. Loading the same cursor again loads the same page. */
 	load(context: CatalogContext): Promise<CatalogResult<Page<Item>>> {
 		return loadPage(this.#source, this.#page, this.#seen, context);
 	}
 }
 
-/**
- * Loads the first page of the list `source` gives.
- *
- * @throws The reason of `context.signal`, when it aborts first.
- */
+/** Loads the first page of the list `source` gives. */
 export function firstPage<Item extends ListItem>(
 	source: PageSource<Item>,
 	context: CatalogContext

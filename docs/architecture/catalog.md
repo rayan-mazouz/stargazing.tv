@@ -2,8 +2,8 @@
 
 `app/src/lib/catalog/` is the one module that talks to TMDB. Nothing else builds a TMDB URL or
 reads a TMDB response. It turns TMDB's responses into our own immutable domain types, applies the
-rules of what may be shown (nothing unaired, specials apart, anime), and returns every result as
-a value. The rules themselves are in `AGENTS.md`, Data; this page explains how the module works
+rules of what may be shown (nothing unaired, the content filters, specials, anime), and returns
+every result as a value. The rules themselves are in `AGENTS.md`, Data; this page explains how the module works
 and the choices made.
 
 ## Using it
@@ -15,7 +15,8 @@ const catalog = new CatalogClient({
 	apiKey: PUBLIC_TMDB_API_KEY, // from $app/env/public
 	region: regionFromLocales(navigator.languages),
 	timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-	clock: systemClock
+	clock: systemClock,
+	contentFilters: () => settings.contentFilters // read on every call
 });
 const result = await catalog.movie(id, { fetch, signal });
 if (!result.ok) return showError(result.error); // a CatalogError
@@ -28,18 +29,22 @@ show(result.value); // a MovieDetails
 | `trending(kind, context)`                 | `Page<TitleSummary>`      | `/trending/{movie,tv}/week`                     |
 | `discover(query, context)`                | `Page<TitleSummary>`      | `/discover/{movie,tv}` with the query's filters |
 | `search(query, context)`                  | `Page<SearchResult>`      | `/search/multi` (none for a blank query)        |
-| `movie(id, context)`                      | `MovieDetails`            | `/movie/{id}` with everything appended          |
-| `series(id, context)`                     | `SeriesDetails`           | `/tv/{id}` with everything appended             |
-| `season(seriesId, seasonNumber, context)` | `Season`                  | `/tv/{id}/season/{number}`                      |
+| `movie(id, context, audience?)`           | `MovieDetails`            | `/movie/{id}` with everything appended          |
+| `series(id, context, audience?)`          | `SeriesDetails`           | `/tv/{id}` with everything appended             |
+| `season(seriesId, number, context, aud?)` | `Season`                  | `/tv/{id}/season/{number}`                      |
 | `person(id, context)`                     | `PersonDetails`           | `/person/{id}` with credits and external ids    |
 | `page.next.load(context)`                 | the next `Page` of a list | the next TMDB page of the same list             |
 
 `context` is `{ fetch, signal }`: SvelteKit's `fetch` and the navigation's `AbortSignal` in a
-`load` function, the global `fetch` and the state class's own signal elsewhere. Every method
-returns a `CatalogResult<T>`, `{ ok: true, value } | { ok: false, error }` (the shared `Result`
-of `app/src/lib/result.ts`). When the caller's signal aborts, the method **rejects** with the
-signal's reason (an `AbortError`), as `fetch` does: an aborted call has no result to show, and
-SvelteKit already discards the outcome of a superseded navigation's `load`.
+`load` function (SvelteKit gives none, so the app makes one per navigation, see
+[The app shell](shell.md)), the global `fetch` and the state class's own signal elsewhere. Every
+method returns a `CatalogResult<T>`, `{ ok: true, value } | { ok: false, error }` (the shared
+`Result` of `app/src/lib/result.ts`). When the caller's signal aborts, the method returns the
+`aborted` error at once: a cancelled request is an expected outcome (the user typed on, or left
+the screen), never an exception.
+
+`audience` is `'browsing'` (the default) or `'room'`: a watch-together room's title, seasons and
+episodes load whatever the participant's settings and region (see The rules).
 
 Images are never URLs in the domain types, only validated paths: `imageUrl(path, kind, size)`
 and `imageSourceSet(path, kind)` build the URL and the `srcset` on `https://image.tmdb.org`,
@@ -49,14 +54,15 @@ with TMDB's fixed sizes per kind (`IMAGE_SIZES`).
 
 `CatalogError` is a union on `kind`:
 
-| Kind              | When                                                                     | Retry offered |
-| ----------------- | ------------------------------------------------------------------------ | ------------- |
-| `network`         | No response: offline, DNS, TLS, connection reset, CORS                   | yes           |
-| `timeout`         | No complete response within 10 s                                         | yes           |
-| `notFound`        | TMDB has no such resource (`404`), or the rules hide it (unaired, adult) | no            |
-| `invalidResponse` | A body that isn't JSON, or that the response's schema refuses            | no            |
-| `rateLimited`     | `429`, after the retry, or with a `Retry-After` longer than 5 s          | yes           |
-| `upstream`        | Any other error status (with the status)                                 | for `5xx`     |
+| Kind              | When                                                            | Retry offered |
+| ----------------- | --------------------------------------------------------------- | ------------- |
+| `aborted`         | The caller's signal aborted: nothing to show                    | no            |
+| `network`         | No response: offline, DNS, TLS, connection reset, CORS          | yes           |
+| `timeout`         | No complete response within 10 s                                | yes           |
+| `notFound`        | TMDB has no such resource (`404`), or the rules hide it         | no            |
+| `invalidResponse` | A body that isn't JSON, or that the response's schema refuses   | no            |
+| `rateLimited`     | `429`, after the retry, or with a `Retry-After` longer than 5 s | yes           |
+| `upstream`        | Any other error status (with the status)                        | for `5xx`     |
 
 `canRetry(error)` says whether the interface offers a retry action.
 
@@ -86,8 +92,8 @@ CatalogClient.movie(id)
   fails as `rateLimited` and the interface offers a retry. A timeout isn't retried: the
   connection that just took 10 s would likely take as long again.
 - **Deduplication** (`shared-requests.ts`): two callers asking for the same request share one
-  fetch. Each keeps its own signal: an aborting caller is rejected at once, and the shared fetch
-  is aborted only when every caller has left.
+  fetch. Each keeps its own signal: an aborting caller gets `aborted` at once, and the shared
+  fetch is aborted only when every caller has left.
 - **Cache** (`response-cache.ts`): bounded by an entry count, the oldest entry written evicted
   first, each entry expiring after its time to live. It holds the **validated** responses, which
   the schemas have already trimmed to the fields the app shows (credits capped, crew reduced to
@@ -134,8 +140,8 @@ through it.
 
 - **Lists** (trending, discover, search, recommendations, filmographies): a list item carries
   neither a status nor regional dates, so a movie is judged by TMDB's own release date (its
-  earliest anywhere) and a series by its first air date. Items without a date are dropped, and
-  so are adult titles.
+  earliest anywhere, the "primary" date) and a series by its first air date. Items without a
+  date are dropped.
 - **A movie's page**: TMDB's status must be `Released`, and its release date for the user must
   be today or earlier. That date is the earliest public release in the user's region (every
   release type but a premiere: limited and wide theatrical, digital, physical, TV), or TMDB's
@@ -151,11 +157,28 @@ The user's region comes from their languages (`regionFromLocales(navigator.langu
 is Canada, a bare `de` its likely region, Germany), with the United States as the default,
 matching `language=en-US`.
 
+### Content filters
+
+`content-rules.ts`: "Show adult titles" (off by default) and "Show softcore titles" (on by
+default) apply to every list and to direct links, like the unaired rule: a title TMDB flags
+`adult` or `softcore` is dropped from lists, and its page is `notFound`, while the setting hides
+it. Discover and search also ask TMDB for adult results (`include_adult`) only while they are
+shown; trending takes no such parameter, so the client drops them. An adult performer's page and
+search result follow "Show adult titles" too. The client reads the filters on every call
+(`contentFilters`), so a change of setting applies to the next call, cached responses included.
+
 ### Specials
 
 TMDB's season 0 is returned apart, as `SeriesDetails.specials` (when one of its episodes has
-aired), never among `seasons`. The page shows it after the numbered seasons when the "Show
-specials" setting is on.
+aired and the "Show specials" setting is on), never among `seasons`; the page shows it after the
+numbered seasons. While the setting is off, `season(id, 0)` is `notFound`.
+
+### A room's title
+
+A watch-together room's title loads for every participant whatever their settings and region
+(a participant chose it): with `audience` `'room'`, `movie`, `series` and `season` skip the
+unaired rule, the content filters and the specials setting, so dates may be missing or later
+than today. Lists inside the page (recommendations) still follow the rules.
 
 ### Anime
 

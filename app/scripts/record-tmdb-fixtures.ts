@@ -44,9 +44,13 @@ const FIXTURES: readonly (readonly [string, TmdbRequest])[] = [
 	['trending-tv', trendingRequest('tv', 1)],
 	[
 		'discover-anime-tv',
-		discoverRequest({ kind: 'tv', anime: true, sort: 'popularity' }, recordedOn, 1)
+		discoverRequest(
+			{ kind: 'tv', anime: true, sort: 'popularity' },
+			{ today: recordedOn, includeAdult: false },
+			1
+		)
 	],
-	['search-dune', searchRequest('dune', 1)],
+	['search-dune', searchRequest('dune', false, 1)],
 	['movie-spirited-away', movieDetailsRequest(spiritedAway)],
 	['series-cyberpunk-edgerunners', seriesDetailsRequest(cyberpunkEdgerunners)],
 	[

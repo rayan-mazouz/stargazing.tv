@@ -33,8 +33,8 @@ describe('SharedRequests', () => {
 	it('runs one operation for callers of the same key', async () => {
 		const shared = new SharedRequests<string>();
 		const operation = deferred();
-		const first = shared.run('a', operation.start, new AbortController().signal);
-		const second = shared.run('a', operation.start, new AbortController().signal);
+		const first = shared.run('a', operation.start, new AbortController().signal, 'aborted');
+		const second = shared.run('a', operation.start, new AbortController().signal, 'aborted');
 		operation.resolve('A');
 		expect(await Promise.all([first, second])).toEqual(['A', 'A']);
 		expect(operation.signals).toHaveLength(1);
@@ -44,19 +44,19 @@ describe('SharedRequests', () => {
 	it('runs separate operations for separate keys', () => {
 		const shared = new SharedRequests<string>();
 		const operation = deferred();
-		void shared.run('a', operation.start, new AbortController().signal);
-		void shared.run('b', operation.start, new AbortController().signal);
+		void shared.run('a', operation.start, new AbortController().signal, 'aborted');
+		void shared.run('b', operation.start, new AbortController().signal, 'aborted');
 		expect(operation.signals).toHaveLength(2);
 	});
 
-	it('rejects an aborting caller at once, and keeps the operation for the others', async () => {
+	it('resolves an aborting caller at once, and keeps the operation for the others', async () => {
 		const shared = new SharedRequests<string>();
 		const operation = deferred();
 		const leaving = new AbortController();
-		const first = shared.run('a', operation.start, leaving.signal);
-		const second = shared.run('a', operation.start, new AbortController().signal);
+		const first = shared.run('a', operation.start, leaving.signal, 'aborted');
+		const second = shared.run('a', operation.start, new AbortController().signal, 'aborted');
 		leaving.abort();
-		await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+		expect(await first).toBe('aborted');
 		expect(operation.signals[0]?.aborted).toBe(false);
 		operation.resolve('A');
 		expect(await second).toBe('A');
@@ -68,24 +68,24 @@ describe('SharedRequests', () => {
 		const first = new AbortController();
 		const second = new AbortController();
 		const results = [
-			shared.run('a', operation.start, first.signal),
-			shared.run('a', operation.start, second.signal)
+			shared.run('a', operation.start, first.signal, 'aborted'),
+			shared.run('a', operation.start, second.signal, 'aborted')
 		];
 		first.abort();
 		second.abort();
-		await expect(Promise.all(results)).rejects.toMatchObject({ name: 'AbortError' });
+		expect(await Promise.all(results)).toEqual(['aborted', 'aborted']);
 		expect(operation.signals[0]?.aborted).toBe(true);
 		expect(shared.size).toBe(0);
-		void shared.run('a', operation.start, new AbortController().signal);
+		void shared.run('a', operation.start, new AbortController().signal, 'aborted');
 		expect(operation.signals).toHaveLength(2);
 	});
 
-	it('refuses a caller whose signal has already aborted', () => {
+	it('starts nothing for a caller whose signal has already aborted', async () => {
 		const shared = new SharedRequests<string>();
 		const operation = deferred();
 		const controller = new AbortController();
 		controller.abort();
-		expect(() => shared.run('a', operation.start, controller.signal)).toThrow();
+		expect(await shared.run('a', operation.start, controller.signal, 'aborted')).toBe('aborted');
 		expect(operation.signals).toHaveLength(0);
 	});
 });

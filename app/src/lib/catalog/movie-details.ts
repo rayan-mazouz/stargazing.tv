@@ -2,8 +2,9 @@
  * A movie's page: the schema of TMDB's `/movie/{id}` with everything the page needs appended
  * (release dates, credits, videos, recommendations, external ids, keywords, logos), and its
  * mapping to {@link MovieDetails}, which applies the full rule for movies: TMDB's status is
- * `Released` and the release date in the user's region has come. A movie that isn't released is
- * `notFound`, like a missing one.
+ * `Released` and the release date in the user's region has come. A movie that isn't released, or
+ * that the content filters hide, is `notFound`, like a missing one; a room's movie is shown
+ * whatever its date and flags.
  * @module
  */
 
@@ -13,6 +14,7 @@ import { releasedDate, movieReleaseDate, type RegionalRelease, type ReleaseType 
 import { isAnime, keywordSchema } from './anime.ts';
 import { calendarDateSchema, type CalendarDate } from './calendar-date.ts';
 import type { CatalogResult } from './catalog-error.ts';
+import { passesFilters, type CatalogRules, type TitleAudience } from './content-rules.ts';
 import { movieContentRating } from './content-rating.ts';
 import { movieCreditsSchema, type PersonReference } from './credits.ts';
 import { externalIdsSchema, imdbLink } from './external-links.ts';
@@ -25,6 +27,7 @@ import { regionCodeSchema, type RegionCode } from './region.ts';
 import { movieItemSchema, movieSummary, nameField, type TitleSummary } from './title-summary.ts';
 import type { TitleDetailsBase } from './title-details.ts';
 import {
+	flagField,
 	listOf,
 	optionalCountField,
 	optionalDateField,
@@ -45,8 +48,11 @@ export interface Collection {
 /** Everything the page of a movie shows. */
 export interface MovieDetails extends TitleDetailsBase {
 	readonly kind: 'movie';
-	/** The release date in the user's region (or TMDB's own): always today or earlier. */
-	readonly releaseDate: CalendarDate;
+	/**
+	 * The release date in the user's region (or TMDB's own): today or earlier, except for a
+	 * room's movie, which may have none or a later one.
+	 */
+	readonly releaseDate?: CalendarDate | undefined;
 	readonly runtimeMinutes?: number | undefined;
 	readonly directors: readonly PersonReference[];
 	readonly collection?: Collection | undefined;
@@ -113,7 +119,8 @@ export const movieDetailsSchema = v.object({
 	runtime: optionalCountField,
 	vote_average: optionalCountField,
 	vote_count: optionalCountField,
-	adult: v.fallback(v.boolean(), false),
+	adult: flagField,
+	softcore: flagField,
 	genres: listOf(genreSchema),
 	belongs_to_collection: v.fallback(v.nullish(collectionSchema), undefined),
 	release_dates: v.fallback(releaseDatesSchema, []),
@@ -132,20 +139,22 @@ export const movieDetailsSchema = v.object({
 export type MovieResponse = v.InferOutput<typeof movieDetailsSchema>;
 
 /**
- * The movie's page for a user in `region` on `today`, or `notFound` when the movie is an adult
- * title or isn't released for them (see {@link releasedDate}).
+ * The movie's page for a user in `region`, or `notFound` when the content filters hide it or it
+ * isn't released for them (see {@link releasedDate}); for a room, the page whatever its date and
+ * flags.
  */
 export function movieDetails(
 	movie: MovieResponse,
 	region: RegionCode,
-	today: CalendarDate
+	rules: CatalogRules,
+	audience: TitleAudience
 ): CatalogResult<MovieDetails> {
-	const releaseDate = releasedDate(
-		movie.status,
-		movieReleaseDate(movie.release_dates, region, movie.release_date),
-		today
-	);
-	if (movie.adult || releaseDate === undefined) return failure({ kind: 'notFound' });
+	const regionalDate = movieReleaseDate(movie.release_dates, region, movie.release_date);
+	const releaseDate =
+		audience === 'room' ? regionalDate : releasedDate(movie.status, regionalDate, rules.today);
+	const shown =
+		audience === 'room' || (releaseDate !== undefined && passesFilters(movie, rules.filters));
+	if (!shown) return failure({ kind: 'notFound' });
 	const genreIds = movie.genres.map((genre) => genre.id);
 	const collection = movie.belongs_to_collection ?? undefined;
 	return success({
@@ -176,7 +185,7 @@ export function movieDetails(
 						backdropPath: collection.backdrop_path
 					},
 		recommendations: (movie.recommendations?.results ?? []).flatMap((item): TitleSummary[] => {
-			const summary = movieSummary(item, today);
+			const summary = movieSummary(item, rules);
 			return summary === undefined ? [] : [summary];
 		}),
 		imdbLink: imdbLink(movie.external_ids?.imdb_id, 'title'),

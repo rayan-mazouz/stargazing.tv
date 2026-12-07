@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { date, genreId } from './fixtures/values.ts';
 import { discoverRequest, trendingRequest } from './title-lists.ts';
 
-const today = date('2026-12-07');
+const content = { today: date('2026-12-07'), includeAdult: false };
 
 describe('trendingRequest', () => {
 	it("asks for the week's trending titles", () => {
@@ -20,7 +20,7 @@ describe('trendingRequest', () => {
 
 describe('discoverRequest', () => {
 	it('asks for released movies by popularity', () => {
-		expect(discoverRequest({ kind: 'movie', sort: 'popularity' }, today, 1)).toEqual({
+		expect(discoverRequest({ kind: 'movie', sort: 'popularity' }, content, 1)).toEqual({
 			path: '/discover/movie',
 			parameters: {
 				include_adult: 'false',
@@ -36,7 +36,7 @@ describe('discoverRequest', () => {
 		expect(
 			discoverRequest(
 				{ kind: 'tv', genre: genreId(18), year: 2024, minimumRating: 7.5, sort: 'releaseDate' },
-				today,
+				content,
 				2
 			)
 		).toEqual({
@@ -57,8 +57,11 @@ describe('discoverRequest', () => {
 
 	it('asks for anime of a genre, by rating', () => {
 		expect(
-			discoverRequest({ kind: 'movie', anime: true, genre: genreId(14), sort: 'rating' }, today, 1)
-				.parameters
+			discoverRequest(
+				{ kind: 'movie', anime: true, genre: genreId(14), sort: 'rating' },
+				content,
+				1
+			).parameters
 		).toMatchObject({
 			with_genres: '16,14',
 			with_keywords: '210024',
@@ -67,10 +70,23 @@ describe('discoverRequest', () => {
 		});
 	});
 
+	it('includes adult titles when asked to', () => {
+		expect(
+			discoverRequest(
+				{ kind: 'movie', sort: 'popularity' },
+				{ today: date('2026-12-07'), includeAdult: true },
+				1
+			).parameters
+		).toMatchObject({ include_adult: 'true' });
+	});
+
 	it('names the Animation genre once for anime filtered by Animation', () => {
 		expect(
-			discoverRequest({ kind: 'tv', anime: true, genre: genreId(16), sort: 'popularity' }, today, 1)
-				.parameters
+			discoverRequest(
+				{ kind: 'tv', anime: true, genre: genreId(16), sort: 'popularity' },
+				content,
+				1
+			).parameters
 		).toMatchObject({ with_genres: '16' });
 	});
 });

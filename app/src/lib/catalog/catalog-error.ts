@@ -10,6 +10,8 @@ import type { Result } from '#lib/result.ts';
 
 /** Why a catalog request failed. */
 export type CatalogError =
+	/** The caller aborted it (it left the screen, or a newer request replaced it): nothing to show. */
+	| { readonly kind: 'aborted' }
 	/** The request never got a response: offline, DNS, TLS, a connection reset, CORS. */
 	| { readonly kind: 'network' }
 	/** No complete response within the request's time limit. */
@@ -37,6 +39,7 @@ export function canRetry(error: CatalogError): boolean {
 		case 'timeout':
 		case 'rateLimited':
 			return true;
+		case 'aborted':
 		case 'notFound':
 		case 'invalidResponse':
 			return false;

@@ -1,6 +1,7 @@
 /**
  * Search: TMDB's multi search, which finds movies, series and people in one list. Titles go
- * through the same rules as every list (aired, not adult); people come as {@link PersonSummary}.
+ * through the same rules as every list (aired, the content filters); people come as
+ * {@link PersonSummary}, adult performers only with "Show adult titles" on.
  * Results arrive page by page behind the catalog's cursors.
  * @module
  */
@@ -8,7 +9,7 @@
 import * as v from 'valibot';
 import { tmdbIdSchema, type TmdbId } from './ids.ts';
 import type { ImagePath } from './images.ts';
-import type { CalendarDate } from './calendar-date.ts';
+import type { CatalogRules } from './content-rules.ts';
 import {
 	movieItemEntries,
 	movieSummary,
@@ -33,11 +34,14 @@ export interface PersonSummary {
 /** One search result: a title or a person, told apart by `kind`. */
 export type SearchResult = TitleSummary | PersonSummary;
 
-/** The request for page `page` of the search for `query` (already trimmed, not empty). */
-export function searchRequest(query: string, page: number): TmdbRequest {
+/**
+ * The request for page `page` of the search for `query` (already trimmed, not empty), with adult
+ * results when `includeAdult`.
+ */
+export function searchRequest(query: string, includeAdult: boolean, page: number): TmdbRequest {
 	return {
 		path: '/search/multi',
-		parameters: { query, include_adult: 'false', page: String(page) }
+		parameters: { query, include_adult: String(includeAdult), page: String(page) }
 	};
 }
 
@@ -60,15 +64,15 @@ export const searchPageSchema = pageOf(searchItemSchema);
 /** One result of TMDB's multi search, validated. */
 export type SearchItem = v.InferOutput<typeof searchItemSchema>;
 
-/** The result to show for `item` on `today`, or `undefined` when the rules hide it. */
-export function searchResult(item: SearchItem, today: CalendarDate): SearchResult | undefined {
+/** The result to show for `item` under `rules`, or `undefined` when they hide it. */
+export function searchResult(item: SearchItem, rules: CatalogRules): SearchResult | undefined {
 	switch (item.media_type) {
 		case 'movie':
-			return movieSummary(item, today);
+			return movieSummary(item, rules);
 		case 'tv':
-			return seriesSummary(item, today);
+			return seriesSummary(item, rules);
 		case 'person':
-			return item.adult
+			return item.adult && !rules.filters.showAdult
 				? undefined
 				: {
 						kind: 'person',

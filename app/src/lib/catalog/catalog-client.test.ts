@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { fixedClock } from '#lib/clock.ts';
 import { tmdbApiKeySchema } from '#lib/configuration/public-configuration.ts';
 import { CatalogClient } from './catalog-client.ts';
+import { DEFAULT_CONTENT_FILTERS, type ContentFilters } from './content-rules.ts';
 import { tmdbFixtureFetch, urlKey } from './fixtures/fake-fetch.ts';
 import { recordedFixture, type RecordedFixtureName } from './fixtures/recorded-fixtures.ts';
 import { region, tmdbId } from './fixtures/values.ts';
@@ -29,7 +30,7 @@ const NAMES: readonly RecordedFixtureName[] = [
 const fixtures = NAMES.map((name) => recordedFixture(name));
 const recordedOn = fixtures[0]?.recordedOn ?? '';
 
-function setUp(): {
+function setUp(filters: ContentFilters = DEFAULT_CONTENT_FILTERS): {
 	catalog: CatalogClient;
 	context: { fetch: typeof fetch; signal: AbortSignal };
 	urls: URL[];
@@ -39,7 +40,8 @@ function setUp(): {
 		apiKey: v.parse(tmdbApiKeySchema, '0123456789abcdef0123456789abcdef'),
 		region: region('US'),
 		timeZone: 'UTC',
-		clock: fixedClock(`${recordedOn}T12:00:00Z`)
+		clock: fixedClock(`${recordedOn}T12:00:00Z`),
+		contentFilters: () => filters
 	});
 	return { catalog, context: { fetch, signal: new AbortController().signal }, urls };
 }
@@ -123,6 +125,25 @@ describe('CatalogClient', () => {
 		expect(series.ok && series.value.name).toBe('Cyberpunk: Edgerunners');
 		expect(season.ok && season.value.episodes).toHaveLength(10);
 		expect(person.ok && person.value.name).toBe('Denis Villeneuve');
+	});
+
+	it('asks TMDB for adult results only when adult titles are shown', async () => {
+		const hidden = setUp();
+		await hidden.catalog.search('dune', hidden.context);
+		expect(hidden.urls[0]?.searchParams.get('include_adult')).toBe('false');
+		const shown = setUp({ ...DEFAULT_CONTENT_FILTERS, showAdult: true });
+		await shown.catalog.discover({ kind: 'tv', anime: true, sort: 'popularity' }, shown.context);
+		expect(shown.urls[0]?.searchParams.get('include_adult')).toBe('true');
+	});
+
+	it('returns aborted, without a request, once the signal has aborted', async () => {
+		const { catalog, context, urls } = setUp();
+		const controller = new AbortController();
+		controller.abort();
+		expect(
+			await catalog.movie(tmdbId(129), { fetch: context.fetch, signal: controller.signal })
+		).toEqual({ ok: false, error: { kind: 'aborted' } });
+		expect(urls).toHaveLength(0);
 	});
 
 	it('returns notFound for a title TMDB does not have', async () => {

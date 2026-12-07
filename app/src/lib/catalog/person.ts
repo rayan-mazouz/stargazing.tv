@@ -1,8 +1,9 @@
 /**
  * A person's page: the schema of TMDB's `/person/{id}` with their combined credits (movies and
  * series, in front of and behind the camera) and external ids appended, mapped to
- * {@link PersonDetails}. Their titles go through the same rules as every list: aired titles only,
- * no adult titles, each title once with all the person's roles on it, newest first.
+ * {@link PersonDetails}. Their titles go through the same rules as every list (aired titles only,
+ * the content filters), each title once with all the person's roles on it, newest first. An
+ * adult performer's page is shown only with "Show adult titles" on.
  * @module
  */
 
@@ -10,6 +11,7 @@ import * as v from 'valibot';
 import { failure, success } from '#lib/result.ts';
 import type { CalendarDate } from './calendar-date.ts';
 import type { CatalogResult } from './catalog-error.ts';
+import type { CatalogRules } from './content-rules.ts';
 import { externalIdsSchema, personLinks, type ExternalLink } from './external-links.ts';
 import { tmdbIdSchema, type TmdbId } from './ids.ts';
 import type { ImagePath } from './images.ts';
@@ -92,8 +94,8 @@ export type PersonResponse = v.InferOutput<typeof personSchema>;
 
 type CreditResponse = PersonResponse['combined_credits']['cast'][number];
 
-function creditSummary(credit: CreditResponse, today: CalendarDate): TitleSummary | undefined {
-	return credit.media_type === 'movie' ? movieSummary(credit, today) : seriesSummary(credit, today);
+function creditSummary(credit: CreditResponse, rules: CatalogRules): TitleSummary | undefined {
+	return credit.media_type === 'movie' ? movieSummary(credit, rules) : seriesSummary(credit, rules);
 }
 
 function newestFirst(first: CalendarDate, second: CalendarDate): number {
@@ -104,11 +106,11 @@ function newestFirst(first: CalendarDate, second: CalendarDate): number {
 /** Each aired title once, with every role the person had on it, newest first. */
 function personCredits(
 	credits: readonly CreditResponse[],
-	today: CalendarDate
+	rules: CatalogRules
 ): readonly PersonCredit[] {
 	const byTitle = new Map<string, { title: TitleSummary; roles: Set<string> }>();
 	for (const credit of credits) {
-		const title = creditSummary(credit, today);
+		const title = creditSummary(credit, rules);
 		if (title === undefined) continue;
 		const key = `${title.kind}:${String(title.id)}`;
 		const entry = byTitle.get(key) ?? { title, roles: new Set<string>() };
@@ -121,12 +123,12 @@ function personCredits(
 		.sort((first, second) => newestFirst(first.title.releaseDate, second.title.releaseDate));
 }
 
-/** The person's page on `today`, or `notFound` for an adult performer's page. */
+/** The person's page under `rules`, or `notFound` for an adult performer's page they hide. */
 export function personDetails(
 	person: PersonResponse,
-	today: CalendarDate
+	rules: CatalogRules
 ): CatalogResult<PersonDetails> {
-	if (person.adult) return failure({ kind: 'notFound' });
+	if (person.adult && !rules.filters.showAdult) return failure({ kind: 'notFound' });
 	return success({
 		id: person.id,
 		name: person.name,
@@ -139,7 +141,7 @@ export function personDetails(
 		links: personLinks(person.external_ids),
 		credits: personCredits(
 			[...person.combined_credits.cast, ...person.combined_credits.crew],
-			today
+			rules
 		)
 	});
 }

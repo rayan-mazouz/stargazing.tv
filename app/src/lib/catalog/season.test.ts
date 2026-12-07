@@ -7,7 +7,7 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { recordedFixture } from './fixtures/recorded-fixtures.ts';
-import { date, tmdbId } from './fixtures/values.ts';
+import { rulesOn, tmdbId } from './fixtures/values.ts';
 import { season, seasonSchema } from './season.ts';
 
 const fixture = recordedFixture('season-cyberpunk-edgerunners-1');
@@ -26,10 +26,13 @@ function episode(number: number, airDate: string | null): Record<string, unknown
 	};
 }
 
-function handWritten(episodes: Record<string, unknown>[]): v.InferOutput<typeof seasonSchema> {
+function handWritten(
+	episodes: Record<string, unknown>[],
+	seasonNumber = 2
+): v.InferOutput<typeof seasonSchema> {
 	return v.parse(seasonSchema, {
-		season_number: 2,
-		name: 'Season 2',
+		season_number: seasonNumber,
+		name: `Season ${String(seasonNumber)}`,
 		overview: '',
 		poster_path: null,
 		episodes
@@ -38,7 +41,12 @@ function handWritten(episodes: Record<string, unknown>[]): v.InferOutput<typeof 
 
 describe('season', () => {
 	it('maps the recorded season', () => {
-		const result = season(v.parse(seasonSchema, fixture.body), seriesId, fixture.recordedOn);
+		const result = season(
+			v.parse(seasonSchema, fixture.body),
+			seriesId,
+			rulesOn(fixture.recordedOn),
+			'browsing'
+		);
 		if (!result.ok) throw new Error('expected the season');
 		expect(result.value).toMatchObject({
 			seriesId: 105248,
@@ -73,7 +81,8 @@ describe('season', () => {
 				episode(5, '')
 			]),
 			seriesId,
-			date('2026-12-07')
+			rulesOn('2026-12-07'),
+			'browsing'
 		);
 		expect(result.ok && result.value.episodes.map((entry) => entry.episodeNumber)).toEqual([1, 2]);
 	});
@@ -83,12 +92,36 @@ describe('season', () => {
 			season(
 				handWritten([episode(1, '2026-12-08'), episode(2, null)]),
 				seriesId,
-				date('2026-12-07')
+				rulesOn('2026-12-07'),
+				'browsing'
 			)
 		).toEqual({ ok: false, error: { kind: 'notFound' } });
-		expect(season(handWritten([]), seriesId, date('2026-12-07'))).toEqual({
+		expect(season(handWritten([]), seriesId, rulesOn('2026-12-07'), 'browsing')).toEqual({
 			ok: false,
 			error: { kind: 'notFound' }
 		});
+	});
+
+	it('is notFound for the specials while they are hidden', () => {
+		const specials = handWritten([episode(1, '2026-11-30')], 0);
+		expect(season(specials, seriesId, rulesOn('2026-12-07'), 'browsing').ok).toBe(true);
+		expect(
+			season(specials, seriesId, rulesOn('2026-12-07', { showSpecials: false }), 'browsing')
+		).toEqual({ ok: false, error: { kind: 'notFound' } });
+	});
+
+	it("keeps every episode of a room's season, whatever the settings", () => {
+		const result = season(
+			handWritten([episode(2, null), episode(1, '2026-12-08')], 0),
+			seriesId,
+			rulesOn('2026-12-07', { showSpecials: false }),
+			'room'
+		);
+		expect(
+			result.ok && result.value.episodes.map((entry) => [entry.episodeNumber, entry.airDate])
+		).toEqual([
+			[1, '2026-12-08'],
+			[2, undefined]
+		]);
 	});
 });

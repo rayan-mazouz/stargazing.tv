@@ -39,6 +39,8 @@ export interface CachePolicy {
 	readonly timeToLiveMs: number;
 }
 
+const ABORTED = failure({ kind: 'aborted' } as const);
+
 /** Resolves after `milliseconds`, or as soon as `signal` aborts, with whether it waited fully. */
 function wait(milliseconds: number, signal: AbortSignal): Promise<boolean> {
 	return new Promise((resolve) => {
@@ -83,18 +85,19 @@ export class TmdbEndpoint<Output> {
 	 * Gets `request`'s validated response: from the cache while it is fresh, else from the request
 	 * already in flight for it, else from TMDB.
 	 *
-	 * @returns The response, or the {@link CatalogError} that stopped it. Failures aren't cached.
-	 * @throws The reason of `context.signal`, when it aborts first.
+	 * @returns The response, or the {@link CatalogError} that stopped it (`aborted` once
+	 * `context.signal` aborts). Failures aren't cached.
 	 */
 	async get(request: TmdbRequest, context: CatalogContext): Promise<CatalogResult<Output>> {
-		context.signal.throwIfAborted();
+		if (context.signal.aborted) return ABORTED;
 		const key = requestKey(request);
 		const cached = this.#cache.get(key);
 		if (cached !== undefined) return success(cached);
 		return this.#inFlight.run(
 			key,
 			(signal) => this.#load(key, request, context.fetch, signal),
-			context.signal
+			context.signal,
+			ABORTED
 		);
 	}
 

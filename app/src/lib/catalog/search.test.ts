@@ -7,7 +7,7 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { recordedFixture } from './fixtures/recorded-fixtures.ts';
-import { date } from './fixtures/values.ts';
+import { rulesOn } from './fixtures/values.ts';
 import { searchPageSchema, searchResult } from './search.ts';
 
 describe('searchResult', () => {
@@ -15,7 +15,7 @@ describe('searchResult', () => {
 		const fixture = recordedFixture('search-dune');
 		const page = v.parse(searchPageSchema, fixture.body);
 		const results = page.results.flatMap((item) => {
-			const result = searchResult(item, fixture.recordedOn);
+			const result = searchResult(item, rulesOn(fixture.recordedOn));
 			return result === undefined ? [] : [[result.kind, result.id]];
 		});
 		expect(results).toEqual([
@@ -58,9 +58,12 @@ describe('searchResult', () => {
 				{ media_type: 'collection', id: 3, name: 'C' }
 			]
 		});
-		expect(page.results.map((item) => searchResult(item, date('2026-12-07')))).toEqual([
+		expect(page.results.map((item) => searchResult(item, rulesOn('2026-12-07')))).toEqual([
 			{ kind: 'person', id: 1, name: 'A', profilePath: '/a.jpg', knownForDepartment: 'Acting' },
 			undefined
 		]);
+		expect(
+			page.results.map((item) => searchResult(item, rulesOn('2026-12-07', { showAdult: true }))?.id)
+		).toEqual([1, 2]);
 	});
 });

@@ -1,7 +1,8 @@
 /**
  * A season's episodes: the schema of TMDB's `/tv/{id}/season/{number}` and its mapping to
  * {@link Season}, which keeps only the episodes that have aired (an episode without an air date
- * is hidden). A season none of whose episodes has aired is `notFound`.
+ * is hidden). A season none of whose episodes has aired is `notFound`, and so are the specials
+ * (season 0) while the "Show specials" setting is off. A room's season keeps every episode.
  * @module
  */
 
@@ -10,6 +11,7 @@ import { failure, success } from '#lib/result.ts';
 import { airedDate } from './aired.ts';
 import type { CalendarDate } from './calendar-date.ts';
 import type { CatalogResult } from './catalog-error.ts';
+import type { CatalogRules, TitleAudience } from './content-rules.ts';
 import {
 	episodeNumberSchema,
 	seasonNumberSchema,
@@ -37,8 +39,8 @@ export interface Episode {
 	readonly name: string;
 	readonly overview?: string | undefined;
 	readonly stillPath?: ImagePath | undefined;
-	/** Always today or earlier. */
-	readonly airDate: CalendarDate;
+	/** Today or earlier, except in a room's season, which may have none or a later one. */
+	readonly airDate?: CalendarDate | undefined;
 	readonly runtimeMinutes?: number | undefined;
 	readonly rating?: Rating | undefined;
 }
@@ -50,7 +52,7 @@ export interface Season {
 	readonly name: string;
 	readonly overview?: string | undefined;
 	readonly posterPath?: ImagePath | undefined;
-	/** The aired episodes, by number; never empty. */
+	/** The aired episodes (in a room's season, every episode), by number; never empty. */
 	readonly episodes: readonly Episode[];
 }
 
@@ -82,16 +84,24 @@ export const seasonSchema = v.object({
 /** A season as TMDB gives it, validated. */
 export type SeasonResponse = v.InferOutput<typeof seasonSchema>;
 
-/** The season of the series `seriesId` on `today`, or `notFound` when none of its episodes has aired. */
+/**
+ * The season of the series `seriesId` under `rules`, or `notFound` when none of its episodes has
+ * aired or it holds the specials and they are hidden; for a room, the season with every episode.
+ */
 export function season(
 	response: SeasonResponse,
 	seriesId: TmdbId,
-	today: CalendarDate
+	rules: CatalogRules,
+	audience: TitleAudience
 ): CatalogResult<Season> {
+	const forRoom = audience === 'room';
+	if (!forRoom && response.season_number === 0 && !rules.filters.showSpecials) {
+		return failure({ kind: 'notFound' });
+	}
 	const episodes = response.episodes
 		.flatMap((episode): Episode[] => {
-			const airDate = airedDate(episode.air_date, today);
-			if (airDate === undefined) return [];
+			const airDate = forRoom ? episode.air_date : airedDate(episode.air_date, rules.today);
+			if (!forRoom && airDate === undefined) return [];
 			return [
 				{
 					seriesId,

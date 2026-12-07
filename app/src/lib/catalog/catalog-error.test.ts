@@ -14,7 +14,8 @@ describe('canRetry', () => {
 		[{ kind: 'upstream', status: 500 }, true],
 		[{ kind: 'upstream', status: 401 }, false],
 		[{ kind: 'notFound' }, false],
-		[{ kind: 'invalidResponse' }, false]
+		[{ kind: 'invalidResponse' }, false],
+		[{ kind: 'aborted' }, false]
 	])('%j: %s', (error, expected) => {
 		expect(canRetry(error)).toBe(expected);
 	});

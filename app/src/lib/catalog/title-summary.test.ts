@@ -6,10 +6,10 @@
 
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { date } from './fixtures/values.ts';
+import { rulesOn } from './fixtures/values.ts';
 import { movieItemSchema, movieSummary, seriesItemSchema, seriesSummary } from './title-summary.ts';
 
-const today = date('2026-12-07');
+const rules = rulesOn('2026-12-07');
 
 const movie = {
 	adult: false,
@@ -28,7 +28,7 @@ const movie = {
 
 describe('movieSummary', () => {
 	it('maps a released movie', () => {
-		expect(movieSummary(v.parse(movieItemSchema, movie), today)).toEqual({
+		expect(movieSummary(v.parse(movieItemSchema, movie), rules)).toEqual({
 			kind: 'movie',
 			id: 2103,
 			name: 'Solaris',
@@ -52,7 +52,7 @@ describe('movieSummary', () => {
 			vote_count: 0,
 			genre_ids: undefined
 		});
-		expect(movieSummary(bare, today)).toEqual({
+		expect(movieSummary(bare, rules)).toEqual({
 			kind: 'movie',
 			id: 2103,
 			name: 'Solaris',
@@ -67,7 +67,15 @@ describe('movieSummary', () => {
 		['with a null release date', { release_date: null }],
 		['for adults', { adult: true }]
 	])('drops a movie %s', (_case, change) => {
-		expect(movieSummary(v.parse(movieItemSchema, { ...movie, ...change }), today)).toBeUndefined();
+		expect(movieSummary(v.parse(movieItemSchema, { ...movie, ...change }), rules)).toBeUndefined();
+	});
+
+	it('keeps adult and softcore movies as the filters say', () => {
+		const adult = v.parse(movieItemSchema, { ...movie, adult: true });
+		const softcore = v.parse(movieItemSchema, { ...movie, softcore: true });
+		expect(movieSummary(adult, rulesOn('2026-12-07', { showAdult: true }))?.id).toBe(2103);
+		expect(movieSummary(softcore, rules)?.id).toBe(2103);
+		expect(movieSummary(softcore, rulesOn('2026-12-07', { showSoftcore: false }))).toBeUndefined();
 	});
 
 	it.each([
@@ -91,7 +99,7 @@ const series = {
 
 describe('seriesSummary', () => {
 	it('maps an aired series, with its first air date as its date', () => {
-		expect(seriesSummary(v.parse(seriesItemSchema, series), today)).toEqual({
+		expect(seriesSummary(v.parse(seriesItemSchema, series), rules)).toEqual({
 			kind: 'tv',
 			id: 1399,
 			name: 'Game of Thrones',
@@ -105,10 +113,14 @@ describe('seriesSummary', () => {
 	it.each([
 		['whose first episode airs tomorrow', { first_air_date: '2026-12-08' }],
 		['without a first air date', { first_air_date: '' }],
-		['for adults', { adult: true }]
+		['for adults', { adult: true }],
+		['softcore, with softcore titles hidden', { softcore: true }]
 	])('drops a series %s', (_case, change) => {
 		expect(
-			seriesSummary(v.parse(seriesItemSchema, { ...series, ...change }), today)
+			seriesSummary(
+				v.parse(seriesItemSchema, { ...series, ...change }),
+				rulesOn('2026-12-07', { showSoftcore: false })
+			)
 		).toBeUndefined();
 	});
 });

@@ -127,25 +127,26 @@ describe('TmdbEndpoint', () => {
 		expect(urls).toHaveLength(1);
 	});
 
-	it('rejects with the abort reason, and stops waiting to retry', async () => {
+	it('returns aborted, and stops waiting to retry', async () => {
 		const { endpoint, fetch, urls } = setUp(() => jsonResponse({}, 502));
 		const controller = new AbortController();
 		const result = endpoint.get(request, { fetch, signal: controller.signal });
 		await vi.advanceTimersByTimeAsync(0);
 		controller.abort();
-		await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+		expect(await result).toEqual({ ok: false, error: { kind: 'aborted' } });
 		await vi.advanceTimersByTimeAsync(5_000);
 		expect(urls).toHaveLength(1);
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
-	it('rejects at once when the signal has already aborted', async () => {
+	it('returns aborted at once when the signal has already aborted', async () => {
 		const { endpoint, fetch, urls } = setUp(() => jsonResponse({ id: 129 }));
 		const controller = new AbortController();
 		controller.abort();
-		await expect(endpoint.get(request, { fetch, signal: controller.signal })).rejects.toMatchObject(
-			{ name: 'AbortError' }
-		);
+		expect(await endpoint.get(request, { fetch, signal: controller.signal })).toEqual({
+			ok: false,
+			error: { kind: 'aborted' }
+		});
 		expect(urls).toHaveLength(0);
 	});
 });
