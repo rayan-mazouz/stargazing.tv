@@ -155,7 +155,8 @@ same manifest, comes with the in-app updates in M9.
 The website's content security policy (`src/lib/configuration/content-security-policy.ts`, a
 `<meta>` tag in each page, hash mode) allows only `'self'`: no external origin and no
 `'wasm-unsafe-eval'`. Its headers (`static/_headers`) add `frame-ancestors 'none'`, `nosniff`,
-the referrer policy and a Permissions-Policy that denies every powerful feature. See
+the referrer policy, HSTS (two years, subdomains included) and a Permissions-Policy that denies
+every powerful feature; "Always Use HTTPS" on the zone redirects `http:` (see the README's setup). See
 [Security](security.md#the-website).
 
 Download links go to github.com in the same tab; the referrer policy sends only the website's

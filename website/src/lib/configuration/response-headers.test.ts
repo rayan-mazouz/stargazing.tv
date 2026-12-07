@@ -32,6 +32,7 @@ describe('_headers', () => {
 		expect(everyPage.get('X-Content-Type-Options')).toBe('nosniff');
 		expect(everyPage.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
 		expect(everyPage.get('Cross-Origin-Opener-Policy')).toBe('same-origin');
+		expect(everyPage.get('Strict-Transport-Security')).toBe('max-age=63072000; includeSubDomains');
 	});
 
 	it('denies every powerful feature, and allows none', () => {
