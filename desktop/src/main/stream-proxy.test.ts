@@ -18,6 +18,9 @@ import {
 
 const PLAYLIST = 'https://cdn.example.com/hls/master.m3u8';
 
+/** The headers sent with every request: telescope's playback headers, and no compression. */
+const SENT_HEADERS = { ...PLAYBACK_HEADERS, 'Accept-Encoding': 'identity' };
+
 /** A request to the proxy with the query `query`. */
 function proxyRequest(query: Record<string, string>, init: RequestInit = {}): Request {
 	return new Request(`app://stargazing/stream?${new URLSearchParams(query).toString()}`, init);
@@ -106,7 +109,7 @@ describe('parseStreamRequest', () => {
 			ok: true,
 			value: {
 				url: new URL(PLAYLIST),
-				headers: { ...PLAYBACK_HEADERS, Range: 'bytes=100-199' }
+				headers: { ...SENT_HEADERS, Range: 'bytes=100-199' }
 			}
 		});
 	});
@@ -115,7 +118,7 @@ describe('parseStreamRequest', () => {
 		const result = parseStreamRequest(proxyRequest({ url: PLAYLIST }));
 		expect(result).toEqual({
 			ok: true,
-			value: { url: new URL(PLAYLIST), headers: { ...PLAYBACK_HEADERS } }
+			value: { url: new URL(PLAYLIST), headers: SENT_HEADERS }
 		});
 	});
 
@@ -196,9 +199,14 @@ describe('proxyStream', () => {
 		);
 		await proxyStream(request, host.fetchStream);
 		expect(host.calls).toEqual([
-			{ url: PLAYLIST, headers: { ...PLAYBACK_HEADERS, Range: 'bytes=0-' } }
+			{ url: PLAYLIST, headers: { ...SENT_HEADERS, Range: 'bytes=0-' } }
 		]);
-		expect(Object.keys(host.calls[0]?.headers ?? {})).toEqual(['Origin', 'Referer', 'Range']);
+		expect(Object.keys(host.calls[0]?.headers ?? {})).toEqual([
+			'Origin',
+			'Referer',
+			'Accept-Encoding',
+			'Range'
+		]);
 	});
 
 	it('never contacts the host for a refused request', async () => {
@@ -239,20 +247,18 @@ describe('proxyStream', () => {
 		expect(await response.text()).toBe('0123456789');
 	});
 
-	it('drops Content-Length when the body arrives decompressed', async () => {
+	it.each(['gzip', 'br'])('answers 502 for a body encoded with %s', async (encoding) => {
 		const host = fakeHost(
-			() =>
-				new Response('#EXTM3U', {
-					headers: {
-						'content-type': 'application/vnd.apple.mpegurl',
-						'content-length': '3',
-						'content-encoding': 'gzip'
-					}
-				})
+			() => new Response('x', { headers: { 'content-encoding': encoding, 'content-length': '1' } })
 		);
 		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
-		expect(response.headers.get('content-length')).toBeNull();
-		expect(response.headers.get('content-type')).toBe('application/vnd.apple.mpegurl');
+		expect(response.status).toBe(502);
+	});
+
+	it('passes back a body whose encoding is identity', async () => {
+		const host = fakeHost(() => new Response('x', { headers: { 'content-encoding': 'Identity' } }));
+		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+		expect(response.status).toBe(200);
 	});
 
 	it('streams the body through without reading it', async () => {
@@ -320,7 +326,7 @@ describe('proxyStream', () => {
 		);
 		expect(response.status).toBe(206);
 		expect(await response.text()).toBe('#EXTM3U');
-		const headers = { ...PLAYBACK_HEADERS, Range: 'bytes=0-' };
+		const headers = { ...SENT_HEADERS, Range: 'bytes=0-' };
 		expect(host.calls).toEqual([
 			{ url: PLAYLIST, headers },
 			{ url: 'https://media.example.net/moved/master.m3u8', headers }

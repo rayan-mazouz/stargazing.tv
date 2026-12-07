@@ -41,8 +41,9 @@ fetches the file (`stream-proxy.ts`):
   an optional port from 1 to 65535.
 - Sent: telescope's playback headers, imported from `@stargazing/telescope` (so they can't
   drift), and `Range` if the page sent one single byte range, in order (`bytes=a-b` with
-  `a ≤ b`, `a-`, `-n`, at most 15 digits each); nothing
-  else. Fetched with `net.request` on an in-memory session (no cookies, cache or storage),
+  `a ≤ b`, `a-`, `-n`, at most 15 digits each), and `Accept-Encoding: identity` (Chromium adds
+  its own only when the request has none), so the body comes as stored and its length stays
+  true; nothing else. Fetched with `net.request` on an in-memory session (no cookies, cache or storage),
   `credentials: 'omit'` (`stream-host.ts`). Not `session.fetch`: it makes CORS-mode requests, so
   with telescope's `Origin` a host that sends no CORS headers fails, and its `redirect: 'manual'`
   rejects instead of returning the redirect. `net.request` makes a no-CORS request with exactly
@@ -62,8 +63,8 @@ fetches the file (`stream-proxy.ts`):
   hold the session's six connections to it for good.
 - The smoke test checks it end to end against a local HTTPS host that sends no CORS headers,
   through a redirect to another origin.
-- Answered: the host's status, `Content-Type`, `Content-Range`, `Accept-Ranges`, and
-  `Content-Length` when the body isn't decompressed on the way; the body streamed, never
+- Answered: the host's status, `Content-Type`, `Content-Length`, `Content-Range` and
+  `Accept-Ranges`; a body compressed anyway is a 502; the body streamed, never
   buffered.
 - **Never a document.** A proxied file shown as a page would run on the app's origin: a
   navigation to `/stream` is refused (`navigation.ts`), and the request filter cancels any

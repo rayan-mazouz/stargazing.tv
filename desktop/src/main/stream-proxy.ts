@@ -8,7 +8,8 @@
  * The rules (`AGENTS.md`, Streams): only `GET`, with an optional single `Range`; the query holds
  * `url` alone, an `https:` URL whose host is a public domain name, never an IP address, written
  * with URL characters only (no repair of a malformed one); the page never
- * chooses a header: the proxy sends telescope's playback headers and the range, nothing else;
+ * chooses a header: the proxy sends telescope's playback headers, the range and
+ * `Accept-Encoding: identity`, nothing else, and refuses a compressed body;
  * no cookies or credentials; the body streamed through, never buffered; and only the status,
  * `Content-Type`, `Content-Length`, `Content-Range` and `Accept-Ranges` passed back. Redirects
  * are followed here, each target checked by the same rules and asked with the same headers. A host
@@ -28,7 +29,18 @@ const MAX_URL_LENGTH = 8192;
 const MAX_REDIRECTS = 5;
 
 /** The response headers passed back to the page. */
-const PASSED_HEADERS = ['content-type', 'content-range', 'accept-ranges'] as const;
+const PASSED_HEADERS = [
+	'content-type',
+	'content-length',
+	'content-range',
+	'accept-ranges'
+] as const;
+
+/**
+ * The encoding asked of hosts: the body as stored, so `Content-Length` stays true and the page
+ * gets the bytes the host sent.
+ */
+const ENCODING = 'identity';
 
 /** Statuses whose response has no body (the `Response` constructor refuses one). */
 export const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
@@ -40,7 +52,10 @@ const RANGE_PATTERN = /^bytes=([0-9]{1,15})?-([0-9]{1,15})?$/;
 export interface StreamRequest {
 	/** The file's URL. */
 	readonly url: URL;
-	/** The headers sent to the stream host: telescope's playback headers and the range, if any. */
+	/**
+	 * The headers sent to the stream host: telescope's playback headers, `Accept-Encoding`, and the
+	 * range, if any.
+	 */
 	readonly headers: Readonly<Record<string, string>>;
 }
 
@@ -183,7 +198,7 @@ export function parseStreamRequest(request: Request): StreamRequestResult {
 	const url = parameter[1];
 	if (!isAllowedStreamUrl(url)) return refuse({ reason: 'url', status: 400 });
 
-	const headers: Record<string, string> = { ...PLAYBACK_HEADERS };
+	const headers: Record<string, string> = { ...PLAYBACK_HEADERS, 'Accept-Encoding': ENCODING };
 	const range = request.headers.get('range');
 	if (range !== null) {
 		if (!isSingleByteRange(range)) return refuse({ reason: 'header', status: 400 });
@@ -192,30 +207,26 @@ export function parseStreamRequest(request: Request): StreamRequestResult {
 	return { ok: true, value: { url: new URL(url), headers } };
 }
 
-/**
- * The headers passed back to the page. `Content-Length` only when the body arrives as the host
- * sent it: a body the network stack decompressed is longer than the length announced.
- */
+/** The headers passed back to the page. */
 function passedHeaders(upstream: Headers): Headers {
 	const headers = new Headers();
 	for (const name of PASSED_HEADERS) {
 		const value = upstream.get(name);
 		if (value !== null) headers.set(name, value);
 	}
-	const encoding = upstream.get('content-encoding');
-	const length = upstream.get('content-length');
-	if (length !== null && (encoding === null || encoding === 'identity')) {
-		headers.set('content-length', length);
-	}
 	return headers;
 }
 
 /**
- * Whether the page can use an answer with `status`: a success or an error, never a redirect left
- * unfollowed (a `3xx` the network stack didn't treat as a redirect has no usable `Location`), and
- * never the whole file (`200`) in answer to a range, which the page would take for the range.
+ * Whether the page can use `answer`: a success or an error, never a redirect left unfollowed (a
+ * `3xx` the network stack didn't treat as a redirect has no usable `Location`), never the whole
+ * file (`200`) in answer to a range, which the page would take for the range, and never a body
+ * encoded despite {@link ENCODING}.
  */
-function isUsableAnswer(status: number, ranged: boolean): boolean {
+function isUsableAnswer(answer: Response, ranged: boolean): boolean {
+	const { status } = answer;
+	const encoding = answer.headers.get('content-encoding');
+	if (encoding !== null && encoding.toLowerCase() !== ENCODING) return false;
 	if (ranged && status === 200) return false;
 	return (status >= 200 && status <= 299) || (status >= 400 && status <= 599);
 }
@@ -259,7 +270,7 @@ export async function proxyStream(request: Request, fetchStream: StreamFetch): P
 		// The host is unreachable: nobody reads the details.
 		return emptyResponse(502);
 	}
-	if (!isUsableAnswer(upstream.status, 'Range' in parsed.value.headers)) {
+	if (!isUsableAnswer(upstream, 'Range' in parsed.value.headers)) {
 		await upstream.body?.cancel();
 		return emptyResponse(502);
 	}
