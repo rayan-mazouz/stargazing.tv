@@ -107,7 +107,7 @@ results load as the user reaches the end.
 			<div class="flex flex-col items-start gap-3" role="status">
 				<p class="text-lg text-fg-2">{catalogErrorMessage(data.results.error)}</p>
 				<Button
-					variant="default"
+					variant="tint"
 					size="lg"
 					onclick={() => {
 						void invalidate(SEARCH_DEPENDENCY);

@@ -37,7 +37,7 @@ ends with it.
 	<li class="flex min-w-56 flex-col items-start justify-center gap-2 p-4" role="status">
 		<p class="text-md text-fg-2">{catalogErrorMessage(status.error)}</p>
 		{#if status.canRetry}
-			<Button variant="default" size="lg" onclick={list.retry}>{m.action_retry()}</Button>
+			<Button variant="tint" size="lg" onclick={list.retry}>{m.action_retry()}</Button>
 		{/if}
 	</li>
 {:else if list.status.kind === 'idle'}

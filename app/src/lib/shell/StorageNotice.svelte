@@ -50,7 +50,7 @@ sits under the header, in a live region, so it is announced when it appears.
 				<div class="mt-2 flex flex-wrap gap-2">
 					{#if settings.storage.kind === 'unread'}
 						<Button
-							variant="default"
+							variant="tint"
 							size="md"
 							onclick={() => {
 								void settings.readAgain();
@@ -60,7 +60,7 @@ sits under the header, in a live region, so it is announced when it appears.
 						</Button>
 					{/if}
 					<Button
-						variant="default"
+						variant="tint"
 						size="md"
 						onclick={() => {
 							settings.reset();

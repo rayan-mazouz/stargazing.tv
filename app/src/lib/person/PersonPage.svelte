@@ -105,7 +105,7 @@ first, a screenful at a time.
 								href={link.url}
 								target="_blank"
 								rel="external noopener noreferrer"
-								class={buttonVariants({ variant: 'default', size: 'lg' })}
+								class={buttonVariants({ variant: 'tint', size: 'lg' })}
 							>
 								{SITE_NAMES[link.site]()}
 								<ExternalIcon aria-hidden="true" />
@@ -158,7 +158,7 @@ first, a screenful at a time.
 			</ul>
 			{#if shownCredits < person.credits.length}
 				<Button
-					variant="default"
+					variant="tint"
 					size="lg"
 					class="self-center"
 					onclick={() => (shownCredits += CREDITS_STEP)}

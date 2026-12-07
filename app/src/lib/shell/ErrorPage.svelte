@@ -47,7 +47,7 @@ message catalog.
 		{/if}
 		<a
 			href={resolve('/')}
-			class={buttonVariants({ variant: retry ? 'default' : 'primary', size: 'lg' })}
+			class={buttonVariants({ variant: retry ? 'tint' : 'primary', size: 'lg' })}
 		>
 			{m.error_back_home()}
 		</a>
