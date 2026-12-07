@@ -48,7 +48,7 @@ const TAP_FEEDBACK_DURATION_MS = 800;
 const VOLUME_SAVE_DELAY_MS = 500;
 
 /** The panels of the player, one open at a time. */
-export type PlayerPanel = 'subtitles' | 'settings' | 'episodes' | 'shortcuts';
+export type PlayerPanel = 'subtitles' | 'settings' | 'episodes';
 
 /** A short notice over the picture: another provider took over. */
 export interface PlayerNotice {
@@ -436,12 +436,6 @@ export class PlayerScreen {
 	playEpisode(href: ResolvedPathname): void {
 		this.panel = undefined;
 		void goto(href, { replace: true, reset: false });
-	}
-
-	/** Starts the video over. */
-	startOver(): void {
-		this.player.seek(0);
-		this.player.play();
 	}
 
 	/**
