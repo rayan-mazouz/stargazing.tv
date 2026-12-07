@@ -31,8 +31,8 @@ picture-in-picture from another page leads back to the player's page.
 
 	function attachOnce(video: HTMLVideoElement): () => void {
 		const detach = player.attach(video);
-		player.setVolume(settings.player.volume);
-		player.setMuted(settings.player.muted);
+		player.setVolume(settings.volume);
+		player.setMuted(settings.muted);
 		const stopListening = player.onEvent((event) => {
 			const item = nowPlaying.item;
 			if (event.type !== 'leftPictureInPicture' || item === undefined) return;

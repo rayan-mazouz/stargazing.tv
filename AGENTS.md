@@ -267,7 +267,7 @@ Our own player, in `app/src/lib/player/`, built from `horizon-design` components
 - Every read and write is wrapped so a missing, blocked or full storage (a quota error, a corrupted profile) leaves the app usable, with a visible notice that saving is off. Storage failure is never a crash or a blank screen.
 - Library lists are bounded (documented maximum counts of watchlist entries and progress entries, the oldest progress dropped first), so storage and backups can't grow without limit.
 - **Merge rule** (used when restoring with "merge"): for each progress entry, the one with the later change time wins; on a tie, the larger position wins. Watchlist entries are the union of both, each keeping its earlier date added; settings come from the backup, except the device-local ones.
-- **Device-local settings** belong to one installation and are never written to a backup nor restored: the device id, the backup folder, the automatic-backup settings, the screen border, and what the visual-effects watch remembered. A test checks that restoring another device's backup, by merge or replace, keeps every one of them.
+- **Device-local settings** belong to one installation and are never written to a backup nor restored: the device id, the backup folder, the automatic-backup settings, the screen border, the player's volume and mute, and what the visual-effects watch remembered. A test checks that restoring another device's backup, by merge or replace, keeps every one of them.
 
 ### Backups
 

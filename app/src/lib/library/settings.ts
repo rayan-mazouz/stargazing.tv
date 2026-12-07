@@ -39,6 +39,9 @@ export interface DeviceSettings {
 	 * input showed it wasn't needed.
 	 */
 	readonly screenBorderChecked: boolean;
+	/** The player's last volume, from 0 to 1: each device keeps its own, as its speakers differ. */
+	readonly volume: number;
+	readonly muted: boolean;
 }
 
 /** The largest screen border, in percent of each edge's screen size. */
@@ -56,7 +59,9 @@ export const DEFAULT_SETTINGS: Settings = {
 export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
 	visualEffectsReducedByWatch: false,
 	screenBorder: 0,
-	screenBorderChecked: false
+	screenBorderChecked: false,
+	volume: 1,
+	muted: false
 };
 
 /** The stored format of the settings. */
@@ -80,6 +85,8 @@ export const DEVICE_SETTINGS_FORMAT: RecordFormat<DeviceSettings> = {
 	schema: v.object({
 		visualEffectsReducedByWatch: v.boolean(),
 		screenBorder: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(MAXIMUM_SCREEN_BORDER)),
-		screenBorderChecked: v.boolean()
+		screenBorderChecked: v.boolean(),
+		volume: v.pipe(v.number(), v.minValue(0), v.maxValue(1)),
+		muted: v.boolean()
 	})
 };

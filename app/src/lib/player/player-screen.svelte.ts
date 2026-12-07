@@ -575,7 +575,7 @@ export class PlayerScreen {
 	#rememberVolume(): void {
 		clearTimeout(this.#volumeTimer);
 		this.#volumeTimer = setTimeout(() => {
-			this.settings.update({ volume: this.player.volume, muted: this.player.muted });
+			this.settings.rememberVolume(this.player.volume, this.player.muted);
 		}, VOLUME_SAVE_DELAY_MS);
 	}
 

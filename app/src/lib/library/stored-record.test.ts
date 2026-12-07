@@ -22,8 +22,6 @@ describe('readStoredRecord', () => {
 				skipIntros: false,
 				skipOutros: false,
 				seekStep: 10,
-				volume: 1,
-				muted: false,
 				timeDisplay: 'elapsed',
 				subtitleStyle: {
 					size: 'medium',
