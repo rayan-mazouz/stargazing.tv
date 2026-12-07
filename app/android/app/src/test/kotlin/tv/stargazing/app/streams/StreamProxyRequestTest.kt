@@ -22,6 +22,13 @@ class StreamProxyRequestTest {
     }
 
     @Test
+    fun skipsEmptyQueryPairs() {
+        for (query in listOf("url=$stream&", "&url=$stream", "&&url=$stream&&")) {
+            assertEquals(query, URI("https://cdn.example.com/hls/index.m3u8?t=1"), accepted(query).url)
+        }
+    }
+
+    @Test
     fun forwardsASingleByteRangeAndDropsEveryOtherHeader() {
         val headers =
             mapOf(
@@ -61,6 +68,7 @@ class StreamProxyRequestTest {
             listOf(
                 null,
                 "",
+                "&",
                 "url=",
                 "origin=https%3A%2F%2Fcinejoy.pk",
                 "url=$stream&url=$stream",

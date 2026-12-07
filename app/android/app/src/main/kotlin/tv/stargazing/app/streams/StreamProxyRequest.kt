@@ -54,11 +54,14 @@ fun parseStreamProxyRequest(
 
 private val badRequest = StreamProxyRequest.Refused(400)
 
-/** The query's parameters, or `null` when one is unknown, repeated or badly encoded. */
+/**
+ * The query's parameters, or `null` when one is unknown, repeated or badly encoded. Empty pairs
+ * (`url=…&`) are skipped, as the page's own URLSearchParams does.
+ */
 private fun parseQuery(rawQuery: String?): Map<String, String>? {
     if (rawQuery.isNullOrEmpty() || rawQuery.length > 4 * MAX_URL_LENGTH) return null
     val parameters = mutableMapOf<String, String>()
-    for (pair in rawQuery.split('&')) {
+    for (pair in rawQuery.split('&').filter(String::isNotEmpty)) {
         val key = decode(pair.substringBefore('=')) ?: return null
         val value = decode(pair.substringAfter('=', "")) ?: return null
         if (key !in QUERY_KEYS || parameters.put(key, value) != null) return null
