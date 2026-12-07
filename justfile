@@ -126,9 +126,14 @@ android-apk: build (android-gradle-if-sdk "sync" ":app:assembleRelease")
 android-device-test: build (android-gradle "sync" ":app:connectedDebugAndroidTest")
 
 # Runs Gradle tasks in the Android project, after `cap update` (Capacitor's generated Gradle files)
-# or `cap sync` (those, and the web build copied into the project)
+# or `cap sync` (those, and the web build copied into the project). Capacitor refuses to run
+# without a web build, so a checkout that has none builds the app first.
 [private]
 android-gradle capacitor *tasks:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ ! -f app/build/index.html ]]; then pnpm --dir app exec vite build; fi
+    mkdir -p app/android/app/src/main/assets
     pnpm --dir app exec cap {{capacitor}} android
     cd app/android && ANDROID_HOME="{{android_home}}" ./gradlew --console=plain {{tasks}}
 
