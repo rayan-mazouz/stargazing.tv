@@ -41,7 +41,7 @@ export interface RegionalRelease {
 }
 
 /** Releases the public can see: every type but a premiere. */
-const PUBLIC_RELEASE_TYPES: ReadonlySet<ReleaseType> = new Set([2, 3, 4, 5, 6]);
+export const PUBLIC_RELEASE_TYPES: readonly ReleaseType[] = [2, 3, 4, 5, 6];
 
 /**
  * A movie's release date for the user: the earliest public release (a premiere doesn't count) in
@@ -55,7 +55,7 @@ export function movieReleaseDate(
 ): CalendarDate | undefined {
 	let earliest: CalendarDate | undefined;
 	for (const release of releases) {
-		if (release.region !== region || !PUBLIC_RELEASE_TYPES.has(release.type)) continue;
+		if (release.region !== region || !PUBLIC_RELEASE_TYPES.includes(release.type)) continue;
 		if (earliest === undefined || release.date < earliest) earliest = release.date;
 	}
 	return earliest ?? primaryDate;

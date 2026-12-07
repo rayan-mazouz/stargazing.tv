@@ -18,7 +18,6 @@ import { seasonNumberSchema } from './ids.ts';
 const NAMES: readonly RecordedFixtureName[] = [
 	'genres-movie',
 	'genres-tv',
-	'trending-movie',
 	'trending-tv',
 	'discover-anime-tv',
 	'search-dune',
@@ -55,22 +54,14 @@ describe('CatalogClient', () => {
 		expect(series.ok && series.value).toContainEqual({ id: 10759, name: 'Action & Adventure' });
 	});
 
-	it('lists the trending movies that are out, with a cursor to the next page', async () => {
+	it('lists the trending series that have aired, with a cursor to the next page', async () => {
 		const { catalog, context, urls } = setUp();
-		const result = await catalog.trending('movie', context);
+		const result = await catalog.trendingSeries(context);
 		if (!result.ok) throw new Error('expected a page');
-		expect(result.value.items).toHaveLength(18);
-		expect(result.value.items.map((title) => title.id)).not.toContain(1003596);
-		expect(result.value.items.map((title) => title.id)).not.toContain(1170608);
+		expect(result.value.items).toHaveLength(19);
+		expect(result.value.items.map((title) => title.id)).not.toContain(224377);
 		expect(result.value.next).toBeDefined();
-		expect(urls.map(urlKey)).toEqual(['/trending/movie/week?language=en-US&page=1']);
-	});
-
-	it('lists the trending series that have aired', async () => {
-		const { catalog, context } = setUp();
-		const result = await catalog.trending('tv', context);
-		expect(result.ok && result.value.items).toHaveLength(19);
-		expect(result.ok && result.value.items.map((title) => title.id)).not.toContain(224377);
+		expect(urls.map(urlKey)).toEqual(['/trending/tv/week?language=en-US&page=1']);
 	});
 
 	it('lists anime series through discover', async () => {
@@ -85,6 +76,16 @@ describe('CatalogClient', () => {
 			with_genres: '16',
 			with_keywords: '210024',
 			'first_air_date.lte': recordedOn
+		});
+	});
+
+	it("asks discover for movies with a public release in the user's region by today", async () => {
+		const { catalog, context, urls } = setUp();
+		await catalog.discover({ kind: 'movie', sort: 'popularity' }, context);
+		expect(Object.fromEntries(urls[0]?.searchParams ?? [])).toMatchObject({
+			region: 'US',
+			with_release_type: '2|3|4|5|6',
+			'release_date.lte': recordedOn
 		});
 	});
 

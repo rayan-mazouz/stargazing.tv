@@ -1,13 +1,13 @@
 <!--
 @component
-The home page: the featured title, the week's trending movies, series and anime, and rows by
-genre, each leading to its browse page. Continue watching and the watchlist arrive with the
+The home page: the featured title, the trending movies, series and anime, and rows by genre, each leading to its browse page. Continue watching and the watchlist arrive with the
 library.
 -->
 <script lang="ts">
 	import { buttonVariants } from 'horizon-design';
 	import type { ResolvedPathname } from '$app/types';
 	import { browseHref } from '#lib/browse/browse-links.ts';
+	import { TRENDING_ANIME } from '#lib/home/home-rows.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import TrailerButton from '#lib/trailers/TrailerButton.svelte';
 	import { PagedList } from '#lib/title/paged-list.svelte.ts';
@@ -20,12 +20,8 @@ library.
 
 	const catalog = $derived(data.services.catalog);
 	const trendingMovies = $derived(new PagedList(data.trendingMovies));
-	const trendingSeries = $derived(new PagedList((context) => catalog.trending('tv', context)));
-	const anime = $derived(
-		new PagedList((context) =>
-			catalog.discover({ kind: 'tv', anime: true, sort: 'popularity' }, context)
-		)
-	);
+	const trendingSeries = $derived(new PagedList((context) => catalog.trendingSeries(context)));
+	const anime = $derived(new PagedList((context) => catalog.discover(TRENDING_ANIME, context)));
 	const genreLists = $derived(
 		data.genreRows.map((row) => ({
 			row,

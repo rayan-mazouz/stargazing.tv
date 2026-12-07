@@ -44,7 +44,7 @@ import {
 	seriesDetailsSchema,
 	type SeriesDetails
 } from './series-details.ts';
-import { discoverRequest, trendingRequest, type DiscoverQuery } from './title-lists.ts';
+import { discoverRequest, trendingSeriesRequest, type DiscoverQuery } from './title-lists.ts';
 import {
 	movieItemSchema,
 	movieSummary,
@@ -144,24 +144,24 @@ export class CatalogClient {
 		return result.ok ? success(result.value.genres) : result;
 	}
 
-	/** The first page of the week's trending movies or series. */
-	trending(kind: TitleKind, context: CatalogContext): Promise<CatalogResult<Page<TitleSummary>>> {
+	/** The first page of the week's trending series. */
+	trendingSeries(context: CatalogContext): Promise<CatalogResult<Page<TitleSummary>>> {
 		return firstPage(
-			this.#titlePages(kind, (page) => trendingRequest(kind, page)),
+			this.#titlePages('tv', (page) => trendingSeriesRequest(page)),
 			context
 		);
 	}
 
 	/**
-	 * The first page of a discover list: anime, a genre's row, or browse with its filters and
-	 * sort. The list keeps the date it started on for all its pages.
+	 * The first page of a discover list: trending movies or anime, a genre's row, or browse with
+	 * its filters and sort. The list keeps the date it started on for all its pages.
 	 */
 	discover(
 		query: DiscoverQuery,
 		context: CatalogContext
 	): Promise<CatalogResult<Page<TitleSummary>>> {
 		const { today: startedOn, filters } = this.#rules();
-		const content = { today: startedOn, includeAdult: filters.showAdult };
+		const content = { today: startedOn, region: this.#region, includeAdult: filters.showAdult };
 		return firstPage(
 			this.#titlePages(query.kind, (page) => discoverRequest(query, content, page)),
 			context
