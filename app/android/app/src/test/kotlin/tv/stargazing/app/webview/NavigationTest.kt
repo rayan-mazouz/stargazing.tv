@@ -22,8 +22,16 @@ class NavigationTest {
 
     @Test
     fun opensHttpsLinksInTheBrowser() {
-        val url = "https://www.imdb.com/title/tt0133093/"
-        assertEquals(Navigation.External(URI(url)), navigationFor(url, app))
+        val links =
+            listOf(
+                "https://www.imdb.com/title/tt0133093/",
+                "https://www.imdb.com/name/nm0000206/",
+                "https://www.instagram.com/keanureeves/",
+                "https://x.com/keanu",
+                "https://www.facebook.com/KeanuReeves",
+                "https://www.tiktok.com/@keanu",
+            )
+        for (url in links) assertEquals(url, Navigation.External(URI(url)), navigationFor(url, app))
     }
 
     @Test

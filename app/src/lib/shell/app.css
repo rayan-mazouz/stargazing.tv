@@ -1,6 +1,22 @@
 /*
  * The app's root stylesheet: Tailwind, then horizon-design's fonts, tokens, theme and base
- * styles. Every colour, size and motion in the app comes from these tokens.
+ * styles. Every colour, size and motion in the app comes from these tokens. It adds the app's
+ * visual-effects layer: `glass`, the translucent, blurred surface over artwork, and the
+ * `effects-reduced:` variant, both following `data-effects` on `<html>` (see `lib/effects/`).
  */
 @import 'tailwindcss';
 @import 'horizon-design/horizon-design.css';
+
+@custom-variant effects-reduced (&:where([data-effects='reduced'], [data-effects='reduced'] *));
+
+/* A translucent surface with a backdrop blur, over artwork and the header; an opaque one when
+   the visual effects are reduced. */
+@utility glass {
+	background-color: color-mix(in oklab, var(--surface) 70%, transparent);
+	backdrop-filter: blur(20px) saturate(1.4);
+
+	:where([data-effects='reduced']) & {
+		background-color: var(--surface);
+		backdrop-filter: none;
+	}
+}

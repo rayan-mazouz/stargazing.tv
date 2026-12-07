@@ -196,7 +196,7 @@ private val REASON_PHRASES =
 internal fun reasonPhrase(status: Int): String = REASON_PHRASES[status] ?: "Status $status"
 
 /** A body that closes its connection when the WebView closes it (done, or cancelled). */
-private class DisconnectingInputStream(
+internal class DisconnectingInputStream(
     body: InputStream,
     private val connection: HttpURLConnection,
 ) : FilterInputStream(body) {

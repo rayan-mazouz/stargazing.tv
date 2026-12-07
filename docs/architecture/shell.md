@@ -13,14 +13,74 @@ functions run in the browser only.
 
 - A "Skip to content" link (`horizon-design`'s `SkipNav`), first in the tab order, that moves
   focus to `<main id="content">`.
-- The header: the wordmark, linking home, and the main navigation, whose current
-  entry carries `aria-current="page"`. Links use `horizon-design`'s button styles (ghost, large),
-  which carry its focus ring on `:focus-visible` only. Each target is at least 48 px tall.
-- `<meta name="theme-color">`, kept in step with the theme in effect.
+- The header, a translucent `glass` surface that stays at the top: the wordmark, linking home, the
+  main navigation (Home, Movies, Series, Anime, Search), whose current entry carries
+  `aria-current="page"`, and Settings. Below the `md` breakpoint the navigation moves to
+  `horizon-design`'s `BottomNavigation`. Links use `horizon-design`'s button styles, which carry
+  its focus ring on `:focus-visible` only. Each target is at least 48 px tall.
+- The storage notice (`StorageNotice.svelte`), in a live region, while settings aren't saved.
+- A footer linking to the About page, and `<meta name="theme-color">`, kept in step with the
+  theme in effect.
 
-Errors render `app/src/lib/shell/ErrorPage.svelte`: "Page not found" for a 404 (an unknown path;
-later, an invalid id), a generic message otherwise, both with a way back home. SvelteKit's own
-error message is never shown.
+Errors render `app/src/lib/shell/ErrorPage.svelte`: "Page not found" for a 404 (an unknown path,
+a parameter the matchers in `app/src/params.ts` refuse, or a title the catalog's rules hide), the
+catalog's message for its failure (with "Try again" where `canRetry` allows, which loads the same
+address again), a generic message otherwise, each with a way back home. SvelteKit's own error
+message is never shown: `load` functions throw through `pageValue`
+(`app/src/lib/shell/page-errors.ts`), which carries the catalog error to the page.
+
+## Services and loading
+
+The root layout's `load` (`app/src/routes/+layout.ts`) creates the app's services once
+(`app-services.ts`): the settings, read from IndexedDB first so the content filters apply from
+the first request; the catalog client; and a `NavigationSignal`. It depends on nothing, so it never
+runs again: the app never calls `invalidateAll`. Pages' `load` functions read the services with
+`await parent()` and pass the catalog `{ fetch, signal }` (`load-context.ts`).
+
+SvelteKit 3 gives `load` no `AbortSignal`, so the root layout starts a new `NavigationSignal`
+before each navigation (`beforeNavigate`), aborting the previous navigation's requests: a page
+the user already left, or a search query they typed on from, stops loading at once and its
+results are `aborted`. Lists that load more pages as the user scrolls (`PagedList`) have their own
+signal, aborted when their element goes away; a page they were loading loads again once the list
+is shown again.
+
+## Going back
+
+Going back to a page of lists (home, browse, search) shows it as the user left it: every page
+each list had loaded, each row scrolled sideways where it was, and the page scrolled where it was
+(`list-place.svelte.ts`). SvelteKit's `snapshot` keeps, in the history entry, the page's scroll
+position and the id its lists are kept under: lists hold cursors, which can't be serialized, so
+each page keeps them in a `KeptPlaces` of its own (its `<script module>`), the last 20 places at
+most. SvelteKit hands the snapshot back after it restored the scroll position over the first page
+alone, so the page scrolls again once the lists are back. Lists kept under other content filters
+than the current ones aren't restored: the page loads afresh. After a reload nothing is kept, and
+the page starts over.
+
+## Visual effects
+
+`app/src/lib/effects/` decides whether effects are full or reduced (AGENTS.md, Visual effects)
+and sets `data-effects` on `<html>`. The stylesheet's `glass` utility (a translucent surface with
+a backdrop blur, over artwork and in the header) becomes opaque without blur under reduced
+effects, and the `effects-reduced:` variant turns the cards' hover growth and the preview's
+entrance off. "Automatic" starts full, or reduced when the system asks for less transparency
+(`prefers-reduced-transparency`) or this device was found too slow before; while something
+animates (a transition, an animation, a scroll) the frame watch (`frame-watch.ts`) measures one
+second with the Long Animation Frames API (frame intervals from `requestAnimationFrame` where it
+is missing), and `FrameDropDetector` switches to reduced once 3 of the last 5 windows spent a
+quarter of their time in frames over 50 ms. The verdict is a device setting: it lasts, and is never
+backed up.
+
+## Title previews
+
+Resting the pointer on a card (0.7 s), or keeping keyboard focus on it (1.2 s), opens its preview
+(`app/src/lib/title/title-preview.svelte.ts`): one at a time, drawn by `TitlePreviewLayer.svelte`
+in a fixed layer, so the rows' horizontal scrolling never clips it (`preview-placement.ts`): over
+the card for the pointer, which can move onto it and keep it open, and beside the card (or above
+or below it) for focus, never over the focused card; without room, a focus preview doesn't show.
+It loads the title's details (cached for its page). It is a convenience over what the title page
+shows, so it is hidden from assistive technology and out of the Tab order, and closes on Escape,
+scroll, resize, navigation and when the pointer or focus leaves. `horizon-design`'s `HoverCard` isn't used: its
+trigger is a button, and a card is a link.
 
 ## Themes
 
@@ -33,9 +93,21 @@ the theme in effect as `data-theme` on `<html>`, following the OS while the choi
   inline script, so the content security policy needs no exception.
 - **Once the app runs**, the root layout starts the controller (`theme.initialize()`, attached to
   the layout's root element so its listeners are removed with it).
-- The choice in Settings comes with the settings page (milestone M3). Colours always come from
-  `horizon-design`'s tokens; a colour needed outside CSS (here, `theme-color`) is read from
-  `horizon-design/tokens`.
+- The choice is made in Settings with `horizon-design`'s `ThemeSwitch`, which calls the
+  controller: the theme lives in the controller's storage (where the pre-paint script reads it),
+  not in the library's settings. Colours always come from `horizon-design`'s tokens; a colour
+  needed outside CSS (here, `theme-color`) is read from `horizon-design/tokens`.
+
+## Settings
+
+`app/src/lib/library/settings-state.svelte.ts` holds the settings (content filters, visual
+effects) and the device settings (what the frame watch found), read from the library's IndexedDB
+database (`library-database.ts`, through `idb`) when the app starts and saved on every change.
+Each is one record in a format with a name and a version (`stored-record.ts`); a record of
+another version, or one that fails its schema, isn't overwritten: the settings fall back to their
+defaults and the storage notice offers to reset them. Without storage (no IndexedDB, a blocked or
+corrupted profile, opening slower than 3 s) the settings live in memory and the notice says so; a
+failed write (a full disk) shows the notice until the next write succeeds.
 
 ## Text
 

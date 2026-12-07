@@ -35,6 +35,7 @@ describe('contentSecurityPolicyDirectives', () => {
 			],
 			'img-src': ['self', 'https://image.tmdb.org'],
 			'font-src': ['self'],
+			'frame-src': ['https://www.youtube-nocookie.com'],
 			'object-src': ['none'],
 			'base-uri': ['none'],
 			'form-action': ['none']

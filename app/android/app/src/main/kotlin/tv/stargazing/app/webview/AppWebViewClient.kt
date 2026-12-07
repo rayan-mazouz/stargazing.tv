@@ -1,10 +1,11 @@
 /*
  * The WebView client of the app: Capacitor's own (which serves the bundled build from
- * `https://localhost`), with two additions. Requests to `https://localhost/stream?url=…` go to
+ * `https://localhost`), with three additions. Requests to `https://localhost/stream?url=…` go to
  * the stream proxy instead of the bundled files (their bodies adapted to the WebView's range
- * handling, see RangedBody.kt), and navigations follow the rules of
- * Navigation.kt: the app's pages load, a tapped or clicked `https:` link opens in the system
- * browser, everything else is refused.
+ * handling, see RangedBody.kt); the trailer player's requests carry the website as their referrer
+ * (TrailerPlayerRequests.kt); and navigations follow the rules of Navigation.kt: the app's pages
+ * load, a tapped or clicked `https:` link opens in the system browser, everything else is
+ * refused.
  */
 package tv.stargazing.app.webview
 
@@ -24,15 +25,27 @@ import tv.stargazing.app.streams.StreamProxy
 import tv.stargazing.app.streams.StreamProxyRequest
 import tv.stargazing.app.streams.emptyResponse
 import tv.stargazing.app.streams.parseStreamProxyRequest
+import tv.stargazing.app.trailers.TrailerPlayerRequests
+import tv.stargazing.app.trailers.isTrailerPlayerRequest
+import tv.stargazing.app.trailers.trailerRequestHeaders
 
-/** Capacitor's WebView client, plus the stream proxy and the navigation rules. */
+/** Capacitor's WebView client, plus the stream proxy, the trailer player's referrer and the navigation rules. */
 class AppWebViewClient(
     private val bridge: Bridge,
     private val streamProxy: StreamProxy = StreamProxy(),
+    private val trailerPlayer: TrailerPlayerRequests = TrailerPlayerRequests(),
 ) : BridgeWebViewClient(bridge) {
     private val appOrigin = URI(bridge.localUrl)
 
+    // Read here, on the main thread: requests are intercepted on another, where the WebView's
+    // settings can't be read.
+    private val userAgent = bridge.webView.settings.userAgentString
+
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+        trailerPlayerUrl(request)?.let { url ->
+            val response = trailerPlayer.fetch(url, trailerRequestHeaders(request.requestHeaders, userAgent))
+            return response?.toWebResourceResponse(0) ?: super.shouldInterceptRequest(view, request)
+        }
         if (!isStreamProxyRequest(request.url)) return super.shouldInterceptRequest(view, request)
         // A proxied file is never a page of the app: shown as a document, it would run on the app's
         // origin.
@@ -59,6 +72,14 @@ class AppWebViewClient(
                     true
                 }
             Navigation.Refused -> true
+        }
+
+    /** The URL of [request] if it is one of the trailer player's that the app makes itself. */
+    private fun trailerPlayerUrl(request: WebResourceRequest): URI? =
+        try {
+            URI(request.url.toString()).takeIf { isTrailerPlayerRequest(request.method, it) }
+        } catch (error: URISyntaxException) {
+            null
         }
 
     private fun isStreamProxyRequest(url: Uri): Boolean =

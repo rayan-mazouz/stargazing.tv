@@ -17,3 +17,4 @@ playwright-report/
 .vitest/
 .lighthouse/
 app/android/
+app/src/lib/catalog/fixtures/recorded/

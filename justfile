@@ -191,3 +191,8 @@ android-gradle-if-sdk capacitor *tasks:
         exit 0
     fi
     just android-gradle {{capacitor}} {{tasks}}
+
+# Record the catalog's test fixtures from TMDB's live API (the output is committed)
+[private]
+record-fixtures:
+    node app/scripts/record-tmdb-fixtures.ts

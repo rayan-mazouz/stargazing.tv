@@ -1,13 +1,14 @@
 /**
- * The content security policy of every page, built from the public configuration and TMDB's
- * origins, so the origins the app talks to and the origins the policy allows can never drift.
- * SvelteKit adds the hashes of the inline scripts and styles it generates, and emits the policy
- * as a `<meta>` tag in each page.
+ * The content security policy of every page, built from the public configuration, TMDB's
+ * origins and the trailers' player, so the origins the app talks to and the origins the policy
+ * allows can never drift. SvelteKit adds the hashes of the inline scripts and styles it
+ * generates, and emits the policy as a `<meta>` tag in each page.
  * @module
  */
 
 import type { Config } from '@sveltejs/kit/vite';
 import { TMDB_API_ORIGIN, TMDB_IMAGE_ORIGIN } from '../catalog/tmdb-origins.ts';
+import { YOUTUBE_EMBED_ORIGIN } from '../trailers/youtube-embed.ts';
 import type { Origin, PublicConfiguration } from './public-configuration.ts';
 
 /** The directives SvelteKit's `csp` option takes (the type isn't exported by name). */
@@ -73,6 +74,7 @@ export function contentSecurityPolicyDirectives(configuration: PublicConfigurati
 		],
 		'img-src': ['self', TMDB_IMAGE_ORIGIN],
 		'font-src': ['self'],
+		'frame-src': [YOUTUBE_EMBED_ORIGIN],
 		'object-src': ['none'],
 		'base-uri': ['none'],
 		'form-action': ['none']

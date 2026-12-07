@@ -166,6 +166,42 @@ reading the answer. Both need code already running in the app; neither exposes t
 
 Capacitor's own rule would hand any other scheme to Android as an intent; ours never does.
 
+The app's external links (IMDb, a person's profiles) are `target="_blank"` links. The WebView
+supports a single window (`MainActivity` sets it, rather than rely on Capacitor's default), so
+such a link navigates the WebView itself and takes the main-frame row above: the system browser
+opens it, and the app stays where it is. A TV with no browser opens nothing.
+
+## The trailer player
+
+The title page's trailer is YouTube's embedded player, from `www.youtube-nocookie.com`, in a
+sandboxed frame (AGENTS.md, Trailers). YouTube refuses to play without a web origin in the
+referrer, so `AppWebViewClient` makes the frame's `GET` requests to that host itself
+(`trailers/TrailerPlayerRequests.kt`), with `Referer: https://stargazing.tv/`:
+
+- Sent along: the WebView's `Accept`, `Accept-Language` and `User-Agent` (read once from the
+  WebView's settings when the request carries none), `Accept-Encoding: identity` (the body is
+  relayed as it arrives), and never a cookie: with a default `CookieHandler` installed, every
+  request is left to the WebView.
+- Relayed: the status, the type, and the headers that shape how the frame treats the answer
+  (`Cache-Control`, the content security and cross-origin policies, `X-Content-Type-Options`,
+  `Access-Control-Allow-*`), never `Set-Cookie`. A redirect is followed only within the player's
+  origin.
+- Left to the WebView, which then requests it itself with its own referrer: `POST` requests (an
+  intercepted request's body can't be read), a redirect elsewhere, a status the WebView can't
+  relay, a compressed body, a network failure.
+
+Third-party cookies are off (Android's default for the WebView, which `MainActivity` sets again),
+so the frame keeps no cookie. When the dialog opens, and again once it closes, the app calls our
+plugin (`ShellPlugin.kt`, `Shell.clearTrailerData`, from `app/src/lib/platform/trailer-player.ts`),
+which removes every cookie (the app sets none of its own) and all the browsing data of
+`youtube-nocookie.com`, `youtube.com`, `google.com` and `doubleclick.net`, their subdomains
+included (`trailers/TrailerData.kt`): `WebStorageCompat.deleteBrowsingDataForSite` (DOM storage,
+Cache Storage and service workers too) where the WebView supports `DELETE_BROWSING_DATA`, and
+otherwise `WebStorage.deleteOrigin` for their known origins, which clears only quota-managed
+storage. The dialog renders the frame only after the clearing on open settled. The activity
+clears at start too, in case the app quit with the dialog open. The trailer test (AGENTS.md,
+Privacy: nothing left once the dialog closes) comes with the end-to-end suites, in M11.
+
 ## Back and invite links
 
 Capacitor's App plugin turns the system's Back (the gesture, the button, a remote's Back key) into
@@ -237,8 +273,10 @@ Since the minimum is Android 8.0, which has adaptive icons, there are no legacy 
   to add. The template's Firebase (`google-services`) classpath and `core-splashscreen` are
   removed: the app uses neither.
 - **The proxy in a `WebViewClient`, not a plugin method:** the WebView must see the stream on the
-  app's own origin, which only request interception gives. Our Capacitor plugin class arrives with
-  its first method the page calls (picture-in-picture, M5).
+  app's own origin, which only request interception gives. Our Capacitor plugin (`Shell`) holds
+  the methods the page calls: clearing the trailer player's data so far.
+- **The trailer's referrer by request interception:** a WebView can't change the headers of a
+  frame's requests, so the app makes the player's requests itself, as narrowly as the proxy.
 - **The playback headers in the shell, not in the URL:** the page can't choose what the proxy
   sends; the Kotlin copy of telescope's headers is checked against telescope's by a unit test.
 - **Redirects by hand, `identity` encoding, no cookie handler:** the rules hold for every hop, the

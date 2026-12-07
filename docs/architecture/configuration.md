@@ -2,13 +2,19 @@
 
 ## What is configured
 
-The origins of our own services are fixed at build time, per environment. They are public:
-every value ends up in the app's JavaScript, so none is ever a secret.
+The origins of our own services and TMDB's API key are fixed at build time, per environment.
+They are public: every value ends up in the app's JavaScript, so none is ever a secret.
 
-| Variable                | Production                  | Local                   | Used for                                  |
-| ----------------------- | --------------------------- | ----------------------- | ----------------------------------------- |
-| `PUBLIC_WEBSITE_ORIGIN` | `https://stargazing.tv`     | `http://localhost:5174` | Invite links                              |
-| `PUBLIC_BACKEND_ORIGIN` | `https://api.stargazing.tv` | `http://localhost:8787` | Watch-together rooms (the backend Worker) |
+| Variable                | Production                         | Local                              | Used for                                   |
+| ----------------------- | ---------------------------------- | ---------------------------------- | ------------------------------------------ |
+| `PUBLIC_WEBSITE_ORIGIN` | `https://stargazing.tv`            | `http://localhost:5174`            | Invite links                               |
+| `PUBLIC_BACKEND_ORIGIN` | `https://api.stargazing.tv`        | `http://localhost:8787`            | Watch-together rooms (the backend Worker)  |
+| `PUBLIC_TMDB_API_KEY`   | `40548fec846a240b4f0b71fdaa210a20` | `40548fec846a240b4f0b71fdaa210a20` | Every request of the [catalog](catalog.md) |
+
+TMDB's API key is public by the owner's decision: it identifies the app to TMDB, not a user, and
+an app that calls TMDB directly can't hide it. It is the same key in both environments (tests
+never call TMDB). Its schema accepts a version 3 API key only (32 lower-case hexadecimal
+characters), never a read access token.
 
 TMDB's origins (`https://api.themoviedb.org` and `https://image.tmdb.org`) aren't configurable:
 they are constants in `app/src/lib/catalog/tmdb-origins.ts`.
@@ -24,12 +30,12 @@ There is no staging environment: production deploys from CI on every merge to `m
 
 ## Validation, once, in one place
 
-`app/src/lib/configuration/public-configuration.ts` holds the schema of an origin: a bare origin
-(scheme, host, optional port; no path, not even a trailing slash), over HTTPS, or over plain HTTP
-on `localhost` or `127.0.0.1` for the local environment. The host must be a dotted name or
-`localhost`, the shapes a content security policy can name.
+`app/src/lib/configuration/public-configuration.ts` holds the schemas: TMDB's API key, and an
+origin, which is a bare origin (scheme, host, optional port; no path, not even a trailing slash),
+over HTTPS, or over plain HTTP on `localhost` or `127.0.0.1` for the local environment. The host
+must be a dotted name or `localhost`, the shapes a content security policy can name.
 
-The same schema validates every variable in `app/src/env.ts`; `PublicConfiguration` holds only
+The same schemas validate every variable in `app/src/env.ts`; `PublicConfiguration` holds only
 the values the content security policy is built from (today, the backend's origin).
 `PUBLIC_WEBSITE_ORIGIN` is for invite links (watch together, M10); the deploy reads the
 website's own configuration (below).

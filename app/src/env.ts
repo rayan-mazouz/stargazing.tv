@@ -6,7 +6,7 @@
  */
 
 import { defineEnvVars } from '@sveltejs/kit/env';
-import { originSchema } from '#lib/configuration/public-configuration.ts';
+import { originSchema, tmdbApiKeySchema } from '#lib/configuration/public-configuration.ts';
 
 /** The variables SvelteKit exposes through `$app/env/public`. */
 export const variables = defineEnvVars({
@@ -21,5 +21,11 @@ export const variables = defineEnvVars({
 		static: true,
 		schema: originSchema,
 		description: 'The origin of our backend Worker (watch-together rooms).'
+	},
+	PUBLIC_TMDB_API_KEY: {
+		public: true,
+		static: true,
+		schema: tmdbApiKeySchema,
+		description: "TMDB's API key, public by design: it identifies the app to TMDB, not a user."
 	}
 });

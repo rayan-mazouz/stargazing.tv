@@ -23,7 +23,11 @@ export const CHANNELS = {
 	/** Preload to main: the page is ready to receive deep links ({@link DeepLinksReadyMessage}). */
 	deepLinksReady: 'deep-links:ready',
 	/** Main to preload: a deep link for the app ({@link DeepLinkMessage}). */
-	deepLink: 'deep-links:link'
+	deepLink: 'deep-links:link',
+	/**
+	 * Preload to main, answered: clear the trailer player's data ({@link ClearTrailerDataMessage}).
+	 */
+	clearTrailerData: 'trailers:clear'
 } as const;
 
 /** Validates a message's `version` against {@link BRIDGE_VERSION}, naming both on a mismatch. */
@@ -40,7 +44,8 @@ export const bridgeVersionSchema = v.literal(
  */
 export const desktopBridgeSchema = v.object({
 	version: bridgeVersionSchema,
-	listenToDeepLinks: v.function()
+	listenToDeepLinks: v.function(),
+	clearTrailerData: v.function()
 });
 
 /** The bridge as the preload defines it. */
@@ -53,4 +58,10 @@ export interface DesktopBridge {
 	 * newest one is kept). Returns the function that stops listening.
 	 */
 	readonly listenToDeepLinks: (listener: (link: DeepLink) => void) => () => void;
+	/**
+	 * Asks the shell to clear the cookies and storage YouTube's player left
+	 * ({@link ClearTrailerDataMessage}). Settles once the shell is done; never rejects, since the
+	 * page has nothing to do about a failure (the shell logs it, and clears again later).
+	 */
+	readonly clearTrailerData: () => Promise<void>;
 }

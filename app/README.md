@@ -7,25 +7,34 @@ network (the website at `stargazing.tv` is a separate project, `website/`).
 
 ## Layout
 
-| Path                      | What it holds                                                                        |
-| ------------------------- | ------------------------------------------------------------------------------------ |
-| `src/routes/`             | SvelteKit routes, thin: they compose the modules below                               |
-| `src/lib/configuration/`  | The public configuration's validation, and the content security policy built from it |
-| `src/lib/catalog/`        | TMDB's origins, used by the policy (and, from M3, the catalog client)                |
-| `src/lib/shell/`          | The app's frame (header, navigation, skip link), the error page, the root stylesheet |
-| `src/lib/platform/`       | The app's side of the shells: Android's Back button, invite links in both shells     |
-| `src/lib/i18n/messages/`  | Paraglide's compiled messages (generated at build time, not committed)               |
-| `src/env.ts`              | The environment variables SvelteKit exposes through `$app/env/public`                |
-| `src/app.html`            | The page template                                                                    |
-| `messages/en.json`        | The message catalog: every string of the interface                                   |
-| `project.inlang/`         | Paraglide's project settings (its plugin is loaded from `node_modules`, never a CDN) |
-| `static/`                 | Files served as they are: the pre-paint theme script                                 |
-| `scripts/`                | The artwork generators, the messages' compiler and the budget checks                 |
-| `android/`                | The Android app's native project (see `docs/architecture/android.md`)                |
-| `capacitor.config.ts`     | Capacitor's configuration of the Android app                                         |
-| `tests/`                  | The end-to-end suite (Playwright)                                                    |
-| `.env`, `.env.production` | The public configuration of each environment                                         |
-| `i18n.config.ts`          | Paraglide's compiler options, shared by the build and `just generate`                |
+| Path                                                                    | What it holds                                                                        |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `src/routes/`                                                           | SvelteKit routes, thin: they compose the modules below                               |
+| `src/lib/configuration/`                                                | The public configuration's validation, and the content security policy built from it |
+| `src/lib/catalog/`                                                      | The TMDB client and its rules ([docs](../docs/architecture/catalog.md))              |
+| `src/lib/result.ts`                                                     | The `Result` type every module with expected failures returns                        |
+| `src/lib/clock.ts`                                                      | The one source of the current time, injected so tests can fix it                     |
+| `src/lib/shell/`                                                        | The frame, the error page, the services and per-navigation signal, the stylesheet    |
+| `src/lib/platform/`                                                     | The app's side of the shells: Android's Back, invite links, the trailer clean-up     |
+| `src/lib/library/`                                                      | On-device data in IndexedDB: the settings so far                                     |
+| `src/lib/effects/`                                                      | Visual effects: full or reduced, and the frame-rate watch                            |
+| `src/lib/title/`                                                        | Title cards, rows, grids, previews, the title page, seasons and episodes             |
+| `src/lib/home/`, `browse/`, `search/`, `person/`, `settings/`, `about/` | Each page's own parts                                                                |
+| `src/lib/trailers/`                                                     | The trailer dialog and its YouTube player                                            |
+| `src/lib/i18n/format.ts`                                                | Dates, runtimes and numbers formatted with `Intl`                                    |
+| `src/params.ts`                                                         | The route parameter matchers                                                         |
+| `src/lib/i18n/messages/`                                                | Paraglide's compiled messages (generated at build time, not committed)               |
+| `src/env.ts`                                                            | The environment variables SvelteKit exposes through `$app/env/public`                |
+| `src/app.html`                                                          | The page template                                                                    |
+| `messages/en.json`                                                      | The message catalog: every string of the interface                                   |
+| `project.inlang/`                                                       | Paraglide's project settings (its plugin is loaded from `node_modules`, never a CDN) |
+| `static/`                                                               | Files served as they are: the pre-paint theme script                                 |
+| `scripts/`                                                              | The artwork generators, the messages' compiler, the budget checks, the TMDB recorder |
+| `android/`                                                              | The Android app's native project (see `docs/architecture/android.md`)                |
+| `capacitor.config.ts`                                                   | Capacitor's configuration of the Android app                                         |
+| `tests/`                                                                | The end-to-end suite (Playwright)                                                    |
+| `.env`, `.env.production`                                               | The public configuration of each environment                                         |
+| `i18n.config.ts`                                                        | Paraglide's compiler options, shared by the build and `just generate`                |
 
 Modules are imported through the `#lib/*` alias (`package.json`, `imports`).
 
@@ -54,3 +63,10 @@ desktop app's icons (`scripts/desktop-icons.ts`). The output is committed.
 `just android` builds the app, copies it into `android/` (`cap sync`) and installs a debug APK on
 the connected device or emulator. The native project, the stream proxy and the Back button are
 described in `docs/architecture/android.md`.
+
+## TMDB fixtures
+
+The catalog's tests read real TMDB responses recorded in `src/lib/catalog/fixtures/recorded/`
+and never call TMDB. `scripts/record-tmdb-fixtures.ts` (`just record-fixtures`) records them
+again from the live API with the key in `.env`; the output is committed, and the tests' expected
+values are updated by hand with it. See [the catalog](../docs/architecture/catalog.md).

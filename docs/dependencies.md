@@ -10,19 +10,20 @@ the rest. The app and the website use the same versions.
 
 ## Framework (bundled into the app)
 
-| Package                                    | Why                                                                                             |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `svelte`                                   | The component framework (Svelte 5, runes)                                                       |
-| `@sveltejs/kit`                            | Routing, loading, the build; run as a single-page app                                           |
-| `@sveltejs/adapter-static`                 | Writes the static site, with `index.html` as the fallback for every path                        |
-| `@sveltejs/vite-plugin-svelte`             | Svelte's Vite plugin, which SvelteKit's builds on                                               |
-| `vite`                                     | The build tool                                                                                  |
-| `tailwindcss`, `@tailwindcss/vite`         | Utility CSS, on `horizon-design`'s tokens                                                       |
-| `horizon-design`                           | Every interface element, the design tokens, the theme controller, the fonts. Pinned exactly     |
-| `unplugin-icons`, `@iconify-json/mingcute` | Mingcute icons compiled into Svelte components at build time                                    |
-| `@inlang/paraglide-js`                     | The message catalog, compiled into tree-shakable functions                                      |
-| `@inlang/plugin-message-format`            | Paraglide's JSON message format, loaded from `node_modules` so no build fetches code from a CDN |
-| `valibot`                                  | Schemas: configuration, room codes, telescope's replies (and later stored data, messages)       |
+| Package                                    | Why                                                                                                         |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `svelte`                                   | The component framework (Svelte 5, runes)                                                                   |
+| `@sveltejs/kit`                            | Routing, loading, the build; run as a single-page app                                                       |
+| `@sveltejs/adapter-static`                 | Writes the static site, with `index.html` as the fallback for every path                                    |
+| `@sveltejs/vite-plugin-svelte`             | Svelte's Vite plugin, which SvelteKit's builds on                                                           |
+| `vite`                                     | The build tool                                                                                              |
+| `tailwindcss`, `@tailwindcss/vite`         | Utility CSS, on `horizon-design`'s tokens                                                                   |
+| `horizon-design`                           | Every interface element, the design tokens, the theme controller, the fonts. Pinned exactly                 |
+| `unplugin-icons`, `@iconify-json/mingcute` | Mingcute icons compiled into Svelte components at build time                                                |
+| `@inlang/paraglide-js`                     | The message catalog, compiled into tree-shakable functions                                                  |
+| `@inlang/plugin-message-format`            | Paraglide's JSON message format, loaded from `node_modules` so no build fetches code from a CDN             |
+| `valibot`                                  | Schemas: configuration, room codes, telescope's replies, TMDB's responses, stored data (and later messages) |
+| `idb`                                      | IndexedDB through promises, for the library (settings so far)                                               |
 
 ## The Android app
 
