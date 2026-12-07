@@ -55,6 +55,12 @@ export type StreamStartReason = 'first' | 'fallback' | 'chosen';
 
 /** What happens in the player, for those who react to it. */
 export type PlayerEvent =
+	/** A movie or episode opened: what showed for the one before no longer applies. */
+	| { readonly type: 'opened'; readonly media: StreamMedia }
+	/** The position moved, as playback goes or after a seek. */
+	| { readonly type: 'timeUpdated'; readonly position: Seconds }
+	/** The subtitle service's list arrived (the provider's captions come with the stream). */
+	| { readonly type: 'subtitlesListed' }
 	/** The system paused the video (see `pausedBySystem`). */
 	| { readonly type: 'pausedBySystem' }
 	/** The video played to its end. */
@@ -219,6 +225,9 @@ export class PlayerState {
 			timeupdate: () => {
 				this.#position = finiteSeconds(video.currentTime) ?? seconds(0);
 				this.#bufferedEnd = bufferedEndAt(video.buffered, this.#position);
+				if (this.#session !== undefined) {
+					this.#emit({ type: 'timeUpdated', position: this.#position });
+				}
 			},
 			progress: () => {
 				this.#bufferedEnd = bufferedEndAt(video.buffered, this.#position);
@@ -297,6 +306,7 @@ export class PlayerState {
 		this.#media = options.media;
 		this.#position = options.startPosition;
 		this.#speed = NORMAL_SPEED;
+		this.#emit({ type: 'opened', media: options.media });
 		void this.#start(session, options.startPosition);
 	}
 
@@ -426,7 +436,9 @@ export class PlayerState {
 			if (session === this.#session && result.ok) this.#skipSegments = result.value;
 		});
 		void services.fetchListedSubtitles(media, controller.signal).then((result) => {
-			if (session === this.#session && result.ok) this.#listedSubtitles = result.value;
+			if (session !== this.#session || !result.ok) return;
+			this.#listedSubtitles = result.value;
+			this.#emit({ type: 'subtitlesListed' });
 		});
 		const source = await services.lookUp(media, session.runtime, controller.signal);
 		if (session !== this.#session) return;

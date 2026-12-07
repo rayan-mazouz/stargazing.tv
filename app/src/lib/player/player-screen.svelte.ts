@@ -1,0 +1,562 @@
+/**
+ * The player's interface state (AGENTS.md, Player): what its controls show and what they do,
+ * on top of the player state class. It reacts to the player's events (a new video, the position
+ * moving, a stream starting, the end): the controls hiding, automatic skipping, the next-episode
+ * card, the subtitles picked automatically, the seek thumbnails, the provider notice, the Media
+ * Session, and the live region's announcements. Every command goes through the player state
+ * class. Created by the player's view (loaded on demand) for as long as the player shows.
+ * @module
+ */
+
+import { untrack } from 'svelte';
+import { SvelteSet } from 'svelte/reactivity';
+import { goto } from '$app/navigation';
+import type { ResolvedPathname } from '$app/types';
+import { m } from '#lib/i18n/messages/messages.js';
+import { formatLanguage } from '#lib/i18n/format.ts';
+import type { SettingsState } from '#lib/library/settings-state.svelte.ts';
+import { fetchThroughStreamProxy } from '#lib/platform/stream-proxy.ts';
+import { seconds, type Seconds } from '#lib/seconds.ts';
+import type { StreamsError } from '#lib/streams/streams-error.ts';
+import { fetchSeekThumbnails, type SeekThumbnails } from '#lib/streams/thumbnails.ts';
+import {
+	isArrowShortcut,
+	playerShortcut,
+	type PlayerShortcut
+} from '#lib/input/player-shortcuts.ts';
+import { ControlsVisibility } from './controls-visibility.svelte.ts';
+import { NO_TAPS, registerTap, tapZone, type TapState } from './double-tap-seek.ts';
+import { connectMediaSession, updateMediaSessionPosition } from './media-session.ts';
+import { NextEpisodeCard } from './next-episode-card.svelte.ts';
+import type { NowPlaying } from './now-playing.svelte.ts';
+import { fasterSpeed, slowerSpeed } from './playback-speed.ts';
+import type { PlayerEvent, PlayerState } from './player-state.svelte.ts';
+import { activeSkip, skipKey, skipsAutomatically, type ActiveSkip } from './skip-segments.ts';
+import { SubtitleTrack } from './subtitles/subtitle-track.svelte.ts';
+import { nextTimeDisplayMode, timeDisplay, type TimeDisplay } from './time-display.ts';
+import { episodeWatchHref } from './watch-links.ts';
+import type { WatchItem } from './watch-item.ts';
+
+/** How much a volume shortcut changes the volume. */
+const VOLUME_STEP = 0.1;
+
+/** How long the provider notice stays. */
+const NOTICE_DURATION_MS = 6000;
+
+/** How long the feedback of seeking taps stays after the last tap. */
+const TAP_FEEDBACK_DURATION_MS = 800;
+
+/** How long after the last volume change it is saved, so dragging the slider writes once. */
+const VOLUME_SAVE_DELAY_MS = 500;
+
+/** The panels of the player, one open at a time. */
+export type PlayerPanel = 'subtitles' | 'settings' | 'episodes' | 'shortcuts';
+
+/** A short notice over the picture: another provider took over. */
+export interface PlayerNotice {
+	readonly provider: string;
+}
+
+/** What the last run of seeking taps did, shown over the side that was tapped. */
+export interface TapFeedback {
+	readonly total: Seconds;
+	/** Changes with each tap, so the feedback shows again. */
+	readonly id: number;
+}
+
+/** A message for the live region; `id` changes with each, so a repeated text is read again. */
+export interface Announcement {
+	readonly text: string;
+	readonly id: number;
+}
+
+/** The message that says why nothing plays. */
+export function streamsErrorMessage(error: StreamsError): string {
+	switch (error.kind) {
+		case 'notAired':
+			return m.player_error_not_aired();
+		case 'notFound':
+			return m.player_error_not_found();
+		case 'unsupported':
+			return m.player_error_unsupported();
+		case 'playbackFailed':
+			return m.player_error_playback_failed();
+		case 'unavailable':
+		case 'upstream':
+		case 'invalidResponse':
+			return m.player_error_unavailable();
+		case 'network':
+		case 'timeout':
+		case 'aborted':
+			return m.player_error_network();
+		default: {
+			const unhandled: never = error.kind;
+			return unhandled;
+		}
+	}
+}
+
+/** Whether `target` is an element where keys type text. */
+function isEditable(target: EventTarget | null): boolean {
+	if (!(target instanceof HTMLElement)) return false;
+	return (
+		target.isContentEditable ||
+		target instanceof HTMLInputElement ||
+		target instanceof HTMLTextAreaElement ||
+		target instanceof HTMLSelectElement
+	);
+}
+
+/**
+ * Whether keys reach the player's shortcuts from `target`: nothing focused, the page, or the
+ * picture itself. Elsewhere, the arrows move focus or a slider, and Space presses a button.
+ */
+function isPlayerFocus(target: EventTarget | null): boolean {
+	if (!(target instanceof HTMLElement)) return true;
+	return (
+		target === document.body ||
+		target.id === 'content' ||
+		target.hasAttribute('data-player-surface')
+	);
+}
+
+/** The player's interface state. */
+export class PlayerScreen {
+	readonly player: PlayerState;
+	readonly nowPlaying: NowPlaying;
+	readonly settings: SettingsState;
+	readonly controls: ControlsVisibility;
+	readonly subtitles = new SubtitleTrack();
+	readonly nextCard: NextEpisodeCard;
+
+	/** The panel open, which keeps the controls showing. */
+	panel = $state<PlayerPanel | undefined>();
+	/** A seek preview under way on the seek bar, which keeps the controls showing. */
+	previewing = $state(false);
+
+	#host: HTMLElement | undefined;
+	#fullscreen = $state(false);
+	#thumbnails = $state.raw<SeekThumbnails | undefined>();
+	#thumbnailsController: AbortController | undefined;
+	#notice = $state.raw<PlayerNotice | undefined>();
+	#noticeTimer: ReturnType<typeof setTimeout> | undefined;
+	#announcement = $state.raw<Announcement>({ text: '', id: 0 });
+	#tapFeedback = $state.raw<TapFeedback | undefined>();
+	#tapFeedbackTimer: ReturnType<typeof setTimeout> | undefined;
+	#taps: TapState = NO_TAPS;
+	#now = $state(Date.now());
+	#volumeTimer: ReturnType<typeof setTimeout> | undefined;
+	/** The parts skipped automatically in this video. */
+	readonly #skipped = new SvelteSet<string>();
+	#disconnectMediaSession: () => void = () => undefined;
+
+	constructor(player: PlayerState, nowPlaying: NowPlaying, settings: SettingsState) {
+		this.player = player;
+		this.nowPlaying = nowPlaying;
+		this.settings = settings;
+		this.controls = new ControlsVisibility(
+			() =>
+				this.player.paused ||
+				this.player.status !== 'playing' ||
+				this.panel !== undefined ||
+				this.previewing
+		);
+		this.nextCard = new NextEpisodeCard(() => {
+			this.playNextEpisode();
+		});
+	}
+
+	/** The movie or episode open. */
+	get item(): WatchItem | undefined {
+		return this.nowPlaying.item;
+	}
+	get fullscreen(): boolean {
+		return this.#fullscreen;
+	}
+	/** The thumbnails of the stream playing, when its provider has them. */
+	get thumbnails(): SeekThumbnails | undefined {
+		return this.#thumbnails;
+	}
+	get notice(): PlayerNotice | undefined {
+		return this.#notice;
+	}
+	get announcement(): Announcement {
+		return this.#announcement;
+	}
+	get tapFeedback(): TapFeedback | undefined {
+		return this.#tapFeedback;
+	}
+	/** The part playing now that can be skipped. */
+	get activeSkip(): ActiveSkip | undefined {
+		return activeSkip(this.player.skipSegments, this.player.position, this.player.duration);
+	}
+	get seekStep(): Seconds {
+		return seconds(this.settings.player.seekStep);
+	}
+	/** What the time display shows, `undefined` until the duration is known. */
+	get timeDisplay(): TimeDisplay | undefined {
+		const duration = this.player.duration;
+		if (duration === undefined) return undefined;
+		const outroStart = this.player.skipSegments.outro.at(-1)?.start;
+		const mode =
+			this.settings.player.timeDisplay === 'endsAtWithoutCredits' && outroStart === undefined
+				? 'endsAt'
+				: this.settings.player.timeDisplay;
+		return timeDisplay(mode, {
+			position: this.player.position,
+			duration,
+			speed: this.player.speed,
+			now: this.#now,
+			outroStart
+		});
+	}
+	/** The episode's label, such as "S1:E3 · Pilot", or `undefined` for a movie. */
+	get episodeLabel(): string | undefined {
+		const episode = this.item?.episode;
+		if (episode === undefined) return undefined;
+		return m.player_episode_label({
+			season: String(episode.seasonNumber),
+			episode: String(episode.episodeNumber),
+			name: episode.name
+		});
+	}
+
+	/**
+	 * Listens to the player and the Media Session while the view shows: the attachment of the
+	 * view's root. `host` holds the picture and the controls, and goes fullscreen.
+	 */
+	attach = (host: HTMLElement): (() => void) =>
+		// Nothing read here may run the attachment again: tearing it down stops the view.
+		untrack(() => this.#attach(host));
+
+	#attach(host: HTMLElement): () => void {
+		this.#host = host;
+		const stopListening = this.player.onEvent((event) => {
+			this.#onPlayerEvent(event);
+		});
+		this.#connectMediaSession();
+		if (this.player.stream !== undefined) this.#loadThumbnails();
+		return () => {
+			this.#host = undefined;
+			stopListening();
+			this.#disconnectMediaSession();
+			this.controls.dispose();
+			this.subtitles.dispose();
+			this.nextCard.dispose();
+			this.#thumbnailsController?.abort();
+			clearTimeout(this.#noticeTimer);
+			clearTimeout(this.#volumeTimer);
+			clearTimeout(this.#tapFeedbackTimer);
+		};
+	}
+
+	/** Any input: the controls show, and a next-episode countdown stops. */
+	input(): void {
+		this.controls.show();
+		this.nextCard.cancelCountdown();
+	}
+
+	/** A key pressed anywhere while the player's page shows. */
+	keyDown(event: KeyboardEvent): void {
+		this.input();
+		if (event.defaultPrevented || this.panel !== undefined || isEditable(event.target)) return;
+		if (event.key === 'Escape' && this.nowPlaying.cinema) {
+			event.preventDefault();
+			this.nowPlaying.cinema = false;
+			return;
+		}
+		const shortcut = playerShortcut(event);
+		if (shortcut === undefined) return;
+		const fromPlayer = isPlayerFocus(event.target);
+		if ((isArrowShortcut(shortcut) || event.key === ' ') && !fromPlayer) return;
+		event.preventDefault();
+		this.run(shortcut);
+	}
+
+	/** Does what `shortcut` asks. */
+	run(shortcut: PlayerShortcut): void {
+		switch (shortcut) {
+			case 'togglePlay':
+				this.togglePlay();
+				return;
+			case 'seekBackward':
+				this.player.seekBy(this.seekStep * -1);
+				return;
+			case 'seekForward':
+				this.player.seekBy(this.seekStep);
+				return;
+			case 'volumeUp':
+				this.setVolume(this.player.volume + VOLUME_STEP);
+				return;
+			case 'volumeDown':
+				this.setVolume(this.player.volume - VOLUME_STEP);
+				return;
+			case 'fullscreen':
+				this.toggleFullscreen();
+				return;
+			case 'mute':
+				this.toggleMute();
+				return;
+			case 'subtitles':
+				this.subtitles.toggle(this.player.subtitles, this.settings.subtitles.subtitleLanguage);
+				return;
+			case 'nextEpisode':
+				this.playNextEpisode();
+				return;
+			case 'pictureInPicture':
+				this.player.togglePictureInPicture();
+				return;
+			case 'cinema':
+				this.nowPlaying.cinema = !this.nowPlaying.cinema;
+				return;
+			case 'slower':
+				this.player.setSpeed(slowerSpeed(this.player.speed));
+				return;
+			case 'faster':
+				this.player.setSpeed(fasterSpeed(this.player.speed));
+				return;
+			default: {
+				const unhandled: never = shortcut;
+				throw new Error(`Unhandled player shortcut: ${String(unhandled)}`);
+			}
+		}
+	}
+
+	togglePlay(): void {
+		this.player.togglePlay();
+	}
+
+	/** Sets the volume (kept between 0 and 1), unmuting, and remembers it. */
+	setVolume(volume: number): void {
+		this.player.setVolume(volume);
+		this.#rememberVolume();
+	}
+
+	toggleMute(): void {
+		this.player.setMuted(!this.player.muted);
+		this.#rememberVolume();
+	}
+
+	/** The player fills the screen, or comes back. */
+	toggleFullscreen(): void {
+		if (document.fullscreenElement !== null) {
+			document.exitFullscreen().catch(() => undefined);
+		} else {
+			this.#host?.requestFullscreen().catch(() => {
+				// Refused (no fullscreen in this window): the player stays as it is.
+			});
+		}
+	}
+
+	/** The document entered or left fullscreen. */
+	fullscreenChanged(): void {
+		this.#fullscreen = document.fullscreenElement !== null;
+	}
+
+	/** Pressing the time: the next mode, remembered. */
+	cycleTimeDisplay(): void {
+		const hasOutro = this.player.skipSegments.outro.length > 0;
+		const mode = nextTimeDisplayMode(this.settings.player.timeDisplay, hasOutro);
+		this.settings.update({ timeDisplay: mode });
+	}
+
+	/** Skips the part playing: the credits lead to the next episode, when there is one. */
+	skip(skip: ActiveSkip): void {
+		if (skip.kind === 'outro' && this.item?.next !== undefined) {
+			this.playNextEpisode();
+			return;
+		}
+		this.player.seek(skip.end);
+	}
+
+	/** Plays the next episode, replacing this one in the history (Back leads to the title). */
+	playNextEpisode(): void {
+		const next = this.item?.next;
+		if (next === undefined) return;
+		const href = episodeWatchHref(next.seriesId, next.seasonNumber, next.episodeNumber);
+		void goto(href, { replace: true, reset: false });
+	}
+
+	/** Plays the episode of the player's page `href`, replacing this one in the history. */
+	playEpisode(href: ResolvedPathname): void {
+		this.panel = undefined;
+		void goto(href, { replace: true, reset: false });
+	}
+
+	/** Starts the video over. */
+	startOver(): void {
+		this.player.seek(0);
+		this.player.play();
+	}
+
+	/**
+	 * A tap on the picture of a touch screen, `x` pixels from the left of a picture `width`
+	 * pixels wide: it shows or hides the controls, or seeks after a double tap on a side.
+	 */
+	tap(x: number, width: number, at: number): void {
+		const result = registerTap(this.#taps, { zone: tapZone(x, width), at }, this.seekStep);
+		this.#taps = result.state;
+		const action = result.action;
+		if (action.kind === 'toggleControls') {
+			this.nextCard.cancelCountdown();
+			this.controls.toggle();
+			return;
+		}
+		this.player.seekBy(action.by);
+		this.#tapFeedback = { total: action.total, id: (this.#tapFeedback?.id ?? 0) + 1 };
+		clearTimeout(this.#tapFeedbackTimer);
+		this.#tapFeedbackTimer = setTimeout(() => {
+			this.#tapFeedback = undefined;
+		}, TAP_FEEDBACK_DURATION_MS);
+	}
+
+	#onPlayerEvent(event: PlayerEvent): void {
+		switch (event.type) {
+			case 'opened':
+				this.subtitles.reset();
+				this.nextCard.reset();
+				this.#skipped.clear();
+				this.#thumbnailsController?.abort();
+				this.#thumbnails = undefined;
+				this.#setNotice(undefined);
+				this.#connectMediaSession();
+				this.controls.show();
+				return;
+			case 'streamStarted':
+				if (event.reason === 'fallback') {
+					this.#setNotice({ provider: event.provider });
+					this.#announce(m.player_notice_fallback({ provider: event.provider }));
+				}
+				this.#loadThumbnails();
+				this.#autoPickSubtitles();
+				return;
+			case 'subtitlesListed':
+				this.#autoPickSubtitles();
+				return;
+			case 'timeUpdated':
+				this.#onTimeUpdated(event.position);
+				return;
+			case 'ended':
+				this.nextCard.ended();
+				return;
+			case 'failed':
+				this.#announce(streamsErrorMessage(event.error));
+				return;
+			case 'pausedBySystem':
+				this.controls.show();
+				return;
+			case 'leftPictureInPicture':
+				return;
+			default: {
+				const unhandled: never = event;
+				throw new Error(`Unhandled player event: ${String(unhandled)}`);
+			}
+		}
+	}
+
+	#onTimeUpdated(position: Seconds): void {
+		this.#now = Date.now();
+		const { player, settings } = this;
+		const skip = this.activeSkip;
+		const rules = { skipIntros: settings.player.skipIntros, inRoom: false, skipped: this.#skipped };
+		if (skip !== undefined && skipsAutomatically(skip, rules)) {
+			this.#skipped.add(skipKey(skip));
+			player.seek(skip.end);
+			this.#announce(skip.kind === 'recap' ? m.player_skipped_recap() : m.player_skipped_intro());
+			return;
+		}
+		this.nextCard.update(
+			{ position, duration: player.duration, outro: player.skipSegments.outro },
+			this.item?.next !== undefined,
+			{
+				skipOutros: settings.player.skipOutros,
+				autoplay: settings.player.autoplayNextEpisode,
+				inRoom: false
+			}
+		);
+		if (this.nextCard.counting) this.#announceCountdown();
+		updateMediaSessionPosition(position, player.duration, player.speed, player.paused);
+	}
+
+	#announceCountdown(): void {
+		const { state } = this.nextCard;
+		const next = this.item?.next;
+		if (state.kind !== 'shown' || state.secondsLeft === undefined || next === undefined) return;
+		const text = m.player_next_announcement({ name: next.name });
+		if (this.#announcement.text !== text) this.#announce(text);
+	}
+
+	#autoPickSubtitles(): void {
+		this.subtitles.autoPick(this.player.subtitles, this.settings.subtitles.subtitleLanguage);
+	}
+
+	#loadThumbnails(): void {
+		this.#thumbnailsController?.abort();
+		this.#thumbnails = undefined;
+		const indexUrl = this.player.stream?.thumbnailsUrl;
+		if (indexUrl === undefined) return;
+		const controller = new AbortController();
+		this.#thumbnailsController = controller;
+		void fetchSeekThumbnails(indexUrl, fetchThroughStreamProxy, controller.signal).then(
+			(result) => {
+				// Without thumbnails, the seek preview shows the time alone.
+				if (!controller.signal.aborted && result.ok) this.#thumbnails = result.value;
+			}
+		);
+	}
+
+	/** Shows the item open to the system's media controls, replacing the one before. */
+	#connectMediaSession(): void {
+		this.#disconnectMediaSession();
+		const item = this.item;
+		if (item === undefined) {
+			this.#disconnectMediaSession = () => undefined;
+			return;
+		}
+		this.#disconnectMediaSession = connectMediaSession(item, this.episodeLabel, this.seekStep, {
+			play: () => {
+				this.player.play();
+			},
+			pause: () => {
+				this.player.pause();
+			},
+			seekBy: (delta) => {
+				this.player.seekBy(delta);
+			},
+			seekTo: (position) => {
+				this.player.seek(position);
+			},
+			nextEpisode:
+				item.next === undefined
+					? undefined
+					: () => {
+							this.playNextEpisode();
+						}
+		});
+	}
+
+	#rememberVolume(): void {
+		clearTimeout(this.#volumeTimer);
+		this.#volumeTimer = setTimeout(() => {
+			this.settings.update({ volume: this.player.volume, muted: this.player.muted });
+		}, VOLUME_SAVE_DELAY_MS);
+	}
+
+	#setNotice(notice: PlayerNotice | undefined): void {
+		clearTimeout(this.#noticeTimer);
+		this.#notice = notice;
+		if (notice === undefined) return;
+		this.#noticeTimer = setTimeout(() => {
+			this.#notice = undefined;
+		}, NOTICE_DURATION_MS);
+	}
+
+	#announce(text: string): void {
+		this.#announcement = { text, id: this.#announcement.id + 1 };
+	}
+}
+
+/** The name of a subtitle file's language, or "Unknown language". */
+export function subtitleLanguageName(language: string | undefined): string {
+	return language === undefined ? m.player_subtitles_unknown_language() : formatLanguage(language);
+}

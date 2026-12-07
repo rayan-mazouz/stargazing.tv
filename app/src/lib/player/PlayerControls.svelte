@@ -1,0 +1,226 @@
+<!--
+@component
+The player's controls (AGENTS.md, Player), over the picture while they show: at the top, the way
+back to the title with the movie's or episode's name; at the bottom, the seek bar, then play and
+pause, seeking back and forward by the seek step and the volume (on wider screens: a phone seeks
+with double taps and has its own volume keys), the time (pressing it changes what it shows), and
+on the right the next episode, the episode list, subtitles, the playback settings
+(quality, audio, provider, speed, shortcuts), picture-in-picture, cinema mode (on large screens)
+and fullscreen. Hidden, they can't take the focus.
+-->
+<script lang="ts">
+	import { IconButton, Slider, Tooltip, iconButtonVariants } from 'horizon-design';
+	import BackIcon from '~icons/mingcute/arrow-left-line';
+	import CinemaIcon from '~icons/mingcute/rectangle-line';
+	import FullscreenExitIcon from '~icons/mingcute/fullscreen-exit-line';
+	import FullscreenIcon from '~icons/mingcute/fullscreen-line';
+	import NextIcon from '~icons/mingcute/skip-forward-fill';
+	import PauseIcon from '~icons/mingcute/pause-fill';
+	import PictureInPictureIcon from '~icons/mingcute/expand-player-line';
+	import PlayIcon from '~icons/mingcute/play-fill';
+	import Backward5Icon from '~icons/mingcute/rewind-backward-5-line';
+	import Backward10Icon from '~icons/mingcute/rewind-backward-10-line';
+	import Backward15Icon from '~icons/mingcute/rewind-backward-15-line';
+	import Backward30Icon from '~icons/mingcute/rewind-backward-30-line';
+	import Forward5Icon from '~icons/mingcute/rewind-forward-5-line';
+	import Forward10Icon from '~icons/mingcute/rewind-forward-10-line';
+	import Forward15Icon from '~icons/mingcute/rewind-forward-15-line';
+	import Forward30Icon from '~icons/mingcute/rewind-forward-30-line';
+	import VolumeIcon from '~icons/mingcute/volume-line';
+	import VolumeMutedIcon from '~icons/mingcute/volume-mute-line';
+	import { m } from '#lib/i18n/messages/messages.js';
+	import { titleHref } from '#lib/title/title-links.ts';
+	import EpisodesPanel from './EpisodesPanel.svelte';
+	import type { PlayerScreen } from './player-screen.svelte.ts';
+	import PlaybackPanel from './PlaybackPanel.svelte';
+	import SeekBar from './SeekBar.svelte';
+	import type { SeekStep } from './seeking.ts';
+	import SubtitlesPanel from './subtitles/SubtitlesPanel.svelte';
+	import TimeButton from './TimeButton.svelte';
+
+	let { screen }: { screen: PlayerScreen } = $props();
+
+	const BACKWARD_ICONS = {
+		5: Backward5Icon,
+		10: Backward10Icon,
+		15: Backward15Icon,
+		30: Backward30Icon
+	} as const satisfies Record<SeekStep, unknown>;
+	const FORWARD_ICONS = {
+		5: Forward5Icon,
+		10: Forward10Icon,
+		15: Forward15Icon,
+		30: Forward30Icon
+	} as const satisfies Record<SeekStep, unknown>;
+
+	const player = $derived(screen.player);
+	const item = $derived(screen.item);
+	const step = $derived(screen.settings.player.seekStep);
+	const BackwardIcon = $derived(BACKWARD_ICONS[step]);
+	const ForwardIcon = $derived(FORWARD_ICONS[step]);
+	const visible = $derived(screen.controls.visible);
+	const pictureInPictureAvailable =
+		'pictureInPictureEnabled' in document && document.pictureInPictureEnabled;
+	const fullscreenAvailable = document.fullscreenEnabled;
+	const button = 'size-12 text-on-art hover:text-on-art [&_svg]:size-6';
+</script>
+
+<div
+	inert={!visible}
+	class={[
+		'pointer-events-none absolute inset-0 flex flex-col justify-between transition-opacity duration-200 motion-reduce:transition-none',
+		visible ? 'opacity-100' : 'opacity-0'
+	]}
+>
+	<div
+		class="pointer-events-auto flex items-center gap-2 bg-linear-to-b from-sunken/85 to-transparent px-2 pt-2 pb-2 sm:px-4 sm:pb-8"
+	>
+		{#if item !== undefined}
+			<Tooltip content={m.player_back_to_title({ title: item.title.name })}>
+				{#snippet trigger(props)}
+					<a
+						{...props}
+						href={titleHref(item.title.kind, item.title.id)}
+						aria-label={m.player_back_to_title({ title: item.title.name })}
+						class={iconButtonVariants({ variant: 'ghost', size: 'lg', className: button })}
+					>
+						<BackIcon aria-hidden="true" />
+					</a>
+				{/snippet}
+			</Tooltip>
+			<div class="min-w-0">
+				<p class="truncate text-lg font-semibold text-on-art">{item.title.name}</p>
+				{#if screen.episodeLabel !== undefined}
+					<p class="truncate text-sm text-fg-2">{screen.episodeLabel}</p>
+				{/if}
+			</div>
+		{/if}
+	</div>
+
+	<div
+		class="pointer-events-auto flex flex-col bg-linear-to-t from-sunken/90 to-transparent px-2 pt-2 pb-1 sm:px-4 sm:pt-10 sm:pb-2"
+	>
+		<SeekBar {screen} />
+		<div class="flex flex-wrap items-center gap-0.5 sm:gap-1">
+			<IconButton
+				label={player.paused ? m.player_play() : m.player_pause()}
+				variant="ghost"
+				size="lg"
+				class={button}
+				data-player-play
+				onclick={() => {
+					screen.togglePlay();
+				}}
+			>
+				{#if player.paused}<PlayIcon />{:else}<PauseIcon />{/if}
+			</IconButton>
+			<IconButton
+				label={m.player_seek_backward({ seconds: String(step) })}
+				variant="ghost"
+				size="lg"
+				class={[button, 'hidden sm:inline-flex']}
+				onclick={() => {
+					screen.run('seekBackward');
+				}}
+			>
+				<BackwardIcon />
+			</IconButton>
+			<IconButton
+				label={m.player_seek_forward({ seconds: String(step) })}
+				variant="ghost"
+				size="lg"
+				class={[button, 'hidden sm:inline-flex']}
+				onclick={() => {
+					screen.run('seekForward');
+				}}
+			>
+				<ForwardIcon />
+			</IconButton>
+			<IconButton
+				label={player.muted ? m.player_unmute() : m.player_mute()}
+				variant="ghost"
+				size="lg"
+				class={[button, 'hidden sm:inline-flex']}
+				onclick={() => {
+					screen.toggleMute();
+				}}
+			>
+				{#if player.muted || player.volume === 0}<VolumeMutedIcon />{:else}<VolumeIcon />{/if}
+			</IconButton>
+			<Slider
+				label={m.player_volume()}
+				hideLabel
+				class="hidden w-24 md:flex"
+				min={0}
+				max={100}
+				value={[Math.round(player.volume * 100)]}
+				onValueChange={(details: { value: number[] }) => {
+					const volume = (details.value[0] ?? 0) / 100;
+					// The slider also reports the value it is given: only a move changes the volume.
+					if (Math.abs(volume - player.volume) >= 0.01) screen.setVolume(volume);
+				}}
+			/>
+			<TimeButton {screen} />
+
+			<div class="ms-auto flex items-center gap-0.5 sm:gap-1">
+				{#if item?.next !== undefined}
+					<IconButton
+						label={m.player_next_episode()}
+						variant="ghost"
+						size="lg"
+						class={button}
+						onclick={() => {
+							screen.playNextEpisode();
+						}}
+					>
+						<NextIcon />
+					</IconButton>
+				{/if}
+				{#if item !== undefined && item.seasonEpisodes.length > 1}
+					<EpisodesPanel {screen} triggerClass={button} />
+				{/if}
+				<SubtitlesPanel {screen} triggerClass={button} />
+				<PlaybackPanel {screen} triggerClass={button} />
+				{#if pictureInPictureAvailable}
+					<IconButton
+						label={m.player_picture_in_picture()}
+						variant="ghost"
+						size="lg"
+						class={button}
+						aria-pressed={player.pictureInPicture}
+						onclick={() => {
+							player.togglePictureInPicture();
+						}}
+					>
+						<PictureInPictureIcon />
+					</IconButton>
+				{/if}
+				<IconButton
+					label={m.player_cinema()}
+					variant="ghost"
+					size="lg"
+					class={[button, 'hidden lg:inline-flex']}
+					aria-pressed={screen.nowPlaying.cinema}
+					onclick={() => {
+						screen.run('cinema');
+					}}
+				>
+					<CinemaIcon />
+				</IconButton>
+				{#if fullscreenAvailable}
+					<IconButton
+						label={screen.fullscreen ? m.player_exit_fullscreen() : m.player_fullscreen()}
+						variant="ghost"
+						size="lg"
+						class={button}
+						onclick={() => {
+							screen.toggleFullscreen();
+						}}
+					>
+						{#if screen.fullscreen}<FullscreenExitIcon />{:else}<FullscreenIcon />{/if}
+					</IconButton>
+				{/if}
+			</div>
+		</div>
+	</div>
+</div>

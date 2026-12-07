@@ -3,20 +3,20 @@
 One page per area of the project: how it works, the decisions taken, and why. Each page changes
 in the same commit as the code it describes.
 
-| Page                                               | Area                                                                  |
-| -------------------------------------------------- | --------------------------------------------------------------------- |
-| [Configuration and environments](configuration.md) | The public configuration, the environments, build-time validation     |
-| [The catalog: TMDB](catalog.md)                    | The TMDB client: requests, cache, schemas, the rules, lists           |
-| [Security](security.md)                            | The content security policies, response headers, conventions enforced |
-| [The app shell](shell.md)                          | The frame, error pages, themes, text and artwork                      |
-| [Input, focus and the TV layout](input.md)         | Actions, controllers, spatial navigation, the screen border           |
-| [Performance](performance.md)                      | The budgets, how they are measured, the browser target                |
-| [Tooling and CI](tooling.md)                       | Lint, type checks, tests, convention checks, CI and the deploy        |
-| [The website](website.md)                          | The static website: pages, languages, the release manifest, invites   |
-| [The Android app](android.md)                      | Capacitor, the stream proxy, navigation, Back, the WebView check      |
-| [The desktop app](desktop.md)                      | Electron, the `app` scheme, the stream proxy, security, deep links    |
-| [The stream proxy's rules](stream-proxy.md)        | The rules both proxies share, and how each is held to them            |
-| [Streams and the player](player.md)                | Stream lookup and choice, the playback engine, the player state class |
+| Page                                               | Area                                                                   |
+| -------------------------------------------------- | ---------------------------------------------------------------------- |
+| [Configuration and environments](configuration.md) | The public configuration, the environments, build-time validation      |
+| [The catalog: TMDB](catalog.md)                    | The TMDB client: requests, cache, schemas, the rules, lists            |
+| [Security](security.md)                            | The content security policies, response headers, conventions enforced  |
+| [The app shell](shell.md)                          | The frame, error pages, themes, text and artwork                       |
+| [Input, focus and the TV layout](input.md)         | Actions, controllers, spatial navigation, the screen border            |
+| [Performance](performance.md)                      | The budgets, how they are measured, the browser target                 |
+| [Tooling and CI](tooling.md)                       | Lint, type checks, tests, convention checks, CI and the deploy         |
+| [The website](website.md)                          | The static website: pages, languages, the release manifest, invites    |
+| [The Android app](android.md)                      | Capacitor, the stream proxy, navigation, Back, the WebView check       |
+| [The desktop app](desktop.md)                      | Electron, the `app` scheme, the stream proxy, security, deep links     |
+| [The stream proxy's rules](stream-proxy.md)        | The rules both proxies share, and how each is held to them             |
+| [Streams and the player](player.md)                | Stream lookup and choice, the playback engine, the player and its page |
 
 The overall picture (the app in its desktop and Android shells, TMDB, telescope and the stream
 proxy, the player, the website and the backend Worker) is in `AGENTS.md`, Architecture.

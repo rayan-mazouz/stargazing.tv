@@ -172,7 +172,10 @@ describe('PlayerState', () => {
 		expect(player.stream?.provider).toBe('Light');
 		expect(player.skipSegments.intro).toEqual([{ start: 30, end: 90 }]);
 		expect(video.paused).toBe(false);
-		expect(events).toEqual([{ type: 'streamStarted', provider: 'Light', reason: 'first' }]);
+		expect(events).toEqual([
+			{ type: 'opened', media },
+			{ type: 'streamStarted', provider: 'Light', reason: 'first' }
+		]);
 	});
 
 	it('tells the user’s pause from one the system made', async () => {
@@ -231,7 +234,10 @@ describe('PlayerState', () => {
 		const { player, engines, events } = await openPlayer([], { kind: 'notAired' });
 		expect(engines).toEqual([]);
 		expect(player.status).toBe('failed');
-		expect(events).toEqual([{ type: 'failed', error: { kind: 'notAired' } }]);
+		expect(events).toEqual([
+			{ type: 'opened', media },
+			{ type: 'failed', error: { kind: 'notAired' } }
+		]);
 	});
 
 	it('releases the lookup, the engine and the wake lock on close', async () => {

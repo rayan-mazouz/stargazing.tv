@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { parseSeasonNumber, parseTmdbId } from './route-parameters.ts';
+import { parseEpisodeNumber, parseSeasonNumber, parseTmdbId } from './route-parameters.ts';
 
 describe('parseTmdbId', () => {
 	it('reads plain digits', () => {
@@ -27,5 +27,16 @@ describe('parseSeasonNumber', () => {
 
 	it.each(['-1', '00', '2a'])('refuses %j', (text) => {
 		expect(parseSeasonNumber(text)).toBeUndefined();
+	});
+});
+
+describe('parseEpisodeNumber', () => {
+	it('reads episode numbers, 0 included', () => {
+		expect(parseEpisodeNumber('0')).toBe(0);
+		expect(parseEpisodeNumber('7')).toBe(7);
+	});
+
+	it.each(['-1', '07', '1.0'])('refuses %j', (text) => {
+		expect(parseEpisodeNumber(text)).toBeUndefined();
 	});
 });

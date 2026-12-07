@@ -76,8 +76,55 @@ asked for is the system's (audio focus, headphones, the picture-in-picture windo
 sets `pausedBySystem` and emits `pausedBySystem`. The end of the video, and the source being
 replaced (until the new one can play), are no pauses.
 
-**Events**: `streamStarted` (with `first`, `fallback` or `chosen`), `pausedBySystem`, `ended`,
-`failed`. The screen wake lock is held while the video plays.
+**Events**: `opened`, `timeUpdated`, `subtitlesListed`, `streamStarted` (with `first`,
+`fallback` or `chosen`), `pausedBySystem`, `ended`, `failed`, `leftPictureInPicture`. The screen
+wake lock is held while the video plays.
+
+## The player's page and its interface
+
+```
+root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in the first bundle
+  └─ PlayerHost.svelte          the <video>, attached once for the app's life
+       └─ PlayerView.svelte      loaded on demand while the player shows
+            └─ PlayerScreen      the interface's state: controls, subtitles, next episode, …
+/watch/movie/[id], /watch/series/[id]/[season]/[episode]   load a WatchItem (watch-item.ts)
+```
+
+- **Opening and closing.** The player's routes only load a `WatchItem` (the TMDB ids, the runtime,
+  names and artwork, the season's episodes and the next one, from the next season after a
+  season's last). After each navigation the root layout hands `page.data.watch` to `NowPlaying`,
+  which opens it (unless the player holds it already) or, on any other page, closes the player
+  unless it plays in picture-in-picture. Leaving picture-in-picture from another page leads back
+  to the player's page. `/watch/series/[id]` only redirects to the first aired episode.
+- **Layout.** `PlayerHost` sits at the top of the page's `<main>` on the player's page (the
+  picture, then the page's text below), fills the window in cinema mode (`NowPlaying.cinema`,
+  the app's frame hiding around it) and on a phone held sideways (a short landscape viewport), and
+  is out of sight, alive, elsewhere. It is always in the dark theme (`data-theme="dark"`), so the
+  picture's surroundings are dark in both themes. Inside that scope, arbitrary CSS uses the raw
+  theme variables (`var(--sunken)`): Tailwind's `--color-*` aliases resolve at the root, in the
+  page's theme.
+- **Attachments run once.** Detaching the `<video>` closes the player, and tearing down the view's
+  attachment stops its timers and requests, so both attachments read nothing reactive
+  (`untrack`): a setting saved while playing must never run them again.
+- **Controls** hide 3 s after the last input while the video plays (`ControlsVisibility`); a
+  paused or loading video, an open panel or a seek preview keeps them. Hidden, they are `inert`.
+  The panels (episodes, subtitles, playback settings) are `horizon-design` sheets.
+- **Keys** reach the player's shortcuts (`#lib/input/player-shortcuts.ts`) from the picture, the
+  page or nothing focused; on a focused control the arrows and Space are the control's. Escape
+  leaves cinema mode.
+- **Seek bar.** Our own `slider`: the buffered range, the intro, recap and credits, and a preview
+  with the provider's sprite (or the time alone). Hovering previews; a drag or the arrows move the
+  preview, releasing or Enter seeks, Escape cancels, so a remote previews before it seeks.
+- **Next episode** (`NextEpisodeCard`): from the credits (or 30 s before the end), a 10 s
+  countdown when "Autoplay next episode" is on; any input stops it, the card stays. The next
+  episode replaces the current one in the history, so Back leads to the title.
+- **Subtitles** (`SubtitleTrack`): the preferred language is picked once per video, unless the
+  user chose; the timing offset is the video's only; the style is a setting, edited in the
+  settings page and in the player's panel (`SubtitleStyleSettings`).
+- **Audio tracks** are named by language, numbered within one: the providers' own names claim
+  channel layouts their streams don't have.
+- **Media Session**: the title and episode, the poster, and handlers that call the player's
+  commands; reconnected for each video.
 
 ## Subtitles and thumbnails
 

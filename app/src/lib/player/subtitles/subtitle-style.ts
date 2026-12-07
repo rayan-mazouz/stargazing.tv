@@ -80,11 +80,11 @@ export function subtitleSettingsOf(settings: SubtitleSettings): SubtitleSettings
 export const SUBTITLE_COLOUR_TOKENS: Readonly<
 	Record<SubtitleTextColour | SubtitleBackgroundColour, string>
 > = {
-	white: 'var(--color-on-art)',
-	yellow: 'var(--color-warning)',
-	blue: 'var(--color-info)',
-	green: 'var(--color-success)',
-	black: 'var(--color-sunken)'
+	white: 'var(--on-art)',
+	yellow: 'var(--warning)',
+	blue: 'var(--info)',
+	green: 'var(--success)',
+	black: 'var(--sunken)'
 };
 
 /** The text's size relative to the medium size. */
