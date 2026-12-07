@@ -23,6 +23,7 @@ once.
 	import { setSettings } from '#lib/library/settings-state.svelte.ts';
 	import { attachAndroidShell } from '#lib/platform/android-shell.ts';
 	import { attachDesktopShell } from '#lib/platform/desktop-shell.ts';
+	import { loadEpisodeWatchItem } from '#lib/player/load-episode.ts';
 	import { NowPlaying, setNowPlaying } from '#lib/player/now-playing.svelte.ts';
 	import PlayerHost from '#lib/player/PlayerHost.svelte';
 	import { PlayerState, setPlayer } from '#lib/player/player-state.svelte.ts';
@@ -73,7 +74,15 @@ once.
 		}
 	});
 	const player = new PlayerState();
-	const nowPlaying = new NowPlaying(player);
+	const nowPlaying = new NowPlaying(player, (episode, signal) =>
+		loadEpisodeWatchItem(
+			services.catalog,
+			episode.seriesId,
+			episode.seasonNumber,
+			episode.episodeNumber,
+			{ fetch, signal }
+		)
+	);
 	setPlayer(player);
 	setNowPlaying(nowPlaying);
 

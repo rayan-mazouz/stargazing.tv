@@ -6,8 +6,7 @@
  * @module
  */
 
-import { error } from '@sveltejs/kit';
-import { episodeWatchItem, seasonAfter } from '#lib/player/watch-item.ts';
+import { loadEpisodeWatchItem } from '#lib/player/load-episode.ts';
 import { loadContext } from '#lib/shell/load-context.ts';
 import { pageValue } from '#lib/shell/page-errors.ts';
 import type { PageLoad } from './$types';
@@ -15,25 +14,12 @@ import type { PageLoad } from './$types';
 export const load: PageLoad = async ({ parent, fetch, params }) => {
 	const { services } = await parent();
 	const context = loadContext(services, fetch);
-	const [seriesResult, seasonResult] = await Promise.all([
-		services.catalog.series(params.id, context),
-		services.catalog.season(params.id, params.season, context)
-	]);
-	const series = pageValue(seriesResult);
-	const season = pageValue(seasonResult);
-	const last = season.episodes.at(-1)?.episodeNumber === params.episode;
-	const followingNumber = last ? seasonAfter(series, season.seasonNumber) : undefined;
-	// The next season only names the next episode: without it, the player offers none.
-	const following =
-		followingNumber === undefined
-			? undefined
-			: await services.catalog.season(params.id, followingNumber, context);
-	const watch = episodeWatchItem(
-		series,
-		season,
+	const result = await loadEpisodeWatchItem(
+		services.catalog,
+		params.id,
+		params.season,
 		params.episode,
-		following?.ok === true ? following.value : undefined
+		context
 	);
-	if (watch === undefined) error(404, 'notFound', { catalogError: { kind: 'notFound' } });
-	return { watch };
+	return { watch: pageValue(result) };
 };

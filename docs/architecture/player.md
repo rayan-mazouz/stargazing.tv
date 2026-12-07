@@ -117,6 +117,11 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   sight, while `NowPlaying` holds an item, so what belongs to the video (the subtitles and their
   offset, the parts skipped, the next-episode card) is still there when picture-in-picture leads
   back to the player's page. A new video (`opened`) resets it.
+- **Another episode** (the next one, or one of the episode list): on the player's page it
+  replaces the page in the history. In picture-in-picture while another page shows, that page
+  stays: `NowPlaying` loads the episode's watch item itself (`load-episode.ts`, which the
+  episode's route uses too) and opens it, so leaving picture-in-picture leads to the new
+  episode's page.
 - **Layout.** `PlayerHost` sits at the top of the page's `<main>` on the player's page (the
   picture, then the page's text below), fills the window in cinema mode (`NowPlaying.cinema`,
   the app's frame hiding around it) and on a phone held sideways (a short landscape viewport), and
@@ -145,8 +150,7 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   with the provider's sprite (or the time alone). Hovering previews; a drag or the arrows move the
   preview, releasing or `select` seeks, `back` cancels, so a remote previews before it seeks.
 - **Next episode** (`NextEpisodeCard`): from the credits (or 30 s before the end), a 10 s
-  countdown when "Autoplay next episode" is on; any input stops it, the card stays. The next
-  episode replaces the current one in the history, so Back leads to the title.
+  countdown when "Autoplay next episode" is on; any input stops it, the card stays.
 - **Subtitles** (`SubtitleTrack`): the preferred language is picked once per video, unless the
   user chose; the timing offset is the video's only; the style is a setting, edited in the
   settings page and in the player's panel (`SubtitleStyleSettings`).

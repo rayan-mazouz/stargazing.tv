@@ -10,8 +10,7 @@
 
 import { tick, untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
-import { goto } from '$app/navigation';
-import type { ResolvedPathname } from '$app/types';
+import type { Episode } from '#lib/catalog/season.ts';
 import { m } from '#lib/i18n/messages/messages.js';
 import { formatLanguage } from '#lib/i18n/format.ts';
 import type { SettingsState } from '#lib/library/settings-state.svelte.ts';
@@ -32,7 +31,6 @@ import type { PlayerEvent, PlayerState } from './player-state.svelte.ts';
 import { activeSkip, skipKey, skipsAutomatically, type ActiveSkip } from './skip-segments.ts';
 import { SubtitleTrack } from './subtitles/subtitle-track.svelte.ts';
 import { nextTimeDisplayMode, timeDisplay, type TimeDisplay } from './time-display.ts';
-import { episodeWatchHref } from './watch-links.ts';
 import type { WatchItem } from './watch-item.ts';
 
 /** How much a volume shortcut changes the volume. */
@@ -409,18 +407,16 @@ export class PlayerScreen {
 		this.player.seek(skip.end);
 	}
 
-	/** Plays the next episode, replacing this one in the history (Back leads to the title). */
+	/** Plays the next episode in place of this one (see `NowPlaying.playEpisode`). */
 	playNextEpisode(): void {
 		const next = this.item?.next;
-		if (next === undefined) return;
-		const href = episodeWatchHref(next.seriesId, next.seasonNumber, next.episodeNumber);
-		void goto(href, { replace: true, reset: false });
+		if (next !== undefined) this.nowPlaying.playEpisode(next);
 	}
 
-	/** Plays the episode of the player's page `href`, replacing this one in the history. */
-	playEpisode(href: ResolvedPathname): void {
+	/** Plays `episode`, chosen in the episode list, in place of this one. */
+	playEpisode(episode: Episode): void {
 		this.panel = undefined;
-		void goto(href, { replace: true, reset: false });
+		this.nowPlaying.playEpisode(episode);
 	}
 
 	/**

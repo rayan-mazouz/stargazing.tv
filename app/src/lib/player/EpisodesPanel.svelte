@@ -9,7 +9,6 @@ one playing marked; choosing another plays it in its place.
 	import TmdbImage from '#lib/catalog/TmdbImage.svelte';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import type { PlayerScreen } from './player-screen.svelte.ts';
-	import { episodeWatchHref } from './watch-links.ts';
 
 	let { screen, triggerClass }: { screen: PlayerScreen; triggerClass: string } = $props();
 
@@ -39,9 +38,7 @@ one playing marked; choosing another plays it in its place.
 						aria-current={current ? 'true' : undefined}
 						class="flex w-full items-center gap-3 rounded-lg p-2 text-start hover:bg-hover focus-visible:outline-2 focus-visible:outline-primary aria-[current=true]:bg-primary-subtle"
 						onclick={() => {
-							screen.playEpisode(
-								episodeWatchHref(episode.seriesId, episode.seasonNumber, episode.episodeNumber)
-							);
+							screen.playEpisode(episode);
 						}}
 					>
 						<span class="aspect-video w-24 shrink-0 overflow-hidden rounded-md bg-sunken">

@@ -2,7 +2,9 @@
  * What the player holds open, across pages (AGENTS.md, Player): the root layout tells it of each
  * navigation, and it opens the player's page's movie or episode, keeps it while the video plays
  * in picture-in-picture as the user browses, and closes the player on leaving its page
- * otherwise. Cinema mode (the player filling the window, everything else hidden) and fullscreen
+ * otherwise. Another episode replaces the player's page; in picture-in-picture while another
+ * page shows, the player loads it itself and leaves that page alone, and leaving
+ * picture-in-picture leads to the new episode's page. Cinema mode (the player filling the window, everything else hidden) and fullscreen
  * are kept here, so the app's frame can hide around the player. Fullscreen is the whole
  * document's, laid out like cinema mode: the player's menus and dialogs, which horizon-design
  * places at the end of `<body>`, then show in fullscreen too. Light, and in the root layout: the
@@ -11,14 +13,27 @@
  */
 
 import { createContext } from 'svelte';
+import { goto } from '$app/navigation';
+import type { CatalogResult } from '#lib/catalog/catalog-error.ts';
+import type { Episode } from '#lib/catalog/season.ts';
 import type { Seconds } from '#lib/seconds.ts';
 import type { PlayerState } from './player-state.svelte.ts';
 import { resumePosition } from './resume-position.ts';
 import { sameMedia, type WatchItem } from './watch-item.ts';
+import { episodeWatchHref } from './watch-links.ts';
+
+/** Loads the watch item of `episode` outside any page (see `load-episode.ts`). */
+export type EpisodeLoader = (
+	episode: Episode,
+	signal: AbortSignal
+) => Promise<CatalogResult<WatchItem>>;
 
 /** The movie or episode the player holds, and how it shows. */
 export class NowPlaying {
 	readonly #player: PlayerState;
+	readonly #loadEpisode: EpisodeLoader;
+	/** The episode loading to play in picture-in-picture, while another page shows. */
+	#loading: AbortController | undefined;
 	#item = $state.raw<WatchItem | undefined>();
 	#onPlayerPage = $state(false);
 	#startPosition = $state<Seconds | undefined>();
@@ -26,8 +41,9 @@ export class NowPlaying {
 	/** Cinema mode: the player fills the app's window, everything else hidden. */
 	cinema = $state(false);
 
-	constructor(player: PlayerState) {
+	constructor(player: PlayerState, loadEpisode: EpisodeLoader) {
 		this.#player = player;
+		this.#loadEpisode = loadEpisode;
 	}
 
 	/** The movie or episode open (`undefined` once the player closed). */
@@ -77,6 +93,7 @@ export class NowPlaying {
 	 */
 	navigated(watch: WatchItem | undefined): void {
 		this.#onPlayerPage = watch !== undefined;
+		this.#loading?.abort();
 		if (watch === undefined) {
 			if (this.#fullscreen) exitFullscreen();
 			if (this.#player.pictureInPicture) return;
@@ -89,6 +106,33 @@ export class NowPlaying {
 		const open = this.#player.media;
 		if (open !== undefined && sameMedia(open, watch.media)) return;
 		this.#open(watch, resumePosition(undefined, watch.runtime));
+	}
+
+	/**
+	 * Plays `episode` in place of the one playing. On the player's page it replaces the page in
+	 * the history (Back then leads to the title). In picture-in-picture while another page shows,
+	 * that page stays: the player loads the episode itself, and leaving picture-in-picture leads
+	 * to its page.
+	 */
+	playEpisode(episode: Episode): void {
+		this.#loading?.abort();
+		if (this.#onPlayerPage) {
+			const href = episodeWatchHref(episode.seriesId, episode.seasonNumber, episode.episodeNumber);
+			void goto(href, { replace: true, reset: false });
+			return;
+		}
+		if (this.#item === undefined) return;
+		const controller = new AbortController();
+		this.#loading = controller;
+		void this.#loadEpisode(episode, controller.signal).then((result) => {
+			if (controller.signal.aborted || this.#item === undefined || this.#onPlayerPage) return;
+			this.#loading = undefined;
+			// The episode can't be loaded (offline, or hidden meanwhile): the player stays on the
+			// one it plays, whose next-episode card still offers it.
+			if (!result.ok) return;
+			this.#item = result.value;
+			this.#open(result.value, resumePosition(undefined, result.value.runtime));
+		});
 	}
 
 	/** Opens the item again from where it stood: after nothing could play, the user tries again. */
