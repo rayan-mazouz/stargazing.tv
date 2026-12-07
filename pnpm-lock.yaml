@@ -250,6 +250,9 @@ importers:
       '@playwright/test':
         specifier: 1.65.2
         version: 1.65.2
+      '@stargazing/room-protocol':
+        specifier: workspace:*
+        version: link:../packages/room-protocol
       '@stargazing/telescope':
         specifier: workspace:*
         version: link:../packages/telescope

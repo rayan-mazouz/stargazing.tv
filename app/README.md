@@ -13,6 +13,7 @@ network (the website at `stargazing.tv` is a separate project, `website/`).
 | `src/lib/configuration/`  | The public configuration's validation, and the content security policy built from it |
 | `src/lib/catalog/`        | TMDB's origins, used by the policy (and, from M3, the catalog client)                |
 | `src/lib/shell/`          | The app's frame (header, navigation, skip link), the error page, the root stylesheet |
+| `src/lib/platform/`       | The app's side of the shells: Android's Back button and invite links                 |
 | `src/lib/i18n/messages/`  | Paraglide's compiled messages (generated at build time, not committed)               |
 | `src/env.ts`              | The environment variables SvelteKit exposes through `$app/env/public`                |
 | `src/app.html`            | The page template                                                                    |
@@ -52,5 +53,5 @@ output is committed.
 ## The Android app
 
 `just android` builds the app, copies it into `android/` (`cap sync`) and installs a debug APK on
-the connected device or emulator. The native project and its stream proxy are described in
-`docs/architecture/android.md`.
+the connected device or emulator. The native project, the stream proxy and the Back button are
+described in `docs/architecture/android.md`.

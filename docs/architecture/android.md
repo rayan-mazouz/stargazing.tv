@@ -18,6 +18,9 @@ app/
       res/                      artwork and colours (generated), strings, themes, XML configs
     app/src/test/               JVM unit tests (every rule of the proxy and the navigation)
     app/src/androidTest/        instrumented tests (the proxy inside a real WebView)
+  src/lib/platform/
+    android-shell.ts            Back button and invite links, on the app's side
+    android-navigation.ts       their rules, pure and unit-tested
   scripts/android-artwork.ts    launcher icon, TV banner and colours, from horizon-design
 ```
 
@@ -159,6 +162,31 @@ reading the answer. Both need code already running in the app; neither exposes t
 | Anything else (`http:`, `intent:`, `tel:`, …) | Refused                                                   |
 
 Capacitor's own rule would hand any other scheme to Android as an intent; ours never does.
+
+## Back and invite links
+
+Capacitor's App plugin turns the system's Back (the gesture, the button, a remote's Back key) into
+a `backButton` event once the app listens to it. `app/src/lib/platform/android-shell.ts`, attached
+by the root layout, listens and applies `backAction` (`android-navigation.ts`):
+
+1. A dialog, menu or list is open (horizon-design's, built on Ark UI, which marks it
+   `data-state="open"`): it gets an Escape key press and closes, as with a keyboard.
+2. On the home page: the app exits (`App.exitApp`), as TV and phone apps do.
+3. Elsewhere: back in history, or to the home page when the page was opened with no history
+   (from an invite link).
+
+The player (M5) and a room (M10) add their own steps; M4's input module turns Back into the
+`back` action every component reacts to.
+
+Invite links reach the app as `appUrlOpen` (Capacitor keeps the one that launched the app until
+the listener exists, so cold starts arrive too). `inviteLinkPath` accepts only
+`<PUBLIC_WEBSITE_ORIGIN>/together/{code}` with a valid room code (`parseRoomCode`) and opens
+`/together/{code}` with the canonical code;
+anything else is ignored. The room page itself comes with watch together (M10): until then
+SvelteKit refuses to navigate to a path with no route, and the app stays where it is.
+
+Capacitor (about 7 KiB compressed) is loaded on demand, outside the first screen's JavaScript;
+outside the Android app it finds no Android bridge and the attachment does nothing.
 
 ## The WebView check
 
