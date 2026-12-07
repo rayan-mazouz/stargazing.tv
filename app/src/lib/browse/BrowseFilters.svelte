@@ -81,7 +81,6 @@ new list and keeps it on going back.
 	{#if category === 'anime'}
 		<SegmentGroup
 			aria-label={m.browse_kind_label()}
-			orientation="horizontal"
 			size="lg"
 			value={filters.kind}
 			items={[
