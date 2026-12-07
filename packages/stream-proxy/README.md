@@ -11,7 +11,7 @@ side can drift from the other.
 | `conformance.json`   | Cases: a request to the proxy and how each host asked behaves, and what the page must get (status, URLs asked, `Range` sent, headers passed back, body)                                                                                    |
 | `src/rules.ts`       | `STREAM_PROXY_RULES`, typed, and `wholeMatch(pattern)`                                                                                                                                                                                     |
 | `src/conformance.ts` | `CONFORMANCE_CASES`, validated with their defaults applied, and `caseQuery(request)`                                                                                                                                                       |
-| `src/stream-url.ts`  | `isAllowedStreamUrl(text)`: the URL and host rules, applied to a URL as written                                                                                                                                                            |
+| `src/stream-url.ts`  | `isAllowedStreamUrl(text)`: the URL and host rules, applied to a URL as written; `strictStreamUrl(url)`: a URL the app sends through the proxy, written so the rules accept it                                                             |
 
 Telescope's playback headers stay in telescope (`packages/telescope/src/playback-headers.json`);
 `rules.json` names that file (`playbackHeaders`), and every request carries them, plus
