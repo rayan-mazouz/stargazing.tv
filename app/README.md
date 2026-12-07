@@ -19,7 +19,9 @@ network (the website at `stargazing.tv` is a separate project, `website/`).
 | `messages/en.json`        | The message catalog: every string of the interface                                   |
 | `project.inlang/`         | Paraglide's project settings (its plugin is loaded from `node_modules`, never a CDN) |
 | `static/`                 | Files served as they are: the pre-paint theme script                                 |
-| `scripts/`                | The artwork generator, the messages' compiler and the budget checks                  |
+| `scripts/`                | The artwork generators, the messages' compiler and the budget checks                 |
+| `android/`                | The Android app's native project (see `docs/architecture/android.md`)                |
+| `capacitor.config.ts`     | Capacitor's configuration of the Android app                                         |
 | `tests/`                  | The end-to-end suite (Playwright)                                                    |
 | `.env`, `.env.production` | The public configuration of each environment                                         |
 | `i18n.config.ts`          | Paraglide's compiler options, shared by the build and `just generate`                |
@@ -43,5 +45,12 @@ The interface ships in English only, and dates, runtimes and numbers are formatt
 
 The icon, rendered from `horizon-design`'s font and colour tokens by
 `scripts/generate-artwork.ts` (`just artwork`), is the website's favicon
-(`website/static/favicon.png`): the app, inside its shells, has no browser tab. The output is
-committed.
+(`website/static/favicon.png`): the app, inside its shells, has no browser tab. The same script
+renders the Android launcher icon, TV banner and colours (`scripts/android-artwork.ts`). The
+output is committed.
+
+## The Android app
+
+`just android` builds the app, copies it into `android/` (`cap sync`) and installs a debug APK on
+the connected device or emulator. The native project is described in
+`docs/architecture/android.md`.

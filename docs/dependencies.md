@@ -23,6 +23,20 @@ the rest. The app and the website use the same versions.
 | `@inlang/plugin-message-format`            | Paraglide's JSON message format, loaded from `node_modules` so no build fetches code from a CDN |
 | `valibot`                                  | Schemas: configuration (and later API responses, stored data, messages)                         |
 
+## The Android app
+
+| Package                                                   | Why                                                                                        |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `@capacitor/core`, `@capacitor/android`, `@capacitor/cli` | The Android shell: the WebView host, its bridge to native code, the native project's tools |
+| `@capacitor/app`                                          | The Back button and App Links reaching the app (`backButton`, `appUrlOpen`)                |
+
+The native project adds no library of its own: AndroidX `appcompat`, `coordinatorlayout` and
+`webkit` (the WebView package's version) are Capacitor's, JUnit and AndroidX Test are its
+template's, and Kotlin is compiled by the Android Gradle plugin.
+
+`pnpm-workspace.yaml` overrides `@capacitor/cli`'s `tar` (7, which every 2026 `tar` advisory
+affects) with `tar` 8.1.4; remove the override once `@capacitor/cli` depends on `tar` 8.
+
 ## Tooling
 
 | Package                                                                        | Why                                                                                                                             |

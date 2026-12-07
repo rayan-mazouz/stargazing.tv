@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+The app's themes. The launch theme shows the theme's background (and, from Android 12, the
+system's splash screen with the launcher icon on it) until the WebView paints; Capacitor then
+switches the activity to AppTheme.NoActionBar. Colours come from colors.xml, generated from
+horizon-design's tokens for the light (values/) and dark (values-night/) themes.
+-->
+<resources>
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar" />
+
+    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:background">@null</item>
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+
+    <style name="AppTheme.NoActionBarLaunch" parent="AppTheme.NoActionBar" />
+</resources>

@@ -50,6 +50,8 @@ export default defineConfig(
 		'app/project.inlang/',
 		'website/src/lib/i18n/messages/',
 		'website/project.inlang/',
+		'app/android/app/src/main/assets/',
+		'app/android/capacitor-cordova-android-plugins/',
 		'test-results/',
 		'playwright-report/',
 		'.lighthouse/',

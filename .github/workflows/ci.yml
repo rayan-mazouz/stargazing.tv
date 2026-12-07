@@ -21,7 +21,7 @@ jobs:
   full:
     name: just full
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,11 +29,27 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           browsers: 'true'
+          android: 'true'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            app/android/**/*.gradle
+            app/android/gradle/wrapper/gradle-wrapper.properties
       - run: just full
         env:
           CI: 'true'
       - name: Formatting was committed
         run: git diff --exit-code
+      - name: Keep the Android APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-apk-unsigned
+          path: app/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
   deploy:
     name: Deploy to production

@@ -1,10 +1,14 @@
 # Sets up a job: pnpm (the version pinned in package.json), Node (the version in .node-version),
-# just, the workspace's dependencies from the lockfile, and Playwright's Chromium (cached).
+# just, the workspace's dependencies from the lockfile, and when asked, Playwright's Chromium
+# (cached) and JDK 21 for the Android project (the runner has the Android SDK).
 name: Set up
 description: Install the toolchain and the workspace's dependencies
 inputs:
   browsers:
     description: Whether to install Playwright's Chromium
+    default: 'false'
+  android:
+    description: Whether to install JDK 21 for the Android project's Gradle tasks
     default: 'false'
 runs:
   using: composite
@@ -29,3 +33,12 @@ runs:
     - if: inputs.browsers == 'true'
       run: pnpm --dir app exec playwright install --with-deps chromium
       shell: bash
+    - if: inputs.android == 'true'
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: '21'
+        cache: gradle
+        cache-dependency-path: |
+          app/android/**/*.gradle
+          app/android/gradle/wrapper/gradle-wrapper.properties

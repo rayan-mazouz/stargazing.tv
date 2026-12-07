@@ -4,7 +4,8 @@
  * ".tv" in the wordmark (`src/lib/shell/Wordmark.svelte`), drawn from the dark theme's colour
  * tokens. Chromium (through Playwright) renders it, so the letters are the font's own. The app,
  * inside its shells, has no browser tab: the icon is the website's favicon,
- * `website/static/favicon.png`.
+ * `website/static/favicon.png`. The Android app's icon, banner and colours are rendered by
+ * `android-artwork.ts`.
  *
  * Run through `just artwork`; the output is committed, since it changes only with the design.
  * @module
@@ -14,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { tokenValues } from 'horizon-design/tokens';
 import { chromium } from 'playwright';
+import { renderAndroidArtwork } from './android-artwork.ts';
 
 const { primary, accent, info, paper } = tokenValues.dark;
 
@@ -69,6 +71,7 @@ try {
 		path: fileURLToPath(new URL('../../website/static/favicon.png', import.meta.url)),
 		omitBackground: true
 	});
+	await renderAndroidArtwork(browser);
 } finally {
 	await browser.close();
 }

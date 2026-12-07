@@ -11,6 +11,7 @@ in the same commit as the code it describes.
 | [Performance](performance.md)                      | The budgets, how they are measured, the browser target                |
 | [Tooling and CI](tooling.md)                       | Lint, type checks, tests, convention checks, CI and the deploy        |
 | [The website](website.md)                          | The static website: pages, languages, the release manifest, invites   |
+| [The Android app](android.md)                      | Capacitor, the stream proxy, navigation, Back, the WebView check      |
 
 The overall picture (the app in its desktop and Android shells, TMDB, telescope and the stream
 proxy, the player, the website and the backend Worker) is in `AGENTS.md`, Architecture.

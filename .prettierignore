@@ -14,3 +14,4 @@ test-results/
 playwright-report/
 .vitest/
 .lighthouse/
+app/android/

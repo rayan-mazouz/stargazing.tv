@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+The native app's text: its name, and the page shown when Android System WebView is too old.
+Everything else the app shows comes from the web app's message catalog (app/messages/en.json).
+-->
+<resources>
+    <string name="app_name" translatable="false">stargazing.tv</string>
+    <string name="webview_update_title">Update Android System WebView</string>
+    <string name="webview_update_message">stargazing.tv needs Android System WebView %1$d or later. Update “Android System WebView” from your device’s app store, then open stargazing.tv again.</string>
+    <string name="webview_update_installed">Installed version: %1$s</string>
+    <string name="webview_update_none">none</string>
+</resources>

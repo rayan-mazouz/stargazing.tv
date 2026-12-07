@@ -57,5 +57,6 @@ colours are the theme's variables, so it follows the theme. The header shows it,
 galaxy, from the dark theme's tokens. `app/scripts/generate-artwork.ts` renders it with
 Chromium (through Playwright), so the letters are the font's own and the colours the tokens'.
 The output, the website's `website/static/favicon.png` (64 × 64), is committed and regenerated
-with `just artwork`. The app, inside its shells, has no browser tab and needs no favicon; the
-desktop app icons and the Android launcher icons and TV banner come from the same design.
+with `just artwork`. The app, inside its shells, has no browser tab and needs no favicon. The
+same script renders the Android launcher icon, TV banner and window colours
+(`app/scripts/android-artwork.ts`, see [The Android app](android.md)).

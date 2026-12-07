@@ -28,13 +28,15 @@ Paraglide's compiled messages (`scripts/generate-messages.ts` in each, with the 
 `just lint` formats with Prettier, then runs ESLint with `--max-warnings 0`
 (`typescript-eslint`'s `strictTypeChecked` and `stylisticTypeChecked`, `eslint-plugin-svelte`,
 and the restrictions listed in [Security](security.md)), the convention checks below and
-`pnpm audit`. `just check` runs `svelte-check` over the app and the website (which also covers
-their TypeScript) and `tsc` over the packages and the scripts. `just test` runs the Vitest
-projects of the app and the website, `unit` (`*.test.ts`, in Node) and `component`
-(`*.svelte.test.ts`, in Chromium through Playwright), then the root `vitest.config.ts`: the
-packages' tests (telescope's offline, from recorded fixtures) and the scripts'. `just full` adds
-the production builds of both, their end-to-end suites and the budgets
-([Performance](performance.md)).
+`pnpm audit`, then Android lint. `just check` runs `svelte-check` over the app and the website
+(which also covers their TypeScript) and `tsc` over the packages and the scripts. `just test`
+runs the Vitest projects of the app and the website, `unit` (`*.test.ts`, in Node) and
+`component` (`*.svelte.test.ts`, in Chromium through Playwright), then the root
+`vitest.config.ts` (the packages' tests, telescope's offline from recorded fixtures, and the
+scripts'), then the Android app's JVM unit tests. `just full` adds the production builds of both,
+their end-to-end suites, the budgets ([Performance](performance.md)) and the Android release APK.
+The Android steps need the Android SDK and JDK 21; without an SDK they are skipped with a
+message, except in CI, where that is an error ([The Android app](android.md)).
 
 Private recipes that call live services, never run by the checks or on pull requests:
 `just check-providers` (telescope's provider check) and `just update-crush-wasm` (refreshes

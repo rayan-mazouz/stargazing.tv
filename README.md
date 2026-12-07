@@ -13,7 +13,7 @@ Milestone M1 (the foundation) is in place, and milestone M2 brings the website, 
 
 | Path                      | What it holds                                                                                           |
 | ------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `app/`                    | The SvelteKit app (see [app/README.md](app/README.md))                                                  |
+| `app/`                    | The SvelteKit app and, in `app/android/`, the Android app ([README](app/README.md))                     |
 | `website/`                | The static website at `stargazing.tv` (see [website/README.md](website/README.md))                      |
 | `packages/room-protocol/` | Room codes, shared by the app, the backend and the website ([README](packages/room-protocol/README.md)) |
 | `scripts/`                | Repository scripts: convention checks, the website's deploy                                             |
@@ -30,6 +30,8 @@ rest of the room protocol with watch together (M10); see the roadmap in `AGENTS.
 - Node 26.13 or later (the exact version is in `.node-version`), and pnpm 12.21 (pinned through
   `packageManager` in `package.json`; `corepack` or `pnpm self-update` provides it).
 - [`just`](https://just.systems) 1.40 or later.
+- For the Android app: the Android SDK (`$ANDROID_HOME`, or `~/Android/Sdk`) with platform 37 and
+  JDK 21. Without the SDK, `just lint` and `just test` skip the Android steps and say so.
 - Linux, macOS or Windows (WSL). Chromium for the tests comes from Playwright (below).
 
 ## Install
@@ -43,14 +45,15 @@ pnpm --dir app exec playwright install chromium
 
 `just` alone lists them.
 
-| Command       | What it does                                                                                                  |
-| ------------- | ------------------------------------------------------------------------------------------------------------- |
-| `just dev`    | The app's development server at <http://localhost:5173>, in the local environment                             |
-| `just lint`   | Formats with Prettier, then ESLint, the project's convention checks and `pnpm audit`                          |
-| `just check`  | `svelte-check` over the app and the website, `tsc` over the packages and the repository's scripts             |
-| `just test`   | Unit tests (Node) and component tests (Chromium)                                                              |
-| `just full`   | All of the above, the production builds, the end-to-end suites and the performance budgets (CI runs it)       |
-| `just deploy` | Builds the website with the latest release and deploys it to production (CI runs it on every merge to `main`) |
+| Command        | What it does                                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------------------------- |
+| `just dev`     | The app's development server at <http://localhost:5173>, in the local environment                             |
+| `just lint`    | Formats with Prettier, then ESLint, the project's convention checks, `pnpm audit` and Android lint            |
+| `just check`   | `svelte-check` over the app and the website, `tsc` over the packages and the repository's scripts             |
+| `just test`    | Unit tests (Node), component tests (Chromium) and the Android app's unit tests                                |
+| `just full`    | All of the above, the production builds, the end-to-end suites, the budgets and the Android APK               |
+| `just android` | Builds the Android app (debug), installs and starts it on the connected device or emulator                    |
+| `just deploy`  | Builds the website with the latest release and deploys it to production (CI runs it on every merge to `main`) |
 
 The website's development server, at <http://localhost:5174>, is the private recipe
 `just website`.

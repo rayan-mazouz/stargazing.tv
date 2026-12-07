@@ -10,6 +10,10 @@
 	],
 	"devDependencies": {
 		"@axe-core/playwright": "4.14.1",
+		"@capacitor/android": "9.1.0",
+		"@capacitor/app": "9.0.2",
+		"@capacitor/cli": "9.1.0",
+		"@capacitor/core": "9.1.0",
 		"@iconify-json/mingcute": "1.2.10",
 		"@inlang/paraglide-js": "3.5.0",
 		"@inlang/plugin-message-format": "4.6.3",

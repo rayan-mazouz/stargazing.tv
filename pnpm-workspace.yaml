@@ -18,3 +18,11 @@ minimumReleaseAgeExclude:
   - horizon-design@3.0.1
   # Owner-announced release of horizon-design's companion package (2026-12-06).
   - horizon-layout@2.1.1
+  # Version of the override below, which fixes the tar advisories (2026-12-07).
+  - tar@8.1.4
+
+overrides:
+  # @capacitor/cli 9.1.0 depends on tar ^7, which every tar advisory of 2026 affects (GHSA-25mm-r35j-6hgm,
+  # GHSA-p96f-8xj2-g85p and 18 others, all fixed in 8.0.2 or later). The CLI only calls tar's `extract`,
+  # whose API 8 keeps. Remove once @capacitor/cli depends on tar ^8.
+  '@capacitor/cli>tar': 8.1.4

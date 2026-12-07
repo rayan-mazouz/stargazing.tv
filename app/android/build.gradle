@@ -1,0 +1,22 @@
+// The Android project's top-level build: the Android Gradle plugin (which compiles Kotlin itself)
+// and the repositories every module resolves from. The app module is in app/build.gradle;
+// Capacitor's modules are included by capacitor.settings.gradle, which `cap sync` generates.
+
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:9.4.1'
+    }
+}
+
+apply from: "variables.gradle"
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
