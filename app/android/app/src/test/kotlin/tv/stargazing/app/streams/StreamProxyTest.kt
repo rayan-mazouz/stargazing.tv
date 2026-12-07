@@ -182,6 +182,16 @@ class StreamProxyTest {
     }
 
     @Test
+    fun answers502ForA3xxThatIsNotARedirect() {
+        for (status in listOf(300, 304, 305)) {
+            route("/s$status.ts") { respond(it, status, ByteArray(0), "Location" to "https://edge.example.net/a.ts") }
+            opened.clear()
+            assertEquals(status.toString(), 502, proxy.fetch(request("/s$status.ts")).status)
+            assertEquals(1, opened.size)
+        }
+    }
+
+    @Test
     fun givesUpAfterTooManyRedirects() {
         route("/loop.ts") { respond(it, 302, ByteArray(0), "Location" to "/loop.ts") }
         assertEquals(502, proxy.fetch(request("/loop.ts")).status)

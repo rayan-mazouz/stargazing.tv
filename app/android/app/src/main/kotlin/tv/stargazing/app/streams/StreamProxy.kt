@@ -20,6 +20,12 @@ import java.net.URL
 /** Redirects followed for one request before giving up with `502`. */
 const val MAX_REDIRECTS = 5
 
+/**
+ * The statuses that redirect to their Location. Any other `3xx` (`300`, `304`) isn't one the page
+ * can use: it gets `502`, as the WebView can't relay it.
+ */
+private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
+
 /** How long to wait for a stream host to accept the connection, in milliseconds. */
 const val CONNECT_TIMEOUT_MS = 15_000
 
@@ -60,7 +66,7 @@ class StreamProxy(
         repeat(MAX_REDIRECTS + 1) {
             val connection = connect(url, request.headers) ?: return emptyResponse(502)
             val status = connection.responseCode
-            if (status !in 300..399) return relay(connection, status, ranged = "Range" in request.headers)
+            if (status !in REDIRECT_STATUSES) return relay(connection, status, ranged = "Range" in request.headers)
             val location = connection.getHeaderField("Location")
             connection.disconnect()
             url = location?.let { resolveRedirect(url, it) } ?: return emptyResponse(502)
