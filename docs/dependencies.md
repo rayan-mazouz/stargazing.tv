@@ -22,7 +22,8 @@ the rest. The app and the website use the same versions.
 | `unplugin-icons`, `@iconify-json/mingcute` | Mingcute icons compiled into Svelte components at build time                                                |
 | `@inlang/paraglide-js`                     | The message catalog, compiled into tree-shakable functions                                                  |
 | `@inlang/plugin-message-format`            | Paraglide's JSON message format, loaded from `node_modules` so no build fetches code from a CDN             |
-| `valibot`                                  | Schemas: configuration, room codes, telescope's replies, TMDB's responses (and later stored data, messages) |
+| `valibot`                                  | Schemas: configuration, room codes, telescope's replies, TMDB's responses, stored data (and later messages) |
+| `idb`                                      | IndexedDB through promises, for the library (settings so far)                                               |
 
 ## The Android app
 
