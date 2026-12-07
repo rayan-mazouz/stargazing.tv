@@ -11,7 +11,8 @@
  * - `back` closes the open dialog or menu, then lets a handler close what it has open (a title's
  *   preview), then goes back in history.
  *
- * Focus is never lost meanwhile (see `focus-keeper`).
+ * Focus is never lost meanwhile (see `focus-keeper`). The first input of the session is reported
+ * to one listener, which may take it (the screen-border setup on a TV).
  * @module
  */
 
@@ -38,6 +39,12 @@ import {
 
 /** An action's handler: whether it did something with it, which ends the action. */
 export type ActionHandler = () => boolean;
+
+/** The first input of the session: its kind, and its action if it had one. */
+export interface FirstInput {
+	readonly kind: 'pointer' | InputSource;
+	readonly action?: InputAction | undefined;
+}
 
 /**
  * The layers `back` closes first: horizon-design's dialogs, menus and lists, built on Ark UI,
@@ -80,6 +87,8 @@ export class InputController {
 	readonly #handlers = new Map<InputAction, ActionHandler[]>();
 	readonly #presses = new PressDeduplication();
 	readonly #focus = new FocusKeeper();
+	#firstInput: ((input: FirstInput) => boolean) | undefined;
+	#sawInput = false;
 
 	/**
 	 * Lets `handler` take `action` before the default, until the returned function is called. The
@@ -94,6 +103,14 @@ export class InputController {
 				(this.#handlers.get(action) ?? []).filter((entry) => entry !== handler)
 			);
 		};
+	}
+
+	/**
+	 * Calls `listener` with the session's first input, unless it has happened. When the listener
+	 * returns `true`, the input does nothing else.
+	 */
+	onFirstInput(listener: (input: FirstInput) => boolean): void {
+		if (!this.#sawInput) this.#firstInput = listener;
 	}
 
 	/** Where focus is, for going back to this page later. */
@@ -131,18 +148,21 @@ export class InputController {
 		};
 		const stopKeeping = this.#focus.attach();
 		addEventListener('keydown', this.#onKeyDown, { capture: true });
+		addEventListener('pointerdown', this.#onPointerDown, { capture: true });
 		addEventListener('gamepadconnected', onGamepadConnected);
 		return () => {
 			detached = true;
 			stopKeeping();
 			stopGamepads?.();
 			removeEventListener('keydown', this.#onKeyDown, { capture: true });
+			removeEventListener('pointerdown', this.#onPointerDown, { capture: true });
 			removeEventListener('gamepadconnected', onGamepadConnected);
 		};
 	};
 
 	readonly #gamepadListener: GamepadListener = {
 		action: (action, time) => {
+			if (this.#takeFirstInput({ kind: 'gamepad', action })) return;
 			if (!this.#presses.accept({ action, source: 'gamepad', time, repeat: false })) return;
 			this.#perform(action, 'gamepad');
 		},
@@ -151,25 +171,36 @@ export class InputController {
 		}
 	};
 
+	readonly #onPointerDown = (event: PointerEvent): void => {
+		if (event.isTrusted) this.#takeFirstInput({ kind: 'pointer' });
+	};
+
 	readonly #onKeyDown = (event: KeyboardEvent): void => {
 		// Keys the app sends to the controls itself (see `sendKey`) are theirs.
 		if (!event.isTrusted || event.isComposing) return;
 		const action = keyAction(event);
+		const taken = this.#takeFirstInput({ kind: 'keys', action });
 		if (action === undefined) return;
-		const handled = this.#presses.accept({
-			action,
-			source: 'keys',
-			time: event.timeStamp,
-			repeat: event.repeat
-		})
-			? this.#perform(action, 'keys', event.key)
-			: true;
+		const handled =
+			!taken &&
+			this.#presses.accept({ action, source: 'keys', time: event.timeStamp, repeat: event.repeat })
+				? this.#perform(action, 'keys', event.key)
+				: true;
 		if (!handled) return;
 		// The action is done: nothing else may act on the key (a slider's own arrows, the browser's
 		// scrolling).
 		event.preventDefault();
 		event.stopPropagation();
 	};
+
+	/** Reports the session's first input; whether its listener took it. */
+	#takeFirstInput(input: FirstInput): boolean {
+		if (this.#sawInput) return false;
+		this.#sawInput = true;
+		const listener = this.#firstInput;
+		this.#firstInput = undefined;
+		return listener?.(input) ?? false;
+	}
 
 	/** Performs `action`; whether it did something, so the key it came from must do nothing else. */
 	#perform(action: InputAction, source: InputSource, key?: string): boolean {

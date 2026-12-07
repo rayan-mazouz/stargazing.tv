@@ -3,7 +3,8 @@
 The app's frame around every page: a link that skips to the content, the header with the wordmark
 and the main navigation (a bar at the bottom on narrow screens), the storage notice, the page in
 `<main>`, and a footer linking to the About page. The header is a translucent surface over the
-page's artwork. The skip link, which Tab reaches, stays out of spatial
+page's artwork. The frame keeps within the screen border (the page scrolls under the header out
+of sight, the border above it included). The skip link, which Tab reaches, stays out of spatial
 navigation; entering the navigation with the arrows focuses the current page's link. The frame
 also keeps the browser's `theme-color` in step with the theme in effect, from horizon-design's
 token values.
@@ -86,11 +87,13 @@ token values.
 	<meta name="theme-color" content={themeColor} />
 </svelte:head>
 
-<div class="flex min-h-dvh flex-col bg-background pb-16 text-fg md:pb-0">
+<div
+	class="flex min-h-dvh flex-col bg-background px-(--screen-border-x) pt-(--screen-border-y) pb-[calc(var(--spacing)*16+var(--screen-border-y))] text-fg md:pb-(--screen-border-y)"
+>
 	<SkipNav href="#content" class={NOT_NAVIGABLE}>{m.skip_to_content()}</SkipNav>
 	<header
 		data-always-in-view
-		class="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-border glass px-4 sm:px-8"
+		class="sticky top-(--screen-border-y) z-30 flex h-16 items-center gap-4 border-b border-border glass px-4 before:absolute before:inset-x-0 before:bottom-full before:h-(--screen-border-y) before:bg-background sm:px-8"
 	>
 		<a
 			href={resolve('/')}
@@ -152,7 +155,7 @@ token values.
 	</footer>
 	<BottomNavigation
 		label={m.navigation_label()}
-		class="md:hidden"
+		class="inset-x-(--screen-border-x) bottom-(--screen-border-y) md:hidden"
 		items={destinations.map((destination) => ({
 			label: destination.label,
 			href: destination.href,

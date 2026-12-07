@@ -18,8 +18,8 @@ functions run in the browser only.
   `aria-current="page"`, and Settings. Below the `md` breakpoint the navigation moves to
   `horizon-design`'s `BottomNavigation`. Links use `horizon-design`'s button styles, which carry
   its focus ring on `:focus-visible` only. Each target is at least 48 px tall.
-- The TV layout scales the frame on a screen with no pointing device
-  ([Input, focus and the TV layout](input.md)).
+- The frame keeps within the screen border, and the TV layout scales it on a screen with no
+  pointing device ([Input, focus and the TV layout](input.md)).
 - The storage notice (`StorageNotice.svelte`), in a live region, while settings aren't saved.
 - A footer linking to the About page, and `<meta name="theme-color">`, kept in step with the
   theme in effect.

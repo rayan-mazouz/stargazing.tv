@@ -22,7 +22,17 @@ export interface Settings extends ContentFilters {
 export interface DeviceSettings {
 	/** Whether the frame-rate watch found this device too slow for full visual effects. */
 	readonly visualEffectsReducedByWatch: boolean;
+	/** How far the interface keeps from each edge of the screen, in percent of its size. */
+	readonly screenBorder: number;
+	/**
+	 * Whether the first start's screen-border check is done: the setup was shown, or the first
+	 * input showed it wasn't needed.
+	 */
+	readonly screenBorderChecked: boolean;
 }
+
+/** The largest screen border, in percent of each edge's screen size. */
+export const MAXIMUM_SCREEN_BORDER = 10;
 
 /** The settings of a new installation (AGENTS.md, Settled about how we work). */
 export const DEFAULT_SETTINGS: Settings = {
@@ -31,7 +41,11 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 /** The device settings of a new installation. */
-export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = { visualEffectsReducedByWatch: false };
+export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
+	visualEffectsReducedByWatch: false,
+	screenBorder: 0,
+	screenBorderChecked: false
+};
 
 /** The stored format of the settings. */
 export const SETTINGS_FORMAT: RecordFormat<Settings> = {
@@ -49,5 +63,9 @@ export const SETTINGS_FORMAT: RecordFormat<Settings> = {
 export const DEVICE_SETTINGS_FORMAT: RecordFormat<DeviceSettings> = {
 	name: 'stargazing.device-settings',
 	version: 0,
-	schema: v.object({ visualEffectsReducedByWatch: v.boolean() })
+	schema: v.object({
+		visualEffectsReducedByWatch: v.boolean(),
+		screenBorder: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(MAXIMUM_SCREEN_BORDER)),
+		screenBorderChecked: v.boolean()
+	})
 };

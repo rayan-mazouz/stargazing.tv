@@ -2,7 +2,7 @@
 
 The app is used alone with each input: touch, mouse, keyboard, a TV's remote (D-pad) and a
 game controller. Nothing checks the device: the layout follows the screen and the input in use.
-The code is in `app/src/lib/input/`.
+The code is in `app/src/lib/input/`; the screen border is in `app/src/lib/shell/`.
 
 ## Actions
 
@@ -23,8 +23,8 @@ The player's letter shortcuts and `MediaTrackNext` arrive with the player (M5).
 
 `InputController` (`input-controller.ts`, created by the root layout, shared by context) listens
 to `keydown` in the capture phase, before any component. An action goes to the handlers the app
-registers with `handle(action, handler)` (the latest first: the title preview), then to its
-default:
+registers with `handle(action, handler)` (the latest first: the title preview, the screen-border
+setup), then to its default:
 
 - **Directions** move focus spatially, unless the focused control uses that arrow itself
   (`focused-control.ts`): a text field moves its caret until it reaches an end, a slider or a
@@ -77,8 +77,8 @@ module that imports it. It moves real DOM focus, and components configure it wit
 A group of radio buttons is entered at its checked one. While a modal dialog is open, navigation
 stays in it; the trailer's frame is never entered, so focus stays in our document. The element
 focused scrolls into view by the least, keeping room around it: every focusable element has a
-`scroll-margin`, and the page's `scroll-padding` clears the sticky header and the bottom
-navigation. Elements of the sticky header (`data-always-in-view`) never scroll the
+`scroll-margin`, and the page's `scroll-padding` clears the sticky header, the bottom navigation
+and the screen border. Elements of the sticky header (`data-always-in-view`) never scroll the
 page. Rows snap to their cards for touch only (`pointer-coarse:`): snapping would fight the
 focus's scrolling.
 
@@ -103,3 +103,17 @@ are `horizon-design`'s, on `:focus-visible`.
 Text entry uses the system's on-screen keyboard: Android TV has one, opened by selecting the
 field, and its search key submits the search at once. A keyboard of our own would duplicate the
 system's and break with its languages and voice input, so there is none.
+
+## Screen border
+
+TVs may crop the picture's edges. The "Screen border" setting (a device setting, 0 to 10 % of
+each edge, default 0) sets `--screen-border` on `<html>`; `app.css` derives `--screen-border-x`
+(percent of the width) and `--screen-border-y` (of the height), which the frame's padding, the
+sticky header, the bottom navigation, the dialogs and the page's scroll padding use.
+
+The setup (`ScreenBorderSetup.svelte`) draws a frame along the border, with a slider to widen it,
+and opens from Settings ("Set up screen border"). On the first start, the session's first input
+decides (`screen-border-check.ts`): a direction or `select` from a controller, or from keys on a
+device with no pointing device, shows the setup before anything else, and that press does
+nothing more. Any first input ends the check for good (`screenBorderChecked`), but only when the
+settings are saved: otherwise the check would come back at every start.

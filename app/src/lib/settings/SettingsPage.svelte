@@ -1,19 +1,23 @@
 <!--
 @component
 The settings that exist so far (AGENTS.md, What the interface shows): content (specials, adult
-and softcore titles), and appearance (the theme, the visual effects). Each change applies at once
-and is saved on the device. Playback, subtitles, the screen border, the display name, backups,
-clearing the library and updates arrive with the milestones that build them.
+and softcore titles), and appearance (the theme, the visual effects, the screen border and its
+setup). Each change applies at once and is saved on the device. Playback, subtitles, the display
+name, backups, clearing the library and updates arrive with the milestones that build them.
 -->
 <script lang="ts">
-	import { SegmentGroup, Switch, ThemeSwitch } from 'horizon-design';
+	import { Button, SegmentGroup, Slider, Switch, ThemeSwitch } from 'horizon-design';
 	import { getVisualEffects } from '#lib/effects/visual-effects.svelte.ts';
+	import { formatPercent } from '#lib/i18n/format.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
-	import type { VisualEffectsChoice } from '#lib/library/settings.ts';
+	import { MAXIMUM_SCREEN_BORDER, type VisualEffectsChoice } from '#lib/library/settings.ts';
+	import { FOCUS_GROUP, WHOLE_AREA } from '#lib/input/spatial-navigation.ts';
+	import { getScreenBorder } from '#lib/shell/screen-border.svelte.ts';
 
 	const settings = getSettings();
 	const visualEffects = getVisualEffects();
+	const screenBorder = getScreenBorder();
 
 	const EFFECTS: readonly VisualEffectsChoice[] = ['automatic', 'full', 'reduced'];
 	const EFFECT_LABELS: Readonly<Record<VisualEffectsChoice, () => string>> = {
@@ -101,6 +105,36 @@ clearing the library and updates arrive with the milestones that build them.
 				{#if effectsHint !== undefined}
 					<p class="text-sm text-fg-2" role="status">{effectsHint}</p>
 				{/if}
+			</div>
+			<div class="flex flex-col gap-3">
+				<Slider
+					{...WHOLE_AREA}
+					class={FOCUS_GROUP}
+					label={m.settings_screen_border()}
+					min={0}
+					max={MAXIMUM_SCREEN_BORDER}
+					step={1}
+					value={[settings.screenBorder]}
+					getAriaValueText={(details: { value: number }) => formatPercent(details.value)}
+					onValueChange={(details) => {
+						settings.setScreenBorder(details.value[0] ?? 0);
+					}}
+				>
+					<span class="self-end text-sm text-muted tabular-nums">
+						{formatPercent(settings.screenBorder)}
+					</span>
+				</Slider>
+				<p class="text-sm text-muted">{m.settings_screen_border_hint()}</p>
+				<Button
+					variant="tint"
+					size="lg"
+					class="self-start"
+					onclick={() => {
+						screenBorder.openSetup();
+					}}
+				>
+					{m.settings_screen_border_setup()}
+				</Button>
 			</div>
 		</div>
 	</section>

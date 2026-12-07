@@ -3,11 +3,12 @@
 The root layout: loads the app's stylesheet, starts horizon-design's theme controller (which
 follows the OS until a mode is chosen, and keeps `data-theme` on `<html>` in step), connects the
 shell the app runs in (Android's Back button and invite links, the desktop app's invite links;
-each does nothing outside its shell), provides the settings, the visual effects, the input and
-the title preview to every page, and wraps every page in the app's frame. Around each navigation
-it closes the preview, keeps focus where SvelteKit puts it, and gives focus back near where it
-was on going back to a page. Back closes the preview before anything else; the menu action opens
-the focused card's preview at once.
+each does nothing outside its shell), provides the settings, the visual effects, the input, the
+screen border and the title preview to every page, and wraps every page in the app's frame.
+Around each navigation it closes the preview, keeps focus where SvelteKit puts it, and gives
+focus back near where it was on going back to a page. Back closes the preview, or the
+screen-border setup, before anything else; the menu action opens the focused card's preview at
+once.
 -->
 <script lang="ts">
 	import { theme } from 'horizon-design';
@@ -20,6 +21,8 @@ the focused card's preview at once.
 	import { attachAndroidShell } from '#lib/platform/android-shell.ts';
 	import { attachDesktopShell } from '#lib/platform/desktop-shell.ts';
 	import AppFrame from '#lib/shell/AppFrame.svelte';
+	import { ScreenBorder, setScreenBorder } from '#lib/shell/screen-border.svelte.ts';
+	import ScreenBorderSetup from '#lib/shell/ScreenBorderSetup.svelte';
 	import TitlePreviewLayer from '#lib/title/TitlePreviewLayer.svelte';
 	import { setTitlePreview, TitlePreview } from '#lib/title/title-preview.svelte.ts';
 	import type { LayoutData } from './$types';
@@ -33,10 +36,12 @@ the focused card's preview at once.
 	const visualEffects = new VisualEffects(services.settings);
 	const preview = new TitlePreview(services.catalog);
 	const input = new InputController();
+	const screenBorder = new ScreenBorder(services.settings, input);
 	setSettings(services.settings);
 	setVisualEffects(visualEffects);
 	setTitlePreview(preview);
 	setInput(input);
+	setScreenBorder(screenBorder);
 
 	/** Where focus was in a history entry: read back from session storage, so validated. */
 	const focusPlaceSchema = v.object({
@@ -77,13 +82,20 @@ the focused card's preview at once.
 	{@attach () => theme.initialize()}
 	{@attach visualEffects.attach}
 	{@attach input.attach}
+	{@attach screenBorder.attach}
+	{@attach () => input.handle('back', screenBorder.closeSetup)}
 	{@attach () => input.handle('back', preview.dismiss)}
 	{@attach () => input.handle('menu', preview.openFocused)}
 	{@attach attachAndroidShell}
 	{@attach attachDesktopShell}
 >
-	<AppFrame>
-		{@render children()}
-	</AppFrame>
-	<TitlePreviewLayer />
+	<div class="contents" inert={screenBorder.setupOpen}>
+		<AppFrame>
+			{@render children()}
+		</AppFrame>
+		<TitlePreviewLayer />
+	</div>
+	{#if screenBorder.setupOpen}
+		<ScreenBorderSetup />
+	{/if}
 </div>

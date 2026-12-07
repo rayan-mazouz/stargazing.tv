@@ -6,7 +6,7 @@ only while the dialog is open, so closing it stops the video and unloads the pla
 clears what the player left (cookies, storage) when the dialog opens, before the frame loads (in
 case the closing player of an earlier trailer wrote more after its clearing), and once the frame
 is gone. Focus stays in our document for remotes and controllers: spatial navigation never enters
-the frame, and Back closes the dialog.
+the frame, and Back closes the dialog. The dialog keeps within the screen border.
 -->
 <script lang="ts">
 	import { Dialog } from 'horizon-design';
@@ -55,7 +55,7 @@ the frame, and Back closes the dialog.
 	bind:open
 	title={m.trailer_dialog_title({ title: titleName })}
 	closeLabel={m.action_close()}
-	class="w-[min(64rem,calc(100vw-2rem))] max-w-none"
+	class="w-[min(64rem,calc(100vw-2rem-2*var(--screen-border-x)))] max-w-none"
 	lazyMount
 	unmountOnExit
 >
