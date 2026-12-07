@@ -2,16 +2,19 @@
  * The app's only activity: Capacitor's bridge activity, which hosts the WebView showing the
  * bundled build, set up for stargazing.tv. Before the app loads, it checks the WebView is recent
  * enough (WebViewRequirement.kt) and shows a plain native page asking to update it otherwise.
- * Once the bridge exists, it installs the app's WebView client (the stream proxy and the
- * navigation rules), and keeps the WebView to one window. Capacitor's `WebView` plugin is replaced by one without methods
- * (LockedWebViewPlugin.kt).
+ * Once the bridge exists, it installs the app's WebView client (the stream proxy, the trailer
+ * player's referrer and the navigation rules), keeps the WebView to one window and third-party
+ * cookies off, and clears what the trailer player may have left. Capacitor's `WebView` plugin is
+ * replaced by one without methods (LockedWebViewPlugin.kt); ours is ShellPlugin.kt.
  */
 package tv.stargazing.app
 
 import android.os.Bundle
+import android.webkit.CookieManager
 import android.widget.TextView
 import androidx.webkit.WebViewCompat
 import com.getcapacitor.BridgeActivity
+import tv.stargazing.app.trailers.clearTrailerData
 import tv.stargazing.app.webview.AppWebViewClient
 import tv.stargazing.app.webview.LockedWebViewPlugin
 import tv.stargazing.app.webview.MINIMUM_CHROMIUM_VERSION
@@ -22,6 +25,7 @@ class MainActivity : BridgeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Plugins registered here come after Capacitor's own, so this one replaces its `WebView`.
         registerPlugin(LockedWebViewPlugin::class.java)
+        registerPlugin(ShellPlugin::class.java)
         super.onCreate(savedInstanceState)
     }
 
@@ -39,6 +43,10 @@ class MainActivity : BridgeActivity() {
         // WebView, so the client's navigation rules send it to the system browser. With several,
         // it would ask for a new window, which nothing creates, and the link would do nothing.
         bridge.webView.settings.setSupportMultipleWindows(false)
+        // Off by default; set here so no library's default can turn them on.
+        CookieManager.getInstance().setAcceptThirdPartyCookies(bridge.webView, false)
+        // The app may have quit with the trailer dialog open.
+        clearTrailerData {}
     }
 
     /** Replaces the WebView with a page asking to update Android System WebView. */

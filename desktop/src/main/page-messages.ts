@@ -1,12 +1,14 @@
 /**
  * The IPC messages the page sends the main process, received and checked here: each must come
  * from the main frame of our window, showing our page, and match its schema. Anything else is
- * dropped and logged. For now the page sends one message: it is ready for deep links.
+ * dropped and logged. The page sends two messages: it is ready for deep links, and the trailer
+ * dialog closed.
  * @module
  */
 
 import { CHANNELS } from '@stargazing/bridge/contract';
 import { deepLinksReadyMessageSchema } from '@stargazing/bridge/deep-link';
+import { trailerClosedMessageSchema } from '@stargazing/bridge/trailers';
 import type { IpcMain, IpcMainEvent, WebContents } from 'electron';
 import * as v from 'valibot';
 import { logWarning } from './log.ts';
@@ -50,6 +52,36 @@ function senderOf(event: IpcMainEvent): MessageSender {
 export interface PageMessageHandlers {
 	/** The page is ready to receive deep links. */
 	readonly deepLinksReady: () => void;
+	/** The trailer dialog closed. */
+	readonly trailerClosed: () => void;
+}
+
+/** A listener of one channel. */
+type ChannelListener = (event: IpcMainEvent, message: unknown) => void;
+
+/**
+ * The listener of `channel`: calls `handle` for a message from the main frame of the web
+ * contents `contentsId`, showing `pageOrigin`, that `schema` accepts, and drops anything else.
+ */
+function checkedListener(
+	channel: string,
+	schema: v.GenericSchema,
+	contentsId: number,
+	pageOrigin: string,
+	handle: () => void
+): ChannelListener {
+	return (event, message) => {
+		if (!isTrustedSender(senderOf(event), contentsId, pageOrigin)) {
+			logWarning(`dropped a message on ${channel} from an unknown sender`);
+			return;
+		}
+		const result = v.safeParse(schema, message);
+		if (!result.success) {
+			logWarning(`dropped an invalid message on ${channel}: ${result.issues[0].message}`);
+			return;
+		}
+		handle();
+	};
 }
 
 /**
@@ -62,20 +94,30 @@ export function receivePageMessages(
 	pageOrigin: string,
 	handlers: PageMessageHandlers
 ): () => void {
-	const onDeepLinksReady = (event: IpcMainEvent, message: unknown): void => {
-		if (!isTrustedSender(senderOf(event), contents.id, pageOrigin)) {
-			logWarning(`dropped a message on ${CHANNELS.deepLinksReady} from an unknown sender`);
-			return;
-		}
-		const result = v.safeParse(deepLinksReadyMessageSchema, message);
-		if (!result.success) {
-			logWarning(
-				`dropped an invalid message on ${CHANNELS.deepLinksReady}: ${result.issues[0].message}`
-			);
-			return;
-		}
-		handlers.deepLinksReady();
+	const listeners: readonly (readonly [string, ChannelListener])[] = [
+		[
+			CHANNELS.deepLinksReady,
+			checkedListener(
+				CHANNELS.deepLinksReady,
+				deepLinksReadyMessageSchema,
+				contents.id,
+				pageOrigin,
+				handlers.deepLinksReady
+			)
+		],
+		[
+			CHANNELS.trailerClosed,
+			checkedListener(
+				CHANNELS.trailerClosed,
+				trailerClosedMessageSchema,
+				contents.id,
+				pageOrigin,
+				handlers.trailerClosed
+			)
+		]
+	];
+	for (const [channel, listener] of listeners) ipc.on(channel, listener);
+	return () => {
+		for (const [channel, listener] of listeners) ipc.off(channel, listener);
 	};
-	ipc.on(CHANNELS.deepLinksReady, onDeepLinksReady);
-	return () => ipc.off(CHANNELS.deepLinksReady, onDeepLinksReady);
 }

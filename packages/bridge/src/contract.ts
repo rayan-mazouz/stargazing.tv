@@ -23,7 +23,9 @@ export const CHANNELS = {
 	/** Preload to main: the page is ready to receive deep links ({@link DeepLinksReadyMessage}). */
 	deepLinksReady: 'deep-links:ready',
 	/** Main to preload: a deep link for the app ({@link DeepLinkMessage}). */
-	deepLink: 'deep-links:link'
+	deepLink: 'deep-links:link',
+	/** Preload to main: the trailer dialog closed ({@link TrailerClosedMessage}). */
+	trailerClosed: 'trailers:closed'
 } as const;
 
 /** Validates a message's `version` against {@link BRIDGE_VERSION}, naming both on a mismatch. */
@@ -40,7 +42,8 @@ export const bridgeVersionSchema = v.literal(
  */
 export const desktopBridgeSchema = v.object({
 	version: bridgeVersionSchema,
-	listenToDeepLinks: v.function()
+	listenToDeepLinks: v.function(),
+	trailerClosed: v.function()
 });
 
 /** The bridge as the preload defines it. */
@@ -53,4 +56,9 @@ export interface DesktopBridge {
 	 * newest one is kept). Returns the function that stops listening.
 	 */
 	readonly listenToDeepLinks: (listener: (link: DeepLink) => void) => () => void;
+	/**
+	 * Tells the shell the trailer dialog closed, so it clears the cookies and storage YouTube's
+	 * player left ({@link TrailerClosedMessage}).
+	 */
+	readonly trailerClosed: () => void;
 }

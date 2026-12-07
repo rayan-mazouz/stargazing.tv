@@ -1,8 +1,8 @@
 /**
  * The main process's entry point. Before the app is ready: the privileged `app` scheme, the
  * single-instance lock and the deep link listeners. Once ready: the page's session locked down
- * (permissions, navigation), the `app` scheme's handler (the bundled app and the stream proxy)
- * and the window. A second launch, or a `stargazing://` link, focuses the running window and
+ * (permissions, navigation), the trailer player's referrer and clean-up, the `app` scheme's
+ * handler (the bundled app and the stream proxy) and the window. A second launch, or a `stargazing://` link, focuses the running window and
  * hands it the link.
  * @module
  */
@@ -30,6 +30,7 @@ import { lockNavigation } from './navigation.ts';
 import { APP_ORIGIN, APP_SCHEME } from './page-origin.ts';
 import { receivePageMessages } from './page-messages.ts';
 import { lockPermissions } from './permissions.ts';
+import { clearTrailerData, sendWebsiteReferrer } from './trailers.ts';
 
 /** The in-memory session the stream proxy fetches with: it keeps no cookies, cache or storage. */
 const STREAM_PROXY_PARTITION = 'stream-proxy';
@@ -70,6 +71,13 @@ function openExternally(url: string): void {
 	});
 }
 
+/** Clears what the trailer player left in the page's session. */
+function forgetTrailer(): void {
+	clearTrailerData(session.defaultSession).catch((error: unknown) => {
+		logError("could not clear the trailer player's data", error);
+	});
+}
+
 /** The policy of the built app, which the `app` scheme sends as a header. */
 function builtAppPolicy(root: string): string {
 	const policy = policyFromIndexHtml(readFileSync(join(root, 'index.html'), 'utf8'));
@@ -107,7 +115,8 @@ function openMainWindow(): void {
 	const stopReceiving = receivePageMessages(ipcMain, contents, pageOrigin, {
 		deepLinksReady: () => {
 			deepLinks.pageReady();
-		}
+		},
+		trailerClosed: forgetTrailer
 	});
 	contents.on('did-start-navigation', (details) => {
 		if (details.isMainFrame && !details.isSameDocument) deepLinks.pageGone();
@@ -125,6 +134,9 @@ function openMainWindow(): void {
 function start(): void {
 	setApplicationMenu(process.platform);
 	lockPermissions(session.defaultSession);
+	sendWebsiteReferrer(session.defaultSession);
+	// The app may have quit with the trailer dialog open.
+	forgetTrailer();
 	app.on('web-contents-created', (_event, contents) => {
 		// The window's, and any other that should never exist.
 		lockNavigation(contents, pageOrigin, openExternally);

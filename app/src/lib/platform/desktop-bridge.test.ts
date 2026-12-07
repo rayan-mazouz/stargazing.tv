@@ -7,18 +7,26 @@
 import { describe, expect, it } from 'vitest';
 import { desktopShell } from './desktop-bridge.ts';
 
-/** A fake desktop bridge whose `send` delivers a link as the preload would. */
+/**
+ * A fake desktop bridge whose `send` delivers a link as the preload would, and which counts the
+ * trailer messages it was asked to send.
+ */
 function fakeDesktop(version: unknown = 0): {
 	host: object;
 	send: (link: unknown) => void;
 	listening: () => number;
+	trailersClosed: () => number;
 } {
 	const listeners = new Set<(link: unknown) => void>();
+	let trailersClosed = 0;
 	const bridge = {
 		version,
 		listenToDeepLinks(listener: (link: unknown) => void) {
 			listeners.add(listener);
 			return () => listeners.delete(listener);
+		},
+		trailerClosed() {
+			trailersClosed += 1;
 		}
 	};
 	return {
@@ -26,7 +34,8 @@ function fakeDesktop(version: unknown = 0): {
 		send: (link) => {
 			for (const listener of listeners) listener(link);
 		},
-		listening: () => listeners.size
+		listening: () => listeners.size,
+		trailersClosed: () => trailersClosed
 	};
 }
 
@@ -42,6 +51,9 @@ describe('desktopShell', () => {
 	it('refuses a bridge of another version, or of the wrong shape', () => {
 		expect(desktopShell(fakeDesktop(1).host)).toBeUndefined();
 		expect(desktopShell({ stargazingDesktop: { version: 0 } })).toBeUndefined();
+		expect(
+			desktopShell({ stargazingDesktop: { version: 0, listenToDeepLinks: () => undefined } })
+		).toBeUndefined();
 		expect(desktopShell({ stargazingDesktop: 'desktop' })).toBeUndefined();
 	});
 });
@@ -78,5 +90,13 @@ describe('listenToDeepLinks', () => {
 		expect(desktop.listening()).toBe(1);
 		stop();
 		expect(desktop.listening()).toBe(0);
+	});
+});
+
+describe('trailerClosed', () => {
+	it('tells the shell the trailer dialog closed', () => {
+		const desktop = fakeDesktop();
+		desktopShell(desktop.host)?.trailerClosed();
+		expect(desktop.trailersClosed()).toBe(1);
 	});
 });

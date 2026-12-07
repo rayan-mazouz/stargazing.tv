@@ -72,6 +72,25 @@ ask it.
 In `just dev`, the page comes from Vite's dev server (its hot reload needs its own origin), so
 the `app` scheme and the proxy exist only in builds and in the smoke test.
 
+## The trailer player
+
+The title page's trailer is YouTube's embedded player, from `www.youtube-nocookie.com`, in a
+sandboxed frame (AGENTS.md, Trailers). `trailers.ts`:
+
+- **Referrer.** YouTube refuses to play without a web origin in the referrer, which a page on
+  `app://stargazing` doesn't have: the session's `webRequest.onBeforeSendHeaders` replaces the
+  `Referer` of every request to `https://www.youtube-nocookie.com/*`, and only those, with
+  `https://stargazing.tv/`.
+- **Clean-up.** When the trailer dialog closes, the app calls the bridge's `trailerClosed`; the
+  preload sends `trailers:closed` (`{ type: 'trailerClosed', version: 0 }`), checked like every
+  message. The main process then clears every cookie of the page's session (the app sets none of
+  its own) and the storage of YouTube's and Google's origins in every context
+  (`session.clearData` with `originMatchingMode: 'origin-in-all-contexts'`, so their storage as a
+  frame of the app goes too). It does the same at start, in case the app quit with the dialog
+  open. The app's own origin is never in the list, so the library is never touched.
+- The request filter above doesn't apply to the frame's own requests: it cancels only requests
+  to the `app` scheme.
+
 ## The window and its security
 
 - `contextIsolation`, `sandbox` and `webSecurity` on; `nodeIntegration` (and in subframes),
@@ -107,8 +126,8 @@ exactly such a link (no user, port, query or fragment), its code through `parseR
 it can't pass for a Chromium switch; macOS and Linux get it from the package.
 
 The main process holds the newest link until the page says it is ready, and the preload holds it
-until the app listens. The bridge (`window.stargazingDesktop`: its version and
-`listenToDeepLinks`) is validated by the app as any input, and every link again
+until the app listens. The bridge (`window.stargazingDesktop`: its version, `listenToDeepLinks`
+and `trailerClosed`) is validated by the app as any input, and every link again
 (`app/src/lib/platform/desktop-bridge.ts`); a missing or invalid bridge means the app isn't in the
 desktop shell. The app opens `/together/{code}` exactly as for Android's invite links
 (`open-room-page.ts`); the room page comes with watch together (M10), and until then the app stays

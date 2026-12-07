@@ -171,6 +171,32 @@ supports a single window (`MainActivity` sets it, rather than rely on Capacitor'
 such a link navigates the WebView itself and takes the main-frame row above: the system browser
 opens it, and the app stays where it is. A TV with no browser opens nothing.
 
+## The trailer player
+
+The title page's trailer is YouTube's embedded player, from `www.youtube-nocookie.com`, in a
+sandboxed frame (AGENTS.md, Trailers). YouTube refuses to play without a web origin in the
+referrer, so `AppWebViewClient` makes the frame's `GET` requests to that host itself
+(`trailers/TrailerPlayerRequests.kt`), with `Referer: https://stargazing.tv/`:
+
+- Sent along: the WebView's `Accept`, `Accept-Language` and `User-Agent` (read once from the
+  WebView's settings when the request carries none), `Accept-Encoding: identity` (the body is
+  relayed as it arrives), and never a cookie: with a default `CookieHandler` installed, every
+  request is left to the WebView.
+- Relayed: the status, the type, and the headers that shape how the frame treats the answer
+  (`Cache-Control`, the content security and cross-origin policies, `X-Content-Type-Options`,
+  `Access-Control-Allow-*`), never `Set-Cookie`. A redirect is followed only within the player's
+  origin.
+- Left to the WebView, which then requests it itself with its own referrer: `POST` requests (an
+  intercepted request's body can't be read), a redirect elsewhere, a status the WebView can't
+  relay, a compressed body, a network failure.
+
+Third-party cookies are off (Android's default for the WebView, which `MainActivity` sets again),
+so the frame keeps no cookie. When the dialog closes, the app calls our plugin
+(`ShellPlugin.kt`, `Shell.clearTrailerData`, from `app/src/lib/platform/trailer-player.ts`),
+which removes every cookie (the app sets none of its own) and the WebView storage
+(`WebStorage.deleteOrigin`) of YouTube's and Google's origins (`trailers/TrailerData.kt`). The
+activity does the same at start, in case the app quit with the dialog open.
+
 ## Back and invite links
 
 Capacitor's App plugin turns the system's Back (the gesture, the button, a remote's Back key) into
@@ -242,8 +268,10 @@ Since the minimum is Android 8.0, which has adaptive icons, there are no legacy 
   to add. The template's Firebase (`google-services`) classpath and `core-splashscreen` are
   removed: the app uses neither.
 - **The proxy in a `WebViewClient`, not a plugin method:** the WebView must see the stream on the
-  app's own origin, which only request interception gives. Our Capacitor plugin class arrives with
-  its first method the page calls (picture-in-picture, M5).
+  app's own origin, which only request interception gives. Our Capacitor plugin (`Shell`) holds
+  the methods the page calls: clearing the trailer player's data so far.
+- **The trailer's referrer by request interception:** a WebView can't change the headers of a
+  frame's requests, so the app makes the player's requests itself, as narrowly as the proxy.
 - **The playback headers in the shell, not in the URL:** the page can't choose what the proxy
   sends; the Kotlin copy of telescope's headers is checked against telescope's by a unit test.
 - **Redirects by hand, `identity` encoding, no cookie handler:** the rules hold for every hop, the

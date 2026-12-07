@@ -5,7 +5,8 @@
  *
  * It tells the main process the page is ready for deep links as soon as it loads, validates each
  * link that arrives, and keeps the newest one until the app listens (the app subscribes after it
- * starts, which may be after the link that launched it arrived).
+ * starts, which may be after the link that launched it arrived). It tells the main process when
+ * the trailer dialog closes.
  * @module
  */
 
@@ -20,6 +21,7 @@ import {
 	type DeepLink,
 	type DeepLinksReadyMessage
 } from '@stargazing/bridge/deep-link';
+import type { TrailerClosedMessage } from '@stargazing/bridge/trailers';
 import { contextBridge, ipcRenderer } from 'electron';
 import * as v from 'valibot';
 
@@ -47,6 +49,10 @@ const bridge: DesktopBridge = {
 		return () => {
 			listeners.delete(listener);
 		};
+	},
+	trailerClosed() {
+		const message: TrailerClosedMessage = { type: 'trailerClosed', version: BRIDGE_VERSION };
+		ipcRenderer.send(CHANNELS.trailerClosed, message);
 	}
 };
 

@@ -15,7 +15,7 @@ network (the website at `stargazing.tv` is a separate project, `website/`).
 | `src/lib/result.ts`                                                     | The `Result` type every module with expected failures returns                        |
 | `src/lib/clock.ts`                                                      | The one source of the current time, injected so tests can fix it                     |
 | `src/lib/shell/`                                                        | The frame, the error page, the services and per-navigation signal, the stylesheet    |
-| `src/lib/platform/`                                                     | The app's side of the shells: Android's Back button, invite links in both shells     |
+| `src/lib/platform/`                                                     | The app's side of the shells: Android's Back, invite links, the trailer clean-up     |
 | `src/lib/library/`                                                      | On-device data in IndexedDB: the settings so far                                     |
 | `src/lib/effects/`                                                      | Visual effects: full or reduced, and the frame-rate watch                            |
 | `src/lib/title/`                                                        | Title cards, rows, grids, previews, the title page, seasons and episodes             |
