@@ -66,12 +66,15 @@ that build them.
 	</TitleHero>
 
 	{#if details.originalName !== undefined || makers.length > 0}
-		<dl class="grid gap-x-6 gap-y-2 px-4 text-md sm:grid-cols-[auto_1fr] sm:px-8">
+		<dl class="grid items-center gap-x-6 px-4 text-md sm:grid-cols-[auto_1fr] sm:px-8">
 			{#if makers.length > 0}
 				<dt class="text-muted">{makersLabel}</dt>
 				<dd class="flex flex-wrap gap-x-3">
 					{#each makers as person (person.id)}
-						<a href={personHref(person.id)} class="font-medium text-fg hover:underline">
+						<a
+							href={personHref(person.id)}
+							class="inline-flex min-h-12 items-center font-medium text-fg hover:underline"
+						>
 							{person.name}
 						</a>
 					{/each}
@@ -114,13 +117,16 @@ that build them.
 	{#if details.crew.length > 0}
 		<section class="flex flex-col gap-3 px-4 sm:px-8" aria-labelledby="crew-heading">
 			<h2 id="crew-heading" class="text-xl font-semibold">{m.title_crew()}</h2>
-			<ul class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-6 gap-y-3">
+			<ul class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-6 gap-y-1">
 				{#each details.crew as member (member.id)}
-					<li class="flex flex-col">
-						<a href={personHref(member.id)} class="font-medium text-fg hover:underline">
-							{member.name}
+					<li>
+						<a
+							href={personHref(member.id)}
+							class="group flex min-h-12 flex-col justify-center rounded-md"
+						>
+							<span class="font-medium text-fg group-hover:underline">{member.name}</span>
+							<span class="text-sm text-muted">{member.jobs.join(', ')}</span>
 						</a>
-						<span class="text-sm text-muted">{member.jobs.join(', ')}</span>
 					</li>
 				{/each}
 			</ul>
