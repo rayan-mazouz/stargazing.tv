@@ -83,7 +83,8 @@ steps done by hand.
    - Account › Realtime › Edit, if the account offers it: the watch-together TURN key.
 
    Account resources: the account. Zone resources: the zone `stargazing.tv` only. No IP
-   filtering (CI runners change addresses) and no expiry.
+   filtering, since CI runners change addresses. The Workers and Realtime permissions are only
+   used from milestone M10 (the backend); the production token has them already.
 
 3. **Releases token.** The builds are published as GitHub Releases of the public repository
    `rayan-mazouz/stargazing.tv-releases`. On GitHub, Settings → Developer settings → Personal
