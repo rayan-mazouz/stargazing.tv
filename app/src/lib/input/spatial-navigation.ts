@@ -15,8 +15,7 @@
  * - `data-always-in-view` marks a sticky bar (the header), whose elements are never scrolled to:
  *   the page would scroll for nothing.
  *
- * The library counts links, buttons, inputs and elements with a `tabindex` as focusable, so a
- * `<select>` takes `tabindex="0"` to be reached.
+ * The library counts links, buttons, inputs and elements with a `tabindex` as focusable.
  *
  * A group of radio buttons is entered at its checked one, as Tab enters it. While a modal dialog
  * is open, navigation stays in it. When nothing has focus, a direction
@@ -47,8 +46,8 @@ const DIRECTION_CODES: Readonly<Record<Direction, number>> = {
 	down: 40
 };
 
-/** Every element that may take focus, as the library sees them, `<select>` included. */
-const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]';
+/** Every element that may take focus, as the library sees them. */
+const FOCUSABLE = 'a[href], button, input, textarea, [tabindex]';
 
 /** An open modal dialog: horizon-design's (Ark UI marks an open one), or one of ours. */
 const OPEN_MODAL = '[aria-modal="true"]:not([data-state="closed"])';

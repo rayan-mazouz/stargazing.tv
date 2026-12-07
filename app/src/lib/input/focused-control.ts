@@ -3,8 +3,8 @@
  * them to it: a text field moves its caret left and right until it reaches an end; a slider, a
  * segmented control or tabs change along their orientation, and focus leaves them across it; the
  * items of a menu or list move among themselves; a search field with text clears it on Escape. A
- * native select keeps nothing: its arrows would change its value unseen, so focus moves instead
- * and `select` opens it.
+ * select field (the button of `horizon-design`'s `Select`) keeps nothing: its arrows would change
+ * its value unseen, so focus moves instead and `select` opens its list.
  * @module
  */
 
@@ -25,7 +25,7 @@ export type FocusedControl =
 	  }
 	/** A slider, a radio of a group, a tab: the arrows along it change it. */
 	| { readonly kind: 'choice'; readonly orientation: Orientation }
-	/** A native `<select>`. */
+	/** A select field: the button that opens a list box (ARIA's `combobox`). */
 	| { readonly kind: 'select' }
 	/** A menu, a list box, their items: the arrows move among the items. */
 	| { readonly kind: 'list' }
@@ -84,7 +84,6 @@ const LIST_ROLES: ReadonlySet<string> = new Set([
 /** Describes the focused `element`. */
 export function describeControl(element: Element): FocusedControl {
 	if (element instanceof HTMLTextAreaElement) return textControl(element, true);
-	if (element instanceof HTMLSelectElement) return { kind: 'select' };
 	if (element instanceof HTMLInputElement) {
 		if (TEXT_INPUT_TYPES.has(element.type)) return textControl(element, false);
 		if (element.type === 'range') return { kind: 'choice', orientation: 'horizontal' };
@@ -103,6 +102,7 @@ export function describeControl(element: Element): FocusedControl {
 		};
 	}
 	const role = element.getAttribute('role') ?? '';
+	if (role === 'combobox') return { kind: 'select' };
 	if (role === 'slider') return { kind: 'choice', orientation: orientationOf(element) };
 	if (role === 'radio') {
 		return { kind: 'choice', orientation: orientationOf(element.closest('[role="radiogroup"]')) };

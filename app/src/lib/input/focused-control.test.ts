@@ -39,7 +39,7 @@ describe('keepsDirection', () => {
 		expect(kept({ kind: 'list' })).toEqual(DIRECTIONS);
 	});
 
-	it('keeps no arrow on a native select or any other element', () => {
+	it('keeps no arrow on a select field or any other element', () => {
 		expect(kept({ kind: 'select' })).toEqual([]);
 		expect(kept({ kind: 'other' })).toEqual([]);
 	});

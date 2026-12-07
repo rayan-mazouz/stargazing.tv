@@ -29,13 +29,16 @@ setup), then to its default:
 - **Directions** move focus spatially, unless the focused control uses that arrow itself
   (`focused-control.ts`): a text field moves its caret until it reaches an end, a slider or a
   segmented control changes along its orientation (focus leaves across it), a menu or a list
-  moves among its items. A native `<select>` keeps no arrow (its value would change unseen):
-  focus moves, and `select` opens it (`showPicker`).
+  moves among its items. A select field (`horizon-design`'s `Select`) keeps no arrow (its value
+  would change unseen): focus moves, and `select` opens its list. The app has no native
+  `<select>`: a controller couldn't open one (`showPicker` needs a user activation the Gamepad
+  API doesn't give, and arrives only with Chromium 121).
 - **`select`** is left to the browser for keys (Enter activates links and buttons, and submits
-  a search), except on switches and radio buttons, which only toggle on Space natively; a
-  controller's A clicks the focused element, and gives a text field focus anew and a click, as a
-  tap would, to open the on-screen keyboard (on Android, the key the controller also sends still
-  reaches the field).
+  a search, and lists choose their highlighted item), except on switches and radio buttons,
+  which only toggle on Space natively; a controller's A clicks the focused element, sends a list
+  the Enter it chooses on, and gives a text field focus anew and a click, as a tap would, to
+  open the on-screen keyboard (on Android, the key the controller also sends still reaches the
+  field).
 - **`back`** closes the open `horizon-design` dialog, menu or list (Escape reaches it by itself;
   other Backs send it the Escape it closes on), then lets a handler close its layer, then goes
   back in history. Escape in a search field with text clears it instead.
@@ -74,8 +77,7 @@ module that imports it. It moves real DOM focus, and components configure it wit
   keeps `down` (`title/list-focus.ts`), and the hero's actions keep `left` and `right`.
 - `WHOLE_AREA` measures a group by its whole box: a slider, whose thumb alone is small.
 - `NOT_NAVIGABLE` (`lrud-ignore`) takes an element out: the skip link, which Tab still reaches.
-- The library counts links, buttons, inputs and elements with a `tabindex`: a `<select>` takes
-  `tabindex="0"`.
+- The library counts links, buttons, inputs and elements with a `tabindex`.
 
 A group of radio buttons is entered at its checked one. While a modal dialog is open, navigation
 stays in it; the trailer's frame is never entered, so focus stays in our document. The element

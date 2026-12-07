@@ -7,7 +7,7 @@
  * - a direction moves focus spatially, unless the focused control uses that arrow itself (a
  *   text field, a slider, a menu), or focuses the page's first element when nothing has focus;
  * - `select` activates the focused element where the browser doesn't (a controller's button or
- *   text field, a switch, a native select);
+ *   text field, a switch, a list's highlighted item);
  * - `back` closes the open dialog or menu (leaving Escape untouched to it), then lets a handler
  *   close what it has open (a title's preview), then goes back in history (see `back-step`).
  *
@@ -260,8 +260,8 @@ export class InputController {
 			return start !== undefined;
 		}
 		const control = describeControl(focused);
-		// A controller sends a control the arrow it reads; text fields and selects get no arrows
-		// from a controller, which moves focus out of them.
+		// A controller sends a control the arrow it reads; text fields and select fields get no
+		// arrows from a controller, which moves focus out of them.
 		if (control.kind === 'choice' || control.kind === 'list') {
 			if (keepsDirection(control, direction)) {
 				if (source === 'gamepad') this.#sendArrow(focused, direction);
@@ -272,7 +272,7 @@ export class InputController {
 		}
 		const next = nextFocus(focused, direction, scope);
 		if (next !== undefined) moveFocus(next);
-		// A select's own arrows would change its value unseen.
+		// A select field's own arrows would change its value unseen.
 		return next !== undefined || control.kind === 'select';
 	}
 
@@ -301,18 +301,20 @@ export class InputController {
 			if (start !== undefined) moveFocus(start);
 			return start !== undefined;
 		}
-		if (focused instanceof HTMLSelectElement) {
-			openPicker(focused);
-			return true;
-		}
 		const control = describeControl(focused);
-		// Enter activates links and buttons by itself, and a text field keeps it (a search's
-		// "search" key); a switch or a radio button only toggles on Space, so it is clicked here.
+		// Enter activates links and buttons by itself, and a text field or a list keeps it (a
+		// search's "search" key, the list's highlighted item); a switch or a radio button only
+		// toggles on Space, so it is clicked here.
 		if (control.kind === 'text') {
 			if (source === 'gamepad') activateField(focused);
 			// Not counted as handled: the key a controller also sends on Android, which carries the
 			// user activation the Gamepad API lacks, still reaches the field (see `#press`).
 			return false;
+		}
+		// A list (a select's, a menu) chooses its highlighted item on Enter, which a controller sends.
+		if (control.kind === 'list') {
+			if (source === 'gamepad') sendKey(focused, 'Enter');
+			return source === 'gamepad';
 		}
 		const toggles =
 			focused instanceof HTMLInputElement &&
@@ -331,15 +333,6 @@ function activateField(field: HTMLElement): void {
 	field.blur();
 	field.focus({ focusVisible: true });
 	field.click();
-}
-
-/** Opens a native select's options, where the browser can (`showPicker`, Chromium 121). */
-function openPicker(select: HTMLSelectElement): void {
-	try {
-		select.showPicker();
-	} catch {
-		// An older WebView has no `showPicker`: Enter opens the select there by itself.
-	}
 }
 
 /** Reads and provides the app's {@link InputController} through context. */
