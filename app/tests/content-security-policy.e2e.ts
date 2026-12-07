@@ -32,17 +32,13 @@ test('the built index.html carries the exact production policy', () => {
 
 	expect(directives.filter((directive) => directive !== scriptSource)).toEqual([
 		"default-src 'none'",
-		'frame-src https://cinesrc.st',
-		"worker-src 'self'",
-		"connect-src 'self' https://stargazing.tv https://api.streamx.qzz.io https://api.stargazing.tv wss://api.stargazing.tv",
+		"connect-src 'self' https://api.themoviedb.org https://api.stargazing.tv wss://api.stargazing.tv",
 		"font-src 'self'",
-		"img-src 'self' https://api.streamx.qzz.io",
-		"manifest-src 'self'",
+		"img-src 'self' https://image.tmdb.org",
 		"object-src 'none'",
 		"style-src 'self'",
 		"style-src-attr 'unsafe-hashes' 'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='",
 		"base-uri 'none'",
-		"form-action 'none'",
-		'upgrade-insecure-requests'
+		"form-action 'none'"
 	]);
 });

@@ -1,14 +1,13 @@
 /**
- * The content security policy of every page, built from the public configuration and the
- * player's origin, so the origins the app talks to and the origins the policy allows can never
- * drift. SvelteKit adds the hashes of the inline scripts and styles it generates, and emits the
+ * The content security policy of every page, built from the public configuration and TMDB's
+ * origins, so the origins the app talks to and the origins the policy allows can never drift. SvelteKit adds the hashes of the inline scripts and styles it generates, and emits the
  * policy as a `<meta>` tag in each page (`frame-ancestors` can't be set that way, so
  * `static/_headers` sends it as a header).
  * @module
  */
 
 import type { Config } from '@sveltejs/kit/vite';
-import { PLAYER_ORIGIN } from '../player/origin.ts';
+import { TMDB_API_ORIGIN, TMDB_IMAGE_ORIGIN } from '../catalog/tmdb-origins.ts';
 import type { Origin, PublicConfiguration } from './public-configuration.ts';
 
 /** The directives SvelteKit's `csp` option takes (the type isn't exported by name). */
@@ -60,7 +59,7 @@ export function webSocketOrigin(origin: Origin): HostSource {
  * their quotes).
  */
 export function contentSecurityPolicyDirectives(configuration: PublicConfiguration): CspDirectives {
-	const { websiteOrigin, streamxApiBase, backendOrigin } = configuration;
+	const { backendOrigin } = configuration;
 	return {
 		'default-src': ['none'],
 		'script-src': ['self'],
@@ -68,19 +67,14 @@ export function contentSecurityPolicyDirectives(configuration: PublicConfigurati
 		'style-src-attr': ['unsafe-hashes', ROUTE_ANNOUNCER_STYLE_HASH],
 		'connect-src': [
 			'self',
-			httpSource(websiteOrigin),
-			httpSource(streamxApiBase),
+			TMDB_API_ORIGIN,
 			httpSource(backendOrigin),
 			webSocketOrigin(backendOrigin)
 		],
-		'img-src': ['self', httpSource(streamxApiBase)],
+		'img-src': ['self', TMDB_IMAGE_ORIGIN],
 		'font-src': ['self'],
-		'frame-src': [PLAYER_ORIGIN],
-		'worker-src': ['self'],
-		'manifest-src': ['self'],
 		'object-src': ['none'],
 		'base-uri': ['none'],
-		'form-action': ['none'],
-		'upgrade-insecure-requests': true
+		'form-action': ['none']
 	};
 }

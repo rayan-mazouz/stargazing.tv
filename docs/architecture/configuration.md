@@ -2,17 +2,16 @@
 
 ## What is configured
 
-The app talks to a few origins, fixed at build time. They are public: every value ends up in the
-app's JavaScript, so none is ever a secret.
+The origins of our own services are fixed at build time, per environment. They are public:
+every value ends up in the app's JavaScript, so none is ever a secret.
 
-| Variable                  | Production                   | Local                   | Used for                                  |
-| ------------------------- | ---------------------------- | ----------------------- | ----------------------------------------- |
-| `PUBLIC_WEBSITE_ORIGIN`   | `https://stargazing.tv`      | `http://localhost:5173` | Invite links, the Android update feed     |
-| `PUBLIC_STREAMX_API_BASE` | `https://api.streamx.qzz.io` | the same                | Every title, person and image             |
-| `PUBLIC_BACKEND_ORIGIN`   | `https://api.stargazing.tv`  | `http://localhost:8787` | Watch-together rooms (the backend Worker) |
+| Variable                | Production                  | Local                   | Used for                                  |
+| ----------------------- | --------------------------- | ----------------------- | ----------------------------------------- |
+| `PUBLIC_WEBSITE_ORIGIN` | `https://stargazing.tv`     | `http://localhost:5173` | The deploy's domain, invite links         |
+| `PUBLIC_BACKEND_ORIGIN` | `https://api.stargazing.tv` | `http://localhost:8787` | Watch-together rooms (the backend Worker) |
 
-The player's origin, `https://cinesrc.st`, isn't configurable: it is a constant in
-`app/src/lib/player/origin.ts`.
+TMDB's origins (`https://api.themoviedb.org` and `https://image.tmdb.org`) aren't configurable:
+they are constants in `app/src/lib/catalog/tmdb-origins.ts`.
 
 ## Where the values live
 

@@ -1,13 +1,13 @@
 # Response headers Cloudflare Pages adds to the website. The content security policy itself is a
 # <meta> tag in each page (see vite.config.ts); frame-ancestors only works as a header, so it is
-# sent here. The Permissions-Policy denies every powerful feature, and delegates only what the
-# player iframe (https://cinesrc.st) needs to play video.
+# sent here. The Permissions-Policy denies every powerful feature, and allows our own page only
+# what playing video needs.
 /*
   Content-Security-Policy: frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Cross-Origin-Opener-Policy: same-origin
-  Permissions-Policy: accelerometer=(), autoplay=(self "https://cinesrc.st"), bluetooth=(), browsing-topics=(), camera=(), display-capture=(), encrypted-media=(self "https://cinesrc.st"), fullscreen=(self "https://cinesrc.st"), geolocation=(), gyroscope=(), hid=(), idle-detection=(), magnetometer=(), microphone=(), midi=(), payment=(), picture-in-picture=(self "https://cinesrc.st"), publickey-credentials-get=(), screen-wake-lock=(self), serial=(), usb=(), xr-spatial-tracking=()
+  Permissions-Policy: accelerometer=(), autoplay=(self), bluetooth=(), browsing-topics=(), camera=(), display-capture=(), encrypted-media=(), fullscreen=(self), geolocation=(), gyroscope=(), hid=(), idle-detection=(), magnetometer=(), microphone=(), midi=(), payment=(), picture-in-picture=(self), publickey-credentials-get=(), screen-wake-lock=(self), serial=(), usb=(), xr-spatial-tracking=()
 
 # Build assets have content hashes in their names, so they never change.
 /_app/immutable/*
