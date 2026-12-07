@@ -25,7 +25,8 @@ sealed interface StreamProxyRequest {
     data class Refused(val status: Int) : StreamProxyRequest
 }
 
-private val SINGLE_BYTE_RANGE = Regex("bytes=(\\d{1,18})?-(\\d{1,18})?")
+/** One byte range; at most 15 digits a bound, so every bound is a safe integer on desktop too. */
+private val SINGLE_BYTE_RANGE = Regex("bytes=([0-9]{1,15})?-([0-9]{1,15})?")
 private val QUERY_KEYS = setOf("url")
 
 /**

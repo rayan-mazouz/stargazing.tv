@@ -45,7 +45,7 @@ class StreamProxyRequestTest {
 
     @Test
     fun acceptsTheThreeFormsOfAByteRange() {
-        for (range in listOf("bytes=0-499", "bytes=500-", "bytes=-500", "bytes=7-7")) {
+        for (range in listOf("bytes=0-499", "bytes=500-", "bytes=-500", "bytes=7-7", "bytes=999999999999999-")) {
             assertEquals(range, accepted("url=$stream", mapOf("Range" to range)).headers["Range"])
         }
     }
@@ -90,7 +90,18 @@ class StreamProxyRequestTest {
 
     @Test
     fun refusesInvalidRanges() {
-        val refused = listOf("bytes=", "bytes=-", "bytes=10-5", "bytes=0-1,5-9", "items=0-1", "bytes=a-b", "bytes=0-1\r\nX: 1")
+        val refused =
+            listOf(
+                "bytes=",
+                "bytes=-",
+                "bytes=10-5",
+                "bytes=0-1,5-9",
+                "items=0-1",
+                "bytes=a-b",
+                "bytes=0-1\r\nX: 1",
+                "bytes=1000000000000000-",
+                "bytes=-1000000000000000",
+            )
         for (range in refused) {
             assertEquals(range, StreamProxyRequest.Refused(400), parseStreamProxyRequest("GET", "url=$stream", mapOf("Range" to range)))
         }

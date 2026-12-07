@@ -111,10 +111,10 @@ host's status + Content-Type, Content-Length, Content-Range, Accept-Ranges, body
   `localhost` or under it, no IPv6 literal; with an optional port from 1 to 65535.
 - The only headers sent are telescope's playback headers (`streams/PlaybackHeaders.kt`, a copy
   that `PlaybackHeadersTest` keeps equal to telescope's `playback-headers.json` and checks
-  against the URL rules) and `Range`, if the page sent a single byte
-  range (`bytes=a-b`, `bytes=a-`, `bytes=-n`). Everything else the WebView sends
-  (cookies, the user agent, `X-Requested-With`) is dropped. The connection asks for
-  `Accept-Encoding: identity`, so the body comes as stored and `Content-Length` stays true.
+  against the URL rules) and `Range`, if the page sent a single byte range, in order
+  (`bytes=a-b` with `a ≤ b`, `bytes=a-`, `bytes=-n`, at most 15 digits each). Everything else
+  the WebView sends (cookies, the user agent, `X-Requested-With`) is dropped. The connection asks
+  for `Accept-Encoding: identity`, so the body comes as stored and `Content-Length` stays true.
 
 **The answer** (`streams/StreamProxy.kt`):
 
