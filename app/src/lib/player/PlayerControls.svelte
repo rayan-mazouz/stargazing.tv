@@ -6,10 +6,12 @@ pause, seeking back and forward by the seek step and the volume (on wider screen
 with double taps and has its own volume keys), the time (pressing it changes what it shows), and
 on the right the next episode, the episode list, subtitles, the playback settings
 (quality, audio, provider, speed, shortcuts), picture-in-picture, cinema mode (on large screens)
-and fullscreen. Hidden, they can't take the focus.
+and fullscreen. Hidden, they can't take the focus: focus on one of them moves to the picture as
+they hide, so keyboard and remote never lose it.
 -->
 <script lang="ts">
 	import { IconButton, Slider, Tooltip, iconButtonVariants } from 'horizon-design';
+	import type { Attachment } from 'svelte/attachments';
 	import BackIcon from '~icons/mingcute/arrow-left-line';
 	import CinemaIcon from '~icons/mingcute/rectangle-line';
 	import FullscreenExitIcon from '~icons/mingcute/fullscreen-exit-line';
@@ -64,9 +66,20 @@ and fullscreen. Hidden, they can't take the focus.
 		'pictureInPictureEnabled' in document && document.pictureInPictureEnabled;
 	const fullscreenAvailable = document.fullscreenEnabled;
 	const button = 'size-12 text-on-art hover:text-on-art [&_svg]:size-6';
+
+	/**
+	 * Runs as `visible` changes. Hiding makes the controls inert, which would drop focus on one of
+	 * them to the page's body: it moves to the picture first.
+	 */
+	function keepFocus(shown: boolean): Attachment<HTMLElement> {
+		return (element) => {
+			if (!shown && element.contains(document.activeElement)) screen.focusPicture();
+		};
+	}
 </script>
 
 <div
+	{@attach keepFocus(visible)}
 	inert={!visible}
 	class={[
 		'pointer-events-none absolute inset-0 flex flex-col justify-between transition-opacity duration-200 motion-reduce:transition-none',

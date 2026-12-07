@@ -137,7 +137,9 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   attachment stops its timers and requests, so both attachments read nothing reactive
   (`untrack`): a setting saved while playing must never run them again.
 - **Controls** hide 3 s after the last input while the video plays (`ControlsVisibility`); a
-  paused or loading video, an open panel or a seek preview keeps them. Hidden, they are `inert`.
+  paused or loading video, an open panel or a seek preview keeps them. Hidden, they are `inert`,
+  and focus on one of them moves to the picture as they hide (an inert element's focus would fall
+  to the page's body), so keyboard, remote and controller never lose it.
   The panels (episodes, subtitles, playback settings) are `horizon-design` sheets.
 - **Input.** The view registers a handler for every action of the input module while it shows
   (`PlayerScreen.action`; see [Input](input.md)): play and pause and seeking wherever the player

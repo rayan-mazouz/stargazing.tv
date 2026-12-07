@@ -339,6 +339,15 @@ export class PlayerScreen {
 		}
 	}
 
+	/**
+	 * Focuses the picture: the controls are hiding, and focus on one of them would be lost once
+	 * they are inert. The keys then reach the player from the picture.
+	 */
+	focusPicture(): void {
+		const surface = this.#host?.querySelector('[data-player-surface]');
+		if (surface instanceof HTMLElement) surface.focus({ preventScroll: true });
+	}
+
 	/** Does what `shortcut` asks. */
 	run(shortcut: PlayerShortcut): void {
 		switch (shortcut) {
