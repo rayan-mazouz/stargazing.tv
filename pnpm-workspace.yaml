@@ -7,19 +7,73 @@ packages:
 engineStrict: true
 savePrefix: ''
 
+# A dependency version is installed only once it is 7 days old (10080 minutes), so a compromised
+# release is likely to be found and pulled before it reaches us. Setting it makes the rule
+# strict: an install that needs a younger version fails. See docs/architecture/tooling.md.
+minimumReleaseAge: 10080
+minimumReleaseAgeExcludePrune: true
+
 allowBuilds:
   esbuild: true
   workerd: true
   sharp: false
-# Exceptions to the 7-day minimum release age (AGENTS.md, Daily maintenance), each with its reason;
-# expired ones are removed.
+# Exceptions to the 7-day minimum release age (AGENTS.md, Daily maintenance), grouped under their
+# reason; Daily maintenance removes each once its version is 7 days old.
 minimumReleaseAgeExclude:
-  # Owner-announced horizon-design release (2026-12-06).
+  # Owner-announced horizon-design release (2026-12-06); 7 days old on 2026-12-13.
   - horizon-design@3.0.1
-  # Owner-announced release of horizon-design's companion package (2026-12-06).
+  # Owner-announced release of horizon-design's companion package (2026-12-06); 7 days old on
+  # 2026-12-13.
   - horizon-layout@2.1.1
-  # Version of the override below, which fixes the tar advisories (2026-12-07).
+  # The version the override below moves tar to, fixing its advisories; 7 days old on 2026-12-13.
   - tar@8.1.4
+  # Locked before the 7-day rule arrived (2026-12-07); 7 days old on 2026-12-07.
+  - '@capacitor/app@9.0.2'
+  - minimatch@11.0.10
+  - svelte-check@4.7.9
+  - tldts-core@7.6.4
+  - tldts-icann@7.6.4
+  # Locked before the 7-day rule arrived (2026-12-07); 7 days old on 2026-12-08.
+  - '@cloudflare/workerd-darwin-64@1.20261201.1'
+  - '@cloudflare/workerd-darwin-arm64@1.20261201.1'
+  - '@cloudflare/workerd-linux-64@1.20261201.1'
+  - '@cloudflare/workerd-linux-arm64@1.20261201.1'
+  - '@cloudflare/workerd-windows-64@1.20261201.1'
+  - globals@17.15.0
+  - playwright-core@1.65.2
+  - '@playwright/test@1.65.2'
+  - playwright@1.65.2
+  - tailwind-merge@3.7.3
+  - workerd@1.20261201.1
+  # Locked before the 7-day rule arrived (2026-12-07); 7 days old on 2026-12-09.
+  - '@babel/runtime@7.29.17'
+  - devtools-protocol@0.0.1759784
+  - lighthouse@13.7.0
+  - '@paulirish/trace_engine@0.0.70'
+  - puppeteer-core@26.0.0
+  - '@puppeteer/browsers@3.3.1'
+  - vite@8.4.1
+  # Locked before the 7-day rule arrived (2026-12-07); 7 days old on 2026-12-10.
+  - '@cloudflare/workers-utils@0.61.0'
+  - '@inlang/plugin-message-format@4.6.3'
+  - '@inlang/sdk@4.3.1'
+  - miniflare@5.20261201.0-beta
+  - prettier@3.10.2
+  - '@sveltejs/vite-plugin-svelte@7.3.3'
+  - wrangler@4.171.0
+  # Locked before the 7-day rule arrived (2026-12-07); 7 days old on 2026-12-11.
+  - '@capacitor/android@9.1.0'
+  - '@capacitor/cli@9.1.0'
+  - '@capacitor/core@9.1.0'
+  - enhanced-resolve@5.27.2
+  - flatted@3.6.1
+  - svelte@5.60.2
+  - '@sveltejs/kit@3.5.0'
+  - valibot@1.6.0
+  # Locked before the 7-day rule arrived (2026-12-07); 7 days old on 2026-12-12.
+  - '@iconify/utils@3.1.8'
+  - '@inlang/paraglide-js@3.5.0'
+  - tapable@2.3.6
 
 overrides:
   # @capacitor/cli 9.1.0 depends on tar ^7, which every tar advisory of 2026 affects (GHSA-25mm-r35j-6hgm,

@@ -84,6 +84,15 @@ pinned to a commit SHA, and checkouts don't keep the job's token. The shared set
 `just`, the dependencies, and when asked Playwright's Chromium and JDK 21) is the composite
 action `.github/actions/setup`.
 
+## Dependencies' age
+
+A version is installed only once it is 7 days old (`minimumReleaseAge: 10080`, strict, in
+`pnpm-workspace.yaml`). The exceptions (`minimumReleaseAgeExclude`) are grouped under a comment
+giving their reason and the day their version turns 7 days old: an owner-announced `horizon-*`
+release, a version fixing an advisory, and, until 2026-12-12, the versions locked before the rule
+arrived. Daily maintenance removes each once it is old enough; `minimumReleaseAgeExcludePrune`
+drops one the lockfile no longer holds.
+
 ## Daily maintenance
 
 `.github/workflows/maintenance.yml` gives the guarantees of AGENTS.md (Daily maintenance), on
