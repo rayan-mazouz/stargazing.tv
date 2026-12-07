@@ -50,7 +50,10 @@ fetches the file (`stream-proxy.ts`):
 - Redirects are followed by the proxy (at most 5): each target (a reference with a scheme as it
   is, any other resolved against the file it came from) is checked by the same URL rule,
   then asked as a new request with the same headers (Chromium's own redirect would send
-  `Origin: null` to another origin). A refused one is a 502, as is a host that can't be reached.
+  `Origin: null` to another origin). A refused one is a 502, as is a host that can't be reached,
+  and an answer the page can't use: a status outside 200–299 and 400–599 (a `3xx` Chromium didn't
+  follow), or the whole file (`200`) in answer to a range, which the page would take for the
+  range.
 - Releasing requests: Electron never aborts the `request.signal` `protocol.handle` gives, so a
   page giving up reaches the host's request only through the body (Electron cancels the response
   stream, which aborts the request). Timeouts release the rest: a host that sends neither a status

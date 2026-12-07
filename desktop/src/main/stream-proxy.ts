@@ -33,9 +33,6 @@ const PASSED_HEADERS = ['content-type', 'content-range', 'accept-ranges'] as con
 /** Statuses whose response has no body (the `Response` constructor refuses one). */
 export const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
 
-/** Statuses that redirect to their `Location`. */
-const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
-
 /** A single byte range: `bytes=start-`, `bytes=start-end` or `bytes=-suffix`. */
 const RANGE_PATTERN = /^bytes=([0-9]{1,15})?-([0-9]{1,15})?$/;
 
@@ -213,6 +210,16 @@ function passedHeaders(upstream: Headers): Headers {
 	return headers;
 }
 
+/**
+ * Whether the page can use an answer with `status`: a success or an error, never a redirect left
+ * unfollowed (a `3xx` the network stack didn't treat as a redirect has no usable `Location`), and
+ * never the whole file (`200`) in answer to a range, which the page would take for the range.
+ */
+function isUsableAnswer(status: number, ranged: boolean): boolean {
+	if (ranged && status === 200) return false;
+	return (status >= 200 && status <= 299) || (status >= 400 && status <= 599);
+}
+
 /** An empty response with `status`. */
 function emptyResponse(status: number): Response {
 	return new Response(null, { status });
@@ -229,12 +236,7 @@ async function fetchFromHost(request: StreamRequest, fetchStream: StreamFetch): 
 	for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
 		const answer = await fetchStream(url, request.headers);
 		if (answer.kind === 'timeout') return emptyResponse(504);
-		if (answer.kind === 'response') {
-			if (!REDIRECT_STATUSES.has(answer.response.status)) return answer.response;
-			// A redirect status the network stack didn't treat as one: no usable `Location`.
-			await answer.response.body?.cancel();
-			return emptyResponse(502);
-		}
+		if (answer.kind === 'response') return answer.response;
 		const target = redirectTarget(answer.location, url);
 		if (target === undefined) return emptyResponse(502);
 		url = target;
@@ -244,7 +246,8 @@ async function fetchFromHost(request: StreamRequest, fetchStream: StreamFetch): 
 
 /**
  * Answers a request to the proxy: refuses it with its status if it breaks a rule, otherwise
- * fetches the file and streams it back with the allowed headers only.
+ * fetches the file and streams it back with the allowed headers only, or answers `502` when the
+ * host's answer is one the page can't use.
  */
 export async function proxyStream(request: Request, fetchStream: StreamFetch): Promise<Response> {
 	const parsed = parseStreamRequest(request);
@@ -254,6 +257,10 @@ export async function proxyStream(request: Request, fetchStream: StreamFetch): P
 		upstream = await fetchFromHost(parsed.value, fetchStream);
 	} catch {
 		// The host is unreachable: nobody reads the details.
+		return emptyResponse(502);
+	}
+	if (!isUsableAnswer(upstream.status, 'Range' in parsed.value.headers)) {
+		await upstream.body?.cancel();
 		return emptyResponse(502);
 	}
 	const headers = passedHeaders(upstream.headers);

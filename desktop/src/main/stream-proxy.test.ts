@@ -270,11 +270,36 @@ describe('proxyStream', () => {
 
 	it('answers a body-less status without a body', async () => {
 		const host = fakeHost(
-			() => new Response(null, { status: 304, headers: { 'content-type': 'video/mp2t' } })
+			() => new Response(null, { status: 204, headers: { 'content-type': 'video/mp2t' } })
 		);
 		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
-		expect(response.status).toBe(304);
+		expect(response.status).toBe(204);
 		expect(response.body).toBeNull();
+	});
+
+	it.each([300, 304, 305])(
+		'answers 502 for the status %i, which the page has no use for',
+		async (status) => {
+			const host = fakeHost(() => new Response(null, { status }));
+			const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+			expect(response.status).toBe(502);
+		}
+	);
+
+	it('answers 502 for the whole file in answer to a range, and cancels its body', async () => {
+		const cancel = vi.fn<() => void>();
+		const host = fakeHost(() => new Response(new ReadableStream({ cancel })));
+		const request = proxyRequest({ url: PLAYLIST }, { headers: { range: 'bytes=10-19' } });
+		const response = await proxyStream(request, host.fetchStream);
+		expect(response.status).toBe(502);
+		expect(cancel).toHaveBeenCalledOnce();
+	});
+
+	it('passes back a partial answer to a range', async () => {
+		const host = fakeHost(() => new Response('x', { status: 206 }));
+		const request = proxyRequest({ url: PLAYLIST }, { headers: { range: 'bytes=10-10' } });
+		const response = await proxyStream(request, host.fetchStream);
+		expect(response.status).toBe(206);
 	});
 
 	it('answers 502 when the host is unreachable', async () => {
@@ -286,14 +311,14 @@ describe('proxyStream', () => {
 	it('follows a redirect to an allowed URL, with the same headers', async () => {
 		const answers = [
 			redirectTo('https://media.example.net/moved/master.m3u8'),
-			new Response('#EXTM3U')
+			new Response('#EXTM3U', { status: 206 })
 		];
 		const host = fakeHost(() => answers.shift() ?? new Response(null, { status: 500 }));
 		const response = await proxyStream(
 			proxyRequest({ url: PLAYLIST }, { headers: { range: 'bytes=0-' } }),
 			host.fetchStream
 		);
-		expect(response.status).toBe(200);
+		expect(response.status).toBe(206);
 		expect(await response.text()).toBe('#EXTM3U');
 		const headers = { ...PLAYBACK_HEADERS, Range: 'bytes=0-' };
 		expect(host.calls).toEqual([
