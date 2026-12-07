@@ -16,6 +16,7 @@ results load as the user reaches the end.
 	import {
 		MAXIMUM_QUERY_LENGTH,
 		querySearch,
+		readQuery,
 		SEARCH_DEBOUNCE_MS
 	} from '#lib/search/search-query.ts';
 	import { catalogErrorMessage } from '#lib/shell/catalog-error-message.ts';
@@ -26,9 +27,15 @@ results load as the user reaches the end.
 
 	let { data }: { data: PageData } = $props();
 
-	// The field follows the URL's query (going back), and the user's typing until it reaches it.
-	let query = $derived(data.query);
+	/** The query this page last put in its URL, which a later `data.query` may be the result of. */
+	let sent: string | undefined;
+	/** What the user has typed since, which the results of an earlier query must not replace. */
+	let typed = '';
 	let pending: ReturnType<typeof setTimeout> | undefined;
+
+	// The field shows what the user typed while the results of their own queries arrive, and
+	// follows the URL when it changes otherwise (a link, going back or forward).
+	const query = $derived(data.query === sent ? typed : data.query);
 
 	const results = $derived(
 		data.results.ok ? new PagedList<SearchResult>(data.results.value) : undefined
@@ -51,9 +58,11 @@ results load as the user reaches the end.
 	}
 
 	function follow(text: string): void {
+		typed = text;
 		clearTimeout(pending);
 		pending = setTimeout(() => {
 			const search = querySearch(text);
+			sent = readQuery(new URLSearchParams(search));
 			void goto(search === '' ? resolve('/search') : resolve(`/search?${search}`), {
 				replace: true,
 				reset: false
@@ -78,7 +87,7 @@ results load as the user reaches the end.
 		<Input
 			type="search"
 			size="lg"
-			bind:value={query}
+			value={query}
 			maxlength={MAXIMUM_QUERY_LENGTH}
 			aria-label={m.search_label()}
 			placeholder={m.search_placeholder()}
