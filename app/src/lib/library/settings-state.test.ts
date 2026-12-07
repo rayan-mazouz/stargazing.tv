@@ -12,7 +12,29 @@ import { SettingsState, type SettingsStore } from './settings-state.svelte.ts';
 const STORED_SETTINGS = {
 	format: 'stargazing.settings',
 	version: 0,
-	value: { showAdult: true, showSoftcore: false, showSpecials: false, visualEffects: 'full' }
+	value: {
+		showAdult: true,
+		showSoftcore: false,
+		showSpecials: false,
+		autoplayNextEpisode: false,
+		skipIntros: true,
+		skipOutros: true,
+		seekStep: 30,
+		volume: 0.5,
+		muted: true,
+		timeDisplay: 'remaining',
+		subtitleLanguage: 'fr',
+		subtitleStyle: {
+			size: 'large',
+			textColour: 'yellow',
+			backgroundColour: 'white',
+			backgroundOpacity: 1,
+			edge: 'outline',
+			weight: 'bold',
+			position: 30
+		},
+		visualEffects: 'full'
+	}
 };
 
 const STORED_DEVICE = {
@@ -62,6 +84,9 @@ describe('SettingsState', () => {
 		expect(settings.storage).toEqual({ kind: 'saving' });
 		expect(settings.showAdult).toBe(true);
 		expect(settings.visualEffects).toBe('full');
+		expect(settings.player.seekStep).toBe(30);
+		expect(settings.subtitles.subtitleLanguage).toBe('fr');
+		expect(settings.subtitles.subtitleStyle.edge).toBe('outline');
 
 		settings.update({ showSpecials: true });
 		await settle();
@@ -131,6 +156,22 @@ describe('SettingsState', () => {
 				showAdult: false,
 				showSoftcore: true,
 				showSpecials: true,
+				autoplayNextEpisode: true,
+				skipIntros: false,
+				skipOutros: false,
+				seekStep: 10,
+				volume: 1,
+				muted: false,
+				timeDisplay: 'elapsed',
+				subtitleStyle: {
+					size: 'medium',
+					textColour: 'white',
+					backgroundColour: 'black',
+					backgroundOpacity: 0.5,
+					edge: 'shadow',
+					weight: 'regular',
+					position: 10
+				},
 				visualEffects: 'automatic'
 			}
 		});

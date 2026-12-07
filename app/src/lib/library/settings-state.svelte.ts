@@ -11,6 +11,8 @@
 
 import { createContext } from 'svelte';
 import type { ContentFilters } from '#lib/catalog/content-rules.ts';
+import { playerSettingsOf, type PlayerSettings } from '#lib/player/player-settings.ts';
+import { subtitleSettingsOf, type SubtitleSettings } from '#lib/player/subtitles/subtitle-style.ts';
 import type { Result } from '#lib/result.ts';
 import { LibraryDatabase, type SettingsRecordKey, type StorageError } from './library-database.ts';
 import {
@@ -88,6 +90,10 @@ export class SettingsState {
 	showSoftcore = $state(DEFAULT_SETTINGS.showSoftcore);
 	showSpecials = $state(DEFAULT_SETTINGS.showSpecials);
 	visualEffects = $state(DEFAULT_SETTINGS.visualEffects);
+	/** The player's settings: change them with {@link SettingsState.update}. */
+	player: PlayerSettings = $state.raw(playerSettingsOf(DEFAULT_SETTINGS));
+	/** The subtitle settings: change them with {@link SettingsState.update}. */
+	subtitles: SubtitleSettings = $state.raw(subtitleSettingsOf(DEFAULT_SETTINGS));
 	visualEffectsReducedByWatch = $state(DEFAULT_DEVICE_SETTINGS.visualEffectsReducedByWatch);
 	screenBorder = $state(DEFAULT_DEVICE_SETTINGS.screenBorder);
 	screenBorderChecked = $state(DEFAULT_DEVICE_SETTINGS.screenBorderChecked);
@@ -192,7 +198,12 @@ export class SettingsState {
 	}
 
 	#settings(): Settings {
-		return { ...this.contentFilters, visualEffects: this.visualEffects };
+		return {
+			...this.contentFilters,
+			...this.player,
+			...this.subtitles,
+			visualEffects: this.visualEffects
+		};
 	}
 
 	#apply(settings: Settings): void {
@@ -200,6 +211,8 @@ export class SettingsState {
 		this.showSoftcore = settings.showSoftcore;
 		this.showSpecials = settings.showSpecials;
 		this.visualEffects = settings.visualEffects;
+		this.player = playerSettingsOf(settings);
+		this.subtitles = subtitleSettingsOf(settings);
 	}
 
 	#applyDevice(device: DeviceSettings): void {
