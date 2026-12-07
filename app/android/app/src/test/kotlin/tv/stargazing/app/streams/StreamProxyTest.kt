@@ -14,11 +14,13 @@ import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.URI
 import java.net.URL
+import java.io.IOException
 import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 
@@ -142,7 +144,18 @@ class StreamProxyTest {
 
     @Test
     fun refusesRedirectsTheRulesRefuse() {
-        val targets = listOf("http://edge.example.net/a.ts", "https://127.0.0.1/a.ts", "https://localhost/stream", "file:///etc/hosts", "https://a b")
+        val targets =
+            listOf(
+                "http://edge.example.net/a.ts",
+                "https://127.0.0.1/a.ts",
+                "https://localhost/stream",
+                "file:///etc/hosts",
+                "https://a b",
+                "https:a.ts",
+                "/a b.ts",
+                "/ü.ts",
+                "//edge.example.net:70000/a.ts",
+            )
         var target = ""
         route("/a.ts") { respond(it, 302, ByteArray(0), "Location" to target) }
         for (refused in targets) {
@@ -150,6 +163,33 @@ class StreamProxyTest {
             opened.clear()
             assertEquals(refused, 502, proxy.fetch(request("/a.ts")).status)
             assertEquals(refused, 1, opened.size)
+        }
+    }
+
+    @Test
+    fun resolvesRedirectsAsRfc3986Does() {
+        val from = URI("https://cdn.example.com/hls/master.m3u8?t=1")
+        val resolved =
+            mapOf(
+                "?t=2" to "https://cdn.example.com/hls/master.m3u8?t=2",
+                "next.m3u8" to "https://cdn.example.com/hls/next.m3u8",
+                "../moved/a.m3u8" to "https://cdn.example.com/moved/a.m3u8",
+                "/a.m3u8" to "https://cdn.example.com/a.m3u8",
+                "//edge.example.net/a.m3u8" to "https://edge.example.net/a.m3u8",
+                "https://edge.example.net/a.m3u8" to "https://edge.example.net/a.m3u8",
+            )
+        for ((location, target) in resolved) assertEquals(location, URI(target), resolveRedirect(from, location))
+        assertNull(resolveRedirect(from, ""))
+        assertNull(resolveRedirect(from, "  "))
+    }
+
+    @Test
+    fun answers502ForA3xxThatIsNotARedirect() {
+        for (status in listOf(300, 304, 305)) {
+            route("/s$status.ts") { respond(it, status, ByteArray(0), "Location" to "https://edge.example.net/a.ts") }
+            opened.clear()
+            assertEquals(status.toString(), 502, proxy.fetch(request("/s$status.ts")).status)
+            assertEquals(1, opened.size)
         }
     }
 
@@ -170,6 +210,31 @@ class StreamProxyTest {
     fun refusesCompressedBodies() {
         route("/a.m3u8") { respond(it, 200, "x".toByteArray(), "Content-Encoding" to "gzip") }
         assertEquals(502, proxy.fetch(request("/a.m3u8")).status)
+    }
+
+    @Test
+    fun answers504WhenTheStatusDoesNotArriveInTime() {
+        FakeStreamHost().use { host ->
+            host.answer(FakeStreamHost.Answer.Respond(302, listOf("Location" to "/silent.ts")))
+            host.answer(FakeStreamHost.Answer.Silent)
+            val impatient = StreamProxy(responseTimeoutMs = 200, openConnection = host::connection)
+            assertEquals(504, impatient.fetch(request("/moved.ts")).status)
+            assertEquals(2, host.requests.size)
+        }
+    }
+
+    @Test
+    fun failsABodyThatStopsArriving() {
+        FakeStreamHost().use { host ->
+            val start = FakeStreamHost.Answer.Respond(200, listOf("Content-Length" to "100"), ByteArray(10), complete = false)
+            host.answer(start)
+            val response = StreamProxy(bodyIdleTimeoutMs = 200, openConnection = host::connection).fetch(request("/stalled.ts"))
+            assertEquals(200, response.status)
+            response.body.use { body ->
+                assertEquals(10, body.readNBytes(10).size)
+                assertThrows(IOException::class.java) { body.read() }
+            }
+        }
     }
 
     @Test

@@ -9,29 +9,20 @@
  *
  * Electron never aborts the `request.signal` `protocol.handle` gives, so a request is released
  * only by its own end, by the page cancelling the body (Electron cancels the response's stream),
- * or by a timeout: one for the host's answer to each request, one for a body that stops arriving.
+ * or by a timeout: one for the host's answer to each request, one for a body that stops arriving
+ * (`@stargazing/stream-proxy`'s rules). Chromium reports as redirects exactly the statuses the
+ * rules follow, with a `Location`; the proxy reads that header as the host wrote it, never the
+ * URL Chromium resolved from it.
  * The request is written apart from `net` (`openRequest`), so these rules run in unit tests.
  * @module
  */
 
 import { Readable } from 'node:stream';
+import { STREAM_PROXY_RULES } from '@stargazing/stream-proxy';
 import type { ClientRequestConstructorOptions, IncomingMessage, Session } from 'electron';
 import { NULL_BODY_STATUSES, type HostAnswer, type StreamFetch } from './stream-proxy.ts';
 
-/**
- * How long a host may take to answer each request (each hop of a redirect included) with its
- * status. DNS, the connection, TLS and a busy host's first byte fit well within it on a slow
- * connection, and a stalled host's connection is freed soon after the page gave up on it (hls.js
- * waits 10 s for a segment's first byte), before its retries use up the host's connections.
- */
-export const RESPONSE_TIMEOUT_MS = 15_000;
-
-/**
- * How long a body may receive nothing while the page reads it. A slow connection still brings a
- * segment's bytes every few seconds, so this long a silence means the host stalled. Time the page
- * spends not reading doesn't count.
- */
-export const BODY_IDLE_TIMEOUT_MS = 30_000;
+const { responseMs, bodyIdleMs } = STREAM_PROXY_RULES.timeouts;
 
 /** The statuses a `Response` can carry. */
 const MIN_STATUS = 200;
@@ -45,7 +36,12 @@ export interface HostRequest {
 	on(event: 'response', listener: (message: HostMessage) => void): unknown;
 	on(
 		event: 'redirect',
-		listener: (statusCode: number, method: string, redirectUrl: string) => void
+		listener: (
+			statusCode: number,
+			method: string,
+			redirectUrl: string,
+			responseHeaders: Readonly<Record<string, readonly string[]>>
+		) => void
 	): unknown;
 	on(event: 'error', listener: (error: Error) => void): unknown;
 	on(event: 'abort', listener: () => void): unknown;
@@ -85,9 +81,22 @@ function headersOf(message: HostMessage): Headers {
 }
 
 /**
+ * The `Location` a redirect's `headers` carry as the host sent it, when there is exactly one.
+ * Not the `redirectUrl` Electron reports: Chromium resolves it with its own parser, which repairs
+ * what the proxy's rules refuse (a space, a non-ASCII character, `https:host`).
+ */
+function locationOf(headers: Readonly<Record<string, readonly string[]>>): string | undefined {
+	const values = Object.entries(headers)
+		.filter(([name]) => name.toLowerCase() === 'location')
+		.flatMap(([, value]) => value);
+	return values.length === 1 ? values[0] : undefined;
+}
+
+/**
  * The body of `message` as a web stream, read only as fast as it is consumed. Errors when the
- * host sends nothing for {@link BODY_IDLE_TIMEOUT_MS} while the page reads, or when the message
- * closes before its end, and then aborts `request`; cancelling it aborts `request`.
+ * host sends nothing for the rules' body idle timeout while the page reads (time the page spends
+ * not reading doesn't count), or when the message closes before its end, and then aborts
+ * `request`; cancelling it aborts `request`.
  */
 function bodyOf(message: Readable, request: HostRequest): ReadableStream<Uint8Array> {
 	let finished = false;
@@ -112,7 +121,7 @@ function bodyOf(message: Readable, request: HostRequest): ReadableStream<Uint8Ar
 		stopWaiting();
 		idleTimer = setTimeout(() => {
 			fail(controller, new Error('the stream host sent nothing for too long'));
-		}, BODY_IDLE_TIMEOUT_MS);
+		}, bodyIdleMs);
 	};
 	return new ReadableStream<Uint8Array>({
 		start(controller) {
@@ -169,7 +178,7 @@ function responseOf(message: HostMessage, request: HostRequest): Response {
 /**
  * Creates the proxy's {@link StreamFetch}, asking hosts through `openRequest`: in the app,
  * `net.request` with {@link streamRequestOptions}. A host that sends neither a response nor a
- * redirect within {@link RESPONSE_TIMEOUT_MS} is answered `timeout`, its request aborted.
+ * redirect within the rules' response timeout is answered `timeout`, its request aborted.
  */
 export function createStreamFetch(openRequest: OpenHostRequest): StreamFetch {
 	return (url, headers) =>
@@ -178,7 +187,7 @@ export function createStreamFetch(openRequest: OpenHostRequest): StreamFetch {
 			const timer = setTimeout(() => {
 				resolve({ kind: 'timeout' });
 				request.abort();
-			}, RESPONSE_TIMEOUT_MS);
+			}, responseMs);
 			const answer = (value: HostAnswer): void => {
 				clearTimeout(timer);
 				resolve(value);
@@ -187,8 +196,10 @@ export function createStreamFetch(openRequest: OpenHostRequest): StreamFetch {
 				clearTimeout(timer);
 				reject(error);
 			};
-			request.on('redirect', (_status, _method, location) => {
-				answer({ kind: 'redirect', location });
+			request.on('redirect', (_status, _method, _redirectUrl, responseHeaders) => {
+				const location = locationOf(responseHeaders);
+				if (location === undefined) fail(new Error('a redirect without one Location'));
+				else answer({ kind: 'redirect', location });
 				// Not following the redirect cancels this request: its target is asked anew.
 				request.abort();
 			});

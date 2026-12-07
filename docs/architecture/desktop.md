@@ -31,21 +31,34 @@ Stream hosts serve files only to requests carrying telescope's playback headers
 (`PLAYBACK_HEADERS`, an `Origin` and `Referer`), which a page can't set. The player asks
 `app://stargazing/stream?url=<encodeURIComponent(https URL)>`, same-origin as on Android
 (`https://localhost/stream?url=…`), so the policy names no stream host, and the main process
-fetches the file (`stream-proxy.ts`):
+fetches the file (`stream-proxy.ts`). Its rules come from `@stargazing/stream-proxy`, which
+Android's proxy is held to as well, and its unit tests run every shared conformance case against
+it (`stream-proxy-conformance.test.ts`); see [the stream proxy's rules](stream-proxy.md).
 
 - `GET` only (405). The query holds `url` alone, once (400 otherwise): the page never chooses a
-  header. `url` is `https:`, without credentials, at most 8 KiB, on a dotted domain name: no IP
-  address (in any notation `URL` normalizes), no `localhost`.
+  header. `url` is `https:`, at most 8 KiB, written with URL characters only (no space, line
+  break, non-ASCII character or broken escape: a malformed URL is refused, never repaired), without
+  credentials or a fragment, on a public domain name (dotted labels of letters, digits and inner
+  hyphens, the last starting with a letter: no IP address in any notation, no `localhost`) and
+  an optional port from 1 to 65535.
 - Sent: telescope's playback headers, imported from `@stargazing/telescope` (so they can't
-  drift), and `Range` if the page sent one single byte range (`bytes=a-b`, `a-`, `-n`); nothing
-  else. Fetched with `net.request` on an in-memory session (no cookies, cache or storage),
+  drift), and `Range` if the page sent one single byte range, in order (`bytes=a-b` with
+  `a ≤ b`, `a-`, `-n`, at most 15 digits each), and `Accept-Encoding: identity` (Chromium adds
+  its own only when the request has none), so the body comes as stored and its length stays
+  true; nothing else. Fetched with `net.request` on an in-memory session (no cookies, cache or storage),
   `credentials: 'omit'` (`stream-host.ts`). Not `session.fetch`: it makes CORS-mode requests, so
   with telescope's `Origin` a host that sends no CORS headers fails, and its `redirect: 'manual'`
   rejects instead of returning the redirect. `net.request` makes a no-CORS request with exactly
   these headers and reports each redirect unfollowed.
-- Redirects are followed by the proxy (at most 5): each target is checked by the same URL rule,
+- Redirects are followed by the proxy (at most 5): each target (the `Location` header as the host
+  wrote it, from the headers of `net.request`'s `redirect` event, never the URL Chromium resolved
+  from it, which repairs what the rules refuse; a reference with a scheme as it is, any other
+  resolved against the file it came from) is checked by the same URL rule,
   then asked as a new request with the same headers (Chromium's own redirect would send
-  `Origin: null` to another origin). A refused one is a 502, as is a host that can't be reached.
+  `Origin: null` to another origin). A refused one is a 502, as is a host that can't be reached,
+  and an answer the page can't use: a status outside 200–299 and 400–599 (a `3xx` Chromium didn't
+  follow), or the whole file (`200`) in answer to a range, which the page would take for the
+  range.
 - Releasing requests: Electron never aborts the `request.signal` `protocol.handle` gives, so a
   page giving up reaches the host's request only through the body (Electron cancels the response
   stream, which aborts the request). Timeouts release the rest: a host that sends neither a status
@@ -54,8 +67,9 @@ fetches the file (`stream-proxy.ts`):
   hold the session's six connections to it for good.
 - The smoke test checks it end to end against a local HTTPS host that sends no CORS headers,
   through a redirect to another origin.
-- Answered: the host's status, `Content-Type`, `Content-Range`, `Accept-Ranges`, and
-  `Content-Length` when the body isn't decompressed on the way; the body streamed, never
+- Answered: the host's status, `Content-Type` (its media type and charset), `Content-Length`,
+  `Content-Range` and `Accept-Ranges`, each only when its value is valid; a body compressed
+  anyway is a 502; the body streamed, never
   buffered.
 - **Never a document.** A proxied file shown as a page would run on the app's origin: a
   navigation to `/stream` is refused (`navigation.ts`), and the request filter cancels any

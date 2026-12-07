@@ -1,8 +1,8 @@
 /*
  * The playback headers the stream proxy sends with every request to a stream host: telescope's
- * `PLAYBACK_HEADERS` (packages/telescope/src/stream-hosts.ts), which hosts require and a page
- * can't set. The app's unit test `android-playback-headers.test.ts` fails when the two differ, and
- * PlaybackHeadersTest checks each value passes the proxy's own URL rules.
+ * `PLAYBACK_HEADERS` (packages/telescope/src/playback-headers.json), which hosts require and a
+ * page can't set. PlaybackHeadersTest fails when the two differ, and checks each value passes the
+ * proxy's own URL rules.
  */
 package tv.stargazing.app.streams
 

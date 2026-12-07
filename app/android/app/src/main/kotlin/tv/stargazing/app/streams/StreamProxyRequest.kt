@@ -16,6 +16,21 @@ import java.net.URLDecoder
 /** The path, on the app's own origin, that the stream proxy answers. */
 const val STREAM_PROXY_PATH = "/stream"
 
+/** The only method the proxy accepts. */
+internal const val STREAM_PROXY_METHOD = "GET"
+
+/** The query's one parameter: the file's URL. */
+internal const val URL_PARAMETER = "url"
+
+/** The only request header the page may send. */
+internal const val RANGE_HEADER = "Range"
+
+/** The status of a request with another method. */
+internal const val METHOD_NOT_ALLOWED = 405
+
+/** The status of a request that breaks any other rule. */
+internal const val BAD_REQUEST = 400
+
 /** A request the proxy accepted, or the status it refuses it with. */
 sealed interface StreamProxyRequest {
     /** Fetch [url], sending exactly [headers] (beside the transport's own). */
@@ -25,8 +40,8 @@ sealed interface StreamProxyRequest {
     data class Refused(val status: Int) : StreamProxyRequest
 }
 
-private val SINGLE_BYTE_RANGE = Regex("bytes=(\\d{1,18})?-(\\d{1,18})?")
-private val QUERY_KEYS = setOf("url")
+/** One byte range; at most 15 digits a bound, so every bound is a safe integer on desktop too. */
+internal val SINGLE_BYTE_RANGE = Regex("bytes=([0-9]{1,15})?-([0-9]{1,15})?")
 
 /**
  * Checks a request to the proxy: its [method], its [rawQuery] (still percent-encoded, as the
@@ -41,26 +56,30 @@ fun parseStreamProxyRequest(
     rawQuery: String?,
     requestHeaders: Map<String, String>,
 ): StreamProxyRequest {
-    if (method != "GET") return StreamProxyRequest.Refused(405)
+    if (method != STREAM_PROXY_METHOD) return StreamProxyRequest.Refused(METHOD_NOT_ALLOWED)
     val parameters = parseQuery(rawQuery) ?: return badRequest
-    val url = parameters["url"]?.let(::parsePublicHttpsUrl) ?: return badRequest
+    val url = parameters[URL_PARAMETER]?.let(::parsePublicHttpsUrl) ?: return badRequest
     val headers = LinkedHashMap(PLAYBACK_HEADERS)
-    headerValue(requestHeaders, "Range")?.let {
-        headers["Range"] = it.takeIf(::isSingleByteRange) ?: return badRequest
+    // A field value's surrounding whitespace isn't part of it (RFC 9110, 5.5).
+    headerValue(requestHeaders, RANGE_HEADER)?.trim(' ', '\t')?.let {
+        headers[RANGE_HEADER] = it.takeIf(::isSingleByteRange) ?: return badRequest
     }
     return StreamProxyRequest.Accepted(url, headers)
 }
 
-private val badRequest = StreamProxyRequest.Refused(400)
+private val badRequest = StreamProxyRequest.Refused(BAD_REQUEST)
 
-/** The query's parameters, or `null` when one is unknown, repeated or badly encoded. */
+/**
+ * The query's parameters, or `null` when one is unknown, repeated or badly encoded. Empty pairs
+ * (`url=…&`) are skipped, as the page's own URLSearchParams does.
+ */
 private fun parseQuery(rawQuery: String?): Map<String, String>? {
     if (rawQuery.isNullOrEmpty() || rawQuery.length > 4 * MAX_URL_LENGTH) return null
     val parameters = mutableMapOf<String, String>()
-    for (pair in rawQuery.split('&')) {
+    for (pair in rawQuery.split('&').filter(String::isNotEmpty)) {
         val key = decode(pair.substringBefore('=')) ?: return null
         val value = decode(pair.substringAfter('=', "")) ?: return null
-        if (key !in QUERY_KEYS || parameters.put(key, value) != null) return null
+        if (key != URL_PARAMETER || parameters.put(key, value) != null) return null
     }
     return parameters
 }

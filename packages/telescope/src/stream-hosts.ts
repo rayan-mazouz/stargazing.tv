@@ -6,33 +6,32 @@
  * @module
  */
 import { describeUrl, getText, readBody } from './http.ts';
+import playbackHeaders from './playback-headers.json' with { type: 'json' };
 import { providerFailure, type ProviderResult } from './provider-failure.ts';
 import type { Result } from './result.ts';
 
 /**
  * Headers every request to a stream host must carry: some hosts (Light's)
  * only serve requests that appear to come from cinejoy.pk, and refuse other
- * origins. A page can't set them; see `StreamHostFetch`.
+ * origins. A page can't set them; see `StreamHostFetch`. They live in
+ * `playback-headers.json`, which Android's stream proxy tests read too.
  */
 export const PLAYBACK_HEADERS: Readonly<{ Origin: string; Referer: string }> = Object.freeze({
-	Origin: 'https://cinejoy.pk',
-	Referer: 'https://cinejoy.pk/'
+	Origin: playbackHeaders.Origin,
+	Referer: playbackHeaders.Referer
 });
 
 /**
  * The `fetch` the library uses for every request to a stream host. `init`
- * always carries `PLAYBACK_HEADERS`, plus `Range` when only part of a file is
- * needed. The global `fetch` fits; in a browser or WebView, which drop the
- * `Origin` and `Referer` headers, pass one that sends the request through a
- * proxy that sets them.
+ * carries `PLAYBACK_HEADERS` and nothing else: the library never sends
+ * `Range`, and reads only the part of a body it needs. The global `fetch`
+ * fits; in a browser or WebView, which drop the `Origin` and `Referer`
+ * headers, pass one that sends the request through a proxy that sets them.
  *
  * @example
  * // Route through the app's own same-origin proxy, which adds PLAYBACK_HEADERS itself.
- * const proxyFetch: StreamHostFetch = (url, { headers, signal }) =>
- *   fetch(`/stream?url=${encodeURIComponent(url)}`, {
- *     headers: headers["Range"] ? { Range: headers["Range"] } : {},
- *     signal,
- *   });
+ * const proxyFetch: StreamHostFetch = (url, { signal }) =>
+ *   fetch(`/stream?url=${encodeURIComponent(url)}`, { signal });
  */
 export type StreamHostFetch = (
 	url: string,
@@ -43,8 +42,7 @@ export type StreamHostFetch = (
 const MAX_PLAYLIST_BYTES = 4 * 1024 * 1024;
 
 /**
- * Fetches a file from a stream host with `PLAYBACK_HEADERS` (and `Range`
- * when `range` is given).
+ * Fetches a file from a stream host with `PLAYBACK_HEADERS`.
  *
  * Fails with "blocked" on 401, 403 or 404: the provider has just handed out
  * this URL, so those mean the host refused the request, not that the file is
@@ -54,12 +52,9 @@ const MAX_PLAYLIST_BYTES = 4 * 1024 * 1024;
 export async function fetchFromStreamHost(
 	fetch: StreamHostFetch,
 	url: string,
-	signal: AbortSignal,
-	range?: string
+	signal: AbortSignal
 ): Promise<ProviderResult<Response>> {
-	const headers =
-		range === undefined ? { ...PLAYBACK_HEADERS } : { ...PLAYBACK_HEADERS, Range: range };
-	const response = await fetch(url, { headers, signal });
+	const response = await fetch(url, { headers: { ...PLAYBACK_HEADERS }, signal });
 	if (response.ok) return { ok: true, value: response };
 	await response.body?.cancel().catch(() => undefined);
 	const status = String(response.status);

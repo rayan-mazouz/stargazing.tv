@@ -10,13 +10,15 @@ import { PLAYBACK_HEADERS } from '@stargazing/telescope';
 import { describe, expect, it, vi } from 'vitest';
 import {
 	type HostAnswer,
-	isAllowedStreamUrl,
 	parseStreamRequest,
 	proxyStream,
 	type StreamFetch
 } from './stream-proxy.ts';
 
 const PLAYLIST = 'https://cdn.example.com/hls/master.m3u8';
+
+/** The headers sent with every request: telescope's playback headers, and no compression. */
+const SENT_HEADERS = { ...PLAYBACK_HEADERS, 'Accept-Encoding': 'identity' };
 
 /** A request to the proxy with the query `query`. */
 function proxyRequest(query: Record<string, string>, init: RequestInit = {}): Request {
@@ -51,33 +53,6 @@ function redirectTo(location: string): HostAnswer {
 	return { kind: 'redirect', location };
 }
 
-describe('isAllowedStreamUrl', () => {
-	it.each([
-		'https://cdn.example.com/a.m3u8',
-		'https://a.b.example.co.uk:8443/path/seg-1.ts?token=x#y',
-		'https://cdn.example.com./a.m3u8'
-	])('allows %s', (url) => {
-		expect(isAllowedStreamUrl(url)).toBe(true);
-	});
-
-	it.each([
-		['http://cdn.example.com/a.m3u8', 'plain HTTP'],
-		['ftp://cdn.example.com/a', 'another scheme'],
-		['https://127.0.0.1/a', 'an IPv4 address'],
-		['https://0x7f.0.0.1/a', 'an IPv4 address in hexadecimal'],
-		['https://2130706433/a', 'an IPv4 address as one number'],
-		['https://[::1]/a', 'an IPv6 address'],
-		['https://localhost/a', 'localhost'],
-		['https://stream.localhost/a', 'a localhost subdomain'],
-		['https://intranet/a', 'a single-label host'],
-		['https://user:secret@cdn.example.com/a', 'credentials'],
-		['not a url', 'no URL at all'],
-		[`https://cdn.example.com/${'a'.repeat(8200)}`, 'an overlong URL']
-	])('refuses %s (%s)', (url) => {
-		expect(isAllowedStreamUrl(url)).toBe(false);
-	});
-});
-
 describe('parseStreamRequest', () => {
 	it("accepts a file and a range, with telescope's playback headers", () => {
 		const request = proxyRequest({ url: PLAYLIST }, { headers: { range: 'bytes=100-199' } });
@@ -86,7 +61,7 @@ describe('parseStreamRequest', () => {
 			ok: true,
 			value: {
 				url: new URL(PLAYLIST),
-				headers: { ...PLAYBACK_HEADERS, Range: 'bytes=100-199' }
+				headers: { ...SENT_HEADERS, Range: 'bytes=100-199' }
 			}
 		});
 	});
@@ -95,7 +70,7 @@ describe('parseStreamRequest', () => {
 		const result = parseStreamRequest(proxyRequest({ url: PLAYLIST }));
 		expect(result).toEqual({
 			ok: true,
-			value: { url: new URL(PLAYLIST), headers: { ...PLAYBACK_HEADERS } }
+			value: { url: new URL(PLAYLIST), headers: SENT_HEADERS }
 		});
 	});
 
@@ -134,21 +109,30 @@ describe('parseStreamRequest', () => {
 		}
 	});
 
-	it.each(['bytes=0-', 'bytes=0-499', 'bytes=-500'])('accepts the range %s', (range) => {
-		const result = parseStreamRequest(proxyRequest({ url: PLAYLIST }, { headers: { range } }));
-		expect(result.ok && result.value.headers['Range']).toBe(range);
-	});
-
-	it.each(['bytes=0-1,5-9', 'items=0-1', 'bytes=a-b', 'bytes=--1'])(
-		'refuses the range %j',
+	it.each(['bytes=0-', 'bytes=0-499', 'bytes=-500', 'bytes=7-7', 'bytes=999999999999999-'])(
+		'accepts the range %s',
 		(range) => {
-			const request = proxyRequest({ url: PLAYLIST }, { headers: { range } });
-			expect(parseStreamRequest(request)).toEqual({
-				ok: false,
-				error: { reason: 'header', status: 400 }
-			});
+			const result = parseStreamRequest(proxyRequest({ url: PLAYLIST }, { headers: { range } }));
+			expect(result.ok && result.value.headers['Range']).toBe(range);
 		}
 	);
+
+	it.each([
+		'bytes=0-1,5-9',
+		'items=0-1',
+		'bytes=a-b',
+		'bytes=--1',
+		'bytes=-',
+		'bytes=10-5',
+		'bytes=1000000000000000-',
+		'Bytes=0-1'
+	])('refuses the range %j', (range) => {
+		const request = proxyRequest({ url: PLAYLIST }, { headers: { range } });
+		expect(parseStreamRequest(request)).toEqual({
+			ok: false,
+			error: { reason: 'header', status: 400 }
+		});
+	});
 });
 
 describe('proxyStream', () => {
@@ -167,9 +151,14 @@ describe('proxyStream', () => {
 		);
 		await proxyStream(request, host.fetchStream);
 		expect(host.calls).toEqual([
-			{ url: PLAYLIST, headers: { ...PLAYBACK_HEADERS, Range: 'bytes=0-' } }
+			{ url: PLAYLIST, headers: { ...SENT_HEADERS, Range: 'bytes=0-' } }
 		]);
-		expect(Object.keys(host.calls[0]?.headers ?? {})).toEqual(['Origin', 'Referer', 'Range']);
+		expect(Object.keys(host.calls[0]?.headers ?? {})).toEqual([
+			'Origin',
+			'Referer',
+			'Accept-Encoding',
+			'Range'
+		]);
 	});
 
 	it('never contacts the host for a refused request', async () => {
@@ -210,20 +199,51 @@ describe('proxyStream', () => {
 		expect(await response.text()).toBe('0123456789');
 	});
 
-	it('drops Content-Length when the body arrives decompressed', async () => {
+	it('passes back the media type and charset of Content-Type, normalized', async () => {
+		const host = fakeHost(
+			() => new Response('x', { headers: { 'content-type': 'Video/MP2T; Charset="binary"; x=1' } })
+		);
+		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+		expect(response.headers.get('content-type')).toBe('video/mp2t; charset=binary');
+	});
+
+	it('drops invalid header values', async () => {
 		const host = fakeHost(
 			() =>
-				new Response('#EXTM3U', {
+				new Response('x', {
+					status: 206,
 					headers: {
-						'content-type': 'application/vnd.apple.mpegurl',
-						'content-length': '3',
-						'content-encoding': 'gzip'
+						'content-type': 'not a type',
+						'content-length': '-1',
+						'content-range': 'items 1-2/3',
+						'accept-ranges': 'pages'
 					}
 				})
 		);
 		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
-		expect(response.headers.get('content-length')).toBeNull();
-		expect(response.headers.get('content-type')).toBe('application/vnd.apple.mpegurl');
+		expect([...response.headers.keys()]).toEqual([]);
+	});
+
+	it('drops an invalid charset, keeping the media type', async () => {
+		const host = fakeHost(
+			() => new Response('x', { headers: { 'content-type': 'text/plain; charset=a b' } })
+		);
+		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+		expect(response.headers.get('content-type')).toBe('text/plain');
+	});
+
+	it.each(['gzip', 'br'])('answers 502 for a body encoded with %s', async (encoding) => {
+		const host = fakeHost(
+			() => new Response('x', { headers: { 'content-encoding': encoding, 'content-length': '1' } })
+		);
+		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+		expect(response.status).toBe(502);
+	});
+
+	it('passes back a body whose encoding is identity', async () => {
+		const host = fakeHost(() => new Response('x', { headers: { 'content-encoding': 'Identity' } }));
+		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+		expect(response.status).toBe(200);
 	});
 
 	it('streams the body through without reading it', async () => {
@@ -241,11 +261,36 @@ describe('proxyStream', () => {
 
 	it('answers a body-less status without a body', async () => {
 		const host = fakeHost(
-			() => new Response(null, { status: 304, headers: { 'content-type': 'video/mp2t' } })
+			() => new Response(null, { status: 204, headers: { 'content-type': 'video/mp2t' } })
 		);
 		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
-		expect(response.status).toBe(304);
+		expect(response.status).toBe(204);
 		expect(response.body).toBeNull();
+	});
+
+	it.each([300, 304, 305])(
+		'answers 502 for the status %i, which the page has no use for',
+		async (status) => {
+			const host = fakeHost(() => new Response(null, { status }));
+			const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+			expect(response.status).toBe(502);
+		}
+	);
+
+	it('answers 502 for the whole file in answer to a range, and cancels its body', async () => {
+		const cancel = vi.fn<() => void>();
+		const host = fakeHost(() => new Response(new ReadableStream({ cancel })));
+		const request = proxyRequest({ url: PLAYLIST }, { headers: { range: 'bytes=10-19' } });
+		const response = await proxyStream(request, host.fetchStream);
+		expect(response.status).toBe(502);
+		expect(cancel).toHaveBeenCalledOnce();
+	});
+
+	it('passes back a partial answer to a range', async () => {
+		const host = fakeHost(() => new Response('x', { status: 206 }));
+		const request = proxyRequest({ url: PLAYLIST }, { headers: { range: 'bytes=10-10' } });
+		const response = await proxyStream(request, host.fetchStream);
+		expect(response.status).toBe(206);
 	});
 
 	it('answers 502 when the host is unreachable', async () => {
@@ -257,16 +302,16 @@ describe('proxyStream', () => {
 	it('follows a redirect to an allowed URL, with the same headers', async () => {
 		const answers = [
 			redirectTo('https://media.example.net/moved/master.m3u8'),
-			new Response('#EXTM3U')
+			new Response('#EXTM3U', { status: 206 })
 		];
 		const host = fakeHost(() => answers.shift() ?? new Response(null, { status: 500 }));
 		const response = await proxyStream(
 			proxyRequest({ url: PLAYLIST }, { headers: { range: 'bytes=0-' } }),
 			host.fetchStream
 		);
-		expect(response.status).toBe(200);
+		expect(response.status).toBe(206);
 		expect(await response.text()).toBe('#EXTM3U');
-		const headers = { ...PLAYBACK_HEADERS, Range: 'bytes=0-' };
+		const headers = { ...SENT_HEADERS, Range: 'bytes=0-' };
 		expect(host.calls).toEqual([
 			{ url: PLAYLIST, headers },
 			{ url: 'https://media.example.net/moved/master.m3u8', headers }
@@ -289,11 +334,22 @@ describe('proxyStream', () => {
 		expect(response.status).toBe(502);
 	});
 
+	it('resolves a query-only redirect against the file it came from', async () => {
+		const answers = [redirectTo('?token=2'), new Response('#EXTM3U')];
+		const host = fakeHost(() => answers.shift() ?? new Response(null, { status: 500 }));
+		await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+		expect(host.calls.map(({ url }) => url)).toEqual([PLAYLIST, `${PLAYLIST}?token=2`]);
+	});
+
 	it.each([
 		['http://cdn.example.com/a.m3u8', 'plain HTTP'],
 		['https://192.168.1.1/a.m3u8', 'an IP address'],
-		['https://localhost/a.m3u8', 'localhost']
-	])('refuses a redirect to %s (%s) with 502', async (location) => {
+		['https://localhost/a.m3u8', 'localhost'],
+		['', 'nowhere'],
+		['https:a.m3u8', 'a scheme without an authority'],
+		['/a b.m3u8', 'a space'],
+		['//cdn.example.com:70000/a.m3u8', 'an invalid port']
+	])('refuses a redirect to %j (%s) with 502', async (location) => {
 		const host = fakeHost(() => redirectTo(location));
 		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
 		expect(response.status).toBe(502);

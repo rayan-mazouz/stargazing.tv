@@ -22,6 +22,13 @@ class StreamProxyRequestTest {
     }
 
     @Test
+    fun skipsEmptyQueryPairs() {
+        for (query in listOf("url=$stream&", "&url=$stream", "&&url=$stream&&")) {
+            assertEquals(query, URI("https://cdn.example.com/hls/index.m3u8?t=1"), accepted(query).url)
+        }
+    }
+
+    @Test
     fun forwardsASingleByteRangeAndDropsEveryOtherHeader() {
         val headers =
             mapOf(
@@ -38,9 +45,14 @@ class StreamProxyRequestTest {
 
     @Test
     fun acceptsTheThreeFormsOfAByteRange() {
-        for (range in listOf("bytes=0-499", "bytes=500-", "bytes=-500", "bytes=7-7")) {
+        for (range in listOf("bytes=0-499", "bytes=500-", "bytes=-500", "bytes=7-7", "bytes=999999999999999-")) {
             assertEquals(range, accepted("url=$stream", mapOf("Range" to range)).headers["Range"])
         }
+    }
+
+    @Test
+    fun forwardsARangeWithoutItsSurroundingWhitespace() {
+        assertEquals("bytes=0-9", accepted("url=$stream", mapOf("Range" to " bytes=0-9\t")).headers["Range"])
     }
 
     @Test
@@ -56,6 +68,7 @@ class StreamProxyRequestTest {
             listOf(
                 null,
                 "",
+                "&",
                 "url=",
                 "origin=https%3A%2F%2Fcinejoy.pk",
                 "url=$stream&url=$stream",
@@ -77,7 +90,18 @@ class StreamProxyRequestTest {
 
     @Test
     fun refusesInvalidRanges() {
-        val refused = listOf("bytes=", "bytes=-", "bytes=10-5", "bytes=0-1,5-9", "items=0-1", "bytes=a-b", "bytes=0-1\r\nX: 1")
+        val refused =
+            listOf(
+                "bytes=",
+                "bytes=-",
+                "bytes=10-5",
+                "bytes=0-1,5-9",
+                "items=0-1",
+                "bytes=a-b",
+                "bytes=0-1\r\nX: 1",
+                "bytes=1000000000000000-",
+                "bytes=-1000000000000000",
+            )
         for (range in refused) {
             assertEquals(range, StreamProxyRequest.Refused(400), parseStreamProxyRequest("GET", "url=$stream", mapOf("Range" to range)))
         }

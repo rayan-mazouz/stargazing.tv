@@ -17,11 +17,11 @@ import java.net.CookieHandler
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
-import tv.stargazing.app.streams.CONNECT_TIMEOUT_MS
+import tv.stargazing.app.streams.RESPONSE_TIMEOUT_MS
 import tv.stargazing.app.streams.DisconnectingInputStream
 import tv.stargazing.app.streams.MAX_REDIRECTS
 import tv.stargazing.app.streams.ProxyResponse
-import tv.stargazing.app.streams.READ_TIMEOUT_MS
+import tv.stargazing.app.streams.BODY_IDLE_TIMEOUT_MS
 import tv.stargazing.app.streams.parseContentType
 import tv.stargazing.app.streams.reasonPhrase
 
@@ -112,8 +112,8 @@ class TrailerPlayerRequests(
         return try {
             connection.instanceFollowRedirects = false
             connection.useCaches = false
-            connection.connectTimeout = CONNECT_TIMEOUT_MS
-            connection.readTimeout = READ_TIMEOUT_MS
+            connection.connectTimeout = RESPONSE_TIMEOUT_MS
+            connection.readTimeout = BODY_IDLE_TIMEOUT_MS
             connection.requestMethod = "GET"
             // The body is relayed as it arrives, so it must arrive uncompressed.
             connection.setRequestProperty("Accept-Encoding", "identity")

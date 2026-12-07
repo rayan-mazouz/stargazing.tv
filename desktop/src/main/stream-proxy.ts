@@ -5,53 +5,54 @@
  * same-origin URL instead, and the main process fetches the file natively with those headers,
  * so the content security policy allows no stream host.
  *
- * The rules (`AGENTS.md`, Streams): only `GET`, with an optional single `Range`; the query holds
- * `url` alone, an `https:` URL whose host is a domain name, never an IP address; the page never
- * chooses a header: the proxy sends telescope's playback headers and the range, nothing else;
- * no cookies or credentials; the body streamed through, never buffered; and only the status,
- * `Content-Type`, `Content-Length`, `Content-Range` and `Accept-Ranges` passed back. Redirects
- * are followed here, each target checked by the same rules and asked with the same headers. A host
- * that doesn't answer in time is a `504`.
+ * The rules (`AGENTS.md`, Streams), read from `@stargazing/stream-proxy`, which Android's proxy is
+ * held to as well: only `GET`, with an optional single `Range`; the query holds `url` alone, an
+ * `https:` URL whose host is a public domain name, never an IP address, written with URL
+ * characters only (no repair of a malformed one); the page never chooses a header: the proxy
+ * sends telescope's playback headers, the range and `Accept-Encoding: identity`, nothing else,
+ * and refuses a compressed body; no cookies or credentials; the body streamed through, never
+ * buffered; and only the status, `Content-Type`, `Content-Length`, `Content-Range` and
+ * `Accept-Ranges` passed back, each only when its value is valid. Redirects are followed here,
+ * each target checked by the same rules and asked with the same headers. A host that doesn't
+ * answer in time is a `504`.
  * @module
  */
 
+import { STREAM_PROXY_RULES as RULES, wholeMatch } from '@stargazing/stream-proxy';
+import { isAllowedStreamUrl } from '@stargazing/stream-proxy/stream-url';
 import { PLAYBACK_HEADERS } from '@stargazing/telescope';
 
 /** The path of the proxy under the app's origin. */
-export const STREAM_PROXY_PATH = '/stream';
-
-/** The longest URL accepted: stream URLs are long, but never this long. */
-const MAX_URL_LENGTH = 8192;
-
-/** How many redirects a request may follow before it fails. */
-const MAX_REDIRECTS = 5;
-
-/** The response headers passed back to the page. */
-const PASSED_HEADERS = ['content-type', 'content-range', 'accept-ranges'] as const;
+export const STREAM_PROXY_PATH = RULES.path;
 
 /** Statuses whose response has no body (the `Response` constructor refuses one). */
 export const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
 
-/** Statuses that redirect to their `Location`. */
-const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
-
-/** A single byte range: `bytes=start-`, `bytes=start-end` or `bytes=-suffix`. */
-const RANGE_PATTERN = /^bytes=(?:\d{1,15}-\d{0,15}|-\d{1,15})$/;
+const URL_CHARACTERS = wholeMatch(RULES.url.characters);
+const SCHEME = wholeMatch(RULES.url.scheme);
+const RANGE = wholeMatch(RULES.range.pattern);
+const MEDIA_TYPE = wholeMatch(RULES.contentType.mediaType);
+const CHARSET = wholeMatch(RULES.contentType.charset);
+const PASSED_HEADERS: ReadonlyMap<string, RegExp> = new Map(
+	Object.entries(RULES.passedHeaders).map(([name, pattern]) => [name, wholeMatch(pattern)])
+);
 
 /** A request the proxy accepted: the file to fetch and the headers to send for it. */
 export interface StreamRequest {
 	/** The file's URL. */
 	readonly url: URL;
-	/** The headers sent to the stream host: telescope's playback headers and the range, if any. */
+	/**
+	 * The headers sent to the stream host: telescope's playback headers, `Accept-Encoding`, and the
+	 * range, if any.
+	 */
 	readonly headers: Readonly<Record<string, string>>;
 }
 
 /** Why a request was refused, with the status it is answered with. */
-export type StreamRequestRefusal =
-	| { readonly reason: 'method'; readonly status: 405 }
-	| { readonly reason: 'parameters'; readonly status: 400 }
-	| { readonly reason: 'url'; readonly status: 400 }
-	| { readonly reason: 'header'; readonly status: 400 };
+export interface StreamRequestRefusal {
+	readonly reason: 'method' | 'parameters' | 'url' | 'header';
+	readonly status: number;
+}
 
 /** The result of {@link parseStreamRequest}. */
 export type StreamRequestResult =
@@ -64,7 +65,11 @@ export type StreamRequestResult =
  */
 export type HostAnswer =
 	| { readonly kind: 'response'; readonly response: Response }
-	| { readonly kind: 'redirect'; readonly location: string }
+	| {
+			readonly kind: 'redirect';
+			/** The `Location` header, as the host wrote it. */
+			readonly location: string;
+	  }
 	| { readonly kind: 'timeout' };
 
 /**
@@ -79,26 +84,25 @@ export type StreamFetch = (
 	headers: Readonly<Record<string, string>>
 ) => Promise<HostAnswer>;
 
-/** Whether `hostname` (as `URL` normalized it) is an IP address: IPv4 or a bracketed IPv6. */
-function isIpAddress(hostname: string): boolean {
-	return hostname.startsWith('[') || /^\d+\.\d+\.\d+\.\d+$/.test(hostname);
+/**
+ * The target of a redirect to `location` from `from`, or `undefined` when it breaks the rules: a
+ * reference with a scheme stands on its own, any other is resolved against `from`.
+ */
+function redirectTarget(location: string, from: URL): URL | undefined {
+	if (location === '' || !URL_CHARACTERS.test(location)) return undefined;
+	if (!SCHEME.test(location) && !URL.canParse(location, from)) return undefined;
+	const target = SCHEME.test(location) ? location : new URL(location, from).href;
+	return isAllowedStreamUrl(target) ? new URL(target) : undefined;
 }
 
 /**
- * Whether `text` is a URL the proxy may contact: `https:`, no credentials, and a host that is a
- * public-looking domain name (dotted, not an IP address, not `localhost`).
- *
- * @example
- * isAllowedStreamUrl('https://cdn.example.com/a.m3u8'); // true
- * isAllowedStreamUrl('https://127.0.0.1/a.m3u8'); // false
+ * Whether `value` is one byte range, in order: `bytes=0-499`, `bytes=500-` or `bytes=-500`. At
+ * most 15 digits each, so every bound is a safe integer.
  */
-export function isAllowedStreamUrl(text: string): boolean {
-	if (text.length > MAX_URL_LENGTH || !URL.canParse(text)) return false;
-	const url = new URL(text);
-	if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') return false;
-	const hostname = url.hostname.replace(/\.$/, '');
-	if (isIpAddress(hostname) || !hostname.includes('.')) return false;
-	return hostname !== 'localhost' && !hostname.endsWith('.localhost');
+function isSingleByteRange(value: string): boolean {
+	const [, start, end] = RANGE.exec(value) ?? [];
+	if (start === undefined) return end !== undefined;
+	return end === undefined || Number(start) <= Number(end);
 }
 
 /** Refuses with `reason`. */
@@ -111,40 +115,71 @@ function refuse(error: StreamRequestRefusal): StreamRequestResult {
  * to send. Every refusal names its reason and the status to answer with.
  */
 export function parseStreamRequest(request: Request): StreamRequestResult {
-	if (request.method !== 'GET') return refuse({ reason: 'method', status: 405 });
+	const { methodNotAllowed, badRequest } = RULES.statuses;
+	if (request.method !== RULES.method)
+		return refuse({ reason: 'method', status: methodNotAllowed });
 	const parameters = [...new URL(request.url).searchParams];
 	const [parameter] = parameters;
-	if (parameters.length !== 1 || parameter?.[0] !== 'url') {
-		return refuse({ reason: 'parameters', status: 400 });
+	if (parameters.length !== 1 || parameter?.[0] !== RULES.queryParameter) {
+		return refuse({ reason: 'parameters', status: badRequest });
 	}
 	const url = parameter[1];
-	if (!isAllowedStreamUrl(url)) return refuse({ reason: 'url', status: 400 });
+	if (!isAllowedStreamUrl(url)) return refuse({ reason: 'url', status: badRequest });
 
-	const headers: Record<string, string> = { ...PLAYBACK_HEADERS };
-	const range = request.headers.get('range');
+	const headers: Record<string, string> = {
+		...PLAYBACK_HEADERS,
+		'Accept-Encoding': RULES.encoding
+	};
+	const range = request.headers.get(RULES.range.header);
 	if (range !== null) {
-		if (!RANGE_PATTERN.test(range)) return refuse({ reason: 'header', status: 400 });
-		headers['Range'] = range;
+		if (!isSingleByteRange(range)) return refuse({ reason: 'header', status: badRequest });
+		headers[RULES.range.header] = range;
 	}
 	return { ok: true, value: { url: new URL(url), headers } };
 }
 
 /**
- * The headers passed back to the page. `Content-Length` only when the body arrives as the host
- * sent it: a body the network stack decompressed is longer than the length announced.
+ * The `Content-Type` passed back for the host's `value`: its media type, lowercased, and its
+ * charset, if valid; `undefined` when the media type isn't.
+ *
+ * @example
+ * contentType('Video/MP2T; charset="binary"'); // 'video/mp2t; charset=binary'
  */
+function contentType(value: string): string | undefined {
+	const [first = '', ...parameters] = value.split(';').map((part) => part.trim());
+	const mediaType = first.toLowerCase();
+	if (!MEDIA_TYPE.test(mediaType)) return undefined;
+	const parameter = parameters.find((part) => part.toLowerCase().startsWith('charset='));
+	const charset = parameter?.slice('charset='.length).replace(/^"+|"+$/g, '');
+	return charset !== undefined && CHARSET.test(charset)
+		? `${mediaType}; charset=${charset}`
+		: mediaType;
+}
+
+/** The headers passed back to the page, each only when its value is valid. */
 function passedHeaders(upstream: Headers): Headers {
 	const headers = new Headers();
-	for (const name of PASSED_HEADERS) {
+	const type = contentType(upstream.get('content-type') ?? '');
+	if (type !== undefined) headers.set('content-type', type);
+	for (const [name, pattern] of PASSED_HEADERS) {
 		const value = upstream.get(name);
-		if (value !== null) headers.set(name, value);
-	}
-	const encoding = upstream.get('content-encoding');
-	const length = upstream.get('content-length');
-	if (length !== null && (encoding === null || encoding === 'identity')) {
-		headers.set('content-length', length);
+		if (value !== null && pattern.test(value)) headers.set(name, value);
 	}
 	return headers;
+}
+
+/**
+ * Whether the page can use `answer`: a success or an error, never a redirect left unfollowed (a
+ * `3xx` the network stack didn't treat as a redirect has no usable `Location`), never the whole
+ * file (`200`) in answer to a range, which the page would take for the range, and never a body
+ * encoded despite the encoding asked.
+ */
+function isUsableAnswer(answer: Response, ranged: boolean): boolean {
+	const { status } = answer;
+	const encoding = answer.headers.get('content-encoding');
+	if (encoding !== null && encoding.toLowerCase() !== RULES.encoding) return false;
+	if (ranged && status === 200) return false;
+	return RULES.relayedStatuses.some(({ min, max }) => status >= min && status <= max);
 }
 
 /** An empty response with `status`. */
@@ -153,33 +188,29 @@ function emptyResponse(status: number): Response {
 }
 
 /**
- * Fetches `request` (already accepted) from its stream host, following up to
- * {@link MAX_REDIRECTS} redirects whose targets pass {@link isAllowedStreamUrl}, each asked anew
- * with the same headers. Answers `502` when a redirect is refused, or there are too many, and
- * `504` when a host doesn't answer in time.
+ * Fetches `request` (already accepted) from its stream host, following up to the rules' number
+ * of redirects whose targets pass {@link isAllowedStreamUrl}, each asked anew with the same
+ * headers. Answers `502` when a redirect is refused, or there are too many, and `504` when a host
+ * doesn't answer in time.
  */
 async function fetchFromHost(request: StreamRequest, fetchStream: StreamFetch): Promise<Response> {
+	const { badGateway, gatewayTimeout } = RULES.statuses;
 	let url = request.url;
-	for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+	for (let redirects = 0; redirects <= RULES.redirects.max; redirects++) {
 		const answer = await fetchStream(url, request.headers);
-		if (answer.kind === 'timeout') return emptyResponse(504);
-		if (answer.kind === 'response') {
-			if (!REDIRECT_STATUSES.has(answer.response.status)) return answer.response;
-			// A redirect status the network stack didn't treat as one: no usable `Location`.
-			await answer.response.body?.cancel();
-			return emptyResponse(502);
-		}
-		if (!URL.canParse(answer.location, url)) return emptyResponse(502);
-		const target = new URL(answer.location, url);
-		if (!isAllowedStreamUrl(target.href)) return emptyResponse(502);
+		if (answer.kind === 'timeout') return emptyResponse(gatewayTimeout);
+		if (answer.kind === 'response') return answer.response;
+		const target = redirectTarget(answer.location, url);
+		if (target === undefined) return emptyResponse(badGateway);
 		url = target;
 	}
-	return emptyResponse(502);
+	return emptyResponse(badGateway);
 }
 
 /**
  * Answers a request to the proxy: refuses it with its status if it breaks a rule, otherwise
- * fetches the file and streams it back with the allowed headers only.
+ * fetches the file and streams it back with the allowed headers only, or answers `502` when the
+ * host's answer is one the page can't use.
  */
 export async function proxyStream(request: Request, fetchStream: StreamFetch): Promise<Response> {
 	const parsed = parseStreamRequest(request);
@@ -189,7 +220,11 @@ export async function proxyStream(request: Request, fetchStream: StreamFetch): P
 		upstream = await fetchFromHost(parsed.value, fetchStream);
 	} catch {
 		// The host is unreachable: nobody reads the details.
-		return emptyResponse(502);
+		return emptyResponse(RULES.statuses.badGateway);
+	}
+	if (!isUsableAnswer(upstream, RULES.range.header in parsed.value.headers)) {
+		await upstream.body?.cancel();
+		return emptyResponse(RULES.statuses.badGateway);
 	}
 	const headers = passedHeaders(upstream.headers);
 	if (NULL_BODY_STATUSES.has(upstream.status)) {

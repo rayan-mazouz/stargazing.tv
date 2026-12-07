@@ -1,6 +1,7 @@
 /*
  * The stream proxy's fetching: sends an accepted request (see StreamProxyRequest.kt) to the
- * stream host and relays the answer to the WebView without buffering it. It follows redirects
+ * stream host and relays the answer to the WebView without buffering it, or `504` when the host
+ * doesn't answer in time. It follows redirects
  * itself so each target passes the same rules, never sends cookies, asks for the body as it is
  * stored (no transparent decompression, so Content-Length stays true), and passes through only
  * the status, Content-Type, Content-Length, Content-Range and Accept-Ranges. Plain JVM code: the
@@ -14,17 +15,62 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.CookieHandler
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URL
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Redirects followed for one request before giving up with `502`. */
 const val MAX_REDIRECTS = 5
 
-/** How long to wait for a stream host to accept the connection, in milliseconds. */
-const val CONNECT_TIMEOUT_MS = 15_000
+/**
+ * The statuses that redirect to their Location. Any other `3xx` (`300`, `304`) isn't one the page
+ * can use: it gets `502`, as the WebView can't relay it.
+ */
+internal val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
 
-/** How long to wait for the next bytes of an answer, in milliseconds. */
-const val READ_TIMEOUT_MS = 30_000
+/** The encoding asked of hosts: the body as stored. A body encoded otherwise gets `502`. */
+internal const val ENCODING = "identity"
+
+/** The status of a host that can't be reached, or answers what the page can't use. */
+internal const val BAD_GATEWAY = 502
+
+/** The status of a host whose status doesn't arrive in time. */
+internal const val GATEWAY_TIMEOUT = 504
+
+/**
+ * How long a host may take to answer each request (each redirect's included) with its status, in
+ * milliseconds: DNS, the connection, TLS and the first byte together. Past it, `504`.
+ */
+const val RESPONSE_TIMEOUT_MS = 15_000
+
+/**
+ * How long a body may receive nothing, in milliseconds. Past it, reading the body fails and the
+ * WebView fails the request.
+ */
+const val BODY_IDLE_TIMEOUT_MS = 30_000
+
+/**
+ * Ends requests whose status doesn't arrive in time: a connection's own timeouts bound the
+ * connection and each read, never the whole wait. One daemon thread for every request.
+ */
+private val deadlines =
+    ScheduledThreadPoolExecutor(1) { task -> Thread(task, "stream-proxy-deadlines").apply { isDaemon = true } }
+        .apply { removeOnCancelPolicy = true }
+
+/** How a host answered one request. */
+private sealed interface HostAnswer {
+    /** The host answered [status]; the body is still to read from [connection]. */
+    class Status(val connection: HttpURLConnection, val status: Int) : HostAnswer
+
+    /** The host can't be reached. */
+    data object Unreachable : HostAnswer
+
+    /** The host's status didn't arrive in time. */
+    data object TimedOut : HostAnswer
+}
 
 /** What the proxy answers the WebView: a status, the headers it may pass through, and a body. */
 class ProxyResponse(
@@ -42,53 +88,76 @@ class ProxyResponse(
 
 /**
  * Fetches accepted requests. [openConnection] opens a connection to a URL; tests replace it to
- * reach a local server.
+ * reach a local server, and shorten the timeouts.
  */
 class StreamProxy(
+    private val responseTimeoutMs: Int = RESPONSE_TIMEOUT_MS,
+    private val bodyIdleTimeoutMs: Int = BODY_IDLE_TIMEOUT_MS,
     private val openConnection: (URL) -> HttpURLConnection? = { it.openConnection() as? HttpURLConnection },
 ) {
     /**
      * Fetches [request] and returns the host's answer, or `502` when the host can't be reached,
      * redirects too often or somewhere the rules refuse, or answers in a way the page can't use (see
-     * [relay]). Refuses with `500`, without connecting, if
-     * a default [CookieHandler] is installed, since the connection would send its cookies.
-     * Blocks until the host's headers arrive: call it off the main thread.
+     * [relay]), and `504` when a host's status doesn't arrive in time. Refuses with `500`, without
+     * connecting, if a default [CookieHandler] is installed, since the connection would send its
+     * cookies. Blocks until the host's headers arrive: call it off the main thread.
      */
     fun fetch(request: StreamProxyRequest.Accepted): ProxyResponse {
         if (CookieHandler.getDefault() != null) return emptyResponse(500)
         var url = request.url
         repeat(MAX_REDIRECTS + 1) {
-            val connection = connect(url, request.headers) ?: return emptyResponse(502)
-            val status = connection.responseCode
-            if (status !in 300..399) return relay(connection, status, ranged = "Range" in request.headers)
+            val (connection, status) =
+                when (val answer = connect(url, request.headers)) {
+                    is HostAnswer.Status -> answer.connection to answer.status
+                    HostAnswer.Unreachable -> return emptyResponse(BAD_GATEWAY)
+                    HostAnswer.TimedOut -> return emptyResponse(GATEWAY_TIMEOUT)
+                }
+            if (status !in REDIRECT_STATUSES) return relay(connection, status, ranged = RANGE_HEADER in request.headers)
             val location = connection.getHeaderField("Location")
             connection.disconnect()
-            url = location?.let { resolveRedirect(url, it) } ?: return emptyResponse(502)
+            url = location?.let { resolveRedirect(url, it) } ?: return emptyResponse(BAD_GATEWAY)
         }
-        return emptyResponse(502)
+        return emptyResponse(BAD_GATEWAY)
     }
 
-    /** Opens [url] with [headers] and waits for the status, or returns `null` on a network failure. */
-    private fun connect(url: URI, headers: Map<String, String>): HttpURLConnection? {
+    /**
+     * Opens [url] with [headers] and waits for the status, at most [responseTimeoutMs] in all;
+     * past it, the deadline disconnects the connection, which ends the wait.
+     */
+    private fun connect(url: URI, headers: Map<String, String>): HostAnswer {
         val connection =
             try {
                 openConnection(url.toURL())
             } catch (error: IOException) {
                 null
-            } ?: return null
+            } ?: return HostAnswer.Unreachable
+        val timedOut = AtomicBoolean(false)
+        val deadline =
+            deadlines.schedule(
+                {
+                    timedOut.set(true)
+                    connection.disconnect()
+                },
+                responseTimeoutMs.toLong(),
+                TimeUnit.MILLISECONDS,
+            )
         return try {
             connection.instanceFollowRedirects = false
             connection.useCaches = false
-            connection.connectTimeout = CONNECT_TIMEOUT_MS
-            connection.readTimeout = READ_TIMEOUT_MS
+            connection.connectTimeout = responseTimeoutMs
+            connection.readTimeout = bodyIdleTimeoutMs
             connection.requestMethod = "GET"
-            connection.setRequestProperty("Accept-Encoding", "identity")
+            connection.setRequestProperty("Accept-Encoding", ENCODING)
             headers.forEach(connection::setRequestProperty)
-            connection.responseCode
-            connection
-        } catch (error: IOException) {
+            val status = connection.responseCode
+            // A deadline that already ran has disconnected, or is disconnecting, the connection.
+            if (deadline.cancel(false)) return HostAnswer.Status(connection, status)
             connection.disconnect()
-            null
+            HostAnswer.TimedOut
+        } catch (error: IOException) {
+            deadline.cancel(false)
+            connection.disconnect()
+            if (timedOut.get() || error is SocketTimeoutException) HostAnswer.TimedOut else HostAnswer.Unreachable
         }
     }
 
@@ -99,10 +168,10 @@ class StreamProxy(
      */
     private fun relay(connection: HttpURLConnection, status: Int, ranged: Boolean): ProxyResponse {
         val encoding = connection.contentEncoding
-        val compressed = encoding != null && !encoding.equals("identity", ignoreCase = true)
-        if (status !in RELAYED_STATUSES || compressed || (ranged && status == 200)) {
+        val compressed = encoding != null && !encoding.equals(ENCODING, ignoreCase = true)
+        if (RELAYED_STATUSES.none { status in it } || compressed || (ranged && status == 200)) {
             connection.disconnect()
-            return emptyResponse(502)
+            return emptyResponse(BAD_GATEWAY)
         }
         val body =
             try {
@@ -110,7 +179,7 @@ class StreamProxy(
                     ?: ByteArrayInputStream(ByteArray(0))
             } catch (error: IOException) {
                 connection.disconnect()
-                return emptyResponse(502)
+                return emptyResponse(BAD_GATEWAY)
             }
         val contentType = parseContentType(connection.getHeaderField("Content-Type"))
         return ProxyResponse(
@@ -128,22 +197,42 @@ class StreamProxy(
  * The statuses the WebView can relay (`WebResourceResponse` refuses the others, redirects
  * included, which the proxy follows itself).
  */
-private val RELAYED_STATUSES = (200..299) + (400..599)
+internal val RELAYED_STATUSES = listOf(200..299, 400..599)
 
 /** An answer with [status] and no body, for refusals and failures. */
 fun emptyResponse(status: Int): ProxyResponse =
     ProxyResponse(status, reasonPhrase(status), null, null, emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
-/** The redirect target [location], resolved against [from], if it passes the proxy's URL rules. */
-internal fun resolveRedirect(from: URI, location: String): URI? =
-    try {
-        parsePublicHttpsUrl(from.resolve(location.trim()).toString())
-    } catch (error: IllegalArgumentException) {
-        null
-    }
+/** A reference that names its scheme, so is resolved against nothing. */
+internal val SCHEME = Regex("[A-Za-z][A-Za-z0-9+.-]*:.*")
 
-private val MEDIA_TYPE = Regex("[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+")
-private val CHARSET = Regex("[a-z0-9!#$%&'+.^_`|~-]+", RegexOption.IGNORE_CASE)
+/**
+ * The target of a redirect to [location] from [from], if it passes the proxy's URL rules: a
+ * reference with a scheme stands on its own, any other is resolved against [from].
+ */
+internal fun resolveRedirect(from: URI, location: String): URI? {
+    val reference = location.trim()
+    if (reference.isEmpty() || !URL_CHARACTERS.matches(reference)) return null
+    val target =
+        when {
+            SCHEME.matches(reference) -> reference
+            // URI.resolve drops the last path segment here, which RFC 3986 (5.2.2) keeps.
+            reference.startsWith('?') -> from.toString().substringBefore('?') + reference
+            else ->
+                try {
+                    from.resolve(reference).toString()
+                } catch (error: IllegalArgumentException) {
+                    return null
+                }
+        }
+    return parsePublicHttpsUrl(target)
+}
+
+/** A media type, lowercased: `video/mp2t`. */
+internal val MEDIA_TYPE = Regex("[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+")
+
+/** The value of a `charset` parameter. */
+internal val CHARSET = Regex("[A-Za-z0-9!#$%&'+.^_`|~-]+")
 
 /** The media type and charset of a Content-Type value, or `null` when it isn't valid. */
 internal fun parseContentType(value: String?): Pair<String, String?>? {
@@ -160,10 +249,11 @@ internal fun parseContentType(value: String?): Pair<String, String?>? {
     return mediaType to charset
 }
 
-private val RELAYED_HEADERS =
+/** The headers passed through besides Content-Type, each with its valid values. */
+internal val RELAYED_HEADERS =
     mapOf(
-        "Content-Length" to Regex("\\d{1,18}"),
-        "Content-Range" to Regex("bytes (?:\\d{1,18}-\\d{1,18}|\\*)/(?:\\d{1,18}|\\*)"),
+        "Content-Length" to Regex("[0-9]{1,18}"),
+        "Content-Range" to Regex("bytes (?:[0-9]{1,18}-[0-9]{1,18}|\\*)/(?:[0-9]{1,18}|\\*)"),
         "Accept-Ranges" to Regex("bytes|none"),
     )
 

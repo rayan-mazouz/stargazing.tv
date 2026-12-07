@@ -1,0 +1,19 @@
+{
+	"name": "@stargazing/stream-proxy",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/rules.ts",
+		"./conformance": "./src/conformance.ts",
+		"./stream-url": "./src/stream-url.ts"
+	},
+	"dependencies": {
+		"valibot": "1.5.0"
+	},
+	"devDependencies": {
+		"@stargazing/telescope": "workspace:*",
+		"@types/node": "26.6.11",
+		"typescript": "6.0.3",
+		"vitest": "5.1.2"
+	}
+}

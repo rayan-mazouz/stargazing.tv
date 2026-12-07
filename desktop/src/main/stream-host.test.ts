@@ -1,61 +1,19 @@
 /**
  * Tests of the stream proxy's requests to hosts: the timeouts for an answer and for a stalled
- * body, a body cut short, the page's cancellation, and that every path clears its timers. The
- * request is a fake that behaves as Electron's `ClientRequest` does: aborting it emits `abort` on
- * the next tick and destroys its response message without an error.
+ * body, a body cut short, the page's cancellation, and that every path clears its timers, over
+ * fakes of Electron's request (`fake-host-request.ts`).
  * @module
  */
 
-import { EventEmitter } from 'node:events';
-import { Readable } from 'node:stream';
+import { STREAM_PROXY_RULES } from '@stargazing/stream-proxy';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BODY_IDLE_TIMEOUT_MS, createStreamFetch, RESPONSE_TIMEOUT_MS } from './stream-host.ts';
+import { FakeMessage, FakeRequest } from './fake-host-request.ts';
+import { createStreamFetch } from './stream-host.ts';
 import type { HostAnswer, StreamFetch } from './stream-proxy.ts';
 
 const SEGMENT = new URL('https://cdn.example.com/hls/segment-1.ts');
 
-/** A response message, whose body the test pushes. */
-class FakeMessage extends Readable {
-	readonly statusCode: number;
-	readonly headers: Readonly<Record<string, string | string[]>>;
-
-	constructor(statusCode = 200, headers: Readonly<Record<string, string | string[]>> = {}) {
-		super({
-			read() {
-				// The test pushes the body.
-			}
-		});
-		this.statusCode = statusCode;
-		this.headers = headers;
-	}
-}
-
-/** A request to a host, answered by the test. */
-class FakeRequest extends EventEmitter {
-	aborts = 0;
-	sent = false;
-	private message: FakeMessage | undefined;
-
-	abort(): void {
-		if (this.aborts === 0) {
-			process.nextTick(() => {
-				this.emit('abort');
-			});
-		}
-		this.aborts++;
-		this.message?.destroy();
-	}
-
-	end(): void {
-		this.sent = true;
-	}
-
-	/** Answers with `message` as the host's response. */
-	respond(message: FakeMessage): void {
-		this.message = message;
-		this.emit('response', message);
-	}
-}
+const { responseMs, bodyIdleMs } = STREAM_PROXY_RULES.timeouts;
 
 /** A `StreamFetch` over fake requests, and the last request it opened. */
 function fakeHosts(): { fetchStream: StreamFetch; opened: () => FakeRequest } {
@@ -106,7 +64,7 @@ describe('createStreamFetch', () => {
 		void fetchStream(SEGMENT, {}).then((value) => {
 			answer = value;
 		});
-		await vi.advanceTimersByTimeAsync(RESPONSE_TIMEOUT_MS - 1);
+		await vi.advanceTimersByTimeAsync(responseMs - 1);
 		expect(answer).toBeUndefined();
 		expect(opened().aborts).toBe(0);
 		await vi.advanceTimersByTimeAsync(1);
@@ -118,11 +76,35 @@ describe('createStreamFetch', () => {
 	it('answers a redirect unfollowed, aborts it, and clears its timer', async () => {
 		const { fetchStream, opened } = fakeHosts();
 		const pending = fetchStream(SEGMENT, {});
-		opened().emit('redirect', 302, 'GET', 'https://media.example.net/segment-1.ts');
+		opened().emit('redirect', 302, 'GET', 'https://media.example.net/segment-1.ts', {
+			location: ['https://media.example.net/segment-1.ts']
+		});
 		expect(await pending).toEqual({
 			kind: 'redirect',
 			location: 'https://media.example.net/segment-1.ts'
 		});
+		expect(opened().aborts).toBe(1);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("answers a redirect's Location as the host wrote it, not as Chromium resolved it", async () => {
+		const { fetchStream, opened } = fakeHosts();
+		const pending = fetchStream(SEGMENT, {});
+		opened().emit('redirect', 302, 'GET', 'https://cdn.example.com/hls/a%20b.ts', {
+			'content-length': ['0'],
+			location: ['a b.ts']
+		});
+		expect(await pending).toEqual({ kind: 'redirect', location: 'a b.ts' });
+	});
+
+	it.each([
+		['no Location', {}],
+		['two Locations', { location: ['/a.ts', '/b.ts'] }]
+	])('rejects a redirect with %s, and aborts it', async (_case, responseHeaders) => {
+		const { fetchStream, opened } = fakeHosts();
+		const pending = fetchStream(SEGMENT, {});
+		opened().emit('redirect', 302, 'GET', 'https://cdn.example.com/hls/a.ts', responseHeaders);
+		await expect(pending).rejects.toThrow('a redirect without one Location');
 		expect(opened().aborts).toBe(1);
 		expect(vi.getTimerCount()).toBe(0);
 	});
@@ -166,13 +148,13 @@ describe('createStreamFetch', () => {
 		opened().respond(message);
 		const reader = await bodyReader(pending);
 		const read = reader.read();
-		await vi.advanceTimersByTimeAsync(BODY_IDLE_TIMEOUT_MS - 1);
+		await vi.advanceTimersByTimeAsync(bodyIdleMs - 1);
 		message.push(bytes('a'));
 		expect(await read).toEqual({ done: false, value: bytes('a') });
 
 		const stalled = reader.read();
 		const failure = expect(stalled).rejects.toThrow('the stream host sent nothing for too long');
-		await vi.advanceTimersByTimeAsync(BODY_IDLE_TIMEOUT_MS - 1);
+		await vi.advanceTimersByTimeAsync(bodyIdleMs - 1);
 		expect(opened().aborts).toBe(0);
 		await vi.advanceTimersByTimeAsync(1);
 		await failure;
@@ -187,7 +169,7 @@ describe('createStreamFetch', () => {
 		opened().respond(message);
 		const reader = await bodyReader(pending);
 		message.push(bytes('a'));
-		await vi.advanceTimersByTimeAsync(BODY_IDLE_TIMEOUT_MS * 3);
+		await vi.advanceTimersByTimeAsync(bodyIdleMs * 3);
 		expect(opened().aborts).toBe(0);
 		expect(vi.getTimerCount()).toBe(0);
 		expect(await reader.read()).toEqual({ done: false, value: bytes('a') });

@@ -17,7 +17,7 @@ app/
         webview/                WebView client, navigation rules, range adapter, version check,
                                 the locked WebView plugin
       res/                      artwork and colours (generated), strings, themes, XML configs
-    app/src/test/               JVM unit tests (every rule of the proxy and the navigation)
+    app/src/test/               JVM unit tests (every rule of the proxy, the shared cases, the navigation)
     app/src/androidTest/        instrumented tests (the proxy inside a real WebView)
   src/lib/platform/
     android-shell.ts            Back button and invite links, on the app's side
@@ -82,7 +82,9 @@ To run the instrumented tests or try the app on an emulator, create one with the
 
 Stream hosts serve files only to requests carrying the `Origin` and `Referer` telescope declares
 (`PLAYBACK_HEADERS`), which a page can't set. The proxy fetches them natively, on the app's own
-origin, with those headers, so the content security policy names no stream host.
+origin, with those headers, so the content security policy names no stream host. Its rules are
+the desktop proxy's: the JVM tests hold every constant to `packages/stream-proxy/rules.json` and
+run every shared conformance case against it; see [the stream proxy's rules](stream-proxy.md).
 
 ```
 page (hls.js)  GET https://localhost/stream?url=<https URL>  [Range]
@@ -104,30 +106,37 @@ host's status + Content-Type, Content-Length, Content-Range, Accept-Ranges, body
 
 - `GET` only. The query holds `url` alone, once, encoded with `encodeURIComponent`; any other
   parameter is refused.
-- `url` is an absolute `https:` URL, without credentials or a fragment, on a _public domain
-  name_: at least two labels of letters, digits and hyphens, the last not numeric (so no IPv4
-  address in any notation), not `localhost` or under it, no IPv6 literal. A URL can't hold spaces
-  or line breaks, so it can't inject a header.
+- `url` is an absolute `https:` URL, at most 8 KiB, written with URL characters only (no space,
+  line break, non-ASCII character or broken escape, so it can't inject a header), without
+  credentials or a fragment, on a _public domain name_: at least two labels of letters, digits
+  and inner hyphens, the last starting with a letter (so no IPv4 address in any notation), not
+  `localhost` or under it, no IPv6 literal; with an optional port from 1 to 65535.
 - The only headers sent are telescope's playback headers (`streams/PlaybackHeaders.kt`, a copy
-  that the app's unit test `android-playback-headers.test.ts` keeps equal to telescope's, and
-  `PlaybackHeadersTest` checks against the URL rules) and `Range`, if the page sent a single byte
-  range (`bytes=a-b`, `bytes=a-`, `bytes=-n`). Everything else the WebView sends
-  (cookies, the user agent, `X-Requested-With`) is dropped. The connection asks for
-  `Accept-Encoding: identity`, so the body comes as stored and `Content-Length` stays true.
+  that `PlaybackHeadersTest` keeps equal to telescope's `playback-headers.json` and checks
+  against the URL rules) and `Range`, if the page sent a single byte range, in order
+  (`bytes=a-b` with `a ≤ b`, `bytes=a-`, `bytes=-n`, at most 15 digits each). Everything else
+  the WebView sends (cookies, the user agent, `X-Requested-With`) is dropped. The connection asks
+  for `Accept-Encoding: identity`, so the body comes as stored and `Content-Length` stays true.
 
 **The answer** (`streams/StreamProxy.kt`):
 
-- Redirects are followed by the proxy (at most 5), and each target must pass the same URL rules;
+- Redirects (`301`, `302`, `303`, `307`, `308`) are followed by the proxy (at most 5), and each
+  target (a reference with a scheme as it is, any other resolved against the file it came from
+  as RFC 3986 does, which `URI.resolve` doesn't for a query alone) must pass the same URL rules;
   `Origin`, `Referer` and `Range` go along.
 - The status is relayed when the WebView accepts it (200–299, 400–599), with the proxy's own
   reason phrase (HTTP/2 has none, and the host's is text from outside). Only `Content-Type`
   (media type and charset, validated), `Content-Length`, `Content-Range` and `Accept-Ranges`
   (validated) pass through.
-- `502` when the host can't be reached (15 s to connect, 30 s between reads), redirects too
-  often or somewhere refused, answers with a compressed body, or answers a range with the whole
-  file (`200`), which the page would take for the range.
+- `502` when the host can't be reached, redirects too often or somewhere refused, answers another
+  `3xx`, a compressed body, or the whole file (`200`) in answer to a range, which the page would
+  take for the range.
+- `504` when a host's status doesn't arrive within 15 s of asking, for each request (a redirect's
+  target gets 15 s of its own): a deadline on one shared daemon thread disconnects the connection, since a
+  connection's own timeouts bound the connection and each read, never the whole wait.
 - The body is streamed: the WebView reads the connection's own stream, and closing it (done or
-  cancelled) closes the connection.
+  cancelled) closes the connection. A body that receives nothing for 30 s fails, and the WebView
+  fails the request.
 
 **No cookies.** Capacitor's cookie plugin would install a process-wide `CookieHandler` when it
 loads, and Android's `HttpURLConnection` sends that handler's cookies (the WebView's). The plugin

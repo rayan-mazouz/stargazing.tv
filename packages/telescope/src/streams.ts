@@ -351,8 +351,9 @@ async function inspectStream(
 		const seconds = String(Math.round(duration));
 		return providerFailure('unreleased', `the stream is a ${seconds} s placeholder, not the title`);
 	}
-	const range = `bytes=0-${String(SEGMENT_SNIFF_LENGTH - 1)}`;
-	const segment = await fetchFromStreamHost(fetch, firstSegmentUrl, signal, range);
+	// No `Range`: a host that ignores it answers with the whole file, which a stream proxy must
+	// refuse (a player would take it for the range); `readUpTo` reads the start and cancels.
+	const segment = await fetchFromStreamHost(fetch, firstSegmentUrl, signal);
 	if (!segment.ok) return segment;
 	const format = detectSegmentFormat(await readUpTo(segment.value, SEGMENT_SNIFF_LENGTH));
 	if (!format.ok) return format;

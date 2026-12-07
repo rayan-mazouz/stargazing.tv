@@ -11,6 +11,7 @@
 		"@playwright/test": "1.65.1",
 		"@stargazing/bridge": "workspace:*",
 		"@stargazing/room-protocol": "workspace:*",
+		"@stargazing/stream-proxy": "workspace:*",
 		"@stargazing/telescope": "workspace:*",
 		"electron": "45.5.0",
 		"electron-builder": "26.18.0",
