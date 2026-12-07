@@ -1,10 +1,12 @@
 /**
- * The app's public configuration: the origins of our own services, fixed at build time per environment
- * (`.env` for local, `.env.production` for production). The same schemas validate the values in
- * `src/env.ts`, which exposes them to the app through `$app/env/public`, and in `vite.config.ts`,
- * which builds the content security policy from them, so the two can never drift.
+ * The app's public configuration: the origins of our own services and TMDB's API key, fixed at
+ * build time per environment (`.env` for local, `.env.production` for production). The same
+ * schemas validate the values in `src/env.ts`, which exposes them to the app through
+ * `$app/env/public`, and in `vite.config.ts`, which builds the content security policy from the
+ * origins, so the two can never drift.
  *
- * Nothing here is secret: every value ends up in the app's JavaScript.
+ * Nothing here is secret: every value ends up in the app's JavaScript. TMDB's API key is public by
+ * design: it identifies the app to TMDB, not a user.
  * @module
  */
 
@@ -43,6 +45,16 @@ export const originSchema = v.pipe(
 		'expected a bare origin (no path, no trailing slash) over https, or over http on localhost'
 	),
 	v.brand('Origin')
+);
+
+/** TMDB's API key (version 3): 32 lower-case hexadecimal characters, sent as the `api_key` parameter. */
+export type TmdbApiKey = v.InferOutput<typeof tmdbApiKeySchema>;
+
+/** Validates TMDB's API key and brands it as a {@link TmdbApiKey}. */
+export const tmdbApiKeySchema = v.pipe(
+	v.string(),
+	v.regex(/^[0-9a-f]{32}$/, 'expected a TMDB API key: 32 lower-case hexadecimal characters'),
+	v.brand('TmdbApiKey')
 );
 
 /** The validated public configuration. */

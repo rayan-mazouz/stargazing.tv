@@ -5,7 +5,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { isAllowedOrigin, parsePublicConfiguration } from './public-configuration.ts';
+import * as v from 'valibot';
+import {
+	isAllowedOrigin,
+	parsePublicConfiguration,
+	tmdbApiKeySchema
+} from './public-configuration.ts';
 
 describe('isAllowedOrigin', () => {
 	it.each([
@@ -32,6 +37,23 @@ describe('isAllowedOrigin', () => {
 		['an empty string', '']
 	])('refuses %s', (_reason, origin) => {
 		expect(isAllowedOrigin(origin)).toBe(false);
+	});
+});
+
+describe('tmdbApiKeySchema', () => {
+	it('allows 32 lower-case hexadecimal characters', () => {
+		expect(v.is(tmdbApiKeySchema, '40548fec846a240b4f0b71fdaa210a20')).toBe(true);
+	});
+
+	it.each([
+		['upper-case characters', '40548FEC846A240B4F0B71FDAA210A20'],
+		['a short key', '40548fec846a240b4f0b71fdaa210a2'],
+		['a long key', '40548fec846a240b4f0b71fdaa210a200'],
+		['a non-hexadecimal character', '40548fec846a240b4f0b71fdaa210a2g'],
+		['a read access token', 'eyJhbGciOiJIUzI1NiJ9.e30.signature'],
+		['an empty string', '']
+	])('refuses %s', (_reason, key) => {
+		expect(v.is(tmdbApiKeySchema, key)).toBe(false);
 	});
 });
 
