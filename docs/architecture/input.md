@@ -115,6 +115,6 @@ sticky header, the bottom navigation, the dialogs and the page's scroll padding 
 The setup (`ScreenBorderSetup.svelte`) draws a frame along the border, with a slider to widen it,
 and opens from Settings ("Set up screen border"). On the first start, the session's first input
 decides (`screen-border-check.ts`): a direction or `select` from a controller, or from keys on a
-device with no pointing device, shows the setup before anything else, and that press does
-nothing more. Any first input ends the check for good (`screenBorderChecked`), but only when the
+device with no pointing device, shows the setup before anything else, and that press (and its
+copy from the other source, on Android) does nothing more. Any first input ends the check for good (`screenBorderChecked`), but only when the
 settings are saved: otherwise the check would come back at every start.

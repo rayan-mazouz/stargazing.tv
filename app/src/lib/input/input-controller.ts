@@ -163,7 +163,6 @@ export class InputController {
 
 	readonly #gamepadListener: GamepadListener = {
 		action: (action, time) => {
-			if (this.#takeFirstInput({ kind: 'gamepad', action })) return;
 			this.#press({ action, source: 'gamepad', time, repeat: false });
 		},
 		held: (actions) => {
@@ -179,15 +178,12 @@ export class InputController {
 		// Keys the app sends to the controls itself (see `sendKey`) are theirs.
 		if (!event.isTrusted || event.isComposing) return;
 		const action = keyAction(event);
-		const taken = this.#takeFirstInput({ kind: 'keys', action });
-		if (action === undefined) return;
-		const handled =
-			taken ||
-			this.#press(
-				{ action, source: 'keys', time: event.timeStamp, repeat: event.repeat },
-				event.key
-			);
-		if (!handled) return;
+		if (action === undefined) {
+			this.#takeFirstInput({ kind: 'keys' });
+			return;
+		}
+		const press: Press = { action, source: 'keys', time: event.timeStamp, repeat: event.repeat };
+		if (!this.#press(press, event.key)) return;
 		// The action is done: nothing else may act on the key (a slider's own arrows, the browser's
 		// scrolling).
 		event.preventDefault();
@@ -204,13 +200,17 @@ export class InputController {
 	}
 
 	/**
-	 * Performs a new press, or does what the press a copy repeats did (see `press-deduplication`):
-	 * whether the app did something with it, so the key it came from must do nothing else.
+	 * Performs a new press, unless it is the session's first input and its listener takes it, or
+	 * does what the press a copy repeats did (see `press-deduplication`): whether the app did
+	 * something with it, so the key it came from must do nothing else. A press the listener takes
+	 * is recorded like any other, so its copy from the other source does nothing either.
 	 */
 	#press(press: Press, key?: string): boolean {
 		const verdict = this.#presses.accept(press);
 		if (verdict.kind === 'copy') return verdict.originalHandled;
-		const handled = this.#perform(press.action, press.source, key);
+		const handled =
+			this.#takeFirstInput({ kind: press.source, action: press.action }) ||
+			this.#perform(press.action, press.source, key);
 		verdict.settle(handled);
 		return handled;
 	}
