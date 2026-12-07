@@ -126,11 +126,15 @@ host's status + Content-Type, Content-Length, Content-Range, Accept-Ranges, body
   reason phrase (HTTP/2 has none, and the host's is text from outside). Only `Content-Type`
   (media type and charset, validated), `Content-Length`, `Content-Range` and `Accept-Ranges`
   (validated) pass through.
-- `502` when the host can't be reached (15 s to connect, 30 s between reads), redirects too
-  often or somewhere refused, answers with a compressed body, or answers a range with the whole
-  file (`200`), which the page would take for the range.
+- `502` when the host can't be reached, redirects too often or somewhere refused, answers another
+  `3xx`, a compressed body, or the whole file (`200`) in answer to a range, which the page would
+  take for the range.
+- `504` when a host's status doesn't arrive within 15 s of asking (each redirect's target
+  included): a deadline on one shared daemon thread disconnects the connection, since a
+  connection's own timeouts bound the connection and each read, never the whole wait.
 - The body is streamed: the WebView reads the connection's own stream, and closing it (done or
-  cancelled) closes the connection.
+  cancelled) closes the connection. A body that receives nothing for 30 s fails, and the WebView
+  fails the request.
 
 **No cookies.** Capacitor's cookie plugin would install a process-wide `CookieHandler` when it
 loads, and Android's `HttpURLConnection` sends that handler's cookies (the WebView's). The plugin

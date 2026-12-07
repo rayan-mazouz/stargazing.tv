@@ -1,6 +1,7 @@
 /*
  * The stream proxy's fetching: sends an accepted request (see StreamProxyRequest.kt) to the
- * stream host and relays the answer to the WebView without buffering it. It follows redirects
+ * stream host and relays the answer to the WebView without buffering it, or `504` when the host
+ * doesn't answer in time. It follows redirects
  * itself so each target passes the same rules, never sends cookies, asks for the body as it is
  * stored (no transparent decompression, so Content-Length stays true), and passes through only
  * the status, Content-Type, Content-Length, Content-Range and Accept-Ranges. Plain JVM code: the
@@ -14,8 +15,12 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.CookieHandler
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URL
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Redirects followed for one request before giving up with `502`. */
 const val MAX_REDIRECTS = 5
@@ -26,11 +31,37 @@ const val MAX_REDIRECTS = 5
  */
 private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
 
-/** How long to wait for a stream host to accept the connection, in milliseconds. */
-const val CONNECT_TIMEOUT_MS = 15_000
+/**
+ * How long a host may take to answer each request (each redirect's included) with its status, in
+ * milliseconds: DNS, the connection, TLS and the first byte together. Past it, `504`.
+ */
+const val RESPONSE_TIMEOUT_MS = 15_000
 
-/** How long to wait for the next bytes of an answer, in milliseconds. */
-const val READ_TIMEOUT_MS = 30_000
+/**
+ * How long a body may receive nothing, in milliseconds. Past it, reading the body fails and the
+ * WebView fails the request.
+ */
+const val BODY_IDLE_TIMEOUT_MS = 30_000
+
+/**
+ * Ends requests whose status doesn't arrive in time: a connection's own timeouts bound the
+ * connection and each read, never the whole wait. One daemon thread for every request.
+ */
+private val deadlines =
+    ScheduledThreadPoolExecutor(1) { task -> Thread(task, "stream-proxy-deadlines").apply { isDaemon = true } }
+        .apply { removeOnCancelPolicy = true }
+
+/** How a host answered one request. */
+private sealed interface HostAnswer {
+    /** The host answered [status]; the body is still to read from [connection]. */
+    class Status(val connection: HttpURLConnection, val status: Int) : HostAnswer
+
+    /** The host can't be reached. */
+    data object Unreachable : HostAnswer
+
+    /** The host's status didn't arrive in time. */
+    data object TimedOut : HostAnswer
+}
 
 /** What the proxy answers the WebView: a status, the headers it may pass through, and a body. */
 class ProxyResponse(
@@ -48,24 +79,30 @@ class ProxyResponse(
 
 /**
  * Fetches accepted requests. [openConnection] opens a connection to a URL; tests replace it to
- * reach a local server.
+ * reach a local server, and shorten the timeouts.
  */
 class StreamProxy(
+    private val responseTimeoutMs: Int = RESPONSE_TIMEOUT_MS,
+    private val bodyIdleTimeoutMs: Int = BODY_IDLE_TIMEOUT_MS,
     private val openConnection: (URL) -> HttpURLConnection? = { it.openConnection() as? HttpURLConnection },
 ) {
     /**
      * Fetches [request] and returns the host's answer, or `502` when the host can't be reached,
      * redirects too often or somewhere the rules refuse, or answers in a way the page can't use (see
-     * [relay]). Refuses with `500`, without connecting, if
-     * a default [CookieHandler] is installed, since the connection would send its cookies.
-     * Blocks until the host's headers arrive: call it off the main thread.
+     * [relay]), and `504` when a host's status doesn't arrive in time. Refuses with `500`, without
+     * connecting, if a default [CookieHandler] is installed, since the connection would send its
+     * cookies. Blocks until the host's headers arrive: call it off the main thread.
      */
     fun fetch(request: StreamProxyRequest.Accepted): ProxyResponse {
         if (CookieHandler.getDefault() != null) return emptyResponse(500)
         var url = request.url
         repeat(MAX_REDIRECTS + 1) {
-            val connection = connect(url, request.headers) ?: return emptyResponse(502)
-            val status = connection.responseCode
+            val (connection, status) =
+                when (val answer = connect(url, request.headers)) {
+                    is HostAnswer.Status -> answer.connection to answer.status
+                    HostAnswer.Unreachable -> return emptyResponse(502)
+                    HostAnswer.TimedOut -> return emptyResponse(504)
+                }
             if (status !in REDIRECT_STATUSES) return relay(connection, status, ranged = "Range" in request.headers)
             val location = connection.getHeaderField("Location")
             connection.disconnect()
@@ -74,27 +111,44 @@ class StreamProxy(
         return emptyResponse(502)
     }
 
-    /** Opens [url] with [headers] and waits for the status, or returns `null` on a network failure. */
-    private fun connect(url: URI, headers: Map<String, String>): HttpURLConnection? {
+    /**
+     * Opens [url] with [headers] and waits for the status, at most [responseTimeoutMs] in all;
+     * past it, the deadline disconnects the connection, which ends the wait.
+     */
+    private fun connect(url: URI, headers: Map<String, String>): HostAnswer {
         val connection =
             try {
                 openConnection(url.toURL())
             } catch (error: IOException) {
                 null
-            } ?: return null
+            } ?: return HostAnswer.Unreachable
+        val timedOut = AtomicBoolean(false)
+        val deadline =
+            deadlines.schedule(
+                {
+                    timedOut.set(true)
+                    connection.disconnect()
+                },
+                responseTimeoutMs.toLong(),
+                TimeUnit.MILLISECONDS,
+            )
         return try {
             connection.instanceFollowRedirects = false
             connection.useCaches = false
-            connection.connectTimeout = CONNECT_TIMEOUT_MS
-            connection.readTimeout = READ_TIMEOUT_MS
+            connection.connectTimeout = responseTimeoutMs
+            connection.readTimeout = bodyIdleTimeoutMs
             connection.requestMethod = "GET"
             connection.setRequestProperty("Accept-Encoding", "identity")
             headers.forEach(connection::setRequestProperty)
-            connection.responseCode
-            connection
-        } catch (error: IOException) {
+            val status = connection.responseCode
+            // A deadline that already ran has disconnected, or is disconnecting, the connection.
+            if (deadline.cancel(false)) return HostAnswer.Status(connection, status)
             connection.disconnect()
-            null
+            HostAnswer.TimedOut
+        } catch (error: IOException) {
+            deadline.cancel(false)
+            connection.disconnect()
+            if (timedOut.get() || error is SocketTimeoutException) HostAnswer.TimedOut else HostAnswer.Unreachable
         }
     }
 

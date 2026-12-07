@@ -14,11 +14,13 @@ import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.URI
 import java.net.URL
+import java.io.IOException
 import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 
@@ -208,6 +210,31 @@ class StreamProxyTest {
     fun refusesCompressedBodies() {
         route("/a.m3u8") { respond(it, 200, "x".toByteArray(), "Content-Encoding" to "gzip") }
         assertEquals(502, proxy.fetch(request("/a.m3u8")).status)
+    }
+
+    @Test
+    fun answers504WhenTheStatusDoesNotArriveInTime() {
+        FakeStreamHost().use { host ->
+            host.answer(FakeStreamHost.Answer.Respond(302, listOf("Location" to "/silent.ts")))
+            host.answer(FakeStreamHost.Answer.Silent)
+            val impatient = StreamProxy(responseTimeoutMs = 200, openConnection = host::connection)
+            assertEquals(504, impatient.fetch(request("/moved.ts")).status)
+            assertEquals(2, host.requests.size)
+        }
+    }
+
+    @Test
+    fun failsABodyThatStopsArriving() {
+        FakeStreamHost().use { host ->
+            val start = FakeStreamHost.Answer.Respond(200, listOf("Content-Length" to "100"), ByteArray(10), complete = false)
+            host.answer(start)
+            val response = StreamProxy(bodyIdleTimeoutMs = 200, openConnection = host::connection).fetch(request("/stalled.ts"))
+            assertEquals(200, response.status)
+            response.body.use { body ->
+                assertEquals(10, body.readNBytes(10).size)
+                assertThrows(IOException::class.java) { body.read() }
+            }
+        }
     }
 
     @Test
