@@ -8,7 +8,6 @@
 
 import { PUBLIC_TMDB_API_KEY } from '$app/env/public';
 import { CatalogClient } from '#lib/catalog/catalog-client.ts';
-import { regionFromLocales } from '#lib/catalog/region.ts';
 import { systemClock } from '#lib/clock.ts';
 import { SettingsState } from '#lib/library/settings-state.svelte.ts';
 import { NavigationSignal } from './navigation-signal.ts';
@@ -25,7 +24,6 @@ export async function createAppServices(): Promise<AppServices> {
 	const settings = await SettingsState.open();
 	const catalog = new CatalogClient({
 		apiKey: PUBLIC_TMDB_API_KEY,
-		region: regionFromLocales(navigator.languages),
 		timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 		clock: systemClock,
 		contentFilters: () => settings.contentFilters

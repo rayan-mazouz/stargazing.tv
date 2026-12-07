@@ -1,24 +1,19 @@
 /**
  * The lists of titles the home and browse pages show, as requests to TMDB.
  *
- * - **Trending series** come from TMDB's weekly trending list. It takes no filters, so the rules
- *   (aired, the content filters) are applied to each page, and the cursor loads the next page
- *   when they empty one. A series' list item carries its first air date, the date its page is
- *   judged by, so the list and the page agree.
- * - **Everything else** (trending movies and anime, rows by genre, browse with filters and sorts)
- *   comes from TMDB's discover, sorted by popularity for the trending rows (TMDB's popularity is
- *   its daily measure of what is watched now). Discover filters on the server: a movie only with
- *   a public release in the user's region by today, the rule its page applies, which a list item
- *   can't show (its date is the earliest anywhere); a series by its first air date; genre, year,
- *   minimum rating and, for anime, the Animation genre with the "anime" keyword.
+ * - **Trending movies and series** come from TMDB's weekly trending lists. Those take no filters,
+ *   so the rules (aired, the content filters) are applied to each page, and the cursor loads the next page
+ *   when they empty one: trending titles are mostly out already, so this rarely happens.
+ * - **Everything else** (trending anime, rows by genre, browse with filters and sorts) comes from
+ *   TMDB's discover, which filters on the server: release date up to today (so the client's rule
+ *   seldom drops anything), genre, year, minimum rating and, for anime, the Animation genre with
+ *   the "anime" keyword, which trending can't filter on.
  * @module
  */
 
-import { PUBLIC_RELEASE_TYPES } from './aired.ts';
 import { ANIMATION_GENRE_ID, ANIME_KEYWORD_ID } from './anime.ts';
 import type { CalendarDate } from './calendar-date.ts';
 import type { GenreId, TitleKind } from './ids.ts';
-import type { RegionCode } from './region.ts';
 import type { TmdbRequest } from './tmdb-request.ts';
 
 /** How a discover list is sorted, best first. */
@@ -42,8 +37,6 @@ export interface DiscoverQuery {
 export interface DiscoverContent {
 	/** The day of the newest titles. */
 	readonly today: CalendarDate;
-	/** The user's region, whose release dates decide when a movie is out. */
-	readonly region: RegionCode;
 	/** Whether TMDB includes adult titles. */
 	readonly includeAdult: boolean;
 }
@@ -54,9 +47,9 @@ export interface DiscoverContent {
  */
 export const MINIMUM_VOTES_FOR_RATING = 100;
 
-/** The request for page `page` of the week's trending series. */
-export function trendingSeriesRequest(page: number): TmdbRequest {
-	return { path: '/trending/tv/week', parameters: { page: String(page) } };
+/** The request for page `page` of the week's trending titles of `kind`. */
+export function trendingRequest(kind: TitleKind, page: number): TmdbRequest {
+	return { path: `/trending/${kind}/week`, parameters: { page: String(page) } };
 }
 
 const SORT_PARAMETERS: Readonly<Record<TitleKind, Readonly<Record<DiscoverSort, string>>>> = {
@@ -72,11 +65,7 @@ const SORT_PARAMETERS: Readonly<Record<TitleKind, Readonly<Record<DiscoverSort, 
 	}
 };
 
-/**
- * The request for page `page` of the discover list `query`, of titles out by `content.today`:
- * movies with a public release (any type but a premiere) in `content.region` by then, as their
- * pages require; series first aired by then.
- */
+/** The request for page `page` of the discover list `query`, of titles out by `content.today`. */
 export function discoverRequest(
 	query: DiscoverQuery,
 	content: DiscoverContent,
@@ -90,10 +79,7 @@ export function discoverRequest(
 	};
 	if (query.kind === 'movie') {
 		parameters['include_video'] = 'false';
-		parameters['region'] = content.region;
-		// A pipe joins the types with OR: any public release in the region, out by today.
-		parameters['with_release_type'] = PUBLIC_RELEASE_TYPES.join('|');
-		parameters['release_date.lte'] = today;
+		parameters['primary_release_date.lte'] = today;
 		if (query.year !== undefined) parameters['primary_release_year'] = String(query.year);
 	} else {
 		parameters['include_null_first_air_dates'] = 'false';

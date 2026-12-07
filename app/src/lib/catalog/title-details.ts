@@ -29,7 +29,7 @@ export interface TitleDetailsBase {
 	/** The title's logo, in English or without text. */
 	readonly logoPath?: ImagePath | undefined;
 	readonly genres: readonly Genre[];
-	/** The content rating in the user's region (or the United States'). */
+	/** The content rating in the United States, the one the app shows to everyone. */
 	readonly contentRating?: string | undefined;
 	readonly rating?: Rating | undefined;
 	readonly cast: readonly CastCredit[];

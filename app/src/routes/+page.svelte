@@ -1,6 +1,7 @@
 <!--
 @component
-The home page: the featured title, the trending movies, series and anime, and rows by genre, each leading to its browse page. Going back to it shows each row as the user left it (see
+The home page: the featured title, the week's trending movies, series and anime, and rows by
+genre, each leading to its browse page. Going back to it shows each row as the user left it (see
 `list-place`). Continue watching and the watchlist arrive with the library.
 -->
 <script lang="ts" module>
@@ -15,7 +16,6 @@ The home page: the featured title, the trending movies, series and anime, and ro
 	import { buttonVariants } from 'horizon-design';
 	import type { ResolvedPathname } from '$app/types';
 	import { browseHref } from '#lib/browse/browse-links.ts';
-	import { TRENDING_ANIME } from '#lib/home/home-rows.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import TrailerButton from '#lib/trailers/TrailerButton.svelte';
 	import { ListPlace } from '#lib/title/list-place.svelte.ts';
@@ -46,10 +46,13 @@ The home page: the featured title, the trending movies, series and anime, and ro
 		place.restored('trending-movies') ?? new PagedList(data.trendingMovies)
 	);
 	const trendingSeries: PagedList<TitleSummary> = $derived(
-		place.restored('trending-series') ?? new PagedList((context) => catalog.trendingSeries(context))
+		place.restored('trending-series') ?? new PagedList((context) => catalog.trending('tv', context))
 	);
 	const anime: PagedList<TitleSummary> = $derived(
-		place.restored('anime') ?? new PagedList((context) => catalog.discover(TRENDING_ANIME, context))
+		place.restored('anime') ??
+			new PagedList((context) =>
+				catalog.discover({ kind: 'tv', anime: true, sort: 'popularity' }, context)
+			)
 	);
 	const genreLists = $derived(
 		data.genreRows.map((row) => {

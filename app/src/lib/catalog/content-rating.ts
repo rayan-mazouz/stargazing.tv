@@ -1,41 +1,70 @@
 /**
- * A title's content rating (`PG-13`, `TV-MA`, `12`) for the user's region: a movie's from its
- * releases there, a series' from its ratings there. When TMDB has none for the region, the
- * United States' rating is shown, the one TMDB fills most often.
+ * A title's content rating (`PG-13`, `TV-MA`): the United States' rating, the one TMDB fills most
+ * often, the same for every user (AGENTS.md, Data). A movie's comes from its releases there, a
+ * series' from its ratings there.
  * @module
  */
 
 import * as v from 'valibot';
-import type { RegionalRelease } from './aired.ts';
-import { DEFAULT_REGION, regionCodeSchema, type RegionCode } from './region.ts';
 import { listOf, optionalTextField } from './tmdb-fields.ts';
 
-/** Releases whose certification is preferred, when several in a region have one. */
-const RELEASE_TYPE_PREFERENCE = [3, 2, 4, 5, 6, 1] as const;
+/** The country (ISO 3166-1) whose ratings the app shows. */
+const RATING_COUNTRY = 'US';
 
-function movieRating(releases: readonly RegionalRelease[], region: RegionCode): string | undefined {
+/**
+ * The kinds of release TMDB lists for a movie: a premiere (1, a festival or a one-night event),
+ * a limited theatrical release (2), a theatrical release (3), a digital release (4), a physical
+ * release (5), a TV broadcast (6).
+ */
+type ReleaseType = 1 | 2 | 3 | 4 | 5 | 6;
+
+/** One of a movie's releases in the United States, with its certification when TMDB has one. */
+export interface CertifiedRelease {
+	readonly type: ReleaseType;
+	readonly certification?: string | undefined;
+}
+
+/** Releases whose certification is preferred, when several have one. */
+const RELEASE_TYPE_PREFERENCE: readonly ReleaseType[] = [3, 2, 4, 5, 6, 1];
+
+const countryReleasesSchema = v.object({
+	iso_3166_1: v.string(),
+	release_dates: listOf(
+		v.object({
+			type: v.picklist([1, 2, 3, 4, 5, 6] satisfies ReleaseType[]),
+			certification: optionalTextField
+		})
+	)
+});
+
+/**
+ * Validates the `release_dates` TMDB appends to a movie, and keeps the releases in the United
+ * States: the ones its content rating comes from.
+ */
+export const releaseDatesSchema = v.pipe(
+	v.object({ results: listOf(countryReleasesSchema) }),
+	v.transform(
+		(releaseDates): readonly CertifiedRelease[] =>
+			releaseDates.results.find((country) => country.iso_3166_1 === RATING_COUNTRY)
+				?.release_dates ?? []
+	)
+);
+
+/**
+ * A movie's content rating, from its `releases` in the United States: the theatrical release's
+ * certification first, then the other releases', else `undefined`.
+ */
+export function movieContentRating(releases: readonly CertifiedRelease[]): string | undefined {
 	for (const type of RELEASE_TYPE_PREFERENCE) {
 		const certified = releases.find(
-			(release) =>
-				release.region === region && release.type === type && release.certification !== undefined
+			(release) => release.type === type && release.certification !== undefined
 		);
 		if (certified !== undefined) return certified.certification;
 	}
 	return undefined;
 }
 
-/**
- * A movie's content rating in `region` (its theatrical release's first, then the other
- * releases'), else in the United States, else `undefined`.
- */
-export function movieContentRating(
-	releases: readonly RegionalRelease[],
-	region: RegionCode
-): string | undefined {
-	return movieRating(releases, region) ?? movieRating(releases, DEFAULT_REGION);
-}
-
-const seriesRatingSchema = v.object({ iso_3166_1: regionCodeSchema, rating: optionalTextField });
+const seriesRatingSchema = v.object({ iso_3166_1: v.string(), rating: optionalTextField });
 
 /** Validates the `content_ratings` TMDB appends to a series. */
 export const contentRatingsSchema = v.object({ results: listOf(seriesRatingSchema) });
@@ -43,12 +72,7 @@ export const contentRatingsSchema = v.object({ results: listOf(seriesRatingSchem
 /** A series' content ratings, as TMDB lists them, validated. */
 export type ContentRatings = v.InferOutput<typeof contentRatingsSchema>;
 
-/** A series' content rating in `region`, else in the United States, else `undefined`. */
-export function seriesContentRating(
-	ratings: ContentRatings | undefined,
-	region: RegionCode
-): string | undefined {
-	const ratingIn = (wanted: RegionCode): string | undefined =>
-		ratings?.results.find((rating) => rating.iso_3166_1 === wanted)?.rating;
-	return ratingIn(region) ?? ratingIn(DEFAULT_REGION);
+/** A series' content rating in the United States, else `undefined`. */
+export function seriesContentRating(ratings: ContentRatings | undefined): string | undefined {
+	return ratings?.results.find((rating) => rating.iso_3166_1 === RATING_COUNTRY)?.rating;
 }

@@ -8,7 +8,7 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { recordedFixture } from './fixtures/recorded-fixtures.ts';
-import { region, rulesOn } from './fixtures/values.ts';
+import { rulesOn } from './fixtures/values.ts';
 import { movieDetails, movieDetailsSchema } from './movie-details.ts';
 
 const fixture = recordedFixture('movie-spirited-away');
@@ -22,8 +22,8 @@ function variant(change: Record<string, unknown>): v.InferOutput<typeof movieDet
 }
 
 describe('movieDetails', () => {
-	it('maps the recorded movie for a user in the United States', () => {
-		const result = movieDetails(response, region('US'), rules, 'browsing');
+	it('maps the recorded movie', () => {
+		const result = movieDetails(response, rules, 'browsing');
 		if (!result.ok) throw new Error('expected the movie');
 		const movie = result.value;
 		expect(movie).toMatchObject({
@@ -35,7 +35,7 @@ describe('movieDetails', () => {
 			posterPath: '/jUo8cNmU400WtZiJss45HNXlQ2e.jpg',
 			backdropPath: '/mSDsSDwaP3E7dEfUPWy4J0djt4O.jpg',
 			logoPath: '/hkUi1Z15Ymj9GNamWQkzUhehLuy.png',
-			releaseDate: '2002-09-20',
+			releaseDate: '2001-07-20',
 			runtimeMinutes: 125,
 			contentRating: 'PG',
 			rating: { average: 8.537, voteCount: 19357 },
@@ -67,24 +67,13 @@ describe('movieDetails', () => {
 		expect(movie.recommendations).toHaveLength(20);
 	});
 
-	it("uses the region's release date and rating", () => {
-		const result = movieDetails(response, region('FR'), rules, 'browsing');
-		expect(result.ok && [result.value.releaseDate, result.value.contentRating]).toEqual([
-			'2002-04-10',
-			'TP'
-		]);
-	});
-
-	it("falls back to TMDB's own date, and the United States' rating, elsewhere", () => {
-		const result = movieDetails(response, region('AQ'), rules, 'browsing');
-		expect(result.ok && [result.value.releaseDate, result.value.contentRating]).toEqual([
-			'2001-07-20',
-			'PG'
-		]);
+	it('is released from its primary release date, its earliest anywhere', () => {
+		const result = movieDetails(response, rulesOn('2001-07-20'), 'browsing');
+		expect(result.ok && result.value.releaseDate).toBe('2001-07-20');
 	});
 
 	it('drops the recommendations that are not out yet', () => {
-		const result = movieDetails(response, region('US'), rulesOn('2026-11-24'), 'browsing');
+		const result = movieDetails(response, rulesOn('2026-11-24'), 'browsing');
 		expect(result.ok && result.value.recommendations.map((title) => title.id)).not.toContain(
 			1538497
 		);
@@ -92,9 +81,9 @@ describe('movieDetails', () => {
 	});
 
 	it.each([
-		['before its release in the region', {}, rulesOn('2002-09-19')],
+		['before its primary release date', {}, rulesOn('2001-07-19')],
 		['in post-production', { status: 'Post Production' }, rules],
-		['without any date', { release_date: '', release_dates: { results: [] } }, rules],
+		['without a release date', { release_date: '' }, rules],
 		['for adults, by default', { adult: true }, rules],
 		[
 			'when softcore, with softcore titles hidden',
@@ -102,7 +91,7 @@ describe('movieDetails', () => {
 			rulesOn(fixture.recordedOn, { showSoftcore: false })
 		]
 	])('is notFound %s', (_case, change, caseRules) => {
-		expect(movieDetails(variant(change), region('US'), caseRules, 'browsing')).toEqual({
+		expect(movieDetails(variant(change), caseRules, 'browsing')).toEqual({
 			ok: false,
 			error: { kind: 'notFound' }
 		});
@@ -110,9 +99,9 @@ describe('movieDetails', () => {
 
 	it('shows adult and softcore titles when the filters allow them', () => {
 		const flagged = variant({ adult: true, softcore: true });
-		expect(movieDetails(flagged, region('US'), rules, 'browsing').ok).toBe(false);
+		expect(movieDetails(flagged, rules, 'browsing').ok).toBe(false);
 		const shown = rulesOn(fixture.recordedOn, { showAdult: true });
-		expect(movieDetails(flagged, region('US'), shown, 'browsing').ok).toBe(true);
+		expect(movieDetails(flagged, shown, 'browsing').ok).toBe(true);
 	});
 
 	it("shows a room's movie whatever its date and flags", () => {
@@ -121,7 +110,7 @@ describe('movieDetails', () => {
 			adult: true,
 			release_dates: { results: [] }
 		});
-		const result = movieDetails(unreleased, region('US'), rulesOn('2000-01-01'), 'room');
+		const result = movieDetails(unreleased, rulesOn('2000-01-01'), 'room');
 		expect(result.ok && [result.value.name, result.value.releaseDate]).toEqual([
 			'Spirited Away',
 			'2001-07-20'
@@ -145,7 +134,6 @@ describe('movieDetails', () => {
 				external_ids: undefined,
 				runtime: 0
 			}),
-			region('US'),
 			rules,
 			'browsing'
 		);

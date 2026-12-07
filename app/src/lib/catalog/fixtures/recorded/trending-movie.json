@@ -1,0 +1,452 @@
+{
+	"recordedOn": "2026-12-07",
+	"request": {
+		"path": "/trending/movie/week",
+		"parameters": {
+			"page": "1"
+		}
+	},
+	"body": {
+		"page": 1,
+		"results": [
+			{
+				"adult": false,
+				"backdrop_path": "/rObL4of4eFA8yWaN9pRFo9aOVNi.jpg",
+				"genre_ids": [
+					878,
+					28,
+					12
+				],
+				"id": 1003596,
+				"title": "Avengers: Doomsday",
+				"original_language": "en",
+				"original_title": "Avengers: Doomsday",
+				"overview": "Beloved heroes from three distinct universes are set on a deadly collision course and face an existential threat unlike anything they've ever encountered.",
+				"popularity": 314.5889,
+				"poster_path": "/zHTxblqPcqRpA93ex2Hj0RdpVBs.jpg",
+				"release_date": "2026-12-16",
+				"softcore": false,
+				"video": false,
+				"vote_average": 0,
+				"vote_count": 0,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/egKlexikp6Gty2xgd7TacPnS3oF.jpg",
+				"genre_ids": [
+					27,
+					53,
+					878
+				],
+				"id": 1400940,
+				"title": "Clayface",
+				"original_language": "en",
+				"original_title": "Clayface",
+				"overview": "Matt Hagen's meteoric rise from Gotham street kid to Hollywood leading man is tragically cut short when a local crime boss's actions leave him horribly disfigured. Abandoned by his team and with nothing left, Matt seeks out a cutting edge treatment that miraculously returns him to his former self… but also unexpectedly affects his grip on reality, spiraling him down a destructive path of all-consuming revenge.",
+				"popularity": 236.1507,
+				"poster_path": "/9l1NuFjel2j89hiuiJbsxfblqjy.jpg",
+				"release_date": "2026-10-19",
+				"softcore": false,
+				"video": false,
+				"vote_average": 7.616,
+				"vote_count": 739,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/zSF3Rp1n4NRwI0tn91WXBJQxnXa.jpg",
+				"genre_ids": [
+					10751,
+					35,
+					28,
+					14
+				],
+				"id": 1137888,
+				"title": "The Man with the Bag",
+				"original_language": "en",
+				"original_title": "The Man with the Bag",
+				"overview": "When Santa's iconic red bag is stolen by a rogue elf with a grudge, Christmas is suddenly at risk. With his biggest night of the year fast-approaching, Santa recruits a thief from his 'Naughty List' who quickly assembles a crew of criminally skilled misfits - with a little help from elves and reindeer - to pull off the most unexpected heist of their lives.",
+				"popularity": 212.1767,
+				"poster_path": "/s5nq2q5tB9N0nUYsZE9LR1BuQw6.jpg",
+				"release_date": "2026-12-02",
+				"softcore": false,
+				"video": false,
+				"vote_average": 6.579,
+				"vote_count": 228,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/g9NhPUTF0rq3M7Ulr9bJNij34kg.jpg",
+				"genre_ids": [
+					878,
+					12
+				],
+				"id": 1170608,
+				"title": "Dune: Part Three",
+				"original_language": "en",
+				"original_title": "Dune: Part Three",
+				"overview": "Nearly two decades after he seized control of the Imperium, Paul Atreides is now a ruthless Emperor, and must face the consequences of his reign as old allies return, terrifying new threats emerge, and betrayal lurks in every shadow. Haunted by visions of Imperial collapse and the reappearance of his long-lost love, Paul is drawn into a sweeping conspiracy, with Chani at the heart of its unfolding mystery. As enemies close in, Paul must confront the true cost of power and the fate of those he loves the most.",
+				"popularity": 106.4951,
+				"poster_path": "/d43fvHQsIMa4kpyhKXw0haEJIvI.jpg",
+				"release_date": "2026-12-15",
+				"softcore": false,
+				"video": false,
+				"vote_average": 0,
+				"vote_count": 0,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/uCA9Uz9Iq7PxCc21S5cRrjyEn2x.jpg",
+				"genre_ids": [
+					53
+				],
+				"id": 1255833,
+				"title": "Whalefall",
+				"original_language": "en",
+				"original_title": "Whalefall",
+				"overview": "Following the death of his father, Jay Gardiner goes diving off the central Coast of California in search of his remains, but is swallowed by a massive sperm whale. While trapped inside its belly with only one hour of oxygen left, Jay comes to realize that the hard-earned lessons his father imparted may be the key to his escape.",
+				"popularity": 163.7405,
+				"poster_path": "/vjTYUTgh9nO88i6HZ4YPRhiFL05.jpg",
+				"release_date": "2026-10-14",
+				"softcore": false,
+				"video": false,
+				"vote_average": 7.181,
+				"vote_count": 404,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/r08LxMJCbf1SiJIWeyH9aJmdqwC.jpg",
+				"genre_ids": [
+					878,
+					28,
+					12
+				],
+				"id": 969681,
+				"title": "Spider-Man: Brand New Day",
+				"original_language": "en",
+				"original_title": "Spider-Man: Brand New Day",
+				"overview": "Fighting crime full-time as Spider-Man in a world that doesn't remember him—and the pressure of seeing his old friends move on without him—sparks a change in Peter Parker he may not have the power to control. But that transformation might also be the only thing that can stop a shocking new threat to the city and those he loves - a powerful villain no one can even see.",
+				"popularity": 237.8799,
+				"poster_path": "/bjiS5ipwxb9JFy3XRRN4OAilSeX.jpg",
+				"release_date": "2026-07-29",
+				"softcore": false,
+				"video": false,
+				"vote_average": 8.436,
+				"vote_count": 7405,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/c7btGYblBnfAaw713WvFM0Kimc7.jpg",
+				"genre_ids": [
+					12,
+					28,
+					14
+				],
+				"id": 1368337,
+				"title": "The Odyssey",
+				"original_language": "en",
+				"original_title": "The Odyssey",
+				"overview": "Odysseus, the legendary King of Ithaca, embarks on a long and perilous journey home following the Trojan War. Throughout his voyage, he is forced to confront the whims of gods, mythological monsters, and trials that stretch both his cunning and his humanity to the breaking point.",
+				"popularity": 170.2543,
+				"poster_path": "/5rhTDKUhPYvpdQIijFIs5VoWsON.jpg",
+				"release_date": "2026-07-15",
+				"softcore": false,
+				"video": false,
+				"vote_average": 8,
+				"vote_count": 5874,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/wGhCtIvzi9GSV6v2WymX7GQfxuT.jpg",
+				"genre_ids": [
+					35,
+					18
+				],
+				"id": 1379537,
+				"title": "The Gallerist",
+				"original_language": "en",
+				"original_title": "The Gallerist",
+				"overview": "Desperate to save her career, an opportunistic gallerist passes off a corpse as art at Art Basel Miami, drawing the attention of influencers and police.",
+				"popularity": 91.8681,
+				"poster_path": "/i6UlG5u8BTsbsSnjFvcoqy68gDH.jpg",
+				"release_date": "2026-12-04",
+				"softcore": false,
+				"video": false,
+				"vote_average": 6.417,
+				"vote_count": 60,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/wdjW11Tp4w9EfDBxbjyBJvDVHDA.jpg",
+				"genre_ids": [
+					16,
+					12,
+					14,
+					10751,
+					35
+				],
+				"id": 1538497,
+				"title": "Hexed",
+				"original_language": "en",
+				"original_title": "Hexed",
+				"overview": "An impulsive and unconventional teenage girl named Billie discovers secret magical abilities which, once unleashed, hurtle her into a spectacle-filled journey out of suburbia and into a vast witch realm called Hexe. Forced to team up with her cautious mother, Alice, they uncover family mysteries that could change the world of witches forever.",
+				"popularity": 75.3239,
+				"poster_path": "/yykeYKbDBM9eUMJUucaaDo2mi1p.jpg",
+				"release_date": "2026-11-25",
+				"softcore": false,
+				"video": false,
+				"vote_average": 6.5,
+				"vote_count": 96,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/aqFZcr2dxSZ2UwWSo1WC6C0rwDf.jpg",
+				"genre_ids": [
+					878,
+					28,
+					12
+				],
+				"id": 1300968,
+				"title": "The Hunger Games: Sunrise on the Reaping",
+				"original_language": "en",
+				"original_title": "The Hunger Games: Sunrise on the Reaping",
+				"overview": "Return to the world of Panem 24 years before Katniss Everdeen volunteers in her sister's place, commencing on the morning of the reaping of the 50th Hunger Games, also known as the Second Quarter Quell.",
+				"popularity": 237.7227,
+				"poster_path": "/5ffVOGY3x3Sn3jovzvycJeizpks.jpg",
+				"release_date": "2026-11-18",
+				"softcore": false,
+				"video": false,
+				"vote_average": 7.6,
+				"vote_count": 621,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/1YOXsFT9UUZxs1R5j6RGjueI3G6.jpg",
+				"genre_ids": [
+					28,
+					35
+				],
+				"id": 1078446,
+				"title": "Violent Night 2",
+				"original_language": "en",
+				"original_title": "Violent Night 2",
+				"overview": "When Santa forgets the true meaning of Christmas, he finds himself in the heart of a lively mall community in desperate need of his help. Sapped of his magic, he’ll need another way to take on the goons threatening the mall, and time is running out. Santa has to rediscover his faith in goodness and call in some last-minute reinforcements from the one person no baddie wants to tangle with: Mrs. Claus.",
+				"popularity": 57.564,
+				"poster_path": "/7HPvgItDw9NgW3iy4tFRRuGNbuN.jpg",
+				"release_date": "2026-12-02",
+				"softcore": false,
+				"video": false,
+				"vote_average": 6.9,
+				"vote_count": 47,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/3BBjkQmdGacKYZtpmK2vIfuDmON.jpg",
+				"genre_ids": [
+					28,
+					14
+				],
+				"id": 1153576,
+				"title": "Street Fighter",
+				"original_language": "en",
+				"original_title": "Street Fighter",
+				"overview": "In 1993, estranged Street Fighters Ryu and Ken Masters are thrown back into combat when the mysterious Chun-Li recruits them for the next World Warrior Tournament: a brutal clash of fists, fate, and fury. But behind this battle royale lies a deadly conspiracy that forces them to face off against each other and the demons of their past. And if they don't, it's GAME OVER!",
+				"popularity": 157.3736,
+				"poster_path": "/dJPT2Uf12X6aFg8i5N67NTpIZ9t.jpg",
+				"release_date": "2026-10-13",
+				"softcore": false,
+				"video": false,
+				"vote_average": 6.47,
+				"vote_count": 582,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/bhypmjA9rx1diuvMPDpeISpYOZJ.jpg",
+				"genre_ids": [
+					10749,
+					35,
+					14
+				],
+				"id": 1588626,
+				"title": "In a Holidaze",
+				"original_language": "en",
+				"original_title": "In a Holidaze",
+				"overview": "Caught in a Christmas time loop, Mae must keep reliving her family vacation and confess to her lifelong crush to find the future she truly wants.",
+				"popularity": 60.6559,
+				"poster_path": "/xJDXz51NMvxZMnLuw8Li6Z1Obhz.jpg",
+				"release_date": "2026-12-02",
+				"softcore": false,
+				"video": false,
+				"vote_average": 6.454,
+				"vote_count": 76,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/fnIcdPVaO4JAzfLhv8OVEqFK6a7.jpg",
+				"genre_ids": [
+					99
+				],
+				"id": 1765072,
+				"title": "You Can See Everything",
+				"original_language": "en",
+				"original_title": "You Can See Everything",
+				"overview": "Thirty-four days before she's sent to prison, notorious Silicon Valley founder Elizabeth Holmes invites a skeptical film crew to document her every move. What begins as an intimate portrait of an enigmatic felon becomes a mind-bending three-year journey into the abyss.",
+				"popularity": 101.9801,
+				"poster_path": "/1CfIdJEAm3m1bgZ0jgjmZRxiCi5.jpg",
+				"release_date": "2026-10-16",
+				"softcore": false,
+				"video": false,
+				"vote_average": 8.315,
+				"vote_count": 434,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/uCWVDfnITA1vemQ3WlPAafg4F5n.jpg",
+				"genre_ids": [
+					35,
+					10749,
+					80,
+					28
+				],
+				"id": 1402181,
+				"title": "Scene",
+				"original_language": "ta",
+				"original_title": "சீன்",
+				"overview": "Inbaraj, a police officer, is forced to come back from retirement when a new case resembles one he closed years ago. This time, he must solve it with a chaotic and troublesome team. As they struggle to work together and deal with the twists and turns of the case, the investigation takes them on a chaotic and unpredictable ride.",
+				"popularity": 189.9074,
+				"poster_path": "/kfc4w3OX8QsFm8f9MPUdmGheNl3.jpg",
+				"release_date": "2026-11-05",
+				"softcore": false,
+				"video": false,
+				"vote_average": 7.688,
+				"vote_count": 32,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/qqHFLg90IUSoTmSMpKOOW5RyqN3.jpg",
+				"genre_ids": [
+					878,
+					9648,
+					28
+				],
+				"id": 1058424,
+				"title": "Hope",
+				"original_language": "ko",
+				"original_title": "호프",
+				"overview": "In the remote South Korean village of Hope Harbor, police chief Bum-seok and officer Sung-ae are called to investigate a mysterious creature wreaking havoc on the community. But all is not as it seems, and perceptions can be misleading. What begins as ignorance plants the seed of disaster, escalating through human conflict into a tragedy of cosmic proportions.",
+				"popularity": 81.2798,
+				"poster_path": "/6VY1ZKgpsc8CfGsQcCGiYEgHdH0.jpg",
+				"release_date": "2026-07-15",
+				"softcore": false,
+				"video": false,
+				"vote_average": 6.975,
+				"vote_count": 915,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/oqrYIDH4tvfEzPe1yqT4jzmAWHQ.jpg",
+				"genre_ids": [
+					878,
+					27,
+					28
+				],
+				"id": 1381071,
+				"title": "Godzilla Minus Zero",
+				"original_language": "ja",
+				"original_title": "ゴジラ-0.0",
+				"overview": "War reduced Japan to zero, and Godzilla plunged it into minus. Two years have passed since then, and the country has faced agonizing struggles to achieve recovery and finally reclaim its daily life. Just as humanity managed to cling to a hard-won peace, a new threat strikes, crushing hope in an instant. There is no third time. Everything ends here.",
+				"popularity": 45.1131,
+				"poster_path": "/hSmIJluOJmTWvJs4d7kHRxjc8s8.jpg",
+				"release_date": "2026-11-03",
+				"softcore": false,
+				"video": false,
+				"vote_average": 7.608,
+				"vote_count": 347,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/g1bEboMx1a8JCg1jXeDCh24RtgW.jpg",
+				"genre_ids": [
+					16,
+					10751,
+					35,
+					12,
+					14
+				],
+				"id": 1595124,
+				"title": "Steps",
+				"original_language": "en",
+				"original_title": "Steps",
+				"overview": "After being blamed for disrupting the Royal Ball with a stolen magic wand, a misunderstood stepsister accidentally turns her sister into a frog and must team up with Cinderella and an unlikely ally to save the kingdom and rewrite their fairytale ending.",
+				"popularity": 73.7408,
+				"poster_path": "/jtfCcWZ3ZyKdgi0u7JVOxEOSSJP.jpg",
+				"release_date": "2026-11-20",
+				"softcore": false,
+				"video": false,
+				"vote_average": 7.2,
+				"vote_count": 198,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/7bsFkCxWM2Dx3vv7ollsGDLdlWn.jpg",
+				"genre_ids": [
+					18
+				],
+				"id": 1480665,
+				"title": "The Hunchback, Soul of Paris",
+				"original_language": "fr",
+				"original_title": "Quasimodo, l'âme de Paris",
+				"overview": "Paris, 1830. As cholera threatens to ravage the city, a hunchback hunted for medical experiments is caught between political turmoil and impossible love.",
+				"popularity": 46.5338,
+				"poster_path": "/taDA2WSoxxs3M4TicTX7XRZSzGP.jpg",
+				"release_date": "2026-11-27",
+				"softcore": false,
+				"video": false,
+				"vote_average": 6.658,
+				"vote_count": 146,
+				"media_type": "movie"
+			},
+			{
+				"adult": false,
+				"backdrop_path": "/vqNSvCFknXObgqn7nOFrJVEeGht.jpg",
+				"genre_ids": [
+					27,
+					878,
+					12
+				],
+				"id": 1423191,
+				"title": "Resident Evil",
+				"original_language": "en",
+				"original_title": "Resident Evil",
+				"overview": "Medical courier Bryan unwittingly finds himself fighting for survival as one fateful, horrifying night collapses around him in chaos.",
+				"popularity": 76.7491,
+				"poster_path": "/gAgWJhUSQWCgtKR8170nMkYlBda.jpg",
+				"release_date": "2026-09-16",
+				"softcore": false,
+				"video": false,
+				"vote_average": 7.523,
+				"vote_count": 2816,
+				"media_type": "movie"
+			}
+		],
+		"total_pages": 500,
+		"total_results": 10000
+	}
+}

@@ -14,6 +14,7 @@ import type { TmdbRequest } from '../tmdb-request.ts';
 export type RecordedFixtureName =
 	| 'genres-movie'
 	| 'genres-tv'
+	| 'trending-movie'
 	| 'trending-tv'
 	| 'discover-anime-tv'
 	| 'search-dune'

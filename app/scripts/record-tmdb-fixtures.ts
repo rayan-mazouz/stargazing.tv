@@ -19,8 +19,7 @@ import { personRequest } from '#lib/catalog/person.ts';
 import { searchRequest } from '#lib/catalog/search.ts';
 import { seasonRequest } from '#lib/catalog/season.ts';
 import { seriesDetailsRequest } from '#lib/catalog/series-details.ts';
-import { regionCodeSchema } from '#lib/catalog/region.ts';
-import { discoverRequest, trendingSeriesRequest } from '#lib/catalog/title-lists.ts';
+import { discoverRequest, trendingRequest } from '#lib/catalog/title-lists.ts';
 import { tmdbUrl, type TmdbRequest } from '#lib/catalog/tmdb-request.ts';
 import { tmdbApiKeySchema } from '#lib/configuration/public-configuration.ts';
 
@@ -41,12 +40,13 @@ const denisVilleneuve = v.parse(tmdbIdSchema, 137427);
 const FIXTURES: readonly (readonly [string, TmdbRequest])[] = [
 	['genres-movie', { path: '/genre/movie/list' }],
 	['genres-tv', { path: '/genre/tv/list' }],
-	['trending-tv', trendingSeriesRequest(1)],
+	['trending-movie', trendingRequest('movie', 1)],
+	['trending-tv', trendingRequest('tv', 1)],
 	[
 		'discover-anime-tv',
 		discoverRequest(
 			{ kind: 'tv', anime: true, sort: 'popularity' },
-			{ today: recordedOn, region: v.parse(regionCodeSchema, 'US'), includeAdult: false },
+			{ today: recordedOn, includeAdult: false },
 			1
 		)
 	],

@@ -1,8 +1,9 @@
 /**
  * A movie's page: the schema of TMDB's `/movie/{id}` with everything the page needs appended
  * (release dates, credits, videos, recommendations, external ids, keywords, logos), and its
- * mapping to {@link MovieDetails}, which applies the full rule for movies: TMDB's status is
- * `Released` and the release date in the user's region has come. A movie that isn't released, or
+ * mapping to {@link MovieDetails}, which applies the rule for movies: TMDB's status is `Released`
+ * and its primary release date (its earliest release anywhere) has come, the date lists judge it
+ * by too. A movie that isn't released, or
  * that the content filters hide, is `notFound`, like a missing one; a room's movie is shown
  * whatever its date and flags.
  * @module
@@ -10,12 +11,12 @@
 
 import * as v from 'valibot';
 import { failure, success } from '#lib/result.ts';
-import { releasedDate, movieReleaseDate, type RegionalRelease, type ReleaseType } from './aired.ts';
+import { releasedDate } from './aired.ts';
 import { isAnime, keywordSchema } from './anime.ts';
-import { calendarDateSchema, type CalendarDate } from './calendar-date.ts';
+import type { CalendarDate } from './calendar-date.ts';
 import type { CatalogResult } from './catalog-error.ts';
 import { passesFilters, type CatalogRules, type TitleAudience } from './content-rules.ts';
-import { movieContentRating } from './content-rating.ts';
+import { movieContentRating, releaseDatesSchema } from './content-rating.ts';
 import { movieCreditsSchema, type PersonReference } from './credits.ts';
 import { externalIdsSchema, imdbLink } from './external-links.ts';
 import { genreSchema } from './genres.ts';
@@ -23,7 +24,6 @@ import { tmdbIdSchema, type TmdbId } from './ids.ts';
 import type { ImagePath } from './images.ts';
 import { chooseLogo, imagesSchema } from './logo.ts';
 import { ratingOf } from './rating.ts';
-import { regionCodeSchema, type RegionCode } from './region.ts';
 import { movieItemSchema, movieSummary, nameField, type TitleSummary } from './title-summary.ts';
 import type { TitleDetailsBase } from './title-details.ts';
 import {
@@ -49,8 +49,8 @@ export interface Collection {
 export interface MovieDetails extends TitleDetailsBase {
 	readonly kind: 'movie';
 	/**
-	 * The release date in the user's region (or TMDB's own): today or earlier, except for a
-	 * room's movie, which may have none or a later one.
+	 * TMDB's primary release date: today or earlier, except for a room's movie, which may have none
+	 * or a later one.
 	 */
 	readonly releaseDate?: CalendarDate | undefined;
 	readonly runtimeMinutes?: number | undefined;
@@ -70,33 +70,6 @@ export function movieDetailsRequest(id: TmdbId): TmdbRequest {
 		}
 	};
 }
-
-const releaseTypeSchema = v.picklist([1, 2, 3, 4, 5, 6] satisfies ReleaseType[]);
-
-const countryReleasesSchema = v.object({
-	iso_3166_1: regionCodeSchema,
-	release_dates: listOf(
-		v.object({
-			type: releaseTypeSchema,
-			release_date: calendarDateSchema,
-			certification: optionalTextField
-		})
-	)
-});
-
-const releaseDatesSchema = v.pipe(
-	v.object({ results: listOf(countryReleasesSchema) }),
-	v.transform((releaseDates): readonly RegionalRelease[] =>
-		releaseDates.results.flatMap((country) =>
-			country.release_dates.map((release) => ({
-				region: country.iso_3166_1,
-				type: release.type,
-				date: release.release_date,
-				certification: release.certification
-			}))
-		)
-	)
-);
 
 const collectionSchema = v.object({
 	id: tmdbIdSchema,
@@ -139,19 +112,18 @@ export const movieDetailsSchema = v.object({
 export type MovieResponse = v.InferOutput<typeof movieDetailsSchema>;
 
 /**
- * The movie's page for a user in `region`, or `notFound` when the content filters hide it or it
- * isn't released for them (see {@link releasedDate}); for a room, the page whatever its date and
- * flags.
+ * The movie's page, or `notFound` when the content filters hide it or it isn't released (see
+ * {@link releasedDate}); for a room, the page whatever its date and flags.
  */
 export function movieDetails(
 	movie: MovieResponse,
-	region: RegionCode,
 	rules: CatalogRules,
 	audience: TitleAudience
 ): CatalogResult<MovieDetails> {
-	const regionalDate = movieReleaseDate(movie.release_dates, region, movie.release_date);
 	const releaseDate =
-		audience === 'room' ? regionalDate : releasedDate(movie.status, regionalDate, rules.today);
+		audience === 'room'
+			? movie.release_date
+			: releasedDate(movie.status, movie.release_date, rules.today);
 	const shown =
 		audience === 'room' || (releaseDate !== undefined && passesFilters(movie, rules.filters));
 	if (!shown) return failure({ kind: 'notFound' });
@@ -170,7 +142,7 @@ export function movieDetails(
 		releaseDate,
 		runtimeMinutes: movie.runtime === 0 ? undefined : movie.runtime,
 		genres: movie.genres,
-		contentRating: movieContentRating(movie.release_dates, region),
+		contentRating: movieContentRating(movie.release_dates),
 		rating: ratingOf(movie.vote_average, movie.vote_count),
 		directors: movie.credits.directors,
 		cast: movie.credits.cast,

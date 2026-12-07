@@ -30,7 +30,6 @@ import {
 import type { ImagePath } from './images.ts';
 import { chooseLogo, imagesSchema } from './logo.ts';
 import { ratingOf } from './rating.ts';
-import type { RegionCode } from './region.ts';
 import type { TitleDetailsBase } from './title-details.ts';
 import { nameField, seriesItemSchema, seriesSummary, type TitleSummary } from './title-summary.ts';
 import {
@@ -180,12 +179,11 @@ function seasonSummary(
 }
 
 /**
- * The series' page for a user in `region`, or `notFound` when the content filters hide it or its
+ * The series' page, or `notFound` when the content filters hide it or its
  * first episode hasn't aired; for a room, the whole series, whatever its dates and flags.
  */
 export function seriesDetails(
 	series: SeriesResponse,
-	region: RegionCode,
 	rules: CatalogRules,
 	audience: TitleAudience
 ): CatalogResult<SeriesDetails> {
@@ -221,7 +219,7 @@ export function seriesDetails(
 		status: series.status === undefined ? undefined : STATUSES.get(series.status),
 		episodeRuntimeMinutes: series.episode_run_time[0] ?? lastAired?.runtime,
 		genres: series.genres,
-		contentRating: seriesContentRating(series.content_ratings, region),
+		contentRating: seriesContentRating(series.content_ratings),
 		rating: ratingOf(series.vote_average, series.vote_count),
 		creators: series.created_by,
 		cast: series.aggregate_credits.cast,

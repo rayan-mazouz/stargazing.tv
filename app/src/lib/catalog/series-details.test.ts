@@ -8,7 +8,7 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { recordedFixture } from './fixtures/recorded-fixtures.ts';
-import { region, rulesOn } from './fixtures/values.ts';
+import { rulesOn } from './fixtures/values.ts';
 import { seriesDetails, seriesDetailsSchema } from './series-details.ts';
 
 const fixture = recordedFixture('series-cyberpunk-edgerunners');
@@ -37,7 +37,7 @@ function season(
 
 describe('seriesDetails', () => {
 	it('maps the recorded series', () => {
-		const result = seriesDetails(response, region('US'), rules, 'browsing');
+		const result = seriesDetails(response, rules, 'browsing');
 		if (!result.ok) throw new Error('expected the series');
 		const series = result.value;
 		expect(series).toMatchObject({
@@ -79,13 +79,13 @@ describe('seriesDetails', () => {
 		expect(series.recommendations).toHaveLength(20);
 	});
 
-	it("uses the region's content rating", () => {
-		const result = seriesDetails(response, region('DE'), rules, 'browsing');
-		expect(result.ok && result.value.contentRating).toBe('16');
+	it("shows the United States' content rating", () => {
+		const result = seriesDetails(response, rules, 'browsing');
+		expect(result.ok && result.value.contentRating).toBe('TV-MA');
 	});
 
 	it('hides the season and the latest episode that have not aired yet', () => {
-		const result = seriesDetails(response, region('US'), rulesOn('2026-10-19'), 'browsing');
+		const result = seriesDetails(response, rulesOn('2026-10-19'), 'browsing');
 		if (!result.ok) throw new Error('expected the series');
 		expect(result.value.seasons.map((entry) => entry.seasonNumber)).toEqual([1]);
 		expect(result.value.lastAirDate).toBeUndefined();
@@ -103,7 +103,6 @@ describe('seriesDetails', () => {
 				],
 				last_episode_to_air: null
 			}),
-			region('US'),
 			rules,
 			'browsing'
 		);
@@ -119,7 +118,6 @@ describe('seriesDetails', () => {
 	it('hides specials none of which has aired', () => {
 		const result = seriesDetails(
 			variant({ seasons: [season(0, '2027-01-01', 1), season(1, '2022-09-13', 10)] }),
-			region('US'),
 			rules,
 			'browsing'
 		);
@@ -137,7 +135,6 @@ describe('seriesDetails', () => {
 					runtime: 24
 				}
 			}),
-			region('US'),
 			rules,
 			'browsing'
 		);
@@ -145,8 +142,8 @@ describe('seriesDetails', () => {
 	});
 
 	it("shows only TMDB's statuses it knows", () => {
-		const planned = seriesDetails(variant({ status: 'Planned' }), region('US'), rules, 'browsing');
-		const odd = seriesDetails(variant({ status: 'constructor' }), region('US'), rules, 'browsing');
+		const planned = seriesDetails(variant({ status: 'Planned' }), rules, 'browsing');
+		const odd = seriesDetails(variant({ status: 'constructor' }), rules, 'browsing');
 		expect(planned.ok && planned.value.status).toBeUndefined();
 		expect(odd.ok && odd.value.status).toBeUndefined();
 	});
@@ -156,7 +153,7 @@ describe('seriesDetails', () => {
 		['without a first air date', { first_air_date: null }],
 		['for adults', { adult: true }]
 	])('is notFound for a series %s', (_case, change) => {
-		expect(seriesDetails(variant(change), region('US'), rules, 'browsing')).toEqual({
+		expect(seriesDetails(variant(change), rules, 'browsing')).toEqual({
 			ok: false,
 			error: { kind: 'notFound' }
 		});
@@ -164,18 +161,13 @@ describe('seriesDetails', () => {
 
 	it('is notFound for a softcore series while softcore titles are hidden', () => {
 		const hidden = rulesOn(fixture.recordedOn, { showSoftcore: false });
-		expect(seriesDetails(variant({ softcore: true }), region('US'), hidden, 'browsing').ok).toBe(
-			false
-		);
-		expect(seriesDetails(variant({ softcore: true }), region('US'), rules, 'browsing').ok).toBe(
-			true
-		);
+		expect(seriesDetails(variant({ softcore: true }), hidden, 'browsing').ok).toBe(false);
+		expect(seriesDetails(variant({ softcore: true }), rules, 'browsing').ok).toBe(true);
 	});
 
 	it('leaves the specials out while they are hidden', () => {
 		const result = seriesDetails(
 			variant({ seasons: [season(0, '2023-01-01', 3), season(1, '2022-09-13', 10)] }),
-			region('US'),
 			rulesOn(fixture.recordedOn, { showSpecials: false }),
 			'browsing'
 		);
@@ -190,7 +182,6 @@ describe('seriesDetails', () => {
 				seasons: [season(0, '2027-03-01', 2), season(1, '2027-01-01', 10), season(2, null, 8)],
 				last_episode_to_air: null
 			}),
-			region('US'),
 			rulesOn(fixture.recordedOn, { showSpecials: false }),
 			'room'
 		);

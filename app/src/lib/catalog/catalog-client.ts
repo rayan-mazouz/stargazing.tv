@@ -9,7 +9,6 @@
  * @example
  * const catalog = new CatalogClient({
  * 	apiKey: PUBLIC_TMDB_API_KEY,
- * 	region: regionFromLocales(navigator.languages),
  * 	timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
  * 	clock: systemClock,
  * 	contentFilters: () => settings.contentFilters
@@ -35,7 +34,6 @@ import {
 	type MovieDetails
 } from './movie-details.ts';
 import { personDetails, personRequest, personSchema, type PersonDetails } from './person.ts';
-import type { RegionCode } from './region.ts';
 import { searchPageSchema, searchRequest, searchResult, type SearchResult } from './search.ts';
 import { season, seasonRequest, seasonSchema, type Season } from './season.ts';
 import {
@@ -44,7 +42,7 @@ import {
 	seriesDetailsSchema,
 	type SeriesDetails
 } from './series-details.ts';
-import { discoverRequest, trendingSeriesRequest, type DiscoverQuery } from './title-lists.ts';
+import { discoverRequest, trendingRequest, type DiscoverQuery } from './title-lists.ts';
 import {
 	movieItemSchema,
 	movieSummary,
@@ -87,8 +85,6 @@ export const CACHE_POLICIES = {
 /** What the catalog client is created with. */
 export interface CatalogOptions {
 	readonly apiKey: TmdbApiKey;
-	/** The user's region: which release dates and content ratings apply. */
-	readonly region: RegionCode;
 	/** The user's IANA time zone: when "today" starts. */
 	readonly timeZone: string;
 	readonly clock: Clock;
@@ -109,7 +105,6 @@ function summaries<Item, Summary>(
 
 /** The client of TMDB's API. Create one for the app and share it. */
 export class CatalogClient {
-	readonly #region: RegionCode;
 	readonly #timeZone: string;
 	readonly #clock: Clock;
 	readonly #contentFilters: () => ContentFilters;
@@ -123,7 +118,6 @@ export class CatalogClient {
 	readonly #people: TmdbEndpoint<v.InferOutput<typeof personSchema>>;
 
 	constructor(options: CatalogOptions) {
-		this.#region = options.region;
 		this.#timeZone = options.timeZone;
 		this.#clock = options.clock;
 		this.#contentFilters = options.contentFilters;
@@ -144,24 +138,24 @@ export class CatalogClient {
 		return result.ok ? success(result.value.genres) : result;
 	}
 
-	/** The first page of the week's trending series. */
-	trendingSeries(context: CatalogContext): Promise<CatalogResult<Page<TitleSummary>>> {
+	/** The first page of the week's trending movies or series. */
+	trending(kind: TitleKind, context: CatalogContext): Promise<CatalogResult<Page<TitleSummary>>> {
 		return firstPage(
-			this.#titlePages('tv', (page) => trendingSeriesRequest(page)),
+			this.#titlePages(kind, (page) => trendingRequest(kind, page)),
 			context
 		);
 	}
 
 	/**
-	 * The first page of a discover list: trending movies or anime, a genre's row, or browse with
-	 * its filters and sort. The list keeps the date it started on for all its pages.
+	 * The first page of a discover list: anime, a genre's row, or browse with its filters and
+	 * sort. The list keeps the date it started on for all its pages.
 	 */
 	discover(
 		query: DiscoverQuery,
 		context: CatalogContext
 	): Promise<CatalogResult<Page<TitleSummary>>> {
 		const { today: startedOn, filters } = this.#rules();
-		const content = { today: startedOn, region: this.#region, includeAdult: filters.showAdult };
+		const content = { today: startedOn, includeAdult: filters.showAdult };
 		return firstPage(
 			this.#titlePages(query.kind, (page) => discoverRequest(query, content, page)),
 			context
@@ -195,7 +189,7 @@ export class CatalogClient {
 		audience: TitleAudience = 'browsing'
 	): Promise<CatalogResult<MovieDetails>> {
 		const result = await this.#movies.get(movieDetailsRequest(id), context);
-		return result.ok ? movieDetails(result.value, this.#region, this.#rules(), audience) : result;
+		return result.ok ? movieDetails(result.value, this.#rules(), audience) : result;
 	}
 
 	/**
@@ -208,7 +202,7 @@ export class CatalogClient {
 		audience: TitleAudience = 'browsing'
 	): Promise<CatalogResult<SeriesDetails>> {
 		const result = await this.#series.get(seriesDetailsRequest(id), context);
-		return result.ok ? seriesDetails(result.value, this.#region, this.#rules(), audience) : result;
+		return result.ok ? seriesDetails(result.value, this.#rules(), audience) : result;
 	}
 
 	/**

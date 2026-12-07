@@ -1,10 +1,9 @@
 /**
  * What a list shows of a title (home rows, browse, search, recommendations, filmographies): the
  * schemas of TMDB's list items for movies and series, and their mapping to {@link TitleSummary},
- * which drops anything unaired and the titles the content filters hide. A list item carries no
- * status nor regional dates, so this judges a movie by TMDB's own release date (its earliest
- * anywhere); discover lists also have TMDB keep only movies out in the user's region (see
- * `title-lists.ts`), as their pages require.
+ * which drops anything unaired and the titles the content filters hide. A movie is judged by its
+ * primary release date (its earliest release anywhere), the date its page judges it by; a list
+ * item carries no status, which only the page checks (see `docs/architecture/catalog.md`).
  * @module
  */
 

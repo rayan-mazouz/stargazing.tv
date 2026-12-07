@@ -1,8 +1,6 @@
 /**
- * The home page's discover rows: trending movies and anime, by popularity (TMDB's measure of what
- * is watched now), and the rows by genre: which genres, of movies or series, and the discover
- * query of each. Anime and animation have their own row and page, so the genres here are
- * live-action ones.
+ * The home page's rows by genre: which genres, of movies or series, and the discover query of
+ * each. Anime and animation have their own row and page, so the genres here are live-action ones.
  * @module
  */
 
@@ -10,12 +8,6 @@ import * as v from 'valibot';
 import type { Genre } from '#lib/catalog/genres.ts';
 import { genreIdSchema, type GenreId, type TitleKind } from '#lib/catalog/ids.ts';
 import type { DiscoverQuery } from '#lib/catalog/title-lists.ts';
-
-/** The trending movies: the most popular released ones. */
-export const TRENDING_MOVIES: DiscoverQuery = { kind: 'movie', sort: 'popularity' };
-
-/** The trending anime: the most popular anime series. */
-export const TRENDING_ANIME: DiscoverQuery = { kind: 'tv', anime: true, sort: 'popularity' };
 
 /** A row of popular titles of one genre. */
 export interface GenreRow {

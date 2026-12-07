@@ -13,7 +13,6 @@ The app creates one `CatalogClient` and shares it:
 ```ts
 const catalog = new CatalogClient({
 	apiKey: PUBLIC_TMDB_API_KEY, // from $app/env/public
-	region: regionFromLocales(navigator.languages),
 	timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 	clock: systemClock,
 	contentFilters: () => settings.contentFilters // read on every call
@@ -26,7 +25,7 @@ show(result.value); // a MovieDetails
 | Method                                    | Returns                   | TMDB request                                    |
 | ----------------------------------------- | ------------------------- | ----------------------------------------------- |
 | `genres(kind, context)`                   | `readonly Genre[]`        | `/genre/{movie,tv}/list`                        |
-| `trendingSeries(context)`                 | `Page<TitleSummary>`      | `/trending/tv/week`                             |
+| `trending(kind, context)`                 | `Page<TitleSummary>`      | `/trending/{movie,tv}/week`                     |
 | `discover(query, context)`                | `Page<TitleSummary>`      | `/discover/{movie,tv}` with the query's filters |
 | `search(query, context)`                  | `Page<SearchResult>`      | `/search/multi` (none for a blank query)        |
 | `movie(id, context, audience?)`           | `MovieDetails`            | `/movie/{id}` with everything appended          |
@@ -44,7 +43,7 @@ method returns a `CatalogResult<T>`, `{ ok: true, value } | { ok: false, error }
 the screen), never an exception.
 
 `audience` is `'browsing'` (the default) or `'room'`: a watch-together room's title, seasons and
-episodes load whatever the participant's settings and region (see The rules).
+episodes load whatever the participant's settings (see The rules).
 
 Images are never URLs in the domain types, only validated paths: `imageUrl(path, kind, size)`
 and `imageSourceSet(path, kind)` build the URL and the `srcset` on `https://image.tmdb.org`,
@@ -78,7 +77,7 @@ CatalogClient.movie(id)
             ├─ retryDelay               network, 502, 503, 429? wait, then one more attempt
             ├─ v.safeParse(schema)      invalid? invalidResponse (not cached)
             └─ cache the validated response
-  └─ movieDetails(response, region, today)   the rules, on every call
+  └─ movieDetails(response, rules)      the rules, on every call
 ```
 
 - **URLs** (`tmdb-request.ts`): a request is a path and parameters, built only by the catalog
@@ -127,7 +126,7 @@ several ways (no key, `null`, `""`, an empty date), so `tmdb-fields.ts` defines 
 
 Ids are branded (`TmdbId`, `SeasonNumber`, `EpisodeNumber`, `GenreId`), and so are dates
 (`CalendarDate`, `YYYY-MM-DD`), image paths (`ImagePath`, one path segment with an image
-extension), region codes and YouTube ids: a value of these types exists only once its schema
+extension) and YouTube ids: a value of these types exists only once its schema
 accepted it.
 
 ## The rules
@@ -138,33 +137,24 @@ accepted it.
 (`app/src/lib/clock.ts`), so tests fix it. `aired.ts` holds the rule; every list and page goes
 through it.
 
-- **A movie's page**: TMDB's status must be `Released`, and its release date for the user must
-  be today or earlier. That date is the earliest public release in the user's region (every
-  release type but a premiere: limited and wide theatrical, digital, physical, TV), or TMDB's
-  own date when the region has none. A movie that fails is `notFound`, like a missing one, so a
-  direct link to it shows the not-found page.
-- **Discover lists** (trending movies and anime, rows by genre, browse): a list item carries
-  neither a status nor regional dates, so TMDB filters movies on its side by the page's date:
-  a public release in the user's region by today (`region`, `with_release_type=2|3|4|5|6`,
-  `release_date.lte`). A movie TMDB lists no release for in the region is left out of them,
-  though its page opens. Series are judged by their first air date, in lists as on their pages.
-- **Trending series** (TMDB's trending list, which takes no filters): by their first air date,
-  as their pages are. Trending movies come from discover by popularity instead, so the regional
-  filter applies to them.
-- **The featured title**: the first trending movie with a backdrop whose page opens, which also
-  checks TMDB's status, the one part of the page's rule no list can ask for.
-- **Search, recommendations and filmographies** take no release filters: their items are judged
-  by TMDB's own date for a movie (its earliest release anywhere) and the first air date for a
-  series; items without a date are dropped. A movie released elsewhere but not yet in the
-  user's region can appear there while its page says not found.
+The app uses no region: everything is in English (`language=en-US`), and the rules are the same
+for every user.
+
+- **A movie's page**: TMDB's status must be `Released`, and its primary release date (TMDB's
+  `release_date`, its earliest release anywhere) must be today or earlier. A movie that fails is
+  `notFound`, like a missing one, so a direct link to it shows the not-found page.
+- **Lists** (trending, discover, search, recommendations, filmographies) judge a movie by the
+  same date, which every list item carries; discover also asks TMDB for it
+  (`primary_release_date.lte`). Items without a date are dropped. A list item carries no status,
+  so lists can't check it: checking it would take one request per movie in every list, and
+  filmographies list hundreds. The status matters once a movie's date has passed only when TMDB
+  hasn't marked the movie `Released` yet; where the page's details are loaded anyway, the status
+  is checked: the home page's featured title is the first of the trending movies (with a
+  backdrop) whose page opens, out of the first three.
 - **A series' page**: its first episode has aired. **A season**: its first episode (TMDB's
   `air_date` of the season) has aired; the season of the latest aired episode counts its
   episodes only up to that one, since TMDB counts announced episodes too. **Episodes**: only
   those whose air date has come; a season none of whose episodes has aired is `notFound`.
-
-The user's region comes from their languages (`regionFromLocales(navigator.languages)`: `fr-CA`
-is Canada, a bare `de` its likely region, Germany), with the United States as the default,
-matching `language=en-US`.
 
 ### Content filters
 
@@ -184,8 +174,8 @@ numbered seasons. While the setting is off, `season(id, 0)` is `notFound`.
 
 ### A room's title
 
-A watch-together room's title loads for every participant whatever their settings and region
-(a participant chose it): with `audience` `'room'`, `movie`, `series` and `season` skip the
+A watch-together room's title loads for every participant whatever their settings (a
+participant chose it): with `audience` `'room'`, `movie`, `series` and `season` skip the
 unaired rule, the content filters and the specials setting, so dates may be missing or later
 than today. Lists inside the page (recommendations) still follow the rules.
 
@@ -203,8 +193,9 @@ TMDB's order. The YouTube id must match `^[A-Za-z0-9_-]{11}$`.
 
 ### Other choices
 
-- **Content rating**: a movie's from its releases in the user's region (the theatrical release's
-  first), a series' from its ratings there; the United States' when the region has none.
+- **Content rating**: the United States' rating, the one TMDB fills most often, for every user:
+  a movie's from its releases there (the theatrical release's certification first), a series'
+  from its ratings there; none when TMDB has none there.
 - **Logo**: the first English logo (TMDB sorts them by votes), else the first without text.
 - **Cast and crew**: the cast in billing order, at most 50. The crew keeps the key jobs only
   (directing, series composition, writing, music, photography, editing, producing), each person
@@ -225,12 +216,10 @@ one call stays bounded while the list can still continue. An item a later page r
 rankings move between requests) is dropped, so every item's key is unique in a list, as keyed
 `{#each}` blocks require. Lists end at TMDB's page 500, its last.
 
-Trending series come from TMDB's weekly trending list, which takes no filters: the rules apply
-to each page, and drop a few announced titles. Everything else (trending movies and the Anime
-lists by popularity, TMDB's daily measure of what is watched now; rows by genre; browse with its
-filters and sorts) comes from discover, which filters on TMDB's side: a movie's public release
-in the user's region or a series' first air date up to today, genre, year, minimum rating,
-anime. Sorting by
+Trending movies and series come from TMDB's weekly trending lists, which take no filters: the
+rules apply to each page, and drop a few announced titles. Everything else (the Anime lists,
+rows by genre, browse with its filters and sorts) comes from discover, which filters on TMDB's
+side: release or first air date up to today, genre, year, minimum rating, anime. Sorting by
 rating, or a minimum rating, also requires 100 votes (`MINIMUM_VOTES_FOR_RATING`), so a title
 two people rated 10 doesn't top the list. A discover list keeps the date it started on for all
 its pages.
@@ -243,7 +232,7 @@ functions, into `app/src/lib/catalog/fixtures/recorded/`, each with its request 
 was recorded, which the tests use as "today". The recorded titles cover the main cases: an anime
 movie released in many countries (Spirited Away), an anime series with a recent second season
 (Cyberpunk: Edgerunners) and its first season, a director with credits in front of and behind
-the camera, unaired and undated titles (Denis Villeneuve), the trending series with unaired ones,
+the camera, unaired and undated titles (Denis Villeneuve), trending lists with unreleased titles,
 a search mixing movies, series and people. Edge cases (missing dates, unaired episodes,
 specials, missing images, adult titles, malformed ids and links) are hand-written in the tests.
 

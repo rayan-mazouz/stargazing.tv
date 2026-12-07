@@ -35,7 +35,7 @@ export interface CatalogRules {
 /**
  * Who a title's page (and its seasons) is loaded for: a user browsing on their own, to whom
  * every rule applies, or a watch-together room, whose title and episodes load whatever the
- * participant's settings and region. Lists inside the page (recommendations) follow the rules
+ * participant's settings. Lists inside the page (recommendations) follow the rules
  * either way.
  */
 export type TitleAudience = 'browsing' | 'room';
