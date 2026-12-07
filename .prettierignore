@@ -5,7 +5,12 @@ app/build/
 app/.svelte-kit/
 app/src/lib/i18n/messages/
 app/project.inlang/cache/
+website/build/
+website/.svelte-kit/
+website/src/lib/i18n/messages/
+website/project.inlang/cache/
 .wrangler/
 test-results/
 playwright-report/
+.vitest/
 .lighthouse/

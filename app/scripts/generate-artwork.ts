@@ -1,9 +1,10 @@
 /**
- * Generates the app's icon: "tv" in white, set in the wordmark's typeface (horizon-design's
+ * Generates the artwork: the icon, "tv" in white, set in the wordmark's typeface (horizon-design's
  * Horizon Sans, bold, semi-expanded, tight), on a rounded tile of the same galaxy that fills
  * ".tv" in the wordmark (`src/lib/shell/Wordmark.svelte`), drawn from the dark theme's colour
- * tokens. Chromium (through Playwright) renders it, so the letters are the font's own; the
- * output is `static/favicon.png`.
+ * tokens. Chromium (through Playwright) renders it, so the letters are the font's own. The app,
+ * inside its shells, has no browser tab: the icon is the website's favicon,
+ * `website/static/favicon.png`.
  *
  * Run through `just artwork`; the output is committed, since it changes only with the design.
  * @module
@@ -65,7 +66,7 @@ try {
 	await tab.setContent(page);
 	await tab.evaluate(() => document.fonts.ready);
 	await tab.locator('.tile').screenshot({
-		path: fileURLToPath(new URL('../static/favicon.png', import.meta.url)),
+		path: fileURLToPath(new URL('../../website/static/favicon.png', import.meta.url)),
 		omitBackground: true
 	});
 } finally {

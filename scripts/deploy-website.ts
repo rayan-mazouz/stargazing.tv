@@ -1,9 +1,14 @@
 /**
- * Deploys the website (`app/build`) to Cloudflare Pages, production, and makes sure the setup
- * around it exists, so nothing is ever configured by hand in the dashboard: the Pages project,
- * the custom domain (the host of `PUBLIC_WEBSITE_ORIGIN` in `app/.env.production`) and its DNS
- * record. Every step is idempotent. Needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
- * (CI's secret and variable). Run through `just deploy`, after the build.
+ * Builds the website (`website/`) with the latest release and deploys it to Cloudflare Pages,
+ * production, making sure the setup around it exists, so nothing is ever configured by hand in
+ * the dashboard: the Pages project, the custom domain (the host of `PUBLIC_WEBSITE_ORIGIN` in
+ * `website/.env.production`) and its DNS record. Every step is idempotent. Needs
+ * `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (CI's secret and variable). Run through
+ * `just deploy`.
+ *
+ * The build reads the latest release's manifest from the releases repository itself (see
+ * `website/src/lib/releases/github-release.ts`); before the first release, the download page says
+ * the first release is coming.
  * @module
  */
 
@@ -25,13 +30,29 @@ function step(message: string): void {
 	process.stdout.write(`${message}\n`);
 }
 
-/** The website's host name, from the production configuration the build used. */
-function websiteHost(): string {
-	const configuration = readFileSync(new URL('../app/.env.production', import.meta.url), 'utf8');
-	const match = /^PUBLIC_WEBSITE_ORIGIN=(.+)$/m.exec(configuration);
-	if (match?.[1] === undefined)
-		throw new Error('PUBLIC_WEBSITE_ORIGIN is missing from app/.env.production');
-	return new URL(match[1].trim()).hostname;
+/** A variable of the website's production configuration, `website/.env.production`. */
+function productionVariable(name: string): string {
+	const configuration = readFileSync(
+		new URL('../website/.env.production', import.meta.url),
+		'utf8'
+	);
+	const match = new RegExp(`^${name}=(.+)$`, 'm').exec(configuration);
+	if (match?.[1] === undefined) throw new Error(`${name} is missing from website/.env.production`);
+	return match[1].trim();
+}
+
+/**
+ * Builds the website for production. Its build reads the latest release from the releases
+ * repository on GitHub (never a manifest file), with CI's `GITHUB_TOKEN` when set, and fails
+ * rather than deploy stale downloads.
+ */
+function buildWebsite(): void {
+	const environment = { ...process.env };
+	delete environment['RELEASE_MANIFEST'];
+	execFileSync('pnpm', ['--dir', 'website', 'exec', 'vite', 'build'], {
+		stdio: 'inherit',
+		env: environment
+	});
 }
 
 const projectSchema = v.object({ subdomain: v.string() });
@@ -61,7 +82,7 @@ function uploadBuild(): void {
 			'wrangler',
 			'pages',
 			'deploy',
-			'app/build',
+			'website/build',
 			'--project-name',
 			PROJECT_NAME,
 			'--branch',
@@ -122,7 +143,8 @@ async function ensureDnsRecord(host: string, target: string): Promise<void> {
 	});
 }
 
-const host = websiteHost();
+const host = new URL(productionVariable('PUBLIC_WEBSITE_ORIGIN')).hostname;
+buildWebsite();
 const subdomain = await ensureProject();
 step(`Pages project ${PROJECT_NAME} (${subdomain})`);
 uploadBuild();

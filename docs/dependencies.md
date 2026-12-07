@@ -1,8 +1,11 @@
 # Dependencies
 
 Every dependency is validated by the project's owner before it is added (`AGENTS.md`,
-Dependencies). All are development dependencies: the app is a static build, so what reaches
-users is only the code bundled from them. Versions are exact; the lockfile pins the rest.
+Dependencies). The app and the website use only development dependencies: both are static
+builds, so what reaches users is only the code bundled from them. The workspace packages
+(`packages/*`) are TypeScript source their users bundle; each declares what its code imports as
+a dependency (`valibot` for `@stargazing/room-protocol`). Versions are exact; the lockfile pins
+the rest. The app and the website use the same versions.
 
 ## Framework (bundled into the app)
 
@@ -22,15 +25,15 @@ users is only the code bundled from them. Versions are exact; the lockfile pins 
 
 ## Tooling
 
-| Package                                                                        | Why                                                                             |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| `typescript`                                                                   | Type checking (6.0: `typescript-eslint` and `svelte-check` don't support 7 yet) |
-| `svelte-check`                                                                 | Type checks Svelte components and the app's TypeScript                          |
-| `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-svelte`, `globals` | Linting                                                                         |
-| `eslint-config-prettier`                                                       | Turns off the lint rules Prettier owns                                          |
-| `prettier`, `prettier-plugin-svelte`, `prettier-plugin-tailwindcss`            | Formatting, Svelte files, sorted Tailwind classes                               |
-| `@types/node`                                                                  | Node's types, for configuration files and scripts                               |
-| `wrangler`                                                                     | Deploys to Cloudflare Pages (and, later, the backend Worker)                    |
+| Package                                                                        | Why                                                                                                                             |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `typescript`                                                                   | Type checking (6.0: `typescript-eslint` and `svelte-check` don't support 7 yet)                                                 |
+| `svelte-check`                                                                 | Type checks Svelte components and the app's TypeScript                                                                          |
+| `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-svelte`, `globals` | Linting                                                                                                                         |
+| `eslint-config-prettier`                                                       | Turns off the lint rules Prettier owns                                                                                          |
+| `prettier`, `prettier-plugin-svelte`, `prettier-plugin-tailwindcss`            | Formatting, Svelte files, sorted Tailwind classes                                                                               |
+| `@types/node`                                                                  | Node's types, for configuration files and scripts                                                                               |
+| `wrangler`                                                                     | Deploys to Cloudflare Pages (and, later, the backend Worker); serves the website's build as Pages does for its end-to-end suite |
 
 ## Tests
 

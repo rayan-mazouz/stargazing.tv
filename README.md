@@ -6,23 +6,24 @@ for phones, tablets and Android TV; a small website at `stargazing.tv` offers th
 `AGENTS.md` is the complete specification and the rules every contributor (human or agent)
 follows.
 
-Milestone M1 (the foundation) is in place. Until M2 brings the desktop and Android shells and
-the website, the app's build is what `stargazing.tv` serves.
+Milestone M1 (the foundation) is in place, and milestone M2 brings the website, which
+`stargazing.tv` serves, and the desktop and Android shells.
 
 ## Repository
 
-| Path                   | What it holds                                                                        |
-| ---------------------- | ------------------------------------------------------------------------------------ |
-| `app/`                 | The SvelteKit app (see [app/README.md](app/README.md))                               |
-| `scripts/`             | Repository scripts: convention checks, the website's deploy                          |
-| `docs/architecture/`   | One page per area: how it works and why ([index](docs/architecture/README.md))       |
-| `docs/dependencies.md` | Every dependency, and why it was chosen                                              |
-| `.github/`             | CI: `just full` on every pull request and push, the production deploy, a daily audit |
-| `justfile`             | Every recurring command                                                              |
+| Path                      | What it holds                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `app/`                    | The SvelteKit app (see [app/README.md](app/README.md))                                                  |
+| `website/`                | The static website at `stargazing.tv` (see [website/README.md](website/README.md))                      |
+| `packages/room-protocol/` | Room codes, shared by the app, the backend and the website ([README](packages/room-protocol/README.md)) |
+| `scripts/`                | Repository scripts: convention checks, the website's deploy                                             |
+| `docs/architecture/`      | One page per area: how it works and why ([index](docs/architecture/README.md))                          |
+| `docs/dependencies.md`    | Every dependency, and why it was chosen                                                                 |
+| `.github/`                | CI: `just full` on every pull request and push, the production deploy, a daily audit                    |
+| `justfile`                | Every recurring command                                                                                 |
 
-The desktop shell (`desktop/`) and the website (`website/`) come with milestone M2, the backend
-Worker (`backend/`) and the room protocol package (`packages/room-protocol/`) with watch
-together (M10); see the roadmap in `AGENTS.md`.
+The desktop shell (`desktop/`) comes with milestone M2, the backend Worker (`backend/`) and the
+rest of the room protocol with watch together (M10); see the roadmap in `AGENTS.md`.
 
 ## Prerequisites
 
@@ -42,27 +43,30 @@ pnpm --dir app exec playwright install chromium
 
 `just` alone lists them.
 
-| Command       | What it does                                                                                          |
-| ------------- | ----------------------------------------------------------------------------------------------------- |
-| `just dev`    | The app's development server at <http://localhost:5173>, in the local environment                     |
-| `just lint`   | Formats with Prettier, then ESLint, the project's convention checks and `pnpm audit`                  |
-| `just check`  | `svelte-check` over the app, `tsc` over the repository's scripts                                      |
-| `just test`   | Unit tests (Node) and component tests (Chromium)                                                      |
-| `just full`   | All of the above, the production build, the end-to-end suite and the performance budgets (CI runs it) |
-| `just deploy` | Builds and deploys the website to production (CI runs it on every merge to `main`)                    |
+| Command       | What it does                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------- |
+| `just dev`    | The app's development server at <http://localhost:5173>, in the local environment                             |
+| `just lint`   | Formats with Prettier, then ESLint, the project's convention checks and `pnpm audit`                          |
+| `just check`  | `svelte-check` over the app and the website, `tsc` over the packages and the repository's scripts             |
+| `just test`   | Unit tests (Node) and component tests (Chromium)                                                              |
+| `just full`   | All of the above, the production builds, the end-to-end suites and the performance budgets (CI runs it)       |
+| `just deploy` | Builds the website with the latest release and deploys it to production (CI runs it on every merge to `main`) |
+
+The website's development server, at <http://localhost:5174>, is the private recipe
+`just website`.
 
 Run `just lint`, `just check` and `just test` before every commit, and `just full` before a
 milestone is merged (see `AGENTS.md`, Workflow).
 
 ## Environments
 
-| Environment  | Website                 | Configuration         | Used by                             |
-| ------------ | ----------------------- | --------------------- | ----------------------------------- |
-| `local`      | <http://localhost:5173> | `app/.env`            | `just dev`, every test              |
-| `production` | <https://stargazing.tv> | `app/.env.production` | the production build, `just deploy` |
+| Environment  | Website                 | Configuration                                    | Used by                                                                                       |
+| ------------ | ----------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `local`      | <http://localhost:5174> | `app/.env`, `website/.env`                       | `just dev`, `just website`, the unit tests                                                    |
+| `production` | <https://stargazing.tv> | `app/.env.production`, `website/.env.production` | the production builds (and the end-to-end suites and budgets, which test them), `just deploy` |
 
 There is no staging environment. Every value in these files is public: it ends up in the app's
-JavaScript. See [Configuration and environments](docs/architecture/configuration.md).
+JavaScript or the website's pages. See [Configuration and environments](docs/architecture/configuration.md).
 
 ## Setting up Cloudflare and CI from scratch
 
@@ -100,9 +104,11 @@ steps done by hand.
    gh variable set CLOUDFLARE_ACCOUNT_ID --body <account id>
    ```
    The tokens are never written in the repository, a file, or a log.
-5. **First deploy.** Merge to `main`. CI runs `just full`, then `just deploy`, which creates the
-   Pages project `stargazing`, uploads the build, attaches `stargazing.tv` and adds its proxied
-   CNAME record. If a record already exists at `stargazing.tv` (a registrar's parking page, for
+5. **First deploy.** Merge to `main`. CI runs `just full`, then `just deploy`, which builds the
+   website with the latest release of the releases repository (none yet: the download page then
+   says the first release is coming), creates the Pages project `stargazing`, uploads
+   `website/build`, attaches `stargazing.tv` and adds its proxied CNAME record. If a record
+   already exists at `stargazing.tv` (a registrar's parking page, for
    example), the deploy stops and names it: delete it in the dashboard (DNS → Records), then run
    the workflow again.
 

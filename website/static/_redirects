@@ -1,0 +1,5 @@
+# Invite pages are rendered in the browser from one shell, invite.html (the build's fallback
+# page): serve it, with the status 200, for every invite address. Its script reads the room code
+# from the address.
+/together/*     /invite  200
+/fr/together/*  /invite  200

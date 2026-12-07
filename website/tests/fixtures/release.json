@@ -1,0 +1,71 @@
+{
+	"format": "stargazing-release",
+	"version": 0,
+	"release": "1.4.0",
+	"builds": [
+		{
+			"platform": "windows",
+			"architecture": "universal",
+			"kind": "installer",
+			"file": "stargazing-1.4.0-windows-setup.exe",
+			"size": 181234567,
+			"sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+		},
+		{
+			"platform": "windows",
+			"architecture": "arm64",
+			"kind": "portable",
+			"file": "stargazing-1.4.0-windows-arm64-portable.exe",
+			"size": 91000000,
+			"sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+		},
+		{
+			"platform": "windows",
+			"architecture": "x64",
+			"kind": "portable",
+			"file": "stargazing-1.4.0-windows-x64-portable.exe",
+			"size": 92345678,
+			"sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+		},
+		{
+			"platform": "macos",
+			"architecture": "arm64",
+			"kind": "installer",
+			"file": "stargazing-1.4.0-macos-arm64.dmg",
+			"size": 110000000,
+			"sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+		},
+		{
+			"platform": "macos",
+			"architecture": "x64",
+			"kind": "portable",
+			"file": "stargazing-1.4.0-macos-x64.zip",
+			"size": 105000000,
+			"sha256": "5555555555555555555555555555555555555555555555555555555555555555"
+		},
+		{
+			"platform": "linux",
+			"architecture": "x64",
+			"kind": "appimage",
+			"file": "stargazing-1.4.0-linux-x86_64.AppImage",
+			"size": 120000000,
+			"sha256": "6666666666666666666666666666666666666666666666666666666666666666"
+		},
+		{
+			"platform": "linux",
+			"architecture": "x64",
+			"kind": "deb",
+			"file": "stargazing-1.4.0-linux-amd64.deb",
+			"size": 80000000,
+			"sha256": "7777777777777777777777777777777777777777777777777777777777777777"
+		},
+		{
+			"platform": "android",
+			"architecture": "universal",
+			"kind": "apk",
+			"file": "stargazing-1.4.0.apk",
+			"size": 12500000,
+			"sha256": "8888888888888888888888888888888888888888888888888888888888888888"
+		}
+	]
+}

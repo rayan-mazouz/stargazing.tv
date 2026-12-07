@@ -1,0 +1,11 @@
+/*
+ * The website's root stylesheet: Tailwind, then horizon-design's fonts, tokens, theme and base
+ * styles. Every colour, size and motion comes from these tokens. Two variants follow what the
+ * visitor's system asks for: `dark:` the theme in effect (horizon-design's `data-theme`), and
+ * `reduced-transparency:` opaque surfaces instead of translucent, blurred ones.
+ */
+@import 'tailwindcss';
+@import 'horizon-design/horizon-design.css';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+@custom-variant reduced-transparency (@media (prefers-reduced-transparency: reduce));

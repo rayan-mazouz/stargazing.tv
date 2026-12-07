@@ -1,8 +1,8 @@
 /**
  * The content security policy of every page, built from the public configuration and TMDB's
- * origins, so the origins the app talks to and the origins the policy allows can never drift. SvelteKit adds the hashes of the inline scripts and styles it generates, and emits the
- * policy as a `<meta>` tag in each page (`frame-ancestors` can't be set that way, so
- * `static/_headers` sends it as a header).
+ * origins, so the origins the app talks to and the origins the policy allows can never drift.
+ * SvelteKit adds the hashes of the inline scripts and styles it generates, and emits the policy
+ * as a `<meta>` tag in each page.
  * @module
  */
 

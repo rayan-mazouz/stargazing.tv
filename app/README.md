@@ -2,8 +2,8 @@
 
 The stargazing.tv app: SvelteKit 3 as a single-page app (`adapter-static`, rendered in the
 browser only), styled with Tailwind 4 and `horizon-design`, with its text in Paraglide's message
-catalog. From milestone M2 the build is bundled into the desktop and Android apps; until then it
-is what the website serves.
+catalog. The build is bundled into the desktop and Android apps; it is never served from the
+network (the website at `stargazing.tv` is a separate project, `website/`).
 
 ## Layout
 
@@ -18,7 +18,7 @@ is what the website serves.
 | `src/app.html`            | The page template                                                                    |
 | `messages/en.json`        | The message catalog: every string of the interface                                   |
 | `project.inlang/`         | Paraglide's project settings (its plugin is loaded from `node_modules`, never a CDN) |
-| `static/`                 | Files served as they are: `_headers`, the pre-paint theme script, the icon           |
+| `static/`                 | Files served as they are: the pre-paint theme script                                 |
 | `scripts/`                | The artwork generator, the messages' compiler and the budget checks                  |
 | `tests/`                  | The end-to-end suite (Playwright)                                                    |
 | `.env`, `.env.production` | The public configuration of each environment                                         |
@@ -41,5 +41,7 @@ The interface ships in English only, and dates, runtimes and numbers are formatt
 
 ## Artwork
 
-The icon (`static/favicon.png`) is rendered from `horizon-design`'s font and colour tokens by
-`scripts/generate-artwork.ts` (`just artwork`); the output is committed.
+The icon, rendered from `horizon-design`'s font and colour tokens by
+`scripts/generate-artwork.ts` (`just artwork`), is the website's favicon
+(`website/static/favicon.png`): the app, inside its shells, has no browser tab. The output is
+committed.

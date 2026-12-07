@@ -1,11 +1,11 @@
 # Security
 
-This page covers the parts in place so far: the content security policy, the response headers,
-and the conventions the tooling enforces. The rules themselves are in `AGENTS.md`, Security.
+This page covers the parts in place so far: the app's content security policy, the website's
+policy and response headers, and the conventions the tooling enforces. The rules themselves are in `AGENTS.md`, Security.
 
-## Content security policy
+## The app's content security policy
 
-Every page carries a policy as a `<meta http-equiv="content-security-policy">` tag, written by
+Every page of the app carries a policy as a `<meta http-equiv="content-security-policy">` tag, written by
 SvelteKit from the `csp` option of its Vite plugin, in hash mode: SvelteKit adds the SHA-256 of
 each inline script it generates (the one that starts the app) to `script-src`. The directives
 come from `contentSecurityPolicyDirectives` in
@@ -43,8 +43,8 @@ CSS through `style:--name={value}`, which Svelte applies through the CSSOM.
 
 **Order in `<head>`.** A policy in a `<meta>` tag applies only to what comes after it, so
 `app/src/app.html` puts `%sveltekit.head%` (where SvelteKit writes the policy, first) before
-any resource: the favicon and the theme script come after it. The end-to-end suite checks the
-policy comes before every script, link and style in `<head>`.
+any resource: the theme script comes after it. The end-to-end suite checks the policy comes
+before every script, link and style in `<head>`.
 
 **Tests.** `content-security-policy.test.ts` checks the directives for both environments.
 `tests/content-security-policy.e2e.ts` reads the built `index.html` and checks the policy is
@@ -52,21 +52,54 @@ there, once, and exactly as above. Every end-to-end test fails on any policy vio
 browser reports (`tests/page-health.ts`), so a SvelteKit update that changes the announcer's
 style, or any new inline script or style, is caught.
 
-## Response headers
+## The website
 
-Cloudflare Pages adds the headers in `app/static/_headers` to every response:
+The website (`website/`, see [The website](website.md)) shows only its own pages, styles, fonts
+and images, and loads nothing from another origin.
 
-- `Content-Security-Policy: frame-ancestors 'none'`: no site may frame the app (this directive is
-  ignored in a `<meta>` policy, so it is sent as a header; the two policies apply together).
-- `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
+**Its policy** (`website/src/lib/configuration/content-security-policy.ts`), a `<meta>` tag in
+every prerendered page and in the invite shell, in hash mode:
+
+| Directive                               | Value                           | Why                                                               |
+| --------------------------------------- | ------------------------------- | ----------------------------------------------------------------- |
+| `default-src`                           | `'none'`                        | Everything not listed is refused                                  |
+| `script-src`                            | `'self'` and SvelteKit's hashes | Our bundles and the theme script; no `'wasm-unsafe-eval'`         |
+| `style-src`                             | `'self'`                        | Our stylesheets only                                              |
+| `style-src-attr`                        | `'unsafe-hashes'` and one hash  | SvelteKit's route announcer, as in the app                        |
+| `connect-src`                           | `'self'`                        | SvelteKit's version check after a failed navigation; nothing else |
+| `img-src`, `font-src`                   | `'self'`                        | The icon, `horizon-design`'s fonts                                |
+| `object-src`, `base-uri`, `form-action` | `'none'`                        | No plugins, no `<base>`, no form submissions                      |
+
+The pages are prerendered, so a `style` attribute in a component's markup would land in the
+HTML and be blocked: the website's components never write one. The end-to-end suite
+(`website/tests/content-security-policy.e2e.ts`) reads every built page and checks the exact
+policy, before every resource, and that no page holds a `style` attribute; every other test fails
+on a policy violation.
+
+**Its response headers.** Cloudflare Pages adds the headers in `website/static/_headers` to every
+response:
+
+- `Content-Security-Policy: frame-ancestors 'none'`: no site may frame the website (this directive
+  is ignored in a `<meta>` policy, so it is sent as a header; the two policies apply together).
+- `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` (a
+  download link or any link off the website sends only the origin, never an invite's room code),
   `Cross-Origin-Opener-Policy: same-origin`.
 - `Permissions-Policy`: every powerful feature denied (camera, microphone, geolocation, payment,
-  USB, serial, HID, Bluetooth, sensors, encrypted media, …). Only what playing video needs
-  (autoplay, fullscreen, picture-in-picture, the screen wake lock) is allowed, to our own page.
+  USB, serial, HID, Bluetooth, sensors, encrypted media, autoplay, fullscreen,
+  picture-in-picture, the wake lock, …): the website uses none. Copying the room code uses the
+  clipboard's default, our own page only.
 - `Cache-Control: public, max-age=31536000, immutable` for `/_app/immutable/*`, the build's
   content-hashed files.
 
-`app/src/lib/configuration/response-headers.test.ts` checks them.
+`website/src/lib/configuration/response-headers.test.ts` checks the file, and the end-to-end
+suite, which serves the build with wrangler's emulation of Pages, checks every page is served
+with them.
+
+**Links built from outside data.** The download links come from the release manifest, read at
+build time: the website builds each from the configured releases repository, the release's tag
+and the validated file name, never from a URL in the manifest. The invite page's room code is
+validated by `parseRoomCode` before it reaches the page, which renders it as text and puts its
+canonical form (8 symbols of Crockford base32) in the `stargazing://` link.
 
 ## Conventions the tooling enforces
 

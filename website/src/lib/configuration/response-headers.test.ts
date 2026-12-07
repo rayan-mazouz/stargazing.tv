@@ -1,7 +1,7 @@
 /**
  * Tests of `static/_headers`, the response headers Cloudflare Pages adds to every page: the
- * security headers AGENTS.md requires, and a Permissions-Policy that allows our own page only
- * what playing video needs.
+ * security headers AGENTS.md requires, and a Permissions-Policy that denies every powerful
+ * feature. (The end-to-end suite checks Pages, emulated by wrangler, sends them.)
  * @module
  */
 
@@ -34,24 +34,12 @@ describe('_headers', () => {
 		expect(everyPage.get('Cross-Origin-Opener-Policy')).toBe('same-origin');
 	});
 
-	it('allows what playing video needs to our own page only', () => {
-		const policy = everyPage.get('Permissions-Policy') ?? '';
-		for (const feature of ['autoplay', 'fullscreen', 'picture-in-picture', 'screen-wake-lock']) {
-			expect(policy).toContain(`${feature}=(self)`);
-		}
-	});
-
-	it('denies the powerful features the app never uses', () => {
-		const policy = everyPage.get('Permissions-Policy') ?? '';
-		for (const feature of [
-			'camera',
-			'microphone',
-			'geolocation',
-			'payment',
-			'usb',
-			'encrypted-media'
-		]) {
-			expect(policy).toContain(`${feature}=()`);
+	it('denies every powerful feature, and allows none', () => {
+		const features = (everyPage.get('Permissions-Policy') ?? '').split(', ');
+		expect(features.length).toBeGreaterThan(10);
+		for (const feature of features) expect(feature).toMatch(/^[a-z-]+=\(\)$/);
+		for (const feature of ['camera', 'microphone', 'geolocation', 'payment', 'usb', 'fullscreen']) {
+			expect(features).toContain(`${feature}=()`);
 		}
 	});
 

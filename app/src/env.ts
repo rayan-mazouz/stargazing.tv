@@ -14,7 +14,7 @@ export const variables = defineEnvVars({
 		public: true,
 		static: true,
 		schema: originSchema,
-		description: "The website's origin: the production deploy's domain, and invite links."
+		description: "The website's origin: invite links point here."
 	},
 	PUBLIC_BACKEND_ORIGIN: {
 		public: true,
