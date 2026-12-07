@@ -92,6 +92,31 @@ describe('decodes', () => {
 		]);
 	});
 
+	it('assumes 1080p at 60 frames per second when the playlist doesn’t say', async () => {
+		const asked: MediaDecodingConfiguration[] = [];
+		const support: MediaSupport = {
+			isTypeSupported: () => true,
+			decodingInfo: (configuration) => {
+				asked.push(configuration);
+				return Promise.resolve({ supported: true });
+			}
+		};
+		const unknown = variant(undefined, {
+			width: undefined,
+			height: undefined,
+			bandwidth: undefined,
+			frameRate: undefined
+		});
+		expect(await decodes(unknown, support)).toBe(true);
+		expect(asked[0]?.video).toEqual({
+			contentType: 'video/mp4; codecs="avc1.640028"',
+			width: 1920,
+			height: 1080,
+			bitrate: 5_000_000,
+			framerate: 60
+		});
+	});
+
 	it('falls back on isTypeSupported when mediaCapabilities is missing or refuses', async () => {
 		const missing: MediaSupport = { isTypeSupported: () => true, decodingInfo: undefined };
 		expect(await decodes(variant('avc1.640028'), missing)).toBe(true);

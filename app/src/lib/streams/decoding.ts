@@ -46,9 +46,12 @@ const VIDEO_CODEC_PREFIXES: readonly string[] = [
 
 /**
  * What the decoding check assumes of a variant whose playlist leaves a value out: 1080p at
- * 30 frames per second and 5 Mbit/s, a typical stream of the providers.
+ * 5 Mbit/s, a typical stream of the providers, and 60 frames per second. The frame rate is
+ * unknown when a stream doesn't keep a fixed one (every Polaris stream so far, whose real rates
+ * were 23.976 and 60, and whose playlists declare none); 60 is the highest rate a survey of the
+ * providers' streams found, so a variant that decodes at 60 also decodes at any lower rate.
  */
-const ASSUMED_VIDEO = { width: 1920, height: 1080, bitrate: 5_000_000, framerate: 30 } as const;
+const ASSUMED_VIDEO = { width: 1920, height: 1080, bitrate: 5_000_000, framerate: 60 } as const;
 
 /**
  * How an HDR variant is checked: every HDR stream the providers serve is HDR10 (HEVC Main 10, PQ,

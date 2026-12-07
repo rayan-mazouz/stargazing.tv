@@ -30,7 +30,8 @@ player state class, never bundles telescope.
   decodes smoothly is left out on purpose (the owner's decision): software decoding counts, the
   stream starts at the best variant that decodes, and the player never lowers it on its own. A
   stream keeps every variant that decodes (the quality menu).
-  Playlists without `CODECS` (Nebula, Polaris) are assumed H.264 High and AAC-LC.
+  Playlists without `CODECS` (Nebula, Polaris) are assumed H.264 High and AAC-LC; a frame rate
+  they leave out is checked at 60 fps, the highest the providers serve, which covers any lower.
 - **Early start** (`decideStream`). The best playable stream so far starts once no pending
   provider could beat it: a provider whose site claims 4K could offer 2160p, any other 1080p, and
   a stream of unknown resolution (Polaris) can be beaten by anyone. A provider whose last two
