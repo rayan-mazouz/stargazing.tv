@@ -3,7 +3,8 @@
  * hosts' real URLs (so relative URLs in playlists resolve against them), and this loader sends
  * each request to the stream proxy instead, restoring the real URL before hls.js sees the
  * answer. Segments of a stream wrapped in PNG images (Polaris) are unwrapped on arrival, before
- * the demuxer sees them.
+ * the demuxer sees them. A ranged request answered with the whole file (`200` instead of `206`)
+ * is an error: hls.js would take the whole file for the range.
  * @module
  */
 
@@ -30,6 +31,9 @@ export interface ProxyLoaderOptions {
 
 /** hls.js's error code for a response it can't use. */
 const UNUSABLE_RESPONSE_CODE = 0;
+
+/** The status of a whole file, which a ranged request must never get. */
+const FULL_RESPONSE_STATUS = 200;
 
 /**
  * A loader class that loads through `Base` (hls.js's `FetchLoader`), sending every request to the
@@ -73,10 +77,17 @@ export function proxyLoaderClass(Base: LoaderClass, options: ProxyLoaderOptions)
 			this.#restore = restore;
 			context.url = options.proxyUrl(url);
 			const isSegment = context.type === LoaderContextType.MEDIA_FRAGMENT;
+			// hls.js asks for a range only when `rangeEnd` is set (and non-zero).
+			const ranged = context.rangeEnd !== undefined && context.rangeEnd > 0;
 			this.#inner.load(context, config, {
 				onSuccess: (response, stats, loaded, details) => {
 					restore();
 					response.url = url;
+					if (ranged && response.code === FULL_RESPONSE_STATUS) {
+						const error = { code: FULL_RESPONSE_STATUS, text: 'whole file for a range' };
+						callbacks.onError(error, loaded, details, stats);
+						return;
+					}
 					const unwrap = options.unwrapSegment;
 					if (isSegment && unwrap !== undefined && response.data instanceof ArrayBuffer) {
 						const data = unwrap(response.data);

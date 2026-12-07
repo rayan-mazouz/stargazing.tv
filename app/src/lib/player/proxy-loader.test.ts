@@ -160,6 +160,25 @@ describe('proxyLoaderClass', () => {
 		expect(received.error).toBe('unreadable wrapped segment');
 	});
 
+	it('fails a ranged request answered with the whole file', () => {
+		answer = (callbacks, context) => {
+			callbacks.onSuccess(
+				{ url: context.url, data: new ArrayBuffer(4), code: 200 },
+				emptyStats(),
+				context,
+				null
+			);
+		};
+		const segment = {
+			url: 'https://cdn.example.com/video.mp4',
+			type: LoaderContextType.MEDIA_FRAGMENT,
+			responseType: 'arraybuffer'
+		} as const;
+		const ranged = load({ ...segment, rangeStart: 0, rangeEnd: 1000 }, undefined);
+		expect(ranged.error).toBe('whole file for a range');
+		expect(load(segment, undefined).success?.code).toBe(200);
+	});
+
 	it('restores the real URL on errors too', () => {
 		const context: LoaderContext = {
 			url: 'https://cdn.example.com/a.m3u8',
