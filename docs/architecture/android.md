@@ -129,10 +129,8 @@ host's status + Content-Type, Content-Length, Content-Range, Accept-Ranges, body
   (media type and charset, validated), `Content-Length`, `Content-Range` and `Accept-Ranges`
   (validated) pass through.
 - `502` when the host can't be reached, redirects too often or somewhere refused, answers another
-  `3xx`, a compressed body, or the whole file (`200`) in answer to a range starting past the
-  first byte, which the page would take for the range. To a range from the first byte (telescope
-  asks a segment's first bytes so), a host that ignores ranges sends the whole file, which is
-  passed back as a `200`.
+  `3xx`, a compressed body, or the whole file (`200`) in answer to a range, which the page would
+  take for the range.
 - `504` when a host's status doesn't arrive within 15 s of asking, for each request (a redirect's
   target gets 15 s of its own): a deadline on one shared daemon thread disconnects the connection, since a
   connection's own timeouts bound the connection and each read, never the whole wait.

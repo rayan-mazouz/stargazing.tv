@@ -201,17 +201,9 @@ class StreamProxyTest {
     }
 
     @Test
-    fun refusesTheWholeFileInAnswerToARangeFromALaterByte() {
+    fun refusesTheWholeFileInAnswerToARange() {
         route("/a.ts") { respond(it, 200, ByteArray(100)) }
         assertEquals(502, proxy.fetch(request("/a.ts", mapOf("Range" to "bytes=10-19"))).status)
-    }
-
-    @Test
-    fun passesTheWholeFileInAnswerToARangeFromTheFirstByte() {
-        route("/a.ts") { respond(it, 200, ByteArray(100)) }
-        val response = proxy.fetch(request("/a.ts", mapOf("Range" to "bytes=0-9")))
-        assertEquals(200, response.status)
-        assertEquals(100, response.body.use { it.readBytes().size })
     }
 
     @Test

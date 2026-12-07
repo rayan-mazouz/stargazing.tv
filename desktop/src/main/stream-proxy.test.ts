@@ -277,21 +277,13 @@ describe('proxyStream', () => {
 		}
 	);
 
-	it('answers 502 for the whole file in answer to a range from a later byte, and cancels its body', async () => {
+	it('answers 502 for the whole file in answer to a range, and cancels its body', async () => {
 		const cancel = vi.fn<() => void>();
 		const host = fakeHost(() => new Response(new ReadableStream({ cancel })));
 		const request = proxyRequest({ url: PLAYLIST }, { headers: { range: 'bytes=10-19' } });
 		const response = await proxyStream(request, host.fetchStream);
 		expect(response.status).toBe(502);
 		expect(cancel).toHaveBeenCalledOnce();
-	});
-
-	it('passes back the whole file in answer to a range from the first byte', async () => {
-		const host = fakeHost(() => new Response('#EXTM3U'));
-		const request = proxyRequest({ url: PLAYLIST }, { headers: { range: 'bytes=0-1023' } });
-		const response = await proxyStream(request, host.fetchStream);
-		expect(response.status).toBe(200);
-		expect(await response.text()).toBe('#EXTM3U');
 	});
 
 	it('passes back a partial answer to a range', async () => {

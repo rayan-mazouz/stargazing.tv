@@ -169,27 +169,16 @@ function passedHeaders(upstream: Headers): Headers {
 }
 
 /**
- * Whether the whole file (`200`) answers `range`, the one sent (`undefined` for none): yes without
- * a range, and to a range starting at the rules' `wholeFileStart`, which a host ignoring ranges
- * answers so (telescope asks a segment's first bytes this way).
+ * Whether the page can use `answer`: a success or an error, never a redirect left unfollowed (a
+ * `3xx` the network stack didn't treat as a redirect has no usable `Location`), never the whole
+ * file (`200`) in answer to a range, which the page would take for the range, and never a body
+ * encoded despite the encoding asked.
  */
-function acceptsWholeFile(range: string | undefined): boolean {
-	if (range === undefined) return true;
-	const [, start] = RANGE.exec(range) ?? [];
-	return start !== undefined && Number(start) === RULES.range.wholeFileStart;
-}
-
-/**
- * Whether the page can use `answer` to a request sent with `range`: a success or an error, never
- * a redirect left unfollowed (a `3xx` the network stack didn't treat as a redirect has no usable
- * `Location`), never the whole file (`200`) in answer to a range starting later, which the page
- * would take for the range, and never a body encoded despite the encoding asked.
- */
-function isUsableAnswer(answer: Response, range: string | undefined): boolean {
+function isUsableAnswer(answer: Response, ranged: boolean): boolean {
 	const { status } = answer;
 	const encoding = answer.headers.get('content-encoding');
 	if (encoding !== null && encoding.toLowerCase() !== RULES.encoding) return false;
-	if (status === 200 && !acceptsWholeFile(range)) return false;
+	if (ranged && status === 200) return false;
 	return RULES.relayedStatuses.some(({ min, max }) => status >= min && status <= max);
 }
 
@@ -233,7 +222,7 @@ export async function proxyStream(request: Request, fetchStream: StreamFetch): P
 		// The host is unreachable: nobody reads the details.
 		return emptyResponse(RULES.statuses.badGateway);
 	}
-	if (!isUsableAnswer(upstream, parsed.value.headers[RULES.range.header])) {
+	if (!isUsableAnswer(upstream, RULES.range.header in parsed.value.headers)) {
 		await upstream.body?.cancel();
 		return emptyResponse(RULES.statuses.badGateway);
 	}

@@ -23,7 +23,6 @@ class StreamProxyRulesTest {
         assertEquals(jsonString(rule("queryParameter")), URL_PARAMETER)
         assertEquals(jsonString(rule("range", "header")), RANGE_HEADER)
         assertEquals(pattern("range", "pattern"), SINGLE_BYTE_RANGE.pattern)
-        assertEquals(jsonInt(rule("range", "wholeFileStart")).toLong(), WHOLE_FILE_RANGE_START)
     }
 
     @Test

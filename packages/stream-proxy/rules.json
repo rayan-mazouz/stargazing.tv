@@ -19,8 +19,7 @@
 	},
 	"range": {
 		"header": "Range",
-		"pattern": "bytes=([0-9]{1,15})?-([0-9]{1,15})?",
-		"wholeFileStart": 0
+		"pattern": "bytes=([0-9]{1,15})?-([0-9]{1,15})?"
 	},
 	"playbackHeaders": "packages/telescope/src/playback-headers.json",
 	"encoding": "identity",

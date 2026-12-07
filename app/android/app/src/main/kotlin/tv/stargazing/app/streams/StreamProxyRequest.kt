@@ -44,14 +44,6 @@ sealed interface StreamProxyRequest {
 internal val SINGLE_BYTE_RANGE = Regex("bytes=([0-9]{1,15})?-([0-9]{1,15})?")
 
 /**
- * The first byte of the only ranges the whole file (`200`) may answer: a host that ignores ranges
- * then gives the page what it asked for from where it asked (telescope asks a segment's first
- * bytes this way). To any other range, `200` is a `502`: the page would take the file's start for
- * the range.
- */
-internal const val WHOLE_FILE_RANGE_START = 0L
-
-/**
  * Checks a request to the proxy: its [method], its [rawQuery] (still percent-encoded, as the
  * WebView reports it) and the [requestHeaders] the page sent. Returns what to fetch and the
  * headers to send (the playback headers, and the page's `Range`), or the status to refuse it
@@ -105,13 +97,6 @@ private fun isSingleByteRange(value: String): Boolean {
     val (start, end) = match.destructured
     if (start.isEmpty()) return end.isNotEmpty()
     return end.isEmpty() || start.toLong() <= end.toLong()
-}
-
-/** Whether the whole file (`200`) answers [range], the one sent (`null` for none). */
-internal fun acceptsWholeFile(range: String?): Boolean {
-    if (range == null) return true
-    val start = SINGLE_BYTE_RANGE.matchEntire(range)?.groupValues?.get(1) ?: return false
-    return start.isNotEmpty() && start.toLong() == WHOLE_FILE_RANGE_START
 }
 
 /** The value of header [name] in [headers], whatever its case. */

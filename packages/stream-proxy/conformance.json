@@ -1571,7 +1571,7 @@
 		}
 	},
 	{
-		"name": "the whole file in answer to a range from a later byte is a bad gateway",
+		"name": "the whole file in answer to a range is a bad gateway",
 		"request": {
 			"url": "https://cdn.example.com/hls/segment-1.ts",
 			"headers": {
@@ -1592,7 +1592,7 @@
 		}
 	},
 	{
-		"name": "the whole file in answer to an open range from the first byte is passed back",
+		"name": "the whole file in answer to an open range is a bad gateway",
 		"request": {
 			"url": "https://cdn.example.com/hls/segment-1.ts",
 			"headers": {
@@ -1603,117 +1603,13 @@
 			{
 				"kind": "answer",
 				"status": 200,
-				"headers": {
-					"Content-Type": "video/mp2t",
-					"Content-Length": "10"
-				},
-				"body": "0123456789"
-			}
-		],
-		"expect": {
-			"status": 200,
-			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
-			"range": "bytes=0-",
-			"passed": {
-				"Content-Type": "video/mp2t",
-				"Content-Length": "10"
-			},
-			"body": "0123456789"
-		}
-	},
-	{
-		"name": "the whole file in answer to the first bytes is passed back",
-		"request": {
-			"url": "https://cdn.example.com/hls/segment-1.ts",
-			"headers": {
-				"Range": "bytes=0-3"
-			}
-		},
-		"hosts": [
-			{
-				"kind": "answer",
-				"status": 200,
-				"headers": {
-					"Content-Length": "10",
-					"Accept-Ranges": "none",
-					"Content-Encoding": "identity"
-				},
-				"body": "0123456789"
-			}
-		],
-		"expect": {
-			"status": 200,
-			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
-			"range": "bytes=0-3",
-			"passed": {
-				"Content-Length": "10",
-				"Accept-Ranges": "none"
-			},
-			"body": "0123456789"
-		}
-	},
-	{
-		"name": "the whole file in answer to the first byte written with zeros is passed back",
-		"request": {
-			"url": "https://cdn.example.com/hls/segment-1.ts",
-			"headers": {
-				"Range": "bytes=000-0"
-			}
-		},
-		"hosts": [
-			{
-				"kind": "answer",
-				"status": 200,
-				"body": "0123456789"
-			}
-		],
-		"expect": {
-			"status": 200,
-			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
-			"range": "bytes=000-0",
-			"body": "0123456789"
-		}
-	},
-	{
-		"name": "the whole file in answer to a range from the second byte is a bad gateway",
-		"request": {
-			"url": "https://cdn.example.com/hls/segment-1.ts",
-			"headers": {
-				"Range": "bytes=1-"
-			}
-		},
-		"hosts": [
-			{
-				"kind": "answer",
-				"status": 200,
 				"body": "0123456789"
 			}
 		],
 		"expect": {
 			"status": 502,
 			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
-			"range": "bytes=1-"
-		}
-	},
-	{
-		"name": "the whole file in answer to the last bytes is a bad gateway",
-		"request": {
-			"url": "https://cdn.example.com/hls/segment-1.ts",
-			"headers": {
-				"Range": "bytes=-10"
-			}
-		},
-		"hosts": [
-			{
-				"kind": "answer",
-				"status": 200,
-				"body": "0123456789"
-			}
-		],
-		"expect": {
-			"status": 502,
-			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
-			"range": "bytes=-10"
+			"range": "bytes=0-"
 		}
 	},
 	{
