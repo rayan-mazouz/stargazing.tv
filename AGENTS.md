@@ -18,7 +18,7 @@ Four features shape everything else:
 - **Browse**: movies, series and anime, with everything a viewer wants to know about a title, from TMDB.
 - **Watch**: our own player, playing the streams telescope finds, with subtitles, skipping of intros and outros, the next episode, cinema mode, picture-in-picture, and downloads to watch elsewhere.
 - **Library**: watch progress (what was watched, and where each movie or episode stopped), a watchlist and settings, saved on the device only, with **backups** to a folder the user picks, made by hand or automatically, keeping the last few.
-- **Watch together**: a room where a few people, each on their own device, watch the same title in sync over WebRTC.
+- **Watch together**: a room where a few people, each on their own device, watch the same title in sync, through a room on our backend.
 
 ### External services
 
@@ -32,8 +32,7 @@ The app talks to exactly these services, and adding any other needs my approval:
 | **Cloudflare Pages** | The static website at `stargazing.tv` (static files only, no Pages Functions) |
 | **GitHub Releases** of the public repository `rayan-mazouz/stargazing.tv-releases`, which holds only the builds and a README linking to the website | The desktop and Android builds, and electron-updater's feeds (Pages refuses files over 25 MiB). The app's shells download from it; the app's pages never call it |
 | **Cloudflare Workers** | **The backend** at `api.stargazing.tv`: one Worker that creates watch-together rooms and routes their sockets |
-| **Cloudflare Durable Objects** | One object per watch-together room: joining, signaling over WebSockets, TURN credentials |
-| **Cloudflare Realtime TURN** | Relaying watch-together connections, so every room connects and no participant sees another's IP address |
+| **Cloudflare Durable Objects** | One object per watch-together room: joining, ordering the room's playback changes and keeping its clock, over WebSockets |
 
 No database of ours, no accounts, no analytics, error tracking, ads, fonts or scripts from a CDN, social embeds (the trailer player is the one embed).
 
@@ -73,7 +72,7 @@ Agent scratch files live in `.agent/` at the repository root. The directory is g
 
    `just full` runs those three plus the end-to-end suites (multi-device watch together included), the builds of every target the machine can build (see Distribution) and the performance budgets. It runs before a milestone is merged and in CI, so nothing reaches `main` without it.
 3. Review **once per milestone** of the roadmap (outside the roadmap: once per batch of work you're about to push), over everything committed on the milestone's branch, before it is merged into `main`. Every reviewer is fresh and independent: a sub-agent if your tool supports one, otherwise a new session with no prior context. Worth fixing means a bug, a security or privacy problem, a risk of losing the user's data, an accessibility failure, a broken rule of this file, a contradiction between code, docs and roadmap, or a missing test or doc these rules require. Style, wording and taste are nitpicks, and reviewers are told so. The roadmap gives each milestone its level; outside it, choose by the same criteria:
-   - **Level 1** (security, privacy, the user's data, and logic the rest relies on: the player and the stream lookup, the stream proxy, the content security policy, URL building from external data, anything that opens a link, the Electron main process, preload and IPC, the Android WebView configuration and native code, updates, stored formats, backups and restore, everything in the backend, signaling, the watch-together protocol and playback sync): a reviewer audits the whole change and you address its findings; each new reviewer then audits only the fix commits of the round before, until one comes back with nothing worth fixing; then one new reviewer audits the whole change a last time, and its findings are handled the same way. If the first audit finds nothing worth fixing, the review ends there.
+   - **Level 1** (security, privacy, the user's data, and logic the rest relies on: the player and the stream lookup, the stream proxy, the content security policy, URL building from external data, anything that opens a link, the Electron main process, preload and IPC, the Android WebView configuration and native code, updates, stored formats, backups and restore, everything in the backend, the watch-together protocol and playback sync): a reviewer audits the whole change and you address its findings; each new reviewer then audits only the fix commits of the round before, until one comes back with nothing worth fixing; then one new reviewer audits the whole change a last time, and its findings are handled the same way. If the first audit finds nothing worth fixing, the review ends there.
    - **Level 2** (other changes with real logic: input and focus navigation, data fetching and caching, state classes): one reviewer audits the whole change and you address its findings; then new reviewers audit only the fix commits of the round before, stopping at the first that finds nothing worth fixing, at most two such rounds, and further rounds only while the last still found a bug or a security problem.
    - **Level 3** (low risk: static pages, styling, plumbing with no logic of its own, documentation): one reviewer audits the whole change, and you address its findings.
 
@@ -119,7 +118,6 @@ Running `just` alone lists the recipes in file order. Only the everyday recipes 
 - Android: Capacitor, a native shell around the static build, with its App plugin and one plugin of our own in Kotlin (stream proxy, picture-in-picture, downloads, backup folder, app updates).
 - Website: a second SvelteKit project, prerendered with `adapter-static`, in English and French, sharing `horizon-design` and the i18n layer.
 - Backend: one Cloudflare Worker with a Durable Object class, configured in `wrangler.jsonc`.
-- WebRTC data channels, from Chromium's own implementation (Electron and the Android WebView).
 - Spatial navigation: `@bbc/tv-lrud-spatial`. QR codes: `horizon-design`'s `QrCode` component.
 
 ## Repository layout
@@ -145,10 +143,8 @@ app/                    the SvelteKit app, bundled into the desktop and Android 
       effects/          visual effects: the setting, and the frame-rate watch that reduces them on slow devices
       backend/          the typed client of the backend's room routes and socket
       together/         watch together
-        signaling/      the room socket: joining, the relay, and WebRTC negotiation
-        connection/     peer connections, ICE servers, reconnection
-        protocol/       data channel messages and their schemas
-        clock/          clock offset to the relay
+        socket/         the room socket: joining, reconnection, sending requests
+        clock/          clock offset to the room
         playback/       applying the room's playback state to the local player
         room/           room state class, participants
       home/ browse/ title/ person/ search/ settings/ about/
@@ -169,11 +165,11 @@ website/                the static website (English and French): landing, downlo
 backend/                the Cloudflare Worker
   src/
     http/               routing, CORS, body limits, errors
-    rooms/              room creation, the Room Durable Object, signaling relay, TURN credentials
+    rooms/              room creation, the Room Durable Object: joining, ordering changes, the room's clock
     rate-limits/        limits per network
   tests/
   wrangler.jsonc        environments: local, production
-packages/room-protocol/ room codes and the socket and data channel message schemas, shared by the app and the backend
+packages/room-protocol/ room codes and the room socket's message schemas, shared by the app and the backend
 packages/telescope/     streams, subtitles and skip times by TMDB id, its bundled `crush.wasm`, and the live provider check
 packages/bridge/        the IPC contract between the app and the desktop shell (channel names and their schemas), shared by both
 scripts/                repository scripts: convention checks, deploys, releases
@@ -187,9 +183,9 @@ docs/                   architecture pages, dependency list, user documentation
           │  app (SvelteKit, in Chromium) ── player (hls.js) ── stream proxy ────┼── stream hosts
           │   └── backups ──> a folder the user picked        (shell, native)    │
           └──┬──────────────┬─────────────────┬────────────────────┬───────────┘
-             │              │                 │                    │ WebRTC (relayed)
-           TMDB     telescope's APIs     backend Worker       Cloudflare TURN ── other participants
-                    (streams, subtitles, └─ Durable Object per room (WebSocket signaling)
+             │              │                 │
+           TMDB     telescope's APIs     backend Worker
+                    (streams, subtitles, └─ Durable Object per room ── other participants' sockets
                      skip times)
 ```
 
@@ -320,27 +316,26 @@ One Worker, for watch-together rooms only. It stores nothing outside the rooms a
 - CORS allows only the apps' origins (`app://stargazing` and `https://localhost`), only the methods each route uses, and only the `Content-Type` header. Every response carries `Cache-Control: no-store`. WebSocket upgrades check the `Origin` against the same list.
 - Every operation that will ever return a list is paginated: a page size the caller chooses up to a server-side maximum, an opaque cursor to the next page, and a stable order. No offset paging, and no operation returns an unbounded list.
 - Rate limits use Cloudflare's rate limiting binding (check it is available on the free plan before M10, and ask me if it isn't). Creating rooms and opening room sockets count per network (there are no accounts), with limits generous enough for a school or a mobile carrier sharing one address, documented with their reason.
-- **Free plan budget**: every request and socket message counts against the day's free allowances, so the backend spends as few as it can. Socket keep-alive pings are answered by the WebSocket auto-response (`setWebSocketAutoResponse`), which neither wakes the room nor runs our code; nothing is polled; TURN credentials live long enough that refreshing them is rare; playback sync never goes through the backend. `docs/architecture/backend.md` estimates the requests a room costs per hour and how many rooms a day fit in the allowances.
-- **When the day's allowance runs out**, the Worker or the room fails (Cloudflare's error responses). The app recognizes it and shows that watch together is unavailable until the allowances reset (midnight UTC, shown in the user's time); rooms already connected keep playing, since their sync runs over WebRTC, until their TURN credentials need refreshing.
+- **Free plan budget**: every request and socket message counts against the day's free allowances, so the backend spends as few as it can. Socket keep-alive pings are answered by the WebSocket auto-response (`setWebSocketAutoResponse`), which neither wakes the room nor runs our code; nothing is polled; a room's messages are only the participants' changes and a few clock samples (a burst when joining, then one every few minutes). `docs/architecture/backend.md` estimates the requests a room costs per hour and how many rooms a day fit in the allowances.
+- **When the day's allowance runs out**, the Worker or the room fails (Cloudflare's error responses). The app recognizes it and shows that watch together is unavailable until the allowances reset (midnight UTC, shown in the user's time); each participant's player keeps playing on its own, out of sync, and the room says so.
 
 ### Watch together
 
 A room lets a few people watch the same movie or episode in sync, each on their own device. It offers synced playback and the list of who is in the room, nothing else: no chat, reactions, voice or video.
 
-**Vocabulary**: a *room* has *participants*, all equal: anyone in it can play, pause, seek, and change the title, the episode, the provider or the playback speed, for everyone. There is no host, no permission and no admission. The *room state* is what plays and where: the title (and season and episode), the provider, the playback speed, playing or paused, and the position at a moment of the relay's clock. The *relay* is a role the app gives one participant's device behind the scenes, to order changes and keep the clocks aligned; it gives that participant no control the others don't have, and nobody sees it.
+**Vocabulary**: a *room* has *participants*, all equal: anyone in it can play, pause, seek, and change the title, the episode, the provider or the playback speed, for everyone. There is no host, no permission and no admission. The *room state* is what plays and where: the title (and season and episode), the provider, the playback speed, playing or paused, and the position at a moment of the room's clock (the Durable Object's).
 
 **Overview**
 
 1. Someone creates a room (`POST /v0/rooms`) and gets its code; they join it like anyone else.
 2. Every participant opens the room's WebSocket, served by that room's Durable Object, with its display name and the protocol version, and keeps it open while in the room. Anyone with the code joins.
-3. The room tells everyone which participant is the relay; each other participant negotiates a WebRTC connection with it through the socket, with TURN credentials the room gives to its participants only.
-4. Playback sync runs over the WebRTC data channel; the socket stays for reconnections, credential refreshes and the relay's changes.
+3. Every change (play, pause, seek, a new title, episode, provider or speed) is a request sent on the socket; the room orders them and sends each new room state to everyone. Participants never connect to each other.
 
 **Topology and limits**
 
-- Star topology around the relay: each participant has one WebRTC connection, to the relay, which orders every change of the room state and sends it to everyone. The relay is the participant who has been in the room the longest; when its socket has been gone for a few seconds, the room names the next one, everyone reconnects to it through the socket, and the new relay carries on from the last room state it had (revisions keep increasing).
-- At most 8 participants (a named constant, enforced by the room): each connection costs memory and CPU on the relay, which may be a TV.
-- One reliable, ordered data channel per connection, carrying small JSON messages. No media is ever sent over WebRTC: each participant's own player streams on its own.
+- The room's Durable Object is the one authority for playback: it applies requests in arrival order (the latest wins) and sends the new state with the next revision. Since it lives as long as the room, there is nothing to hand over when anyone leaves.
+- At most 8 participants (a named constant, enforced by the room).
+- No media goes through the room: each participant's own player streams on its own. Messages are small JSON.
 - A room lives at most 24 hours (an alarm of the Durable Object), and ends once no participant has been connected for 60 seconds. When it ends, the room closes every socket and deletes everything it stored.
 
 **Room codes and invites**
@@ -351,42 +346,34 @@ A room lets a few people watch the same movie or episode in sync, each on their 
 
 **The Room Durable Object** (`backend/src/rooms/`)
 
-- It is a SQLite-backed Durable Object class (`new_sqlite_classes` in its migration), the only kind the free plan offers, and uses the WebSocket Hibernation API, so an idle room costs no duration. Each socket's participant id is kept in its attachment, so it survives hibernation.
-- **Join**: a participant's first message carries its display name and the protocol version. A different version is refused with a clear message to update the app; a full room refuses with its own message. The room gives the participant a random participant id, a rejoin token (32 random bytes, compared in constant time with `crypto.subtle.timingSafeEqual`) to come back after a drop as the same participant, its ICE servers, the participants and who the relay is.
-- **Signaling relay**: session descriptions and ICE candidates (trickled) go through the room, which checks every message's schema and size (at most 16 KiB) and routes it only between the relay and a participant of the room. Since only the room routes them, nobody else can inject the DTLS fingerprints that secure a connection.
-- **Limits**: each socket's messages are rate-limited; a socket that floods, or keeps sending invalid messages, is closed.
-- The room stores only what hibernation and reconnection need (rejoin tokens, participant ids, display names, the order participants joined in), never what is watched, and deletes it all when it ends.
-
-**Connection and TURN**
-
-- The room mints TURN credentials, through Cloudflare's credential API, only for its participants, with a short TTL (documented), and sends fresh ones over the socket before they expire; the app applies them with `setConfiguration`. The TURN key id and secret are Worker secrets (`wrangler secret`), never in the repository, printed or logged.
-- Every connection is relay-only (`iceTransportPolicy: 'relay'`): traffic goes through Cloudflare's TURN, so no participant ever learns another's IP address, and rooms connect on strict networks too. Room traffic is a few kilobytes. If TURN is unavailable, the app says watch together is unavailable; it never falls back to direct connections.
-- WebRTC encrypts every data channel (DTLS) itself: our code implements no cryptography.
-- A dropped connection reconnects automatically: the participant rejoins with its token and renegotiates through the socket.
+- It is a SQLite-backed Durable Object class (`new_sqlite_classes` in its migration), the only kind the free plan offers, and uses the WebSocket Hibernation API, so an idle room costs no duration. Each socket's participant id is kept in its attachment, and the room state in storage, so both survive hibernation.
+- **Join**: a participant's first message carries its display name and the protocol version. A different version is refused with a clear message to update the app; a full room refuses with its own message. The room gives the participant a random participant id, a rejoin token (32 random bytes, compared in constant time with `crypto.subtle.timingSafeEqual`) to come back after a drop as the same participant, the room state and the participants.
+- **Presence**: a participant whose socket closes, or whose keep-alive pings have gone unanswered for 60 seconds (checked by an alarm each minute while the room has participants), leaves the room and frees its place; it can come back with its rejoin token while the room lives.
+- **Limits**: each socket's messages are rate-limited and at most 16 KiB; a socket that floods, or keeps sending invalid messages, is closed.
+- The room stores only the room state, rejoin tokens, participant ids and display names, and deletes it all when it ends. It never logs any of it.
 - A configuration switch turns room creation off (the backend answers `503`, and the app shows watch together as unavailable): the kill switch if usage ever runs away. A Cloudflare usage notification is set below the free allowances; both are documented with their steps.
 
 **Display names**
 
 - Each participant picks a display name for rooms (1 to 32 characters, normalized to NFC, control and invisible formatting characters removed), stored in the device's settings, validated again by the room, and always rendered as text.
 
-**Protocol over the data channel** (`packages/room-protocol/`)
+**Protocol over the room socket** (`packages/room-protocol/`)
 
-- Every message is `{ type, ... }`, validated by its schema on arrival; an invalid message is dropped and counted, and a peer that keeps sending them is disconnected. Messages are at most 16 KiB, and the relay rate-limits each participant's messages.
-- Participant to relay: `hello` (the protocol version), `request` (play, pause, seek, change of title, episode, provider or speed), `ping`, `status` (buffering, provider used), `leave`.
-- Relay to participants: `welcome` (the room state and the participants), `state` (each new room state, with a `revision` that only increases), `participants`, `pong`.
-- Every change goes through the relay: a participant's local action becomes a request (the relay's own actions too), the relay applies requests in arrival order (the latest wins) and sends the new state with the next revision; participants apply only states newer than the one they have (a participant paused locally records them without resuming, see Player).
+- Every message is `{ type, ... }`, validated by its schema on arrival on either side; an invalid message is dropped and counted, and a socket that keeps sending them is closed.
+- Participant to room: `join` (display name, protocol version, or a rejoin token), `request` (play, pause, seek, change of title, episode, provider or speed), `ping`, `status` (buffering, provider used), `leave`.
+- Room to participants: `welcome` (the participant's id and rejoin token, the room state and the participants), `state` (each new room state, with a `revision` that only increases and the participant whose request made it), `participants`, `pong` (the room's clock).
 
 **Playback sync** (`app/src/lib/together/playback/`)
 
-- **Clock**: each participant estimates its offset to the relay's clock with `ping`/`pong` round trips (the samples with the shortest round trips kept, their median used), repeated every 30 seconds and right after the relay changes. The expected position at any moment is the state's position plus, if playing, the time elapsed on the relay's clock since the state's moment, at the room's speed.
+- **Clock**: each participant estimates its offset to the room's clock with `ping`/`pong` round trips (the samples with the shortest round trips kept, their median used): a few when joining, then one every few minutes. The expected position at any moment is the state's position plus, if playing, the time elapsed on the room's clock since the state's moment, at the room's speed.
 - **Drift**: compared at each `timeupdate`. Under 0.3 s, nothing. Between 0.3 s and 2 s, the playback rate is nudged (5 % above or below the room's speed) until within 0.15 s, then back to the room's speed. Over 2 s, a seek. The thresholds are named constants with tests.
-- **User actions**: since every action reaches the player through the player state class (controls, keys, Media Session), the room sees each one as a request at its source; changes the room applies to the player are never mistaken for the user's, and pauses the player didn't command stay local (see Player).
+- **User actions**: since every action reaches the player through the player state class (controls, keys, Media Session), the room sees each one as a request at its source; participants apply only states newer than the one they have, so changes the room applies to the player are never mistaken for the user's, and pauses the player didn't command stay local (see Player).
 - **Buffering**: a participant whose `<video>` reports `waiting` while the room plays reports `buffering`, and catches up by seeking once it plays again. The room doesn't pause for one participant.
 - **Same provider**: providers' cuts can differ, so everyone plays the room's provider (the one the title started on, or the last one a participant picked for the room). A participant moves to another provider on its own only when the room's fails for it, and then sees a notice that sync may be off. Each participant picks its own quality, which doesn't change the cut.
 - **Player settings in a room**: automatic skipping and the next-episode countdown are off; the next-episode card shows for everyone at the outro, and any participant's press starts the next episode for the room. Downloads stay available outside the player.
 - **Autoplay**: joining always ends with a press on a button (Join), and the shells allow media to start without a further gesture.
 - Each participant's own watch progress is saved as in solo playback.
-- On Android, a room keeps working while the screen is on and the app is in front or in picture-in-picture. A participant whose app goes to the background keeps their place for 60 seconds.
+- On Android, a room keeps working while the screen is on and the app is in front or in picture-in-picture.
 
 ### Desktop (Electron)
 
@@ -496,7 +483,7 @@ Everything a viewer wants to know, without clutter, in a modern look: `horizon-d
 
 ## Formats
 
-- Every format we define and store or publish (IndexedDB records, backup files, the release manifest, the Android and portable update feeds) and every protocol we define (the room socket and data channel messages, the desktop bridge) carries a format name (or a `type`, for messages) and a version, starting at `0`; the backend's routes carry their version in their path. A reader refuses any version other than the one it writes, with a clear error naming both. In the app, a stored-data error is shown to the user with an action to clear the data or restore a backup; a protocol mismatch tells them to update the app (until the first public release; see Quality bar).
+- Every format we define and store or publish (IndexedDB records, backup files, the release manifest, the Android and portable update feeds) and every protocol we define (the room socket's messages, the desktop bridge) carries a format name (or a `type`, for messages) and a version, starting at `0`; the backend's routes carry their version in their path. A reader refuses any version other than the one it writes, with a clear error naming both. In the app, a stored-data error is shown to the user with an action to clear the data or restore a backup; a protocol mismatch tells them to update the app (until the first public release; see Quality bar).
 - Times are ISO 8601 strings in UTC on the device and in backups, milliseconds since the Unix epoch on the wire; durations and positions are in seconds.
 
 ## Security
@@ -514,15 +501,15 @@ Everything a viewer wants to know, without clutter, in a modern look: `horizon-d
 - The stream proxy forwards only what Streams describes; it is not reachable from outside the app. Downloads fetch only the URLs of the stream the app chose, and write only the file the user chose (desktop) or inside `Download/stargazing.tv/` (Android).
 - The backup folder is written only through the paths described in Backups: file names are built by the app, never taken from outside; nothing outside the chosen folder (or `Documents/stargazing.tv/`) is ever touched, even with "All files access"; automatic deletion is limited to this device's backup files.
 - Update feeds are validated like any input; a download URL outside the releases repository's release assets is refused, and installing relies on the checksum the feed lists, and on Android, its signature check against the installed app.
-- The app holds no secret: its configuration is public, the TMDB API key included. The project's secrets are the TURN key (a Worker secret), the Android signing key, any desktop signing certificate, and the deploy credentials (CI secrets); none is ever in the repository, printed or logged.
+- The app holds no secret: its configuration is public, the TMDB API key included. The project's secrets are the Android signing key, any desktop signing certificate, and the deploy credentials (CI secrets); none is ever in the repository, printed or logged.
 - Tokens we create (rejoin tokens) are 32 random bytes and compared in constant time. Randomness comes from `crypto.getRandomValues` or `crypto.randomUUID`, never `Math.random`.
-- Never implement cryptography: transport security is TLS and WebRTC's DTLS.
+- Never implement cryptography: transport security is TLS.
 
 ## Privacy
 
 - No telemetry, analytics, crash reporting or tracking of any kind, on any platform. Errors are shown to the user; nothing is reported anywhere.
 - No accounts and no cookies. The library lives on the device and in the backups the user chooses to make, in the folder they choose; nothing about it is ever sent anywhere. TMDB and telescope's services necessarily see the requests for what the user browses and plays. The one exception is YouTube's player, which sets cookies and storage (for YouTube's and Google's domains) while a trailer plays: when the trailer dialog closes, the desktop shell clears every cookie of its session (the app sets none of its own) and the storage of YouTube's origins, and the Android shell clears its cookies and the WebView storage of those origins; third-party cookies stay off in the Android WebView, as by default. Each shell's trailer test checks nothing is left.
-- A room keeps only its participants' display names, for its lifetime. In a room, the other participants see the display name and what the room plays; relaying hides every IP address.
+- A room keeps only its participants' display names, for its lifetime. In a room, the other participants see the display name and what the room plays; participants never connect to each other, so none learns another's IP address.
 - The backend logs no request data (no tokens, no IP addresses, no display names, no room codes), only its own errors. Cloudflare's aggregated Worker analytics (request counts, errors, CPU time) are the only measures, and are enough to size limits.
 
 ## Performance
@@ -533,7 +520,7 @@ Everything a viewer wants to know, without clutter, in a modern look: `horizon-d
 - Blur and transparency are measured on the reference profile and limited to a few surfaces at a time; reduced visual effects remove them, automatically on a device that drops frames.
 - A backup is written without blocking the interface: serializing a full library stays within a frame budget measured under the reference throttling, or moves off the main thread.
 - The backend stays within the Workers CPU limits of its plan: no heavy work per request, and each route's CPU time is measured in its tests' environment and documented.
-- Animations use `transform` and `opacity` only, respect `prefers-reduced-motion`, and stay smooth on entry-level Android TV devices. With no such device to test on, the reference for every performance decision is Lighthouse's mobile profile (simulated slow CPU and network). A TV relaying a full room must keep playback smooth.
+- Animations use `transform` and `opacity` only, respect `prefers-reduced-motion`, and stay smooth on entry-level Android TV devices. With no such device to test on, the reference for every performance decision is Lighthouse's mobile profile (simulated slow CPU and network). A TV in a full room must keep playback smooth.
 
 ## Accessibility
 
@@ -573,11 +560,11 @@ Everything a viewer wants to know, without clutter, in a modern look: `horizon-d
 - The desktop shell: unit tests of the main process's handlers (IPC validation, the stream proxy, the backup folder over a temporary folder, deep links), and end-to-end tests that drive the packaged app with Playwright's Electron support.
 - Backups: the backup module works over a small folder interface, with an in-memory implementation in unit tests. Rotation is tested on folders that also hold other devices' backups and partial files, other files, look-alike names (`.partial` ones included) and subfolders, and must delete exactly the expected files; failures are injected at every step (write, read-back, listing, deletion, lost permission, full disk) and never lose the library or an earlier backup. The Android plugin has its own instrumented tests, on an emulator with a folder picker and on an Android TV emulator without one: the `Documents` fallback, with and without "All files access", the restore offered after a reinstall, and that no path outside the backup folder is reachable.
 - Updates: feed validation (a URL outside the releases repository, a version not newer, a bad checksum, a malformed feed), the check schedule on a fake clock, the portable Windows swap, and an automatic update of an older build to a newer one before every release, on every platform the smoke tests run.
-- Backend tests run in the Workers runtime (`@cloudflare/vitest-pool-workers`) with real local Durable Objects: every route and room rule for what it accepts and what it refuses (a socket signaling outside its room, a wrong rejoin token, the relay changing, a full room, oversized and invalid messages, flooding, hibernation and wake-up, the room's end).
-- Watch together end to end: two and three app instances, each its own participant (in `local`, connections may use direct candidates, through a test-only configuration the production build doesn't contain), covering create, join by code and by link, play, pause, seek and episode changes from every participant, a dropped and restored connection, the relay leaving and its successor taking over, the last participant leaving, and a participant's pause the player didn't command (picture-in-picture closed) while the room plays: no request is sent, the room plays on, the participant stays paused across new states, and "Catch up" resyncs.
+- Backend tests run in the Workers runtime (`@cloudflare/vitest-pool-workers`) with real local Durable Objects: every route and room rule for what it accepts and what it refuses (a request before joining, a wrong rejoin token, a participant whose pings stop, a full room, oversized and invalid messages, flooding, hibernation and wake-up, the room's end).
+- Watch together end to end: two and three app instances, each its own participant, against the local backend, covering create, join by code and by link, play, pause, seek and episode changes from every participant, a dropped and restored connection, a participant leaving, the last participant leaving, and a participant's pause the player didn't command (picture-in-picture closed) while the room plays: no request is sent, the room plays on, the participant stays paused across new states, and "Catch up" resyncs.
 - A separate contract suite, run daily by Daily maintenance and never on pull requests, calls TMDB and telescope's services and checks that the responses still match our schemas and that each provider still plays, so upstream drift is noticed before users see it.
 - Test expectations are hand-computed, never recomputed by the code under test.
-- No test depends on the machine's load or on real time: fake timers for throttling, debouncing, timeouts, retries, key repeat, controls hiding, countdowns, the backup schedule, the clock offset, drift, room alarms and TTLs; end-to-end steps wait for the event or state they expect, never a fixed delay. A test that must wait on real I/O (a real WebRTC connection, real video decoding) says why, with a bound set from measurements under load.
+- No test depends on the machine's load or on real time: fake timers for throttling, debouncing, timeouts, retries, key repeat, controls hiding, countdowns, the backup schedule, the clock offset, drift, room alarms and TTLs; end-to-end steps wait for the event or state they expect, never a fixed delay. A test that must wait on real I/O (a real socket to the local backend, real video decoding) says why, with a bound set from measurements under load.
 - Every package is built in CI as described in Distribution. The arm64 desktop builds are cross-compiled on x64 runners and checked without running them: each packaged executable's architecture, and each update feed's entries. Smoke tests run the x64 Linux and Windows builds, the APK on a phone emulator and an Android TV emulator, and on releases the owner starts, both macOS builds on an Apple silicon runner (the Intel build through Rosetta 2); automatic releases skip the macOS runner, whose minutes count 10×.
 
 ## Documentation
@@ -585,16 +572,16 @@ Everything a viewer wants to know, without clutter, in a modern look: `horizon-d
 Everything is documented in detail, so that anyone new can understand any part of the project from the docs alone.
 
 - **Language**: everything is in English (code, comments, docs, commits), and the app's interface ships in English only; the website ships in English and French. Every interface string goes through the i18n layer, never a literal in a component, so languages can be added; dates, runtimes and numbers are formatted with `Intl` in the user's locale.
-- **README.md** at the root and in `app/`, `desktop/`, `website/`, `backend/` and each package: what it is, how to install, configure, run, test and deploy it, and how its modules fit together. Setting up a new environment (the Cloudflare account, Pages project, Worker, TURN key, dashboard-only settings, the releases repository and its token, signing keys) is documented step by step.
-- **docs/architecture/**: one page per area (the catalog client and TMDB, streams and the stream proxy, the player, subtitles, the library and its formats, backups and restore, the backend, watch together with its rooms, signaling, protocol and sync algorithm, input and focus, the desktop shell, the Android shell, distribution and updates, the website, security and the content security policy, performance budgets), with diagrams (sequence diagrams for a stream lookup, joining a room, negotiation, a relay change, sync, an update, and a backup with its rotation), the decisions taken and why. Pages change in the same commit as the code they describe.
+- **README.md** at the root and in `app/`, `desktop/`, `website/`, `backend/` and each package: what it is, how to install, configure, run, test and deploy it, and how its modules fit together. Setting up a new environment (the Cloudflare account, Pages project, Worker, dashboard-only settings, the releases repository and its token, signing keys) is documented step by step.
+- **docs/architecture/**: one page per area (the catalog client and TMDB, streams and the stream proxy, the player, subtitles, the library and its formats, backups and restore, the backend, watch together with its rooms, protocol and sync algorithm, input and focus, the desktop shell, the Android shell, distribution and updates, the website, security and the content security policy, performance budgets), with diagrams (sequence diagrams for a stream lookup, joining a room, a change made by a participant, sync, an update, and a backup with its rotation), the decisions taken and why. Pages change in the same commit as the code they describe.
 - **The user documentation** explains in plain words installing on each platform, updates, downloads, backups (what a backup holds, picking a folder, using a synced folder to move the library between devices, restoring), and watch together.
 - **Every exported item**, and every non-obvious private one, has a TSDoc comment: what it does, its parameters and result, its failures, its invariants, and an example where it helps.
 
 ## Code style (all languages)
 
 - Keep the code as simple as possible: the least code and the fewest concepts that do the job well. No speculative generality, no abstraction before there are two real uses, no options nobody asked for.
-- Short functions, early returns, descriptive names, one vocabulary from code to interface to docs: a *title* is a movie or a series; a *provider* is one of telescope's stream sources and a *stream* what it serves; the *library* is the watch progress, the watchlist and the settings; a *backup* is one file of the library in the *backup folder*, and *restore* brings one back; the *backend* is our Worker; the *shell* is Electron or the Android app around the app; a *room* has *participants*, one of whose devices is the *relay*.
-- No cryptic or made-up abbreviation in a name we choose (files, directories, types, functions, variables, props, CSS custom properties, i18n keys, message types, error codes, recipes). Standard ones every developer reads at once are fine: `id`, `url`, `uri`, `api`, `ui`, `db`, `config`, `env`, `args`, `params`, `min`, `max`, `info`, `docs`, `i18n`, `html`, `css`, `json`, `tv`, `tmdb`, `imdb`, `ipc`, `hls`, the protocol names (WebRTC, ICE, SDP, STUN, TURN, DTLS), and unit symbols (`ms`, `px`, `KiB`). These are always spelled out: `error` (not `err`), `event` (not `e` or `evt`, except a one-line arrow function's argument), `context` (not `ctx`), `request` and `response` (not `req`, `res`), `message` (not `msg`), `button` (not `btn`), `index` (not `idx`, `i` only as a short loop counter), `element` (not `el`), `previous` (not `prev`), `current` (not `curr`), `number` or `count` (not `num`), `position` (not `pos`), `parameter` (not `param`), `configuration` (not `cfg`), `connection` (not `conn` or `pc`), `directory` or `folder` (not `dir`), `temporary` (not `tmp`), `subtitles` (not `subs`), `picture-in-picture` (not `pip`, except the platform APIs' own names), `Durable Object` (not `DO`), Storage Access Framework (not `SAF`). Names imposed by code we don't own (DOM, WebRTC, Electron, Workers and Android APIs, a library's API, the services' fields) stay as they are.
+- Short functions, early returns, descriptive names, one vocabulary from code to interface to docs: a *title* is a movie or a series; a *provider* is one of telescope's stream sources and a *stream* what it serves; the *library* is the watch progress, the watchlist and the settings; a *backup* is one file of the library in the *backup folder*, and *restore* brings one back; the *backend* is our Worker; the *shell* is Electron or the Android app around the app; a *room* has *participants*.
+- No cryptic or made-up abbreviation in a name we choose (files, directories, types, functions, variables, props, CSS custom properties, i18n keys, message types, error codes, recipes). Standard ones every developer reads at once are fine: `id`, `url`, `uri`, `api`, `ui`, `db`, `config`, `env`, `args`, `params`, `min`, `max`, `info`, `docs`, `i18n`, `html`, `css`, `json`, `tv`, `tmdb`, `imdb`, `ipc`, `hls`, the protocol names (HTTP, TLS, HLS), and unit symbols (`ms`, `px`, `KiB`). These are always spelled out: `error` (not `err`), `event` (not `e` or `evt`, except a one-line arrow function's argument), `context` (not `ctx`), `request` and `response` (not `req`, `res`), `message` (not `msg`), `button` (not `btn`), `index` (not `idx`, `i` only as a short loop counter), `element` (not `el`), `previous` (not `prev`), `current` (not `curr`), `number` or `count` (not `num`), `position` (not `pos`), `parameter` (not `param`), `configuration` (not `cfg`), `connection` (not `conn` or `pc`), `directory` or `folder` (not `dir`), `temporary` (not `tmp`), `subtitles` (not `subs`), `picture-in-picture` (not `pip`, except the platform APIs' own names), `Durable Object` (not `DO`), Storage Access Framework (not `SAF`). Names imposed by code we don't own (DOM, Electron, Workers and Android APIs, a library's API, the services' fields) stay as they are.
 - Small files with one purpose each, grouped by responsibility, never by kind.
 - Every source file (TypeScript, Svelte, CSS, scripts, Kotlin in the Android project) starts with a header saying what the file is for, what it owns and how it fits into the project: a top `/** … @module */` comment in TypeScript, `<!-- @component … -->` in Svelte, a file comment in Kotlin. Generated files and formats without comments (JSON, lockfiles) are exempt.
 - Comments inside code explain *why* (a hidden constraint, an invariant, an upstream bug link), never *what* the next line does.
@@ -613,7 +600,7 @@ Everything is documented in detail, so that anyone new can understand any part o
 - No floating promises: every promise is awaited, returned, or explicitly handed to an error handler (`no-floating-promises`, `no-misused-promises`). Every async operation that can outlive its screen takes an `AbortSignal`; every listener, timer, socket, file handle, media source and peer connection has a matching cleanup that always runs.
 - `readonly` and `ReadonlyArray` for data that isn't mutated; domain types are immutable.
 - Branded types for semantically distinct primitives (`TmdbId`, `RoomCode`, `ParticipantId`, `DeviceId`, `Seconds`), created only by their validating function.
-- `undefined` for absence, not `null` (except where a DOM, WebRTC, Electron or Workers API imposes `null`); no sentinel values (`-1`, `""`).
+- `undefined` for absence, not `null` (except where a DOM, Electron or Workers API imposes `null`); no sentinel values (`-1`, `""`).
 - Named exports only; no default exports outside the places a framework requires them (the Worker's entry point, SvelteKit's files). Imports at the top of the file; dynamic `import()` only for on-demand loading.
 - `const` by default; no `var`; `===` always.
 - Every suppression carries a reason: `// eslint-disable-next-line <rule> -- <reason>` (never file-wide, never without a rule name) and `// @ts-expect-error <reason>`, never `@ts-ignore`. Unused suppressions fail lint.
@@ -677,7 +664,7 @@ M1 (**Foundation**: workspace, justfile, linters and type checks, CI, the Svelte
 | M7 | **Downloads**: native downloads in both shells, the Downloads page, pause, resume, cancel | 1 |
 | M8 | **Backups**: the backup format, the backup folder on desktop and on Android (our plugin: Storage Access Framework, the `Documents` fallback and "All files access" on TVs without a picker), "Back up now", automatic backups, rotation, restore with merge or replace, the restore offered after a reinstall, status and errors | 1 |
 | M9 | **Releases and updates**: the releases repository, the release recipe, signing (Android release key, self-signed Windows and macOS certificates), automatic updates on every platform, the Android feed and in-app install, the download page with real builds, install guides | 1 |
-| M10 | **Watch together**: the backend (routing, CORS, errors, limits), room creation, the Room Durable Object (joining, the relay and its succession, signaling relay, rejoin, limits, alarms), TURN credentials and the kill switch, relay-only connections, the data channel protocol, clock offset, drift correction, the room's provider and speed, invite links, the multi-instance end-to-end suite | 1 |
+| M10 | **Watch together**: the backend (routing, CORS, errors, limits), room creation, the Room Durable Object (joining, ordering changes, the room's clock, presence, rejoin, limits, alarms), the kill switch, the room socket protocol, clock offset, drift correction, the room's provider and speed, invite links, the multi-instance end-to-end suite | 1 |
 | M11 | **Release hardening**: performance budgets under the reference throttling, the accessibility audit, device testing of every feature on Windows, macOS, Linux, phone, tablet and TV, the release process | 2 |
 
 Milestones may be built in parallel on their own branches (by several agents); they are still reviewed and merged one at a time, in order.
@@ -688,7 +675,7 @@ Add each new open decision here, and ask me about it before the milestone that n
 
 - **Rate limiting binding** (M10): to be checked on the free plan before M10.
 
-Settled, for reference (each is described where it applies): the name `stargazing.tv` and the domain `stargazing.tv`; Cloudflare's free plan only; one `production` environment, the website and backend deployed by CI on every merge to `main`, builds published by releases; TMDB called from the app with its public key; telescope for streams, subtitles and skip times; our own player; desktop through Electron and Android through Capacitor, no web app, all distributed as GitHub Releases of the public repository `rayan-mazouz/stargazing.tv-releases` (CI publishes to it with a token limited to it), never a store; on TVs without a folder picker, backups in `Documents/stargazing.tv/` with "All files access" asked only there; the validated dependencies listed under Dependencies; the interface in English only; Chromium 111 and Android 8.0 as the minimums; the QR code from `horizon-design`; no project licence and no licence check; the performance budget figures in `docs/architecture/performance.md`; Lighthouse's mobile profile as the performance reference; no privacy page; no "where to watch" section; trailers from YouTube's embedded player; the TURN key created by the deploy through the Cloudflare token (which has Realtime › Edit); telescope folded into this repository, using verified providers only; downloads with our own audio muxing; daily maintenance with automatic merges and releases (dependencies merged and released weekly, after 7 days of age; automatic releases only after the owner's first release, and only of maintenance's own changes, a `crush.wasm` refresh shipped at once as the last release plus that refresh); telescope validating with Valibot; content filters and the unaired rule applying to what a user browses on their own, never to a room's title; watch together without a host: every participant controls everything, a room is just an 8-character code anyone can join; the website in English and French; self-signed desktop certificates; x64 and arm64 desktop builds and one Android APK for every processor; automatic updates everywhere; placeholder videos treated as not aired, camera recordings (undetectable) shown, movies from their cinema release.
+Settled, for reference (each is described where it applies): the name `stargazing.tv` and the domain `stargazing.tv`; Cloudflare's free plan only; one `production` environment, the website and backend deployed by CI on every merge to `main`, builds published by releases; TMDB called from the app with its public key; telescope for streams, subtitles and skip times; our own player; desktop through Electron and Android through Capacitor, no web app, all distributed as GitHub Releases of the public repository `rayan-mazouz/stargazing.tv-releases` (CI publishes to it with a token limited to it), never a store; on TVs without a folder picker, backups in `Documents/stargazing.tv/` with "All files access" asked only there; the validated dependencies listed under Dependencies; the interface in English only; Chromium 111 and Android 8.0 as the minimums; the QR code from `horizon-design`; no project licence and no licence check; the performance budget figures in `docs/architecture/performance.md`; Lighthouse's mobile profile as the performance reference; no privacy page; no "where to watch" section; trailers from YouTube's embedded player; watch together synced through each room's Durable Object (no WebRTC, no TURN); telescope folded into this repository, using verified providers only; downloads with our own audio muxing; daily maintenance with automatic merges and releases (dependencies merged and released weekly, after 7 days of age; automatic releases only after the owner's first release, and only of maintenance's own changes, a `crush.wasm` refresh shipped at once as the last release plus that refresh); telescope validating with Valibot; content filters and the unaired rule applying to what a user browses on their own, never to a room's title; watch together without a host: every participant controls everything, a room is just an 8-character code anyone can join; the website in English and French; self-signed desktop certificates; x64 and arm64 desktop builds and one Android APK for every processor; automatic updates everywhere; placeholder videos treated as not aired, camera recordings (undetectable) shown, movies from their cinema release.
 
 Settled about how we work:
 
@@ -711,7 +698,7 @@ Settled about how we work:
 - [ ] The stream proxy forwards only what it allows; the player never lowers quality on its own; subtitles rendered as text
 - [ ] Electron: isolation, sandbox and navigation rules unchanged; every IPC message validated
 - [ ] Backups: atomic writes checked by reading back; rotation deletes only this device's backup files; restore validates everything before changing anything
-- [ ] Room connections relay-only; socket and data channel messages validated, sized and rate-limited; rooms store nothing about what is watched
+- [ ] Room socket messages validated, sized and rate-limited on both sides; the backend logs nothing about rooms
 - [ ] No new external service, no new origin in the content security policy, no telemetry; no secret in the repository, a log or an output
 - [ ] Every new dependency validated by me and listed in `docs/dependencies.md`
 - [ ] Every interface string through i18n; no hardcoded colour; icon-only controls have a tooltip

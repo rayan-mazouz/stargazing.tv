@@ -80,13 +80,10 @@ steps done by hand.
    - Account › Workers Scripts › Edit: the backend Worker, its Durable Objects and its secrets.
    - Zone › DNS › Edit and Zone › Workers Routes › Edit, for the zone `stargazing.tv` only: the
      website's and the backend's DNS records and routes.
-   - Account › Realtime › Edit (the row described as covering "Realtime SFU, TURN, and
-     RealtimeKit", not the older "Cloudflare Realtime"): the deploy creates the watch-together TURN
-     key with it.
 
    Account resources: the account. Zone resources: the zone `stargazing.tv` only. No IP
-   filtering, since CI runners change addresses. The Workers and Realtime permissions are only
-   used from milestone M10 (the backend); the production token has them already.
+   filtering, since CI runners change addresses. The Workers permissions are only used from
+   milestone M10 (the backend); the production token has them already.
 
 3. **Releases token.** The builds are published as GitHub Releases of the public repository
    `rayan-mazouz/stargazing.tv-releases`. On GitHub, Settings → Developer settings → Personal
