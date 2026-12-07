@@ -1,11 +1,14 @@
 # Runs `just full` on every pull request and every push to main, and deploys the website to
-# production after a push to main passes. Nothing reaches main or production without it.
+# production after a push to main passes. Nothing reaches main or production without it. Daily
+# maintenance dispatches it on main after pushing there, since pushes made with a workflow's token
+# start no workflow.
 name: CI
 
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -35,7 +38,7 @@ jobs:
   deploy:
     name: Deploy to production
     needs: full
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:

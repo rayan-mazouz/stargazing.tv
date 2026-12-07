@@ -44,32 +44,7 @@ import { fetchProviders, requestProviderReply, type Provider } from '../src/stre
 import { createStreamLookup } from '../src/streams.ts';
 import { VERIFIED_PROVIDERS, verifiedProviders } from '../src/verified-providers.ts';
 import { judgeProviders } from './provider-health.ts';
-
-/** A title the providers have carried for years, with its runtime on TMDB. */
-interface ReferenceTitle {
-	readonly name: string;
-	readonly media: Media;
-	readonly runtimeSeconds: number;
-}
-
-/** Titles the providers have carried for years: a movie, a series episode, an anime episode. */
-const REFERENCE_TITLES: readonly ReferenceTitle[] = [
-	{
-		name: 'Inception (movie)',
-		media: { kind: 'movie', tmdbId: 27205 },
-		runtimeSeconds: 148 * 60
-	},
-	{
-		name: 'Breaking Bad S1E1 (TV)',
-		media: { kind: 'episode', tmdbId: 1396, season: 1, episode: 1 },
-		runtimeSeconds: 58 * 60
-	},
-	{
-		name: 'Frieren S1E1 (anime)',
-		media: { kind: 'episode', tmdbId: 209867, season: 1, episode: 1 },
-		runtimeSeconds: 25 * 60
-	}
-];
+import { REFERENCE_TITLES } from './reference-titles.ts';
 
 /** An announced title, and the date it comes out (the first, in the US). */
 interface PlaceholderCandidate {

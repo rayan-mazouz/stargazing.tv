@@ -3,23 +3,34 @@
  * so the library never downloads code at run time. Daily maintenance runs it
  * every day and commits a change once `just full` passes.
  *
- *   just update-crush-wasm           rewrites src/crush-wasm.ts from the site
+ *   just update-crush-wasm           rewrites src/crush-wasm.ts from the site, checked live
  *   just update-crush-wasm --check   exits with code 1 when the site's copy differs
  *
  * Either way it exits with code 1 when the site's copy can't be downloaded.
- * When run by hand (every provider turning `outdated` at once means the stream
- * API's replies stopped decrypting), run `just test` and
- * `just check-providers` afterwards, and commit the regenerated file.
+ *
+ * The live check: every verified provider that serves a reference title with
+ * the bundled copy must still serve it with the new one. Otherwise the old
+ * file is put back and the exit code is 1. A provider that doesn't serve them
+ * with the bundled copy (down for its own reasons) doesn't count.
+ *
+ * When every provider turns `outdated` at once (the stream API's replies
+ * stopped decrypting), nothing serves with the bundled copy: run it by hand,
+ * then `just test` and `just check-providers`, and commit the regenerated file.
  *
  * @module
  */
-import { writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import * as v from 'valibot';
 import { CRUSH_WASM_SHA256 } from '../src/crush-wasm.ts';
 import { errorMessage } from '../src/http.ts';
 import { failure, success, type Result } from '../src/result.ts';
 import { STREAM_API_URL } from '../src/stream-api.ts';
+import { servingProviders } from './reference-titles.ts';
 
 const OUTPUT_PATH = new URL('../src/crush-wasm.ts', import.meta.url);
+const SERVING_PROVIDERS_SCRIPT = fileURLToPath(new URL('serving-providers.ts', import.meta.url));
 
 const site = await fetchSiteCrushWasm();
 
@@ -35,11 +46,31 @@ if (!site.ok) {
 		);
 		process.exitCode = 1;
 	}
+} else if (site.value.sha256 === CRUSH_WASM_SHA256) {
+	process.stdout.write(`crush.wasm is up to date (${site.value.sha256})\n`);
 } else {
+	const servingBefore = await servingProviders();
+	const bundled = readFileSync(OUTPUT_PATH, 'utf8');
 	writeFileSync(OUTPUT_PATH, bundledModule(site.value.bytes, site.value.sha256));
-	process.stdout.write(
-		`Wrote ${OUTPUT_PATH.pathname} (${String(site.value.bytes.length)} bytes, SHA-256 ${site.value.sha256})\n`
-	);
+	const servingAfter = new Set(servingWithNewCopy());
+	const lost = servingBefore.filter((serving) => !servingAfter.has(serving));
+	if (lost.length > 0) {
+		writeFileSync(OUTPUT_PATH, bundled);
+		process.stdout.write(
+			`crush.wasm ${site.value.sha256} not taken: no longer served with it: ${lost.join(', ')}\n`
+		);
+		process.exitCode = 1;
+	} else {
+		process.stdout.write(
+			`Wrote ${OUTPUT_PATH.pathname} (${String(site.value.bytes.length)} bytes, SHA-256 ${site.value.sha256}); served with it: ${[...servingAfter].join(', ') || 'nothing'}\n`
+		);
+	}
+}
+
+/** `servingProviders` in a new process, which imports the copy just written. */
+function servingWithNewCopy(): readonly string[] {
+	const output = execFileSync(process.execPath, [SERVING_PROVIDERS_SCRIPT], { encoding: 'utf8' });
+	return v.parse(v.array(v.string()), JSON.parse(output));
 }
 
 /** The source of `src/crush-wasm.ts`, formatted as Prettier formats it. */

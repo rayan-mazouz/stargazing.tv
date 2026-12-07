@@ -28,6 +28,10 @@ test: generate
 # Everything CI runs: lint, check, test, the production build, end-to-end tests and the budgets
 full: lint check test build e2e budgets
 
+# `just full` without `pnpm audit`, which Daily maintenance runs in a job of its own
+[private]
+full-without-audit: generate format eslint conventions check test build e2e budgets
+
 # Deploy the website to production (CI runs it on every merge to main)
 deploy: build
     node scripts/deploy-website.ts

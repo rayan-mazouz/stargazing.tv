@@ -2,7 +2,8 @@
 
 ## Workspace
 
-A pnpm workspace (`pnpm-workspace.yaml`): `app/`, and later `backend/` and `packages/*`. pnpm is
+A pnpm workspace (`pnpm-workspace.yaml`): `app/`, `packages/*` (telescope in
+`packages/telescope/`), and later `backend/`. pnpm is
 pinned through `packageManager`, Node through `.node-version`, and `engineStrict` refuses other
 versions. Dependencies are saved at exact versions (`savePrefix: ''`); the lockfile is the
 source of truth, and CI installs with `--frozen-lockfile`. Only `esbuild` and `workerd` may run
@@ -11,8 +12,8 @@ install scripts.
 ## TypeScript
 
 `tsconfig.base.json` holds the strict options `AGENTS.md` requires. `app/tsconfig.json` extends
-SvelteKit's generated `$app/tsconfig` and the base; the root `tsconfig.json` covers the
-repository's scripts and configuration files, which Node runs directly (type stripping, hence
+SvelteKit's generated `$app/tsconfig` and the base; each package has its own; the root
+`tsconfig.json` covers the repository's scripts and configuration files, which Node runs directly (type stripping, hence
 `erasableSyntaxOnly` and `.ts` extensions in imports).
 
 ## The `just` recipes
@@ -27,9 +28,15 @@ Vite plugin uses too). The private recipe `just generate` writes both, and `lint
 (`typescript-eslint`'s `strictTypeChecked` and `stylisticTypeChecked`, `eslint-plugin-svelte`,
 and the restrictions listed in [Security](security.md)), the convention checks below and
 `pnpm audit`. `just check` runs `svelte-check` (which also covers the app's TypeScript) and `tsc`
-over the scripts. `just test` runs Vitest's two projects: `unit` (`*.test.ts`, in Node) and
-`component` (`*.svelte.test.ts`, in Chromium through Playwright). `just full` adds the production
-build, the end-to-end suite and the budgets ([Performance](performance.md)).
+over the packages and the scripts. `just test` runs the app's Vitest projects, `unit`
+(`*.test.ts`, in Node) and `component` (`*.svelte.test.ts`, in Chromium through Playwright), then
+the root `vitest.config.ts`: the packages' tests (telescope's offline, from recorded fixtures) and
+the scripts'. `just full` adds the production build, the end-to-end suite and the budgets
+([Performance](performance.md)).
+
+Private recipes that call live services, never run by the checks or on pull requests:
+`just check-providers` (telescope's provider check) and `just update-crush-wasm` (refreshes
+telescope's bundled `crush.wasm`; `--check` only compares).
 
 ## Convention checks
 
@@ -60,10 +67,37 @@ and the dark theme.
    secret and the `CLOUDFLARE_ACCOUNT_ID` variable, in the `production` environment, one deploy
    at a time.
 
-`.github/workflows/audit.yml` runs `pnpm audit` every day. Every action is pinned to a commit
-SHA, and checkouts don't keep the job's token. The shared setup (pnpm, Node, `just`, the
+On `main`, CI also runs when Daily maintenance dispatches it after pushing there (pushes made with
+a workflow's token start no workflow); a dispatched run deploys like a push. Every action is
+pinned to a commit SHA, and checkouts don't keep the job's token. The shared setup (pnpm, Node, `just`, the
 dependencies and Playwright's Chromium, cached by version) is the composite action
 `.github/actions/setup`.
+
+## Daily maintenance
+
+`.github/workflows/maintenance.yml` gives the guarantees of AGENTS.md (Daily maintenance), on
+Linux only:
+
+- **Every day**: `just check-providers` (run again five minutes after a failure; only the second
+  result counts), `just audit` on `main`, and the `crush.wasm` refresh: `just update-crush-wasm`
+  takes the site's new copy only if every verified provider serving the reference titles with
+  the bundled one still serves them with it, then `just full-without-audit` runs and the change
+  is committed as `BUILD: refresh crush.wasm`.
+- **Every Monday**: `scripts/maintenance/update-dependencies.ts` removes the age exceptions whose
+  version has turned 7 days old, updates every dependency but the pinned ones (`horizon-*`,
+  `@bbc/tv-lrud-spatial`) to its latest version, and lets through the versions fixing an
+  advisory (grouped under a comment naming the advisories). Once `just full-without-audit` passes,
+  the changes are committed as `BUILD: update dependencies` and, when the new tools formatted
+  anything, `STYLE: format with the updated tools`. If it fails with major updates, the update is
+  retried with minor and patch updates only; if that fails too, nothing changes.
+
+Each job runs on its own and a failing one fails the run, so GitHub emails the owner. The jobs
+that run the workspace's code have no write access: they hand their commits as patches to a push
+job (`.github/actions/push-to-main`), which runs only when they succeeded and the run wasn't
+cancelled, applies them on the commit the run started from, refuses anything but the tree that
+passed `just full`, and pushes; a push is refused when `main` moved meanwhile. It then dispatches
+CI on `main`, which deploys the website. `workflow_dispatch` runs the daily or the weekly part by
+hand. Releases (the `crush.wasm` hotfix and the weekly release) arrive with M9.
 
 ## Deploy
 
