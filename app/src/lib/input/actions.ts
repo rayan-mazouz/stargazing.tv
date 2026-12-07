@@ -1,0 +1,57 @@
+/**
+ * The actions every input turns into (AGENTS.md, Input, focus and navigation): keyboards,
+ * remotes and controllers all end up as these, and components react to actions, never to key
+ * names or controller buttons. Keys are matched by `KeyboardEvent.key`; a key pressed with a
+ * modifier is left to the browser and the system (text selection, shortcuts).
+ * @module
+ */
+
+/** A direction focus moves in. */
+export type Direction = 'up' | 'down' | 'left' | 'right';
+
+/** What a key, a remote button or a controller button asks for. */
+export type InputAction =
+	Direction | 'select' | 'back' | 'playPause' | 'seekForward' | 'seekBackward' | 'menu';
+
+/**
+ * Where an action came from: keys (a keyboard, a remote, or a controller the system shows as
+ * keys), or a controller through the Gamepad API.
+ */
+export type InputSource = 'keys' | 'gamepad';
+
+/** The parts of a `KeyboardEvent` an action depends on. */
+export interface KeyPress {
+	readonly key: string;
+	readonly altKey: boolean;
+	readonly ctrlKey: boolean;
+	readonly metaKey: boolean;
+	readonly shiftKey: boolean;
+}
+
+const KEY_ACTIONS: ReadonlyMap<string, InputAction> = new Map([
+	['ArrowUp', 'up'],
+	['ArrowDown', 'down'],
+	['ArrowLeft', 'left'],
+	['ArrowRight', 'right'],
+	['Enter', 'select'],
+	['Escape', 'back'],
+	// Some remotes have a Back key of their own, which the browser names so.
+	['GoBack', 'back'],
+	['BrowserBack', 'back'],
+	['MediaPlayPause', 'playPause'],
+	['MediaFastForward', 'seekForward'],
+	['MediaRewind', 'seekBackward'],
+	// A remote's Menu key, and the keyboard's context menu key.
+	['ContextMenu', 'menu']
+]);
+
+/** The action of a key press, or `undefined` for a key that is no action or has a modifier. */
+export function keyAction(press: KeyPress): InputAction | undefined {
+	if (press.altKey || press.ctrlKey || press.metaKey || press.shiftKey) return undefined;
+	return KEY_ACTIONS.get(press.key);
+}
+
+/** Whether `action` moves focus. */
+export function isDirection(action: InputAction): action is Direction {
+	return action === 'up' || action === 'down' || action === 'left' || action === 'right';
+}

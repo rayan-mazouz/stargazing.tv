@@ -87,6 +87,7 @@ clearing the library and updates arrive with the milestones that build them.
 					<span class="text-md font-medium">{m.settings_effects()}</span>
 					<SegmentGroup
 						aria-label={m.settings_effects()}
+						orientation="horizontal"
 						size="lg"
 						value={settings.visualEffects}
 						items={EFFECTS.map((choice) => ({ value: choice, label: EFFECT_LABELS[choice]() }))}

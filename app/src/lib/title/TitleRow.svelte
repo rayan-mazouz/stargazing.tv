@@ -3,8 +3,11 @@
 A row of titles under its heading, scrolling sideways: home rows, a title's recommendations. The
 row loads its next page as its end comes into view, and a row whose first page wasn't loaded by
 the page loads it as the row nears the screen. Previous and next buttons scroll it by a screenful
-for a mouse; touch swipes it, and focus moving along it scrolls it into view. The list keeps how
-far the row is scrolled, so going back to the page shows the row where the user left it.
+for a mouse; touch swipes it (snapping to the cards), and focus moving along it scrolls it into
+view. The row is a group of spatial navigation: entering it with the arrows focuses the card last
+focused in it, at first its first card, and up from the cards reaches the heading's link. The list
+keeps how far the row is scrolled, so going back to the page shows the row where the user left
+it.
 -->
 <script lang="ts">
 	import { IconButton } from 'horizon-design';
@@ -35,6 +38,7 @@ far the row is scrolled, so going back to the page shows the row where the user 
 	} = $props();
 
 	const headingId = $props.id();
+	const firstCard = $derived(list.items[0]);
 	let scroller: HTMLElement | undefined = $state();
 
 	const ITEM_CLASS = 'w-32 shrink-0 snap-start sm:w-36 lg:w-40 2xl:w-48';
@@ -54,6 +58,10 @@ far the row is scrolled, so going back to the page shows the row where the user 
 		};
 	}
 
+	function cardId(title: TitleSummary): string {
+		return `${headingId}-${title.kind}-${String(title.id)}`;
+	}
+
 	function scrollByScreen(direction: 1 | -1): void {
 		if (scroller === undefined) return;
 		const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
@@ -61,7 +69,12 @@ far the row is scrolled, so going back to the page shows the row where the user 
 	}
 </script>
 
-<section aria-labelledby={headingId} class="flex flex-col gap-3" {@attach list.attach}>
+<section
+	aria-labelledby={headingId}
+	class="flex flex-col gap-3"
+	data-focus={firstCard === undefined ? undefined : cardId(firstCard)}
+	{@attach list.attach}
+>
 	<div class="flex items-center gap-3 px-4 sm:px-8">
 		<svelte:element this={`h${String(headingLevel)}`} id={headingId} class="text-xl font-semibold">
 			{heading}
@@ -94,11 +107,16 @@ far the row is scrolled, so going back to the page shows the row where the user 
 		bind:this={scroller}
 		{@attach keepScroll(list)}
 		data-scroll-row
-		class="relative flex snap-x scroll-px-4 [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain px-4 pt-1 pb-3 sm:scroll-px-8 sm:gap-4 sm:px-8"
+		class="relative flex scroll-px-4 [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain px-4 pt-1 pb-3 sm:scroll-px-8 sm:gap-4 sm:px-8 pointer-coarse:snap-x"
 	>
 		{#each list.items as title, index (`${title.kind}:${String(title.id)}`)}
 			<li class={ITEM_CLASS}>
-				<TitleCard {title} sizes={SIZES} loading={eager && index < 8 ? 'eager' : 'lazy'} />
+				<TitleCard
+					elementId={cardId(title)}
+					{title}
+					sizes={SIZES}
+					loading={eager && index < 8 ? 'eager' : 'lazy'}
+				/>
 			</li>
 		{/each}
 		<ListStatus

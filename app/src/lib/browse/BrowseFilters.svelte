@@ -2,7 +2,8 @@
 @component
 The filters and sort of a browse page: movies or series (on the Anime page), genre, year, minimum
 rating, and sort. Each is the browser's own select, which every input (a remote included) can
-use; a change goes into the page's URL, which loads the new list and keeps it on going back.
+use; each takes `tabindex="0"`, which spatial navigation needs to reach a select. A change goes
+into the page's URL, which loads the new list and keeps it on going back.
 -->
 <script lang="ts">
 	import { NativeSelect, SegmentGroup } from 'horizon-design';
@@ -52,6 +53,7 @@ use; a change goes into the page's URL, which loads the new list and keeps it on
 	{#if category === 'anime'}
 		<SegmentGroup
 			aria-label={m.browse_kind_label()}
+			orientation="horizontal"
 			size="lg"
 			value={filters.kind}
 			items={[
@@ -69,6 +71,7 @@ use; a change goes into the page's URL, which loads the new list and keeps it on
 		{m.browse_genre()}
 		<NativeSelect
 			size="lg"
+			tabindex={0}
 			value={filters.genre === undefined ? '' : String(filters.genre)}
 			onchange={(event: Event & { currentTarget: HTMLSelectElement }) => {
 				const genre = genres.find((entry) => String(entry.id) === event.currentTarget.value);
@@ -85,6 +88,7 @@ use; a change goes into the page's URL, which loads the new list and keeps it on
 		{m.browse_year()}
 		<NativeSelect
 			size="lg"
+			tabindex={0}
 			value={filters.year === undefined ? '' : String(filters.year)}
 			onchange={(event: Event & { currentTarget: HTMLSelectElement }) => {
 				onchange({ ...filters, year: numberOf(event.currentTarget.value) });
@@ -100,6 +104,7 @@ use; a change goes into the page's URL, which loads the new list and keeps it on
 		{m.browse_rating()}
 		<NativeSelect
 			size="lg"
+			tabindex={0}
 			value={filters.minimumRating === undefined ? '' : String(filters.minimumRating)}
 			onchange={(event: Event & { currentTarget: HTMLSelectElement }) => {
 				onchange({ ...filters, minimumRating: numberOf(event.currentTarget.value) });
@@ -117,6 +122,7 @@ use; a change goes into the page's URL, which loads the new list and keeps it on
 		{m.browse_sort()}
 		<NativeSelect
 			size="lg"
+			tabindex={0}
 			value={filters.sort}
 			onchange={(event: Event & { currentTarget: HTMLSelectElement }) => {
 				const sort = BROWSE_SORTS.find((entry) => entry === event.currentTarget.value);

@@ -1,0 +1,290 @@
+/**
+ * The app's input (AGENTS.md, Input, focus and navigation): keys (keyboards, remotes, and
+ * controllers the system shows as keys) and controllers (the Gamepad API, loaded on demand when
+ * one connects) become actions, one per press, and each action goes to the handlers the app
+ * registers (the latest first), then to its default:
+ *
+ * - a direction moves focus spatially, unless the focused control uses that arrow itself (a
+ *   text field, a slider, a menu), or focuses the page's first element when nothing has focus;
+ * - `select` activates the focused element where the browser doesn't (a controller's button, a
+ *   switch, a native select);
+ * - `back` closes the open dialog or menu, then lets a handler close what it has open (a title's
+ *   preview), then goes back in history.
+ *
+ * Focus is never lost meanwhile (see `focus-keeper`).
+ * @module
+ */
+
+import { createContext } from 'svelte';
+import {
+	isDirection,
+	keyAction,
+	type Direction,
+	type InputAction,
+	type InputSource
+} from './actions.ts';
+import { FocusKeeper, type FocusPlace } from './focus-keeper.ts';
+import { describeControl, keepsDirection, keepsEscape } from './focused-control.ts';
+import type { GamepadListener } from './gamepad-loop.ts';
+import { PressDeduplication } from './press-deduplication.ts';
+import {
+	isNavigable,
+	moveFocus,
+	navigationScope,
+	nextFocus,
+	sameGroup,
+	startElement
+} from './spatial-navigation.ts';
+
+/** An action's handler: whether it did something with it, which ends the action. */
+export type ActionHandler = () => boolean;
+
+/**
+ * The layers `back` closes first: horizon-design's dialogs, menus and lists, built on Ark UI,
+ * which marks an open one with `data-state="open"` and closes it on Escape.
+ */
+const OPEN_LAYER = ['dialog', 'alertdialog', 'menu', 'listbox']
+	.map((role) => `[role="${role}"][data-state="open"]`)
+	.join(', ');
+
+/** The arrow key of each direction, for the controls that read keys themselves. */
+const ARROW_KEYS: Readonly<Record<Direction, string>> = {
+	up: 'ArrowUp',
+	down: 'ArrowDown',
+	left: 'ArrowLeft',
+	right: 'ArrowRight'
+};
+
+/** Dispatches a key press of `key` to `target`, for controls that read keys themselves. */
+function sendKey(target: Element, key: string): boolean {
+	return target.dispatchEvent(
+		new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+	);
+}
+
+/**
+ * The focused element, unless nothing in `scope` has focus, or only a container focused by script
+ * (the page's content after the skip link, a dialog as it opens) that isn't a menu or a list
+ * moving among its items itself.
+ */
+function focusedIn(scope: HTMLElement): HTMLElement | undefined {
+	const active = document.activeElement;
+	if (!(active instanceof HTMLElement) || active === document.body || !scope.contains(active)) {
+		return undefined;
+	}
+	return isNavigable(active) || describeControl(active).kind === 'list' ? active : undefined;
+}
+
+/** The app's input. Create one in the root layout and share it by context. */
+export class InputController {
+	readonly #handlers = new Map<InputAction, ActionHandler[]>();
+	readonly #presses = new PressDeduplication();
+	readonly #focus = new FocusKeeper();
+
+	/**
+	 * Lets `handler` take `action` before the default, until the returned function is called. The
+	 * handler registered last goes first.
+	 */
+	handle(action: InputAction, handler: ActionHandler): () => void {
+		const handlers = this.#handlers.get(action) ?? [];
+		this.#handlers.set(action, [...handlers, handler]);
+		return () => {
+			this.#handlers.set(
+				action,
+				(this.#handlers.get(action) ?? []).filter((entry) => entry !== handler)
+			);
+		};
+	}
+
+	/** Where focus is, for going back to this page later. */
+	focusPlace(): FocusPlace | undefined {
+		return this.#focus.place();
+	}
+
+	/** Gives focus back near `place` on returning to a page. */
+	restoreFocus(place: FocusPlace): void {
+		this.#focus.restore(place);
+	}
+
+	/** A navigation starts. */
+	navigationStarts(): void {
+		this.#focus.navigationStarts();
+	}
+
+	/** A navigation ended. */
+	navigationEnded(): void {
+		this.#focus.navigationEnded();
+	}
+
+	/**
+	 * Listens to the page's input, until the returned function is called: the root layout's
+	 * attachment.
+	 */
+	attach = (): (() => void) => {
+		let stopGamepads: (() => void) | undefined;
+		let detached = false;
+		const onGamepadConnected = (): void => {
+			removeEventListener('gamepadconnected', onGamepadConnected);
+			void import('./gamepad-loop.ts').then(({ startGamepadLoop }) => {
+				if (!detached) stopGamepads = startGamepadLoop(this.#gamepadListener);
+			});
+		};
+		const stopKeeping = this.#focus.attach();
+		addEventListener('keydown', this.#onKeyDown, { capture: true });
+		addEventListener('gamepadconnected', onGamepadConnected);
+		return () => {
+			detached = true;
+			stopKeeping();
+			stopGamepads?.();
+			removeEventListener('keydown', this.#onKeyDown, { capture: true });
+			removeEventListener('gamepadconnected', onGamepadConnected);
+		};
+	};
+
+	readonly #gamepadListener: GamepadListener = {
+		action: (action, time) => {
+			if (!this.#presses.accept({ action, source: 'gamepad', time, repeat: false })) return;
+			this.#perform(action, 'gamepad');
+		},
+		held: (actions) => {
+			this.#presses.setGamepadHeld(actions);
+		}
+	};
+
+	readonly #onKeyDown = (event: KeyboardEvent): void => {
+		// Keys the app sends to the controls itself (see `sendKey`) are theirs.
+		if (!event.isTrusted || event.isComposing) return;
+		const action = keyAction(event);
+		if (action === undefined) return;
+		const handled = this.#presses.accept({
+			action,
+			source: 'keys',
+			time: event.timeStamp,
+			repeat: event.repeat
+		})
+			? this.#perform(action, 'keys', event.key)
+			: true;
+		if (!handled) return;
+		// The action is done: nothing else may act on the key (a slider's own arrows, the browser's
+		// scrolling).
+		event.preventDefault();
+		event.stopPropagation();
+	};
+
+	/** Performs `action`; whether it did something, so the key it came from must do nothing else. */
+	#perform(action: InputAction, source: InputSource, key?: string): boolean {
+		if (action === 'back' && this.#closeLayer(source, key)) return true;
+		if (action === 'back' && key === 'Escape') {
+			const active = document.activeElement;
+			if (active !== null && keepsEscape(describeControl(active))) return false;
+		}
+		const handlers = this.#handlers.get(action) ?? [];
+		if (handlers.toReversed().some((handler) => handler())) return true;
+		if (isDirection(action)) return this.#move(action, source);
+		switch (action) {
+			case 'select':
+				return this.#select(source);
+			case 'back':
+				history.back();
+				return true;
+			case 'playPause':
+			case 'seekForward':
+			case 'seekBackward':
+			case 'menu':
+				return false;
+			default: {
+				const unknownAction: never = action;
+				return unknownAction;
+			}
+		}
+	}
+
+	/**
+	 * Closes the open dialog or menu, if there is one. Escape closes it by itself; any other Back
+	 * sends it the Escape it closes on.
+	 */
+	#closeLayer(source: InputSource, key: string | undefined): boolean {
+		if (document.querySelector(OPEN_LAYER) === null) return false;
+		if (source === 'keys' && key === 'Escape') return false;
+		sendKey(document.activeElement ?? document.body, 'Escape');
+		return true;
+	}
+
+	#move(direction: Direction, source: InputSource): boolean {
+		const scope = navigationScope();
+		const focused = focusedIn(scope);
+		if (focused === undefined) {
+			const start = startElement(scope);
+			if (start !== undefined) moveFocus(start);
+			return start !== undefined;
+		}
+		const control = describeControl(focused);
+		// A controller sends a control the arrow it reads; text fields and selects get no arrows
+		// from a controller, which moves focus out of them.
+		if (control.kind === 'choice' || control.kind === 'list') {
+			if (keepsDirection(control, direction)) {
+				if (source === 'gamepad') this.#sendArrow(focused, direction);
+				return source === 'gamepad';
+			}
+		} else if (source === 'keys' && keepsDirection(control, direction)) {
+			return false;
+		}
+		const next = nextFocus(focused, direction, scope);
+		if (next !== undefined) moveFocus(next);
+		// A select's own arrows would change its value unseen.
+		return next !== undefined || control.kind === 'select';
+	}
+
+	/**
+	 * Sends `direction`'s arrow to a control that reads keys itself. A native radio button only
+	 * moves on a real key, so its group's next radio button is checked here, as the key would.
+	 */
+	#sendArrow(control: HTMLElement, direction: Direction): void {
+		if (!sendKey(control, ARROW_KEYS[direction])) return;
+		if (!(control instanceof HTMLInputElement) || control.type !== 'radio') return;
+		const group = [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')].filter(
+			(radio) => sameGroup(radio, control) && !radio.disabled
+		);
+		const step = direction === 'left' || direction === 'up' ? -1 : 1;
+		const next = group[(group.indexOf(control) + step + group.length) % group.length];
+		if (next === undefined || next === control) return;
+		next.focus({ focusVisible: true });
+		next.click();
+	}
+
+	#select(source: InputSource): boolean {
+		const scope = navigationScope();
+		const focused = focusedIn(scope);
+		if (focused === undefined) {
+			const start = startElement(scope);
+			if (start !== undefined) moveFocus(start);
+			return start !== undefined;
+		}
+		if (focused instanceof HTMLSelectElement) {
+			openPicker(focused);
+			return true;
+		}
+		const control = describeControl(focused);
+		// Enter activates links and buttons by itself, and a text field keeps it (a search's
+		// "search" key); a switch or a radio button only toggles on Space, so it is clicked here.
+		if (control.kind === 'text') return false;
+		const toggles =
+			focused instanceof HTMLInputElement &&
+			(focused.type === 'checkbox' || focused.type === 'radio');
+		if (source === 'keys' && !toggles) return false;
+		focused.click();
+		return true;
+	}
+}
+
+/** Opens a native select's options, where the browser can (`showPicker`, Chromium 121). */
+function openPicker(select: HTMLSelectElement): void {
+	try {
+		select.showPicker();
+	} catch {
+		// An older WebView has no `showPicker`: Enter opens the select there by itself.
+	}
+}
+
+/** Reads and provides the app's {@link InputController} through context. */
+export const [getInput, setInput] = createContext<InputController>();

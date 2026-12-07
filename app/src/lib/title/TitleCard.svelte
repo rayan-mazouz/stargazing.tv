@@ -2,7 +2,8 @@
 @component
 A title in a list: its poster, name, year and TMDB rating, linking to its page. Resting the pointer
 on it, or keeping keyboard focus on it, opens its preview after a moment (see `title-preview`).
-The poster grows a little under the pointer or focus, by `transform` only.
+The poster grows a little under the pointer or focus, by `transform` only. Its element id, unique
+in the page, lets its row remember it as the card last focused (see `spatial-navigation`).
 -->
 <script lang="ts">
 	import StarIcon from '~icons/mingcute/star-fill';
@@ -14,11 +15,14 @@ The poster grows a little under the pointer or focus, by `transform` only.
 	import { getTitlePreview } from './title-preview.svelte.ts';
 
 	let {
+		elementId,
 		title,
 		sizes,
 		loading = 'lazy',
 		note
 	}: {
+		/** The card's element id. */
+		elementId: string;
 		title: TitleSummary;
 		/** A line under the year, such as the roles a person had on the title. */
 		note?: string | undefined;
@@ -31,6 +35,7 @@ The poster grows a little under the pointer or focus, by `transform` only.
 </script>
 
 <a
+	id={elementId}
 	href={titleHref(title.kind, title.id)}
 	class="group relative block rounded-lg focus-visible:outline-offset-4"
 	onpointerenter={(event) => {

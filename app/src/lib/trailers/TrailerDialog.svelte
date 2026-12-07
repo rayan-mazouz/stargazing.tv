@@ -5,7 +5,8 @@ The trailer dialog (AGENTS.md, Trailers): YouTube's embedded player, from
 only while the dialog is open, so closing it stops the video and unloads the player. The shell
 clears what the player left (cookies, storage) when the dialog opens, before the frame loads (in
 case the closing player of an earlier trailer wrote more after its clearing), and once the frame
-is gone. Focus stays in our document (the dialog's close button) for remotes and controllers.
+is gone. Focus stays in our document for remotes and controllers: spatial navigation never enters
+the frame, and Back closes the dialog.
 -->
 <script lang="ts">
 	import { Dialog } from 'horizon-design';

@@ -3,8 +3,10 @@
 The app's frame around every page: a link that skips to the content, the header with the wordmark
 and the main navigation (a bar at the bottom on narrow screens), the storage notice, the page in
 `<main>`, and a footer linking to the About page. The header is a translucent surface over the
-page's artwork. It also keeps the browser's `theme-color` in step with the theme in effect, from
-horizon-design's token values.
+page's artwork. The skip link, which Tab reaches, stays out of spatial
+navigation; entering the navigation with the arrows focuses the current page's link. The frame
+also keeps the browser's `theme-color` in step with the theme in effect, from horizon-design's
+token values.
 -->
 <script lang="ts">
 	import {
@@ -27,6 +29,7 @@ horizon-design's token values.
 	import type { ResolvedPathname } from '$app/types';
 	import { page } from '$app/state';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { NOT_NAVIGABLE } from '#lib/input/spatial-navigation.ts';
 	import StorageNotice from './StorageNotice.svelte';
 	import Wordmark from './Wordmark.svelte';
 
@@ -34,30 +37,36 @@ horizon-design's token values.
 
 	const themeColor = $derived(tokenValues[theme.resolved].background.hex);
 
+	const navigationId = $props.id();
+
 	interface Destination {
+		readonly id: string;
 		readonly label: string;
 		readonly href: ResolvedPathname;
 		readonly icon: Snippet;
 	}
 
 	const destinations: readonly Destination[] = [
-		{ label: m.navigation_home(), href: resolve('/'), icon: homeIcon },
+		{ id: 'home', label: m.navigation_home(), href: resolve('/'), icon: homeIcon },
 		{
+			id: 'movies',
 			label: m.navigation_movies(),
 			href: resolve('/[category=browse-category]', { category: 'movies' }),
 			icon: moviesIcon
 		},
 		{
+			id: 'series',
 			label: m.navigation_series(),
 			href: resolve('/[category=browse-category]', { category: 'series' }),
 			icon: seriesIcon
 		},
 		{
+			id: 'anime',
 			label: m.navigation_anime(),
 			href: resolve('/[category=browse-category]', { category: 'anime' }),
 			icon: animeIcon
 		},
-		{ label: m.navigation_search(), href: resolve('/search'), icon: searchIcon }
+		{ id: 'search', label: m.navigation_search(), href: resolve('/search'), icon: searchIcon }
 	];
 
 	const settingsHref = resolve('/settings');
@@ -65,6 +74,12 @@ horizon-design's token values.
 	function isCurrent(href: string): boolean {
 		return page.url.pathname === href;
 	}
+
+	function linkId(destination: Destination): string {
+		return `${navigationId}-${destination.id}`;
+	}
+
+	const current = $derived(destinations.find((destination) => isCurrent(destination.href)));
 </script>
 
 <svelte:head>
@@ -72,9 +87,10 @@ horizon-design's token values.
 </svelte:head>
 
 <div class="flex min-h-dvh flex-col bg-background pb-16 text-fg md:pb-0">
-	<SkipNav href="#content">{m.skip_to_content()}</SkipNav>
+	<SkipNav href="#content" class={NOT_NAVIGABLE}>{m.skip_to_content()}</SkipNav>
 	<header
-		class="sticky top-0 z-30 flex items-center gap-4 border-b border-border glass px-4 py-2 sm:px-8"
+		data-always-in-view
+		class="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-border glass px-4 sm:px-8"
 	>
 		<a
 			href={resolve('/')}
@@ -82,11 +98,16 @@ horizon-design's token values.
 		>
 			<Wordmark />
 		</a>
-		<nav aria-label={m.navigation_label()} class="hidden md:block">
+		<nav
+			aria-label={m.navigation_label()}
+			class="hidden md:block"
+			data-focus={current === undefined ? undefined : linkId(current)}
+		>
 			<ul class="flex items-center gap-1">
 				{#each destinations as destination (destination.href)}
 					<li>
 						<a
+							id={linkId(destination)}
 							href={destination.href}
 							aria-current={isCurrent(destination.href) ? 'page' : undefined}
 							class={buttonVariants({

@@ -3,11 +3,13 @@
 The top of a title: its backdrop across the page, fading into it, with the title's logo (or its
 name), the facts line, genres, tagline and synopsis over a translucent surface, and its actions.
 The home page's featured banner and every title page start with it. The heading names the title:
-the logo's text alternative is the title's name.
+the logo's text alternative is the title's name. Left and right stay among the actions, rather
+than jumping to the row below.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import TmdbImage from '#lib/catalog/TmdbImage.svelte';
+	import { FOCUS_GROUP } from '#lib/input/spatial-navigation.ts';
 	import type { TitleDetails } from '#lib/catalog/title-details.ts';
 	import type { TitleSummary } from '#lib/catalog/title-summary.ts';
 	import TitleFacts from './TitleFacts.svelte';
@@ -84,7 +86,7 @@ the logo's text alternative is the title's name.
 			{/if}
 		</div>
 		{#if actions !== undefined}
-			<div class="flex flex-wrap items-center gap-3">
+			<div class={[FOCUS_GROUP, 'flex flex-wrap items-center gap-3']} data-block-exit="left right">
 				{@render actions()}
 			</div>
 		{/if}

@@ -2,7 +2,8 @@
 @component
 A person's page (AGENTS.md, What the interface shows): their photo, name, what they are known
 for, birth and death, their links elsewhere, their biography, and their aired titles, newest
-first, a screenful at a time.
+first, a screenful at a time. Entering the titles' section with the arrows focuses the title last
+focused there (see `spatial-navigation`).
 -->
 <script lang="ts">
 	import { Button, buttonVariants } from 'horizon-design';
@@ -18,6 +19,8 @@ first, a screenful at a time.
 	import TitleCard from '#lib/title/TitleCard.svelte';
 
 	let { person }: { person: PersonDetails } = $props();
+
+	const creditsId = $props.id();
 
 	/** How many titles show at first, and how many more each press of "Show more" adds. */
 	const CREDITS_STEP = 30;
@@ -149,6 +152,7 @@ first, a screenful at a time.
 				{#each credits as credit (`${credit.title.kind}:${String(credit.title.id)}`)}
 					<li>
 						<TitleCard
+							elementId={`${creditsId}-${credit.title.kind}-${String(credit.title.id)}`}
 							title={credit.title}
 							sizes={SIZES}
 							note={credit.roles.length === 0 ? undefined : credit.roles.join(', ')}
