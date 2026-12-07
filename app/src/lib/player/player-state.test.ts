@@ -1,7 +1,8 @@
 /**
  * Tests of the player state class, with a fake `<video>` and fake services: opening plays the
  * stream the lookup picks, pauses the player didn't command are told apart, a stream that fails
- * hands over to the next provider from where it stood, and closing releases everything.
+ * hands over to the next provider from where it stood, playback resumes after the media source
+ * is rebuilt, and closing releases everything.
  * @module
  */
 
@@ -25,6 +26,7 @@ class FakeVideo extends EventTarget implements PlayerVideo {
 	duration = Number.NaN;
 	currentTime = 0;
 	playbackRate = 1;
+	defaultPlaybackRate = 1;
 	volume = 1;
 	muted = false;
 	ranges: (readonly [number, number])[] = [];
@@ -54,10 +56,11 @@ class FakeVideo extends EventTarget implements PlayerVideo {
 
 	/**
 	 * The element reloads, as when its source is removed or replaced: paused without a `pause`
-	 * event, and back at 0. Its `timeupdate` comes later, as a task.
+	 * event, back at 0 and at its default speed. Its `timeupdate` comes later, as a task.
 	 */
 	reload(): void {
 		this.paused = true;
+		this.playbackRate = this.defaultPlaybackRate;
 		this.currentTime = 0;
 	}
 
@@ -80,6 +83,8 @@ interface StartedEngine {
 	readonly provider: string;
 	readonly position: Seconds;
 	readonly fail: () => void;
+	/** The engine rebuilds the media source after a media error. */
+	readonly recover: () => void;
 	destroyed: boolean;
 }
 
@@ -116,6 +121,9 @@ function fakeServices(streams: readonly PlayableStream[], lookupError?: StreamsE
 				position,
 				fail: () => {
 					listener({ type: 'failed', reason: 'fatal network error' });
+				},
+				recover: () => {
+					listener({ type: 'recovered' });
 				},
 				destroyed: false
 			};
@@ -266,6 +274,32 @@ describe('PlayerState', () => {
 		video.playTo(601);
 		expect(player.position).toBe(601);
 		expect(engines[1]?.position).toBe(600);
+	});
+
+	it('plays on where it stood, at its speed, after the media source is rebuilt', async () => {
+		const { player, video, engines } = await openPlayer([playable('Light', 2160)]);
+		player.setSpeed(1.5);
+		video.playTo(600);
+		video.reload();
+		engines[0]?.recover();
+		video.dispatchEvent(new Event('timeupdate'));
+		expect(video.playbackRate).toBe(1.5);
+		expect(video.defaultPlaybackRate).toBe(1.5);
+		expect(video.currentTime).toBe(600);
+		expect(video.paused).toBe(false);
+		expect(player.paused).toBe(false);
+		expect(player.position).toBe(600);
+		expect(player.status).toBe('playing');
+	});
+
+	it('stays paused after the media source is rebuilt when the user paused', async () => {
+		const { player, video, engines } = await openPlayer([playable('Light', 2160)]);
+		player.pause();
+		video.reload();
+		engines[0]?.recover();
+		expect(video.paused).toBe(true);
+		expect(player.paused).toBe(true);
+		expect(player.pausedBySystem).toBe(false);
 	});
 
 	it('says why nothing plays', async () => {

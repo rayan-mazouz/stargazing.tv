@@ -65,8 +65,13 @@ hls.js 1.7 (full build: Light's audio is a separate rendition), on Media Source 
   moves to the next provider rather than play a lower variant, or one this device may not
   decode. A level hls.js removes (`LEVELS_UPDATED`) re-matches the menu's levels.
 - **Off**: hls.js's subtitle, caption, metadata-cue and DRM handling (subtitles are our overlay).
-- **Errors**: a fatal media error is recovered once (`recoverMediaError`); any other fatal error
-  reports `failed`, and the player moves to the next provider at the same position.
+- **Errors**: a media error, hls.js's fatal one or the `<video>` element's own `error` (which
+  hls.js only logs), is recovered once (`recoverMediaError`) and reported as `recovered`; a
+  second one, or any other fatal error, reports `failed`, and the player moves to the next
+  provider at the same position. Recovering reloads the element: it is paused without a `pause`
+  event, back at its default speed and at 0. So the player sets the speed again (and as
+  `defaultPlaybackRate`, which a reload keeps), the position it stood at, and plays again unless
+  the user had paused.
 - `destroy` releases hls.js's listeners, the media source and the worker.
 
 ## The player state class
@@ -77,8 +82,8 @@ the player. Its state is read-only from outside (getters over `$state`), and it 
 through its commands. telescope and hls.js load with `player-services.ts` the first time
 something is opened.
 
-**Replacing the source.** Moving to another provider tears the engine down, which reloads the
-`<video>`: back to 0, with a `timeupdate`. Until the new source can play (`playing` or
+**Replacing the source.** Moving to another provider tears the engine down, and recovering from
+a media error rebuilds the media source; both reload the `<video>`: back to 0, with a `timeupdate`. Until the new source can play (`playing` or
 `canplay`), and while no engine is attached, the element's positions are ignored: the player's
 position stays where playback is headed, so a fallback starts where the last one stood, and
 neither the seek bar nor automatic skipping sees the 0.

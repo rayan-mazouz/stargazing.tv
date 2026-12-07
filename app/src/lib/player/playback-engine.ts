@@ -5,8 +5,9 @@
  * and DRM handling is off (subtitles are our own overlay). Adaptive switching is off: the engine
  * starts at the stream's start variant and changes quality only when asked, so it never lowers
  * the quality on its own; a level hls.js moves to by itself (after a load error) fails the stream
- * instead. A fatal error it can't recover from is reported once, for the player to try another
- * provider. Loaded on demand with the player.
+ * instead. A media error (hls.js's, or the `<video>` element's) is recovered once, by rebuilding
+ * the media source, and reported for the player to resume; any other fatal error is reported
+ * once, for the player to try another provider. Loaded on demand with the player.
  * @module
  */
 
@@ -45,6 +46,11 @@ export type EngineEvent =
 			readonly tracks: readonly AudioTrack[];
 			readonly current: number | undefined;
 	  }
+	/**
+	 * The media source was rebuilt after a media error: the `<video>` element was reloaded (paused
+	 * without a `pause` event, back at normal speed), and loading resumes where it stood.
+	 */
+	| { readonly type: 'recovered' }
 	/** The stream can't play (or no longer plays) here: try another provider. */
 	| { readonly type: 'failed'; readonly reason: string };
 
@@ -87,7 +93,7 @@ function configurationFor(stream: PlayableStream, startPosition: Seconds): Parti
 
 /**
  * Starts playing `stream` in `video` from `startPosition`, at its start variant. `listener`
- * hears of the qualities, the audio tracks and a fatal failure.
+ * hears of the qualities, the audio tracks, a recovery and a fatal failure.
  */
 export function startPlaybackEngine(
 	video: HTMLVideoElement,
@@ -129,6 +135,20 @@ export function startPlaybackEngine(
 			current: hls.audioTrack < 0 ? undefined : hls.audioTrack
 		});
 	};
+	const recoverOrFail = (reason: string): void => {
+		if (failed) return;
+		if (recoveredMediaError) {
+			fail(reason);
+			return;
+		}
+		// A decoding hiccup: rebuilding the media source once often gets past it.
+		recoveredMediaError = true;
+		hls.recoverMediaError();
+		listener({ type: 'recovered' });
+	};
+	const onVideoError = (): void => {
+		recoverOrFail(`media element error ${String(video.error?.code)}`);
+	};
 
 	hls.on(Events.MANIFEST_PARSED, () => {
 		matchLevels();
@@ -165,14 +185,12 @@ export function startPlaybackEngine(
 	hls.on(Events.AUDIO_TRACK_SWITCHED, reportAudioTracks);
 	hls.on(Events.ERROR, (_event, data) => {
 		if (!data.fatal) return;
-		if (data.type === ErrorTypes.MEDIA_ERROR && !recoveredMediaError) {
-			// A decoding hiccup: hls.js recovers by rebuilding the media source once.
-			recoveredMediaError = true;
-			hls.recoverMediaError();
-			return;
-		}
-		fail(`${data.type}: ${data.details}`);
+		const reason = `${data.type}: ${data.details}`;
+		if (data.type === ErrorTypes.MEDIA_ERROR) recoverOrFail(reason);
+		else fail(reason);
 	});
+	// hls.js only logs the element's own errors (a decoder failing): they are media errors too.
+	video.addEventListener('error', onVideoError);
 
 	hls.attachMedia(video);
 	hls.loadSource(stream.playlistUrl);
@@ -190,6 +208,7 @@ export function startPlaybackEngine(
 		},
 		destroy() {
 			failed = true;
+			video.removeEventListener('error', onVideoError);
 			// Removes every listener, detaches the media (revoking the media source) and stops
 			// the worker.
 			hls.destroy();

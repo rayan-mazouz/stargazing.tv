@@ -9,10 +9,10 @@
  * files), commands (`open`, `play`, `pause`, `seek`, …, `close`) and events. Opening a movie or
  * episode looks its streams up (with the skip times and the subtitle list alongside), starts the
  * best stream as soon as the early-start rule allows, and moves to the next provider when one
- * fails to play. While a source is replaced (another provider), the position stays where
- * playback is headed: the element's reload to 0 is no move. A pause the player didn't command
- * (`pausedBySystem`) is told apart from the user's. Closing releases everything: the lookup, the
- * engine and its media source, the wake lock.
+ * fails to play. While a source is replaced (another provider, or the media source rebuilt after
+ * a media error), the position stays where playback is headed: the element's reload to 0 is no
+ * move. A pause the player didn't command (`pausedBySystem`) is told apart from the user's.
+ * Closing releases everything: the lookup, the engine and its media source, the wake lock.
  * @module
  */
 
@@ -281,9 +281,6 @@ export class PlayerState {
 			volumechange: () => {
 				this.#volume = video.volume;
 				this.#muted = video.muted;
-			},
-			error: () => {
-				this.#streamFailed();
 			}
 		};
 		for (const [type, handler] of Object.entries(handlers)) video.addEventListener(type, handler);
@@ -395,7 +392,7 @@ export class PlayerState {
 	/** Plays at `speed`, for the current video only. */
 	setSpeed(speed: PlaybackSpeed): void {
 		this.#speed = speed;
-		if (this.#video !== undefined) this.#video.playbackRate = speed;
+		if (this.#video !== undefined) this.#applySpeed(this.#video);
 	}
 
 	/** Sets the volume, from 0 to 1. */
@@ -503,7 +500,7 @@ export class PlayerState {
 		session.engine = services.startEngine(video, stream, position, (event) => {
 			if (session === this.#session) this.#onEngineEvent(stream, event);
 		});
-		video.playbackRate = this.#speed;
+		this.#applySpeed(video);
 		this.#status = 'playing';
 		this.#emit({ type: 'streamStarted', provider: stream.provider, reason });
 		if (!keepPaused) this.play();
@@ -520,6 +517,9 @@ export class PlayerState {
 				this.#audioTracks = event.tracks;
 				this.#audioTrack = event.current;
 				return;
+			case 'recovered':
+				this.#resumeAfterRecovery();
+				return;
 			case 'failed':
 				this.#streamFailed();
 				return;
@@ -528,6 +528,23 @@ export class PlayerState {
 				throw new Error(`Unhandled engine event: ${String(unhandled)}`);
 			}
 		}
+	}
+
+	/**
+	 * The engine rebuilt the media source: the element reloaded, paused without a `pause` event,
+	 * back at its default speed and at 0. Playback goes on where it stood, at the video's speed,
+	 * and plays again unless it was paused.
+	 */
+	#resumeAfterRecovery(): void {
+		const video = this.#video;
+		if (video === undefined) return;
+		this.#pauses.reset();
+		this.#replacingSource = true;
+		this.#buffering = true;
+		this.#applySpeed(video);
+		// Before the metadata loads, this is where the element starts.
+		video.currentTime = this.#position;
+		if (!this.#paused) this.play();
 	}
 
 	/** The stream playing can't play: the next provider takes over from the same position. */
@@ -544,6 +561,12 @@ export class PlayerState {
 		session.engine = undefined;
 		this.#status = 'loading';
 		void this.#playNext(session, this.#position, 'fallback');
+	}
+
+	/** Plays at the video's speed, which an element's reload keeps (`defaultPlaybackRate`). */
+	#applySpeed(video: PlayerVideo): void {
+		video.defaultPlaybackRate = this.#speed;
+		video.playbackRate = this.#speed;
 	}
 
 	#onPause(video: PlayerVideo): void {

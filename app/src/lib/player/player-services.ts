@@ -31,6 +31,7 @@ export interface PlayerVideo extends EventTarget {
 	readonly buffered: Pick<TimeRanges, 'length' | 'start' | 'end'>;
 	currentTime: number;
 	playbackRate: number;
+	defaultPlaybackRate: number;
 	volume: number;
 	muted: boolean;
 	play(): Promise<void>;
