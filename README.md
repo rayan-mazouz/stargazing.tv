@@ -1,9 +1,13 @@
 # stargazing.tv
 
-A movie and TV streaming app (series and anime included), free, with no account and no sign-in.
-One SvelteKit code base, built as a static website that installs as a progressive web app, and
-as an Android app for phones, tablets and Android TV. `AGENTS.md` is the complete specification
-and the rules every contributor (human or agent) follows.
+A movie, series and anime streaming app, free, with no account and no sign-in. One SvelteKit
+code base, bundled into desktop apps for Windows, macOS and Linux (Electron) and an Android app
+for phones, tablets and Android TV; a small website at `stargazing.tv` offers the downloads.
+`AGENTS.md` is the complete specification and the rules every contributor (human or agent)
+follows.
+
+Milestone M1 (the foundation) is in place. Until M2 brings the desktop and Android shells and
+the website, the app's build is what `stargazing.tv` serves.
 
 ## Repository
 
@@ -16,8 +20,9 @@ and the rules every contributor (human or agent) follows.
 | `.github/`             | CI: `just full` on every pull request and push, the production deploy, a daily audit |
 | `justfile`             | Every recurring command                                                              |
 
-The backend Worker (`backend/`) and the room protocol package (`packages/room-protocol/`) come
-with watch together (milestone M8 of the roadmap in `AGENTS.md`).
+The desktop shell (`desktop/`) and the website (`website/`) come with milestone M2, the backend
+Worker (`backend/`) and the room protocol package (`packages/room-protocol/`) with watch
+together (M10); see the roadmap in `AGENTS.md`.
 
 ## Prerequisites
 
@@ -68,23 +73,34 @@ steps done by hand.
 1. **Account and domain.** Create a Cloudflare account and add the `stargazing.tv` zone to it
    (Websites → Add a domain, free plan), then set the registrar's name servers to the two
    Cloudflare gives. Wait until the zone shows as active.
-2. **API token.** In the dashboard, My Profile → API Tokens → Create Token → Create Custom
-   Token, with only the permissions the deploys use:
-   - Account › Cloudflare Pages › Edit: the Pages project, its deploys and its custom domain.
-   - Zone › DNS › Edit, for the zone `stargazing.tv` only: the website's DNS record (it also lets
-     the deploy look the zone up).
-   - From milestone M8 on, for the backend Worker: Account › Workers Scripts › Edit, and
-     Zone › Workers Routes › Edit for the zone `stargazing.tv` only. Nothing deploys a Worker
-     before then, so add them to the token at that point.
-3. **CI secrets.** In the GitHub repository's settings, store the token as the Actions secret
-   `CLOUDFLARE_API_TOKEN` and the account id (dashboard home page, right column) as the Actions
-   variable `CLOUDFLARE_ACCOUNT_ID`. With the GitHub CLI, without the token ever being printed:
+2. **Cloudflare API token.** In the dashboard, My Profile → API Tokens → Create Token → Create
+   Custom Token, named `stargazing CI`, with only the permissions the deploys use:
+   - Account › Cloudflare Pages › Edit: the website's Pages project, its deploys and its custom
+     domain.
+   - Account › Workers Scripts › Edit: the backend Worker, its Durable Objects and its secrets.
+   - Zone › DNS › Edit and Zone › Workers Routes › Edit, for the zone `stargazing.tv` only: the
+     website's and the backend's DNS records and routes.
+   - Account › Realtime › Edit, if the account offers it: the watch-together TURN key.
+
+   Account resources: the account. Zone resources: the zone `stargazing.tv` only. No IP
+   filtering (CI runners change addresses) and no expiry.
+
+3. **Releases token.** The builds are published as GitHub Releases of the public repository
+   `rayan-mazouz/stargazing.tv-releases`. On GitHub, Settings → Developer settings → Personal
+   access tokens → Fine-grained tokens → Generate new token, named `stargazing releases CI`,
+   with access to that repository only and the permission Contents › Read and write.
+4. **CI secrets.** In this repository's settings, store the Cloudflare token as the Actions
+   secret `CLOUDFLARE_API_TOKEN`, the releases token as `RELEASES_TOKEN`, and the Cloudflare
+   account id (dashboard home page, right column) as the Actions variable
+   `CLOUDFLARE_ACCOUNT_ID`. With the GitHub CLI, without a token ever being printed (the
+   project's owner may hand the tokens to an agent, which stores them the same way):
    ```sh
    gh secret set CLOUDFLARE_API_TOKEN      # paste the token when asked
+   gh secret set RELEASES_TOKEN            # paste the token when asked
    gh variable set CLOUDFLARE_ACCOUNT_ID --body <account id>
    ```
-   The token is never written in the repository, a file, or a log.
-4. **First deploy.** Merge to `main`. CI runs `just full`, then `just deploy`, which creates the
+   The tokens are never written in the repository, a file, or a log.
+5. **First deploy.** Merge to `main`. CI runs `just full`, then `just deploy`, which creates the
    Pages project `stargazing`, uploads the build, attaches `stargazing.tv` and adds its proxied
    CNAME record. If a record already exists at `stargazing.tv` (a registrar's parking page, for
    example), the deploy stops and names it: delete it in the dashboard (DNS → Records), then run

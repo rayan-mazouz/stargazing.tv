@@ -2,37 +2,42 @@
 
 ## What we are building
 
-**stargazing.tv**: a movie and TV streaming app (series and anime included), free to use, with no account and no sign-in. One SvelteKit code base, built two ways:
+**stargazing.tv**: a movie, series and anime streaming app, free to use, with no account and no sign-in. One SvelteKit code base, bundled into native apps:
 
-- **Web**: a static website at `https://stargazing.tv` that installs as a progressive web app (PWA) on desktop and mobile.
-- **Android**: the same build inside a native Android app (package `tv.stargazing.app`), one package for phones, tablets and Android TV, distributed only as a signed APK downloaded from the website (no app store).
+- **Desktop**: an Electron app for Windows, macOS and Linux, each offered as an installer and as a portable version (see Distribution).
+- **Android**: a native Android app (package `tv.stargazing.app`), one APK for phones, tablets and Android TV, Android 8.0 (API 26) or later.
+
+It is not a website and not a web app: the SvelteKit app only runs inside these shells. A small static **website** at `https://stargazing.tv` presents the app, offers the downloads, and opens invite links.
 
 The name is written `stargazing.tv` in the interface, and `stargazing` where an identifier needs a plain word (file names, package names).
 
 The app is fully responsive and works with every input on every platform: touch, mouse, keyboard, TV remote (D-pad) and game controller. Nothing is "the TV version": the layout reacts to the screen and the input, never to the device.
 
-Three features shape everything else:
+Four features shape everything else:
 
-- **Browse and watch**: everything a viewer wants to know about a title, and a player.
+- **Browse**: movies, series and anime, with everything a viewer wants to know about a title, from TMDB.
+- **Watch**: our own player, playing the streams telescope finds, with subtitles, skipping of intros and outros, the next episode, cinema mode, picture-in-picture, and downloads to watch elsewhere.
 - **Library**: watch progress (what was watched, and where each movie or episode stopped), a watchlist and settings, saved on the device only, with **backups** to a folder the user picks, made by hand or automatically, keeping the last few.
 - **Watch together**: a room where a few people, each on their own device, watch the same title in sync over WebRTC.
 
 ### External services
 
-Everything we run is on Cloudflare. The app talks to exactly these services, and adding any other needs my approval:
+The app talks to exactly these services, and adding any other needs my approval:
 
 | Service | Used for |
 |---|---|
-| **streamx-api** (`https://github.com/imzyrix/streamx-api`, MIT, keyless), its public instance `https://api.streamx.qzz.io` | All metadata and artwork: catalogs, search, title details, seasons and episodes, scores, cast and crew, people, similar titles, where to watch legally, images |
-| **CineSrc** (`https://cinesrc.st/docs`) | The video player, a cross-origin iframe driven through its `postMessage` API. We host, proxy, download and cache no media |
-| **Cloudflare Pages** | Hosting the static website at `stargazing.tv` (static files only, no Pages Functions), the Android APK and its update feed |
+| **TMDB** (`https://api.themoviedb.org/3`, images from `https://image.tmdb.org`) | All metadata and artwork: catalogs, search, title details, seasons and episodes, ratings, cast and crew, people, recommendations, images. Called from the app directly, with the public API key built into the app |
+| **telescope** (`github:rayan-mazouz/telescope`, my library) and the services it calls | Streams (the stream API `api2.wing.st` and the stream hosts it hands out, whose domains change), subtitles (`subs2.wing.st`, and the subtitle files it lists), skip times (TheIntroDB, `api.theintrodb.org`) |
+| **YouTube** (`https://www.youtube-nocookie.com`, its embedded player) | Trailers, from the videos TMDB lists for a title, in a sandboxed iframe |
+| **Cloudflare Pages** | The static website at `stargazing.tv` (static files only, no Pages Functions) |
+| **GitHub Releases** of the public repository `rayan-mazouz/stargazing.tv-releases`, which holds only the builds and a README linking to the website | The desktop and Android builds, and electron-updater's feeds (Pages refuses files over 25 MiB). The app's shells download from it; the app's pages never call it |
 | **Cloudflare Workers** | **The backend** at `api.stargazing.tv`: one Worker that creates watch-together rooms and routes their sockets |
 | **Cloudflare Durable Objects** | One object per watch-together room: admission, signaling over WebSockets, TURN credentials |
 | **Cloudflare Realtime TURN** | Relaying watch-together connections, so every room connects and no participant sees another's IP address |
 
-No database of ours, no accounts, no analytics, error tracking, ads, fonts or scripts from a CDN, social embeds.
+No database of ours, no accounts, no analytics, error tracking, ads, fonts or scripts from a CDN, social embeds (the trailer player is the one embed).
 
-Everything runs on Cloudflare's **free plan**, and stays there: design every backend feature to fit the free allowances (100,000 Worker requests a day for the whole account, the free Durable Object allowances, 10 ms of CPU per request), and degrade gracefully when they run out for the day. Anything that would need a paid plan is a question for me.
+Everything we run is on Cloudflare's **free plan**, and stays there: design every backend feature to fit the free allowances (100,000 Worker requests a day for the whole account, the free Durable Object allowances, 10 ms of CPU per request), and degrade gracefully when they run out for the day. Anything that would need a paid plan is a question for me.
 
 ## Working with me
 
@@ -42,7 +47,7 @@ Everything runs on Cloudflare's **free plan**, and stays there: design every bac
 ## Quality bar
 
 - All code must be professional grade. Assume the app serves millions of people on cheap phones and slow TVs: everything must be robust, fast, accessible, private and secure to the highest standard. No shortcuts, no "good enough for now".
-- The one exception, until the first public release: backward compatibility. No data matters yet, on any device or in any backup. Breaking changes are fine: no migrations of stored data, no readers of older backups, no legacy code paths, no compatibility shims, no old protocol versions kept alive, unless I ask for one. After the first public release, every change to a stored format or a protocol comes with its migration or its new version (a user restores old backups; installed Android apps update late), and I decide when that starts. This exception covers compatibility only; it never lowers the quality bar.
+- The one exception, until the first public release: backward compatibility. No data matters yet, on any device or in any backup. Breaking changes are fine: no migrations of stored data, no readers of older backups, no legacy code paths, no compatibility shims, no old protocol versions kept alive, unless I ask for one. After the first public release, every change to a stored format or a protocol comes with its migration or its new version (a user restores old backups; installed apps update late), and I decide when that starts. This exception covers compatibility only; it never lowers the quality bar.
 
 ## Changing code: no leftovers
 
@@ -63,19 +68,19 @@ Agent scratch files live in `.agent/` at the repository root. The directory is g
 1. Write the code first; run checks at the end of a task, not after every edit.
 2. Before every commit, run in order:
    - `just lint` (formats with Prettier, then runs ESLint, the Svelte linter, the Android lint and `pnpm audit`)
-   - `just check` (`svelte-check` and `tsc` over the app and the backend, tests included)
-   - `just test` (unit and component tests of the app, the backend's tests in the Workers runtime)
+   - `just check` (`svelte-check` and `tsc` over the app, the desktop shell, the website and the backend, tests included)
+   - `just test` (unit and component tests of the app and the desktop shell, the backend's tests in the Workers runtime)
 
-   `just full` runs those three plus the end-to-end suites (multi-device watch together included), the builds of every target and the performance budgets. It runs before a milestone is merged and in CI, so nothing reaches `main` without it.
+   `just full` runs those three plus the end-to-end suites (multi-device watch together included), the builds of every target the machine can build (see Distribution) and the performance budgets. It runs before a milestone is merged and in CI, so nothing reaches `main` without it.
 3. Review **once per milestone** of the roadmap (outside the roadmap: once per batch of work you're about to push), over everything committed on the milestone's branch, before it is merged into `main`. Every reviewer is fresh and independent: a sub-agent if your tool supports one, otherwise a new session with no prior context. Worth fixing means a bug, a security or privacy problem, a risk of losing the user's data, an accessibility failure, a broken rule of this file, a contradiction between code, docs and roadmap, or a missing test or doc these rules require. Style, wording and taste are nitpicks, and reviewers are told so. The roadmap gives each milestone its level; outside it, choose by the same criteria:
-   - **Level 1** (security, privacy, the user's data, and logic the rest relies on: the player iframe and its messages, the content security policy, URL building from external data, anything that opens a link, the Android WebView configuration and native code, stored formats, backups and restore, everything in the backend, signaling, the watch-together protocol and playback sync): a reviewer audits the whole change and you address its findings; each new reviewer then audits only the fix commits of the round before, until one comes back with nothing worth fixing; then one new reviewer audits the whole change a last time, and its findings are handled the same way. If the first audit finds nothing worth fixing, the review ends there.
-   - **Level 2** (other changes with real logic: input and focus navigation, data fetching and caching, the service worker, state classes): one reviewer audits the whole change and you address its findings; then new reviewers audit only the fix commits of the round before, stopping at the first that finds nothing worth fixing, at most two such rounds, and further rounds only while the last still found a bug or a security problem.
+   - **Level 1** (security, privacy, the user's data, and logic the rest relies on: the player and the stream lookup, the stream proxy, the content security policy, URL building from external data, anything that opens a link, the Electron main process, preload and IPC, the Android WebView configuration and native code, updates, stored formats, backups and restore, everything in the backend, signaling, the watch-together protocol and playback sync): a reviewer audits the whole change and you address its findings; each new reviewer then audits only the fix commits of the round before, until one comes back with nothing worth fixing; then one new reviewer audits the whole change a last time, and its findings are handled the same way. If the first audit finds nothing worth fixing, the review ends there.
+   - **Level 2** (other changes with real logic: input and focus navigation, data fetching and caching, state classes): one reviewer audits the whole change and you address its findings; then new reviewers audit only the fix commits of the round before, stopping at the first that finds nothing worth fixing, at most two such rounds, and further rounds only while the last still found a bug or a security problem.
    - **Level 3** (low risk: static pages, styling, plumbing with no logic of its own, documentation): one reviewer audits the whole change, and you address its findings.
 
    If 5 reviews in a row still find things worth fixing, launch a new sub-agent to decide whether the change should be kept or redone from scratch, and follow its answer. Each fix is its own focused commit, passing `just lint`, `just check` and `just test`. Once the review has ended, fold each fix commit into the commit it corrects so each commit left is one focused change, rebase on `main`, run `just full`, then merge the milestone's pull request once CI passes, one milestone at a time, and delete the merged branch locally and on the remote. Only commits not yet on `main` are rewritten (with `--force-with-lease` if the branch was pushed); `main` never is. Skip the review only for small documentation-only edits (a typo, a wording fix).
 4. Keep documentation up to date in the same change as the code.
 5. Delete every branch you no longer need, locally and on the remote.
-6. The website, the backend and the Cloudflare configuration are deployed only from the repository, through `just` recipes and CI. Nothing is ever changed by hand in the Cloudflare dashboard, except the dashboard-only settings the docs list, each with its exact steps.
+6. The website, the builds, the backend and the Cloudflare configuration are deployed only from the repository, through `just` recipes and CI. Nothing is ever changed by hand in the Cloudflare dashboard, except the dashboard-only settings the docs list, each with its exact steps.
 
 ### Commits
 
@@ -91,7 +96,7 @@ Agent scratch files live in `.agent/` at the repository root. The directory is g
   | `REFACTOR` | Code changes that neither fix a bug nor add a feature |
   | `PERF` | Code changes that improve performance |
   | `TEST` | Adding missing tests or correcting existing tests |
-  | `BUILD` | Changes to the build system, the Android project or dependencies |
+  | `BUILD` | Changes to the build system, the desktop or Android packaging, or dependencies |
   | `CI` | Changes to CI configuration files and scripts |
   | `CHORE` | Other changes that don't modify source or test files |
 
@@ -101,18 +106,20 @@ Agent scratch files live in `.agent/` at the repository root. The directory is g
 
 ### Justfile
 
-Every recurring command (dev servers, builds, Android build and install, tests, lint, deploys, releases) is a `just` recipe. Prefer adding a recipe over documenting a raw command.
+Every recurring command (dev servers, builds, desktop and Android builds and installs, tests, lint, deploys, releases) is a `just` recipe. Prefer adding a recipe over documenting a raw command.
 
-Running `just` alone lists the recipes in file order. Only the everyday recipes (`list`, `dev`, `lint`, `check`, `test`, `full`, `android`, `deploy`) are listed, each with a one-line doc comment; every other recipe is `[private]`.
+Running `just` alone lists the recipes in file order. Only the everyday recipes (`list`, `dev`, `lint`, `check`, `test`, `full`, `android`, `deploy`, `release`) are listed, each with a one-line doc comment; every other recipe is `[private]`.
 
 ## Stack
 
-- TypeScript (strict) everywhere: the app and the backend. pnpm workspaces, pnpm pinned through `packageManager`.
+- TypeScript (strict) everywhere: the app, the desktop shell, the website and the backend. pnpm workspaces, pnpm pinned through `packageManager`.
 - App: Svelte 5, SvelteKit 3 (configured through its Vite plugin in `vite.config.ts`; the `#lib` import alias; `$app/env` and `$app/env/public`, never the deprecated `$env/*`, `$app/environment` or `$app/stores`), `adapter-static`, Vite, Tailwind 4, `horizon-design` for every interface element, with its icons (Mingcute through `unplugin-icons`) and tokens.
+- Streams: telescope, a git dependency pinned to a commit. Playback: hls.js on Media Source Extensions, in our own player.
+- Desktop: Electron, packaged and updated with electron-builder and electron-updater.
+- Android: Capacitor, a native shell around the static build, with its App plugin and one plugin of our own in Kotlin (stream proxy, picture-in-picture, downloads, backup folder, app updates).
+- Website: a second SvelteKit project, prerendered with `adapter-static`, in English and French, sharing `horizon-design` and the i18n layer.
 - Backend: one Cloudflare Worker with a Durable Object class, configured in `wrangler.jsonc`.
-- WebRTC data channels, from the browser's or WebView's own implementation.
-- Backups: the File System Access API on the web, the Storage Access Framework on Android.
-- Android: Capacitor, a native shell around the static build, with its App plugin and one small plugin of our own in Kotlin for the backup folder and app updates.
+- WebRTC data channels, from Chromium's own implementation (Electron and the Android WebView).
 - Spatial navigation: `@bbc/tv-lrud-spatial`. QR codes: `horizon-design`'s `QrCode` component.
 
 ## Repository layout
@@ -120,14 +127,22 @@ Running `just` alone lists the recipes in file order. Only the everyday recipes 
 Grouped by responsibility, never by kind (no `components/`, `utils/`, `helpers/`, `types/` directories):
 
 ```
-app/                    the SvelteKit app (web and Android)
+app/                    the SvelteKit app, bundled into the desktop and Android apps
   src/
     lib/
-      catalog/          streamx-api client: requests, schemas, mapping to domain types, cache
-      player/           CineSrc embed URLs, message protocol (events in, commands out), player state
+      catalog/          TMDB client: requests, schemas, mapping to domain types, filters (unaired, specials, anime), cache
+      streams/          telescope behind our types: stream lookup, provider choice and fallback, subtitle lists, skip times
+      player/           the player: playback engine (hls.js), controls, time display, quality, audio tracks, skip, next episode, cinema mode, picture-in-picture
+        subtitles/      subtitle files: fetching, parsing, rendering, style settings
+        thumbnails/     seek preview thumbnails, decoded on demand from the stream
+      downloads/        downloading a movie or episode to a file, through the shell: queue, progress, pause, resume
+      trailers/         the trailer dialog and its YouTube player
+      platform/         the typed bridge to the shell (desktop IPC or the Android plugin): stream proxy, downloads, backup folder, updates, picture-in-picture, deep links, external links
       input/            keyboard, remote and controller handling turned into actions; focus navigation
       library/          on-device data: watch progress, watchlist, settings; storage, merge rule
-        backup/         backup files: format, the backup folder (web and Android), schedule, rotation, restore
+        backup/         backup files: format, the backup folder, schedule, rotation, restore
+      updates/          the update state and banner (the shell checks, downloads and installs)
+      effects/          visual effects: the setting, and the frame-rate watch that reduces them on slow devices
       backend/          the typed client of the backend's room routes and socket
       together/         watch together
         signaling/      the room socket: admission and WebRTC negotiation
@@ -136,15 +151,21 @@ app/                    the SvelteKit app (web and Android)
         clock/          clock offset to the host
         playback/       applying the room's playback state to the local player
         room/           room state class, participants, host controls
-      title/ person/ search/ home/ settings/
-      shell/            app frame, navigation bar, offline and update banners, error pages
+      home/ browse/ title/ person/ search/ settings/ about/
+      shell/            app frame, navigation, offline and update banners, error pages
       i18n/             message catalog and formatting of dates, runtimes and numbers
+      configuration/    the public configuration's validation, and the content security policy built from it
     routes/             SvelteKit routes, thin: they compose the modules above
     params/             route parameter matchers
-    service-worker/     the service worker (its own TypeScript project)
-  static/               web manifest, icons, _headers, .well-known/assetlinks.json
-  android/              the native Android project, with our plugin (backup folder, app updates)
-  tests/                end-to-end suites, fixtures, the fake player page
+  android/              the native Android project, with our plugin
+  scripts/              the app's build-time scripts: artwork, messages, budget checks
+  tests/                end-to-end suites, fixtures, the fake stream host
+desktop/                the Electron shell
+  src/
+    main/               window, the app protocol and the stream proxy, IPC handlers, deep links, updates, downloads, backup folder
+    preload/            the typed bridge exposed to the app through contextBridge
+  electron-builder.config.ts
+website/                the static website (English and French): landing, download, invite links, .well-known/assetlinks.json
 backend/                the Cloudflare Worker
   src/
     http/               routing, CORS, body limits, errors
@@ -153,64 +174,100 @@ backend/                the Cloudflare Worker
   tests/
   wrangler.jsonc        environments: local, production
 packages/room-protocol/ room codes and the socket and data channel message schemas, shared by the app and the backend
-docs/                   architecture pages, dependency list
+packages/bridge/        the IPC contract between the app and the desktop shell (channel names and their schemas), shared by both
+scripts/                repository scripts: convention checks, deploys, releases
+docs/                   architecture pages, dependency list, user documentation
 ```
 
 ## Architecture
 
 ```
-          ┌──────────── device (web app or Android app) ─────────────┐
-          │  app ── iframe: CineSrc player                           │
-          │   └── backups ──> a folder the user picked               │
-          └──┬──────────────┬─────────────────────┬──────────────────┘
-             │              │                     │ WebRTC (relayed)
-        streamx-api    backend Worker        Cloudflare TURN ── other participants
-                       └─ Durable Object per room (WebSocket signaling)
+          ┌──────────────── device (desktop app or Android app) ─────────────────┐
+          │  app (SvelteKit, in Chromium) ── player (hls.js) ── stream proxy ────┼── stream hosts
+          │   └── backups ──> a folder the user picked        (shell, native)    │
+          └──┬──────────────┬─────────────────┬────────────────────┬───────────┘
+             │              │                 │                    │ WebRTC (relayed)
+           TMDB     telescope's APIs     backend Worker       Cloudflare TURN ── other participants
+                    (streams, subtitles, └─ Durable Object per room (WebSocket signaling)
+                     skip times)
 ```
 
-### Static app
+### The app inside its shells
 
-- The app is static files on Cloudflare Pages. SvelteKit runs as a single-page app: `ssr = false` in the root layout, `adapter-static` with `fallback: 'index.html'`, which Pages serves for unknown paths. No Pages Functions.
-- `load` functions (`+page.ts`, `+layout.ts`) run in the browser only. They fetch public data for the route through the catalog client, with SvelteKit's `fetch` and the `AbortSignal` navigation gives them. No `+page.server.ts`, no `+server.ts`, no form actions.
-- Configuration is build-time only: public, static variables declared and validated in `src/env.ts` and read from `$app/env/public`: `PUBLIC_WEBSITE_ORIGIN` (`https://stargazing.tv`; invite links, the Android update feed), `PUBLIC_STREAMX_API_BASE` (`https://api.streamx.qzz.io`) and `PUBLIC_BACKEND_ORIGIN` (`https://api.stargazing.tv`). The player origin `https://cinesrc.st` is a constant in the player module. The content security policy is generated from the same values, so they can't drift.
-- Two environments: `local` (the backend in `wrangler dev` with local Durable Objects; what `just dev` and every test use) and `production` (`stargazing.tv` and `api.stargazing.tv`, one Pages project and the Worker's production environment, on the free Cloudflare account). There is no staging environment. Production deploys from CI on every merge to `main`, after `just full` passes. The domain's DNS is on Cloudflare, configured as documented.
+- The app is a single-page SvelteKit build (`ssr = false` in the root layout, `adapter-static` with `fallback: 'index.html'`), bundled into each shell. It is never served from the network.
+- **Desktop**: Electron loads it from a privileged, secure, standard custom scheme (`app://stargazing/`), served by `protocol.handle` from the packaged files, so it has a stable origin of its own for IndexedDB and the content security policy. **Android**: Capacitor serves it from `https://localhost`.
+- `load` functions (`+page.ts`, `+layout.ts`) fetch public data for the route through the catalog client, with SvelteKit's `fetch` and the `AbortSignal` navigation gives them. No `+page.server.ts`, no `+server.ts`, no form actions.
+- Configuration is build-time only: public, static variables declared and validated in `src/env.ts` and read from `$app/env/public`: `PUBLIC_TMDB_API_KEY` (public by design: TMDB keys identify the app, not a user), `PUBLIC_WEBSITE_ORIGIN` (`https://stargazing.tv`; invite links, and the Android update feed, which our plugin fetches natively), `PUBLIC_RELEASES_REPOSITORY` (`rayan-mazouz/stargazing.tv-releases`; the only place an update may be downloaded from) and `PUBLIC_BACKEND_ORIGIN` (`https://api.stargazing.tv`). The content security policy is generated from the same values, so they can't drift.
+- Two environments: `local` (the backend in `wrangler dev` with local Durable Objects; what `just dev` and every test use) and `production` (the website and the Worker's production environment, on the free Cloudflare account, and the releases repository). There is no staging environment. The website and the backend deploy from CI on every merge to `main`, after `just full` passes; builds are published only by a release (see Distribution). The domain's DNS is on Cloudflare, configured as documented.
 
-### Data: streamx-api
+### Data: TMDB
 
-- One module, `app/src/lib/catalog/`, talks to streamx-api. No other code builds its URLs or reads its responses.
-- Every response is `unknown` until a schema validates it at the boundary, then it is mapped to our own domain types (`TitleSummary`, `TitleDetails`, `Episode`, `Person`, …). Components never see the API's raw shapes. Fields the API marks as best-effort (enrichment, scores, Wikipedia) are optional in our types, and the interface hides a section whose data is missing instead of showing an empty or broken one.
-- **A title without a TMDB id doesn't exist in the app.** CineSrc keys everything by TMDB id, so a title we can't play is never shown: the catalog module drops it from every list (home rows, search, similar titles, filmographies) and a direct link to it shows the not-found page. The id comes from `moviedb_id` on list items and from `externalIds.tmdb` on `/meta`; we never guess it from a title or year. A page of results that loses items to this filter is simply shorter; a page that loses all of them makes the list load the next one, up to a bounded number of attempts.
-- Ids are branded types, validated when they enter the app (a route parameter, an API response, a backup file, a room message): `ImdbId` (`tt` followed by digits), `TmdbId` (a positive safe integer), season and episode numbers (non-negative safe integers). A raw `string` or `number` is never passed where an id is expected.
-- Anime are series like any other (they come from the same catalogs, with IMDb and TMDB ids). The API's AniList search isn't used, since its ids map to neither.
-- Images always come from the API's image routes (`/img/...`), built by the catalog module from the IMDb id and a size from a fixed list, never from an image URL found in a response. Each `<img>` has explicit dimensions or an `aspect-ratio`, `loading="lazy"` below the fold, `decoding="async"`, and a `srcset` across the API's sizes.
-- We use streamx-api's public instance, run by its author: it has no SLA, can change or disappear, and its upstreams can fail. When it is down, the app says so clearly and everything that doesn't need it (the library, backups, artwork already cached) keeps working. Every request has a timeout and an `AbortSignal`; an idempotent `GET` that fails on the network or with a `502` is retried once with a short backoff, nothing else is. Identical requests in flight are deduplicated, and responses are kept in a bounded in-memory cache (an entry count limit, oldest evicted first) with the TTLs the API documents. We never add cache-busting parameters.
-- Lists are paginated. The API pages with `skip`; the catalog module hides that behind its own opaque cursor, and every list loads page by page (infinite scroll that also works when D-pad focus reaches the end). No screen renders an unbounded list; long grids are virtualized when measurements show they need it.
-- Expected failures are values, not exceptions: the catalog client returns `{ ok: true, value } | { ok: false, error }`, where `error` is a discriminated union (`network`, `timeout`, `notFound`, `invalidResponse`, `upstream`). Each kind has its own message for the user and a retry action where retrying makes sense. The backend client and the backup module follow the same pattern.
+- One module, `app/src/lib/catalog/`, talks to TMDB. No other code builds its URLs or reads its responses. Requests carry the API key and `language=en-US`.
+- Every response is `unknown` until a schema validates it at the boundary, then it is mapped to our own domain types (`TitleSummary`, `TitleDetails`, `Season`, `Episode`, `Person`, …). Components never see the API's raw shapes. Optional fields are optional in our types, and the interface hides a section whose data is missing instead of showing an empty or broken one.
+- Titles are keyed by their TMDB id and kind (`movie` or `tv`), the ids telescope, TheIntroDB and our library use. The IMDb id, when TMDB has one, is only shown as a link.
+- **Anime** are series and movies like any other: the Anime section lists TMDB's animation titles tagged with TMDB's "anime" keyword, and a title page shows the same information as any other title.
+- **Nothing unaired is shown.** A movie is shown only once it is released (its release date is today or earlier in the user's region, and its status is `Released`); a series only once its first episode has aired; a season only once one of its episodes has aired; an episode only once its air date is today or earlier. Titles, seasons and episodes without a date are hidden. The catalog module applies this to every list (home rows, browse, search, recommendations, filmographies, seasons) and a direct link to an unaired title shows the not-found page. "Today" comes from one clock module, faked in tests.
+- **Specials** (TMDB's season 0) are shown after the numbered seasons, when the "Show specials" setting is on (default on).
+- Ids are branded types, validated when they enter the app (a route parameter, an API response, a backup file, a room message): `TmdbId` (a positive safe integer), season and episode numbers (non-negative safe integers). A raw `string` or `number` is never passed where an id is expected.
+- Images come from `image.tmdb.org`, built by the catalog module from a `file_path` validated against TMDB's path pattern and a size from TMDB's fixed list, never from a full URL found in a response. Each `<img>` has explicit dimensions or an `aspect-ratio`, `loading="lazy"` below the fold, `decoding="async"`, and a `srcset` across the sizes.
+- Every request has a timeout and an `AbortSignal`; an idempotent `GET` that fails on the network, with a `502`, `503` or `429` (honouring `Retry-After`) is retried once with a short backoff, nothing else is. Identical requests in flight are deduplicated, and responses are kept in a bounded in-memory cache (an entry count limit, oldest evicted first) with documented TTLs.
+- Lists are paginated. The catalog module hides TMDB's page numbers behind its own opaque cursor; a page that loses all its items to the filters makes the list load the next one, up to a bounded number of attempts. Every list loads page by page (infinite scroll that also works when D-pad focus reaches the end). No screen renders an unbounded list; long grids are virtualized when measurements show they need it.
+- Expected failures are values, not exceptions: the catalog client returns `{ ok: true, value } | { ok: false, error }`, where `error` is a discriminated union (`network`, `timeout`, `notFound`, `invalidResponse`, `rateLimited`, `upstream`). Each kind has its own message for the user and a retry action where retrying makes sense. The streams module, the backend client, the platform bridge and the backup module follow the same pattern.
+- TMDB's terms require its attribution: the About page shows TMDB's logo and the sentence "This product uses the TMDB API but is not endorsed or certified by TMDB."
 
-### Player: CineSrc
+### Streams: telescope
 
-- The player is CineSrc's page in an `<iframe>`, the only third-party code that runs in the app. It runs on its own origin and is treated as untrusted.
-- Embed URLs are built with `URL` and `URLSearchParams` by one function in `app/src/lib/player/`, from validated ids only, never by string concatenation: `/embed/movie/{tmdbId}` and `/embed/tv/{tmdbId}?s={season}&e={episode}`. The parameters we set: `t` (resume position), `continueprompt`, `autoplay`, `autonext`, `autoskip` and `quality` (from settings, overridden in a room, see Watch together), `lastserver` and `prioritize` (in a room only), `color` (the accent token's value, from the token data `horizon-design` exports, never a literal), and `back=close`, so the player's back button asks us to close it.
-- We never pass a `febbox` token or any other credential to the player.
-- The iframe:
-  - `sandbox="allow-scripts allow-same-origin allow-presentation"`: no `allow-popups`, `allow-top-navigation`, `allow-forms`, `allow-modals` or `allow-downloads`, so the player can't open windows, navigate the app away, or download files. `allow-same-origin` only lets the player keep its own origin; it gives it nothing of ours, since its origin differs from ours.
-  - `allow="autoplay; fullscreen; picture-in-picture; encrypted-media"` and `allowfullscreen`, nothing more.
-  - `referrerpolicy="strict-origin-when-cross-origin"`.
-  - If the player refuses to work under these restrictions, stop and ask me. Never loosen the sandbox or the permissions on your own.
-- Incoming messages are accepted only when `event.origin === 'https://cinesrc.st'` **and** `event.source === iframe.contentWindow`. Each is then validated by a schema per event type (`cinesrc:ready`, `play`, `pause`, `ended`, `close`, `timeupdate`, `seeking`, `seeked`, `volumechange`, `ratechange`, `loadedmetadata`, `nextepisode`, `skipintro`, `sourceused`, `error`, `response`; the fields sit next to `type`, not under a `data` key). Anything else is dropped silently. Numbers are checked to be finite and in range before use.
-- Commands go out only through one function that posts `{ type: 'cinesrc:command', command, args }` to `iframe.contentWindow` with the exact target origin `https://cinesrc.st`, never `'*'`. `command` is a union of the documented commands, and `args` are typed per command. Commands sent before `cinesrc:ready` are queued, not lost.
-- The player state class exposes one interface (current position, paused, duration, events, commands) that both solo playback and watch together drive; neither talks to the iframe directly.
-- On `nextepisode` with `internalNavigation: true`, the iframe is **not** replaced (the player already moved on): we update our route with `replaceState` and our state, nothing else. Otherwise we navigate to the next episode ourselves.
-- The player listener is attached when the player page mounts and removed when it unmounts (`{@attach}` or `<svelte:window>`), never left behind on another page.
+- One module, `app/src/lib/streams/`, calls telescope. Nothing else imports it. telescope throws and returns unvalidated shapes, so the module catches every call, validates every result with our schemas, and returns results as values.
+- telescope's changes, which I approve and which are made in its own repository: `crush.wasm` bundled into the library instead of downloaded at run time (no remote code runs in the app); a `fetch` option, so its requests to stream hosts go through our stream proxy; reports delivered provider by provider as they arrive, so playback can start before the slowest provider answers.
+- **Lookup time**: every provider is asked at the same time, each with its own timeout (10 s at most, telescope's constant), so a lookup takes as long as the slowest provider at worst; the player starts as soon as the best possible stream is known (the best provider that answered can't be beaten by those still pending, by the resolution they can offer), and the rest keep arriving for the provider menu.
+- **Camera recordings and placeholders**: a stream a provider marks as a camera recording, or the "not out until …" placeholder some providers return for unreleased titles, is never played. A title whose only streams are such is treated as not aired: the player says it isn't available yet.
+- **Choosing a stream**: the module asks every provider, keeps the available streams the device can decode (each variant's `codecs` checked with `MediaSource.isTypeSupported` and `navigator.mediaCapabilities`), and picks the one with the best playable variant. If it fails to play, the next provider is tried, and the player shows which one plays. The user can pick another provider in the player.
+- **Skip times** and **subtitle lists** are fetched in parallel with the stream lookup; their failure never blocks playback.
+- **Stream proxy**: stream hosts serve files only to requests with cinejoy's `Origin` and `Referer`, which a page can't set. The shells proxy them natively, on the app's own origin: `app://stargazing/stream?url=…` in Electron (`protocol.handle`, fetched with `net.fetch`), `https://localhost/stream?url=…` on Android (our `WebViewClient.shouldInterceptRequest`). The proxy accepts only `GET` with an optional `Range` header, only `https:` URLs whose host isn't an IP address, sends only the playback headers telescope declares (validated), never sends cookies or credentials, streams the body without buffering it, and passes through only the status, `Content-Type`, `Content-Length`, `Content-Range` and `Accept-Ranges`. Since it is same-origin, the content security policy allows no stream host.
+
+### Player
+
+Our own player, in `app/src/lib/player/`, built from `horizon-design` components on a `<video>` element.
+
+- **Playback**: hls.js on Media Source Extensions, with its worker served from the app's own files. Polaris segments go through telescope's `unwrapSegment` in a custom fragment loader.
+- **Quality**: the best playable variant is chosen at start, and adaptive switching is off: the player never lowers the quality on its own. The quality menu lists every playable variant (resolution, HDR) of the current provider; a manual choice keeps the position.
+- **Audio tracks**: a menu when the stream has several.
+- **Controls**: play and pause, seek backward and forward (by the "Seek step" setting: 5, 10, 15 or 30 s, default 10), a seek bar with the buffered range, the time under the pointer or focus, and the intro, recap and outro marked on it; volume and mute (remembered); fullscreen; cinema mode; picture-in-picture; subtitles; quality; provider; the episode list; next episode. Controls hide after a few seconds without input and come back on any input.
+- **Seek preview**: hovering the seek bar, dragging it, or moving along it with the arrow keys of a keyboard, remote or controller shows a thumbnail of that moment and its time; with a remote or controller, `select` then seeks there and `back` cancels. Thumbnails are decoded on demand from the stream's lowest variant in a hidden video element, one per segment, kept in a bounded cache, and requests are debounced and aborted when the pointer moves on. Thumbnails are best-effort: cheap TVs may have one hardware decoder, so the thumbnail decoder is released after a few seconds idle, and any decoding error turns previews off for the session without ever touching the main video.
+- **Touch**: a tap shows or hides the controls; a double tap on the left or right third seeks back or forward by the seek step, and further taps add to it.
+- **Playback speed**: 0.25 to 2 in steps of 0.25, from the player's menu, for the current video only. Speed is applied by the player alone (providers serve the same files at any speed); the stream simply has to load faster than it plays, and the player falls back to buffering as at normal speed.
+- **Time display**: pressing the time cycles through elapsed and total, remaining, "ends at" (local clock time the video ends) and "ends at, without the credits" (the outro's start, when TheIntroDB has it). The choice is remembered.
+- **Skip**: a "Skip intro", "Skip recap" and "Skip credits" button while the segment plays; with "Skip intros automatically" on, intros and recaps are skipped without a press. The "Skip outro" setting jumps to the next episode at the outro.
+- **Next episode**: at the outro (or 30 s before the end without skip times), a card offers the next aired episode, with a countdown that plays it when "Autoplay next episode" is on (default on); any input cancels the countdown. The last episode of a season leads to the next season's first, specials excluded.
+- **Cinema mode**: the player fills the app's window with everything else hidden (not fullscreen), on desktop and on large screens.
+- **Picture-in-picture**: desktop pops the video out with the standard Picture-in-Picture API, whose window keeps playing while the user browses; Android enters the activity's picture-in-picture mode through our plugin when the user leaves the app during playback or presses the button, where the device supports it. Media Session handlers (play, pause, seek, next episode) drive it, so every action goes through the player state class. To keep playing while the user browses, the player (its `<video>` element and engine) lives in the root layout rather than in a route: leaving the player's page in picture-in-picture keeps it alive, and closing picture-in-picture (or the player) releases it.
+- **Subtitles** (`player/subtitles/`): the list from telescope, grouped by language, each file with its name (which tells the release it matches), and "Load a file…" to open an SRT or WebVTT file from the device (the system's file picker, same size cap and parser); off by default, or the preferred language from settings picked automatically. Files are fetched through the stream proxy with a size cap (a named constant), parsed (SRT and WebVTT) and rendered by our own overlay as text, never as HTML, so their style is fully ours. Subtitle settings: size, text colour, background colour and opacity, edge (none, shadow, outline), font weight, vertical position; colours are picked from a fixed palette of `horizon-design` tokens. A timing offset (in 0.1 s steps) fixes a file out of sync, for the current video.
+- **Resume**: a movie or episode with saved progress starts where it stopped, minus a few seconds, with a "Start over" action.
+- **Keyboard**: Space and `K` play or pause, the arrows seek and change the volume, `F` fullscreen, `M` mute, `C` subtitles, `N` next episode, `P` picture-in-picture, `T` cinema mode, `<` and `>` playback speed; listed in a help dialog. On remotes and controllers, the same actions come from the input module.
+- The player state class exposes one interface (position, duration, paused, buffering, events, commands) that the controls, keys, Media Session, solo playback and watch together all drive; nothing else touches the `<video>` element or hls.js.
+- The screen stays awake during playback (Wake Lock API on desktop, the window flag on Android).
+- Every listener, the hls.js instance and the media source are released when the player closes.
+
+### Trailers
+
+- The title page's "Trailer" button opens a dialog playing the title's trailer: the first of TMDB's videos that is on YouTube, of type `Trailer`, official ones first, in English. No trailer, no button.
+- The dialog embeds YouTube's player from `https://www.youtube-nocookie.com/embed/{video id}`, the id validated against YouTube's id pattern, in an iframe with `sandbox="allow-scripts allow-same-origin allow-presentation"`, `allow="autoplay; fullscreen; picture-in-picture"` and `referrerpolicy="strict-origin-when-cross-origin"`. YouTube refuses to play without a web origin in the referrer, so the shells send the website's origin as the `Referer` of the embed's requests (Electron's `webRequest`, our Android `WebViewClient`), only for `www.youtube-nocookie.com`. The dialog keeps focus in our document for remotes and controllers (`playPause` and `back` reach us; YouTube's own keys work for keyboards inside the frame).
+
+### Downloads
+
+- A "Download" button on a movie and on each episode saves it to a file, to watch outside the app. The shell does the work natively, never the page: it fetches the stream's best playable variant segment by segment with the playback headers, unwraps PNG-wrapped segments, decrypts AES-128 segments when the playlist declares a key, and writes one file: `.ts` for MPEG-TS segments, `.mp4` for fragmented MP4 (init segment, then the fragments), named from the title (and season and episode) by the app, never from outside. The chosen subtitles, if any, are saved next to it as `.srt`. Streams whose audio is a separate rendition are muxed the same way when the formats allow, otherwise the button explains why that provider can't be downloaded and offers another.
+- Desktop saves where the system's save dialog says (the Downloads folder by default); Android saves to `Download/stargazing.tv/`, through `MediaStore` as a pending item on Android 10 and later, and as a file with the storage permission on Android 9 and earlier.
+- The Downloads page lists downloads with their progress, and pauses, resumes (from the last complete segment), cancels and removes them; a download survives closing the app and resumes on the next start. At most two run at once. A partial file is never left behind under the final name.
+- A download uses the same stream rules as playback (no camera recordings, nothing unaired).
 
 ### Library: on-device data
 
 - The library (watch progress, watchlist, settings) is stored in IndexedDB, owned by `app/src/lib/library/`, and exposed to the interface through state classes in `.svelte.ts` modules, provided by context. Components never touch storage directly. Nothing in the library ever leaves the device, except into backups the user asks for.
-- **Watch progress** is one entry per movie and one per episode: the position and duration in seconds, whether it is watched, when it changed. It is saved from `timeupdate` at most every 10 seconds, and always on `pause`, `ended`, `close` and when the page is hidden (`visibilitychange`). A movie or episode counts as watched on `ended` or past 90 % of its duration; the user can also mark it watched or unwatched by hand, and remove a title from "continue watching". "Continue watching" shows the most recent unfinished titles, and for a series, the next episode once the last one is watched. The thresholds are named constants with tests.
-- Every read and write is wrapped so a missing, blocked or full storage (private browsing, an evicted origin, a quota error) leaves the app usable, with a visible notice that saving is off. Storage failure is never a crash or a blank screen.
-- The web app asks for persistent storage (`navigator.storage.persist()`) once the user has something in their library, since browsers may otherwise evict it; until backups are set up, the library page suggests them.
+- **Watch progress** is one entry per movie and one per episode: the position and duration in seconds, whether it is watched, when it changed. It is saved from `timeupdate` at most every 10 seconds, and always on `pause`, `ended`, closing the player and when the page is hidden (`visibilitychange`). A movie or episode counts as watched on `ended`, past 90 % of its duration, or once its outro starts; the user can also mark it watched or unwatched by hand (a whole season or series too), and remove a title from "continue watching". "Continue watching" shows the most recent unfinished titles, and for a series, the next aired episode once the last one is watched. The thresholds are named constants with tests.
+- Every read and write is wrapped so a missing, blocked or full storage (a quota error, a corrupted profile) leaves the app usable, with a visible notice that saving is off. Storage failure is never a crash or a blank screen.
 - Library lists are bounded (documented maximum counts of watchlist entries and progress entries, the oldest progress dropped first), so storage and backups can't grow without limit.
 - **Merge rule** (used when restoring with "merge"): for each progress entry, the one with the later change time wins; on a tie, the larger position wins. Watchlist entries are the union of both, each keeping its earlier date added; settings come from the backup.
+- The portable Windows build keeps its data in a `stargazing-data` folder next to its executable; every other build uses the system's application data folder.
 
 ### Backups
 
@@ -218,26 +275,25 @@ A backup is one file holding the whole library (progress, watchlist, settings). 
 
 **The backup folder**
 
-- Web: the File System Access API (`showDirectoryPicker({ mode: 'readwrite' })`). The folder's handle is kept in IndexedDB. Permission is checked with `queryPermission` before each use; when the browser has dropped it, the app asks again with `requestPermission` on the user's next press (it needs a user gesture), and shows that backups are paused until then. Browsers that offer persistent permission for installed apps keep it across visits.
-- Android with a system folder picker: the Storage Access Framework (`ACTION_OPEN_DOCUMENT_TREE`), with the permission kept by `takePersistableUriPermission`. The folder's URI is kept in the app's settings, and a folder that disappeared or lost its permission is reported, never silently replaced.
+- Desktop: the system's folder picker (Electron's `dialog.showOpenDialog`), from the main process. The folder's path is kept in settings. The main process reads and writes only inside that folder, through IPC handlers that take file names, never paths, and refuse any name that isn't a backup's; a folder that disappeared or became unwritable is reported, never silently replaced.
+- Android with a system folder picker: the Storage Access Framework (`ACTION_OPEN_DOCUMENT_TREE`), with the permission kept by `takePersistableUriPermission`. The folder's URI is kept in settings, and a folder that disappeared or lost its permission is reported, never silently replaced.
 - Android without a folder picker (many TVs: detected by no activity resolving `ACTION_OPEN_DOCUMENT_TREE`, never by a device check): the backup folder is the fixed `Documents/stargazing.tv/` folder of shared storage, written through `MediaStore` (Android 10 and later need no permission to write it; Android 9 and earlier take the storage permission, declared with `maxSdkVersion="28"`).
   - Since Android 11, an app can't see the files a previous install of itself left there. So that a reinstalled app finds its backups, on these devices only, the app asks for "All files access" (`MANAGE_EXTERNAL_STORAGE`): first a screen of ours explaining why, then the system's settings screen (`ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION`). It uses that access only to read, write and delete inside `Documents/stargazing.tv/`, never anywhere else; a test checks no other path is reachable through the plugin.
   - Refused, or a device without that settings screen: backups still work, and the settings page says a reinstall won't find the earlier ones.
   - On the first launch with an empty library, the app looks in `Documents/stargazing.tv/` (when it can read it) and offers to restore the newest backup found.
-- All Android file operations go through our own Kotlin plugin, with instrumented tests: pick and persist a folder, list it, write atomically, read, rename, delete, the `Documents` fallback and its permission flow.
-- On the web where the File System Access API isn't available (feature-detected, never guessed from the user agent), there is no backup folder: "Back up now" downloads the backup file, "Restore" opens a file, and automatic backups are shown as unavailable on this device, with the reason.
+- All file operations go through the platform bridge: the desktop's IPC handlers (with unit tests over a temporary folder) and our Kotlin plugin (with instrumented tests): pick and persist a folder, list it, write atomically, read, rename, delete, the `Documents` fallback and its permission flow.
 
 **Files**
 
 - Name: `stargazing-backup-<UTC time, YYYY-MM-DDTHH-mm-ssZ>-<device id>.json`. The device id is 8 random characters drawn once per installation and kept in settings; it keeps backups of several devices sharing a folder apart. Names sort by time.
 - Content: the backup format (see Formats): format name, version, the time it was made, the device id, and the library. Plain JSON, readable by the user: it holds what they watched, and the settings page says so.
-- Writing is atomic: on the web through `createWritable()` (written to a swap file and committed on `close()`); on Android to a `.partial` file, then renamed. After writing, the app reads the file back and validates it; a backup that fails is deleted and reported, and never counts toward rotation.
+- Writing is atomic, by the means each storage offers: on desktop and in the `Documents` folder on Android 9 and earlier, to a `.partial` file, then renamed; through `MediaStore` (Android 10 and later), as a pending item (`IS_PENDING` 1, then 0); through the Storage Access Framework, to a `.partial` document renamed when the provider supports renaming, otherwise written under its final name. In every case the app then reads the file back and validates it; a backup that fails is deleted and reported, and never counts toward rotation. Leftover `.partial` files of this device are deleted by rotation.
 - At most one backup is written at a time; a request while one runs waits for it.
 
 **Automatic backups**
 
 - Off by default; turned on in Settings once a folder is picked. The user chooses how often (every day the app is used, or every week) and how many to keep (default 10, from 1 to 100).
-- The app has no background execution: an automatic backup runs while it is open, when one is due and the library has changed since the last backup, a few minutes after the last change (debounced), and when the page is hidden if one is due.
+- The app has no background execution: an automatic backup runs while it is open, when one is due and the library has changed since the last backup, a few minutes after the last change (debounced), and when the app is hidden or closed if one is due.
 - Failures never interrupt the user: the backup status shows the last success and the error; after several failures in a row, a banner says backups are failing, with the action that fixes it (pick the folder again, grant permission, free space).
 
 **Rotation**
@@ -247,7 +303,7 @@ A backup is one file holding the whole library (progress, watchlist, settings). 
 
 **Restore**
 
-- Restore lists the backups found in the folder (newest first, all devices, with date, device id, and counts of progress and watchlist entries), or opens a file the user picks. Files are read with a size cap (a named constant) before parsing.
+- Restore lists the backups found in the folder (newest first, all devices, with date, device id, and counts of progress and watchlist entries), or opens a file the user picks (the system's file picker). Files are read with a size cap (a named constant) before parsing.
 - The chosen backup is validated in full (format, version, every field, every id) before anything changes. The user then sees what it contains and chooses **merge** (the merge rule) or **replace** (the library becomes the backup's). Before a replace, the app writes a backup of the current library first, when a folder is set up.
 - A backup of another format version is refused with a clear message naming both versions.
 
@@ -256,9 +312,9 @@ A backup is one file holding the whole library (progress, watchlist, settings). 
 One Worker, for watch-together rooms only. It stores nothing outside the rooms and serves no pages.
 
 - Routes are under a version prefix (`/v0/`): `POST /v0/rooms` (create a room) and `GET /v0/rooms/{code}/socket` (the room's WebSocket, routed to its Durable Object). Request bodies and socket messages are JSON, validated by a schema on arrival; a body or message over its size limit is refused before it is parsed. HTTP errors are `{ "error": { "code": "...", "message": "..." } }` with a stable `code` per case and the right status.
-- CORS allows only our origins (the website's per environment, and the Android app's), only the methods each route uses, and only the `Content-Type` header. Every response carries `Cache-Control: no-store`. WebSocket upgrades check the `Origin` against the same list.
+- CORS allows only the apps' origins (`app://stargazing` and `https://localhost`), only the methods each route uses, and only the `Content-Type` header. Every response carries `Cache-Control: no-store`. WebSocket upgrades check the `Origin` against the same list.
 - Every operation that will ever return a list is paginated: a page size the caller chooses up to a server-side maximum, an opaque cursor to the next page, and a stable order. No offset paging, and no operation returns an unbounded list.
-- Rate limits use Cloudflare's rate limiting binding (check it is available on the free plan before M8, and ask me if it isn't). Creating rooms and opening room sockets count per network (there are no accounts), with limits generous enough for a school or a mobile carrier sharing one address, documented with their reason.
+- Rate limits use Cloudflare's rate limiting binding (check it is available on the free plan before M10, and ask me if it isn't). Creating rooms and opening room sockets count per network (there are no accounts), with limits generous enough for a school or a mobile carrier sharing one address, documented with their reason.
 - **Free plan budget**: every request and socket message counts against the day's free allowances, so the backend spends as few as it can. Socket keep-alive pings are answered by the WebSocket auto-response (`setWebSocketAutoResponse`), which neither wakes the room nor runs our code; nothing is polled; TURN credentials live long enough that refreshing them is rare; playback sync never goes through the backend. `docs/architecture/backend.md` estimates the requests a room costs per hour and how many rooms a day fit in the allowances.
 - **When the day's allowance runs out**, the Worker or the room fails (Cloudflare's error responses). The app recognizes it and shows that watch together is unavailable until the allowances reset (midnight UTC, shown in the user's time); rooms already connected keep playing, since their sync runs over WebRTC, until their TURN credentials need refreshing.
 
@@ -280,18 +336,18 @@ A room lets a few people watch the same movie or episode in sync, each on their 
 
 - Star topology: each guest has one WebRTC connection, to the host. The host is the authority for playback: it orders every change of the room state and sends it to everyone. There is no guest-to-guest connection.
 - At most 8 participants, host included (a named constant, enforced by the room): each connection costs memory and CPU on the host, which may be a TV.
-- One reliable, ordered data channel per connection, carrying small JSON messages. No media is ever sent over WebRTC: each participant's own player streams from CineSrc.
+- One reliable, ordered data channel per connection, carrying small JSON messages. No media is ever sent over WebRTC: each participant's own player streams on its own.
 - A room lives at most 24 hours (an alarm of the Durable Object). It ends when the host closes it, or when the host's socket has been gone for 60 seconds. When it ends, the room closes every socket and deletes everything it stored.
 
 **Room codes and invites**
 
 - A room code is 12 characters of Crockford base32 (60 random bits from `crypto.getRandomValues`), shown in groups of four (`7KQ2-M9XD-4TJR`), and names the room's Durable Object (`idFromName`). The backend draws a new code if one is already in use.
-- A code is typed on a TV with the on-screen keyboard; on other devices it travels as an invite link, `https://stargazing.tv/together/{code}`, which opens the Android app through Android App Links. The host's screen also shows the link as a QR code for phones in the same room.
+- A code is typed on a TV with the on-screen keyboard; on other devices it travels as an invite link, `https://stargazing.tv/together/{code}`. On Android it opens the app through Android App Links; elsewhere the website's invite page opens the desktop app through its `stargazing://together/{code}` link, and shows the code and the downloads for someone who hasn't installed it. The host's screen also shows the link as a QR code for phones in the same room.
 - Anyone with the code can knock; nobody gets in without the host's admission. 60 random bits, the per-network limit on opening room sockets, and admission together make guessing a code useless.
 
 **The Room Durable Object** (`backend/src/rooms/`)
 
-- It uses the WebSocket Hibernation API, so an idle room costs no duration. Each socket's role and participant id are kept in its attachment, so they survive hibernation.
+- It is a SQLite-backed Durable Object class (`new_sqlite_classes` in its migration), the only kind the free plan offers, and uses the WebSocket Hibernation API, so an idle room costs no duration. Each socket's role and participant id are kept in its attachment, so they survive hibernation.
 - **Host**: the creation response carries a host token (32 random bytes, base64url). The host sends it as the first message on its socket (never in a URL, so it never lands in a log); the room compares it in constant time (`crypto.subtle.timingSafeEqual`). A dropped host reconnects the same way.
 - **Knock**: a guest's first message carries its display name and the protocol version. A different version is refused with a clear message to update the app. The room gives the guest a random participant id and forwards the knock to the host; the room holds at most a few pending knocks (a named constant) and refuses more.
 - **Admission**: the host admits or refuses each knock (or turns on "admit everyone with the code" for the room's lifetime; off by default). An admitted guest receives its participant id, a rejoin token (32 random bytes, compared in constant time) to come back after a drop without knocking again, and its ICE servers.
@@ -315,113 +371,143 @@ A room lets a few people watch the same movie or episode in sync, each on their 
 **Protocol over the data channel** (`packages/room-protocol/`)
 
 - Every message is `{ type, ... }`, validated by its schema on arrival; an invalid message is dropped and counted, and a peer that keeps sending them is removed. Messages are at most 16 KiB, and the host rate-limits each guest's messages.
-- Guest to host: `hello` (the protocol version), `request` (play, pause, seek, change of episode or title), `ping`, `status` (buffering, source used), `leave`.
+- Guest to host: `hello` (the protocol version), `request` (play, pause, seek, change of episode or title), `ping`, `status` (buffering, provider used), `leave`.
+- The room state carries the host's provider and playback speed with the position.
 - Host to guest: `welcome` (the room state and the participants), `state` (each new room state, with a `revision` that only increases), `participants`, `pong`, `closed`.
 - Every change goes through the host: a participant's local action becomes a request, the host applies requests in arrival order (the latest wins) and sends the new state with the next revision; participants apply only states newer than the one they have. A guest whose request isn't allowed (host-only control) gets the room state applied again.
 
 **Playback sync** (`app/src/lib/together/playback/`)
 
 - **Clock**: each guest estimates its offset to the host's clock with `ping`/`pong` round trips (the samples with the shortest round trips kept, their median used), repeated every 30 seconds. The expected position at any moment is the state's position plus, if playing, the time elapsed on the host's clock since the state's moment.
-- **Drift**: compared at each `timeupdate`. Under 0.3 s, nothing. Between 0.3 s and 2 s, the playback rate is nudged (`setPlaybackRate` to 1.05 or 0.95) until within 0.15 s, then back to 1. Over 2 s, a `seek`. The thresholds are named constants with tests.
-- **Echoes**: commands we send make the player emit events too. Each command we send registers the event it expects, for a short window; a matching event is consumed silently. Any other `play`, `pause` or `seeked` (never `seeking`) is the user's own action in the player and becomes a request.
-- **Buffering**: the player has no buffering event; a participant whose position stops advancing for 1.5 s while playing reports `buffering`, and catches up by seeking once it plays again. The room doesn't pause for one participant.
-- **Same source**: CineSrc picks among several sources, whose cuts can differ. The host shares the source its player reports (`sourceused`), and guests load the player with `lastserver` and `prioritize=true`, so everyone uses the same one where possible; a participant on another source sees a notice that sync may be off.
-- **Player settings in a room**: `autoskip` and `continueprompt` off for everyone; `autonext` on for the host only, whose `nextepisode` becomes the room's change of episode, followed by the guests' players; `t` set to the expected position when a guest's player loads.
-- **Autoplay**: joining always ends with a press on a button (Join, or Admit for the host), so playback starts with a user gesture. The Android WebView is configured so media may start without a further gesture. Where a browser still blocks it, the participant sees a "Start" button that sends `play`.
+- **Drift**: compared at each `timeupdate`. Under 0.3 s, nothing. Between 0.3 s and 2 s, the playback rate is nudged (to 1.05 or 0.95) until within 0.15 s, then back to 1. Over 2 s, a seek. The thresholds are named constants with tests.
+- **User actions**: since every action reaches the player through the player state class (controls, keys, Media Session, picture-in-picture), the room sees each one as a request at its source; changes the room applies to the player are never mistaken for the user's.
+- **Buffering**: a participant whose `<video>` reports `waiting` while the room plays reports `buffering`, and catches up by seeking once it plays again. The room doesn't pause for one participant.
+- **Same provider**: providers' cuts can differ, so everyone plays the host's provider. A guest moves to another provider only when the host's fails for it, and then sees a notice that sync may be off. Guests can't pick a provider or a playback speed: the host's speed is part of the room state, and drift is measured at that speed. Each participant picks its own quality, which doesn't change the cut.
+- **Player settings in a room**: automatic skipping off for everyone; the next episode is the host's to start, and becomes the room's change of episode; downloads stay available outside the player.
+- **Autoplay**: joining always ends with a press on a button (Join, or Admit for the host), and the shells allow media to start without a further gesture.
 - Each participant's own watch progress is saved as in solo playback.
-- On Android, a room keeps working while the screen is on and the app is in front. The host is warned on leaving the app, and guests wait out the 60-second window described above.
+- On Android, a room keeps working while the screen is on and the app is in front or in picture-in-picture. The host is warned on leaving the app, and guests wait out the 60-second window described above.
 
-### Web app (PWA)
+### Desktop (Electron)
 
-- A web manifest with `display: "standalone"`, the app's name through the i18n layer at build time, regular and maskable icons, and `theme_color` / `background_color` taken from `horizon-design`'s exported token values, never literals.
-- A service worker written with SvelteKit's own `src/service-worker/index.ts` (no extra dependency unless I validate one):
-  - Pre-caches the app shell and the build's hashed assets, so the app opens offline and shows the library (with cached posters) and a clear offline state everywhere else. Backups work offline.
-  - Caches artwork from the image routes in its own bounded cache (an entry count limit, oldest evicted first). Never caches API JSON beyond the browser's HTTP cache, and never touches the backend or the player.
-  - A new version waits until the user accepts the update banner, then activates and reloads. Old caches are deleted on activation.
-- The service worker is not registered in the Android build, which ships its assets inside the app.
+- **Security**: `contextIsolation`, `sandbox` and `webSecurity` on, `nodeIntegration` off in every window. The preload exposes only the typed bridge of `packages/bridge/` through `contextBridge`; every IPC message is validated by its schema in the main process, and handlers check the sender is our window and our origin. Navigation away from `app://stargazing` is refused (`will-navigate`, `setWindowOpenHandler`); external `https:` links open in the system browser through `shell.openExternal`. A permission request handler grants only fullscreen, picture-in-picture and the wake lock, and refuses everything else. Electron's fuses turn off `RunAsNode`, `NODE_OPTIONS` and the inspector arguments, and turn on ASAR integrity checks and loading the app only from the ASAR. DevTools are off in release builds.
+- One instance at a time: a second launch (or a `stargazing://` link) focuses the running window and hands it the link.
+- The window remembers its size, position and maximized state; it has a minimum size; it follows the system's light or dark theme unless settings override it.
+- Media keys and the system's media controls work through the Media Session API.
+- The `stargazing://` scheme is registered for invite links (`stargazing://together/{code}`); a link is validated like any other input.
 
 ### Android
 
-- One Android package for phones, tablets and Android TV. The manifest declares both the `LAUNCHER` and `LEANBACK_LAUNCHER` categories, an `android:banner` (320 × 180), `android.hardware.touchscreen` and `android.software.leanback` as `required="false"`, and no locked orientation.
+- One Android package for phones, tablets and Android TV, Android 8.0 (API 26) or later. The manifest declares both the `LAUNCHER` and `LEANBACK_LAUNCHER` categories, an `android:banner` (320 × 180), `android.hardware.touchscreen` and `android.software.leanback` as `required="false"`, `supportsPictureInPicture`, and no locked orientation.
 - Android App Links for `/together/*`, verified through `/.well-known/assetlinks.json` on the website.
-- The app loads only its bundled assets: no `server.url` and no live reload in a release build, no remote code loaded at runtime, and the WebView may navigate nowhere but the app itself. External links open in the system browser.
-- Cleartext traffic is forbidden by the network security configuration. WebView debugging is off in release builds. The only permissions are network access, installing updates (`REQUEST_INSTALL_PACKAGES`), and on devices without a folder picker the storage permissions described in Backups, each asked for only when its feature is used.
-- The hardware back button (and a remote's Back key) goes through the native back event, so it works even while the player iframe has focus: it closes a dialog or menu first, then the player, then goes back in history, then exits from the home screen. In a room, leaving asks for confirmation.
-- Fullscreen from the player, picture-in-picture where the device supports it, keeping the screen awake during playback, backups and restore, and watch together between a phone and a TV are tested on real devices or emulators before each release.
+- The app loads only its bundled assets: no `server.url` and no live reload in a release build, no remote code loaded at run time, and the WebView may navigate nowhere but the app itself. External links open in the system browser.
+- Cleartext traffic is forbidden by the network security configuration. WebView debugging is off in release builds. The only permissions are network access, installing updates (`REQUEST_INSTALL_PACKAGES`, and `UPDATE_PACKAGES_WITHOUT_USER_ACTION` for silent updates on Android 12 and later), the wake lock, the storage permission on Android 9 and earlier (`maxSdkVersion="28"`, for downloads and for the `Documents` backup folder), and "All files access" on devices without a folder picker as described in Backups, each asked for only when its feature is used.
+- The hardware back button (and a remote's Back key) goes through the native back event: it closes a dialog or menu first, then the player, then goes back in history, then exits from the home screen. In a room, leaving asks for confirmation.
+- The player goes fullscreen in landscape on phones, and to picture-in-picture as described in Player.
 - The release build is signed with a key that is never in the repository, never printed and never logged. Android installs an update only if it is signed with the same key, so losing the key means every user must uninstall and reinstall: it is kept in two separate safe places, with the steps documented.
+- The Android System WebView must be Chromium 111 or later (Tailwind 4 and `horizon-design`'s OKLCH tokens need it); on an older one the app shows a plain page asking the user to update Android System WebView. The app's `build.target` and `browserslist` are set to Chromium 111, documented with the reason; Electron's Chromium is far newer.
 
-**Distribution and updates (sideload only)**
+### Distribution and updates
 
-- No app store. The signed APK is published on the website (`https://stargazing.tv/download`, with the file under `/android/`), by the release recipe, as part of the Pages deploy. It stays under Pages' per-file size limit.
-- The download page explains, for phones and for TVs, how to allow the install and where to find the app afterwards, through the i18n layer like every page.
-- The app checks `https://stargazing.tv/android/latest.json` at start, at most once a day: the feed (format name and version, see Formats) gives the latest version code, version name, the APK's URL (on our origin only) and its size. A newer version is offered with a banner; nothing is downloaded or installed without the user's press. The download goes through our plugin, and the install through Android's `PackageInstaller`, which also refuses an APK not signed with our key.
-- Version codes only increase; the release recipe refuses to publish one that doesn't.
-- The web build ignores the feed; the PWA updates through its service worker.
-- The web build has a browser target (`build.target` and a `browserslist` entry) set to the oldest Android System WebView we support, documented with the reason; TVs often run old ones. The floor is Chromium 111 (Tailwind 4 and `horizon-design`'s OKLCH tokens need it), and the Android app needs Android 8 (API 26, Capacitor's minimum). On an older WebView the app shows a plain page asking the user to update Android System WebView.
+No app store. Every build is published by the release recipe (`just release`, run by CI from a version tag) as a GitHub Release of the releases repository; the recipe then deploys the website, whose download page lists them and which serves the Android update feed.
+
+Every desktop build exists for x64 and for arm64: the Windows installer holds both (one file, which installs the right one), every other desktop build is one file per architecture.
+
+| Platform | Installer | Portable | Updates |
+|---|---|---|---|
+| Windows 10 and 11 | NSIS installer (`.exe`, x64 and arm64 in one), per user, no administrator rights | Single portable `.exe` per architecture, data next to it | Installer: electron-updater. Portable: our own updater in the main process, from the portable feed (download the new `.exe` next to the running one, check its SHA-512, swap it on restart) |
+| macOS (Electron's minimum), Apple silicon and Intel | `.dmg` | `.zip` of the app | electron-updater (Squirrel.Mac, which needs every version signed with the same certificate) |
+| Linux | `.deb` and `.rpm` | `.AppImage` | electron-updater (the `.deb` and `.rpm` updates ask for the administrator password through the system's prompt) |
+| Android 8.0+, phones, tablets and Android TV | `.apk` (one file for every processor: the app has no native code of its own) | (none) | Our feed, downloaded by our plugin, installed through `PackageInstaller` |
+
+- **Updates are automatic**, on every platform: the app checks at start and every 6 hours while open, downloads a newer version in the background, and installs it on the next restart (desktop installs it when the app quits; a banner offers "Restart now"). Android installs it once downloaded; Android asks the user to confirm unless it allows the app to update itself silently (Android 12 and later, once our app installed the previous version). An update setting ("Install updates automatically", on by default) lets the user only be notified instead.
+- Desktop feeds are electron-updater's own (`latest.yml` for the Windows installer, `latest-mac.yml` listing both architectures' zips, `latest-linux.yml` and `latest-linux-arm64.yml`), and the portable feed (`portable.json`, see Formats: per architecture, the version, the `.exe`'s URL, size and SHA-512), all release assets of the releases repository; every update is checked against the SHA-512 its feed lists before it is installed. The Android feed (`https://stargazing.tv/android/latest.json`, see Formats), fetched by our plugin, gives the latest version code, version name, the APK's URL (a release asset of the releases repository only), its size and its SHA-256; Android's own signature check refuses an APK not signed with our key.
+- **Signing**: Android with our release key; Windows and macOS with our own self-signed certificates, kept like the Android key (a GitHub secret and the owner's copy). They don't remove the systems' warnings for an app from outside their stores (SmartScreen, Gatekeeper's "Open Anyway"), but give every version the same signature, which Squirrel.Mac requires. Windows updates are checked by checksum, not by publisher, since a self-signed certificate isn't trusted by Windows.
+- Version numbers only increase; the release recipe refuses to publish one that doesn't. GitHub accepts release files up to 2 GiB and doesn't meter downloads.
+- **The release manifest**: the release recipe uploads `release.json` (see Formats: the version, and each build's platform, architecture, kind, file name, size and SHA-256) with the release. The website's build reads it from the releases repository's latest release, validates it, and generates the download page and `android/latest.json` from it, so every deploy of the website, after a release or after any merge to `main`, lists the current release; a build that can't read or validate it fails rather than deploy stale downloads. Before the first release, the page says the first release is coming.
+- The download page explains, for each platform, how to install, how to get past the system's warning for an app from outside its store (Windows SmartScreen, macOS Gatekeeper, Android's "unknown apps", Android TV through a downloader app), and where to find the app afterwards, through the i18n layer like every page.
+- CI runs on GitHub's runners of the private repository, whose free minutes count macOS ten times and Windows twice: `just full` on pull requests runs on Linux and builds the Linux and Windows (with Wine, in electron-builder's Docker image) packages of both architectures and the Android APK; the macOS packages are built only on merges to `main` and by releases.
+
+### The website
+
+- `website/`, a prerendered SvelteKit project on Cloudflare Pages at `stargazing.tv`, in English (at `/`) and French (at `/fr/`), each page linking to its translation (`hreflang`), with a language switcher; the invite page picks the visitor's language from the browser. Pages: the landing page (what the app does, screenshots), the download page (the builds of the latest release, read from the release manifest at build time, the visitor's platform suggested first but every build listed), the invite page (`/together/{code}`), the TMDB attribution, and `/.well-known/assetlinks.json`.
+- It has the app's design, content security policy rules (no `'wasm-unsafe-eval'`, no external origin), headers from `website/static/_headers` (`frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, a restrictive `Permissions-Policy`), and i18n.
 
 ## Input, focus and navigation
 
 The same interface must be fully usable with each input alone: touch, mouse, keyboard, D-pad remote, game controller.
 
-- All input goes through `app/src/lib/input/`, which turns raw events into a small set of actions: `up`, `down`, `left`, `right`, `select`, `back`, `playPause`, `seekForward`, `seekBackward`, `menu`. Components react to actions, never to key codes or gamepad buttons.
-- Keyboard and remote: arrow keys, `Enter`, `Escape` and the media keys (`MediaPlayPause`, `MediaFastForward`, `MediaRewind`), matched by `KeyboardEvent.key`, never by the deprecated `keyCode`. Android TV remotes arrive as these same keys in the WebView.
+- All input goes through `app/src/lib/input/`, which turns raw events into a small set of actions: `up`, `down`, `left`, `right`, `select`, `back`, `playPause`, `seekForward`, `seekBackward`, `menu`. Components react to actions, never to key codes or gamepad buttons; the player's letter shortcuts are mapped there too.
+- Keyboard and remote: arrow keys, `Enter`, `Escape` and the media keys (`MediaPlayPause`, `MediaFastForward`, `MediaRewind`, `MediaTrackNext`), matched by `KeyboardEvent.key`, never by the deprecated `keyCode`. Android TV remotes arrive as these same keys in the WebView.
 - Game controllers: the Gamepad API with the standard mapping (A selects, B goes back, the D-pad and the left stick move, with a dead zone). Polling runs on `requestAnimationFrame` only while a controller is connected and the page is visible. Held directions repeat after a delay, then accelerate. On Android, where a controller may also send key events, each press yields exactly one action; a test covers it.
 - Focus navigation is spatial, through `@bbc/tv-lrud-spatial` (real DOM focus, configured with HTML attributes; pinned to an exact version since it is still `0.0.x`, and wrapped by the input module so nothing else imports it): directions move focus to the nearest focusable element that way, rows remember their last focused item, and focus is never lost (a removed element hands focus to its nearest neighbour). The library reads keys only, so the input module turns controller input into the same actions before handing them to it.
 - Text entry (search, room codes, display names) works with an on-screen keyboard on TV. A room code field accepts any case, with or without dashes, and maps the letters Crockford base32 excludes as it specifies.
 - Only real interactive elements take focus. No `tabindex` greater than 0, no click handler on a `<div>`.
 - The focused element always scrolls fully into view, with room for its neighbours, and is clearly visible from three metres: the focus style comes from `horizon-design` and shows on `:focus-visible`, which keyboard, remote and controller focus all trigger, while a click or tap draws none.
-- Inside the player, the iframe owns its controls for touch and mouse. For remote and controller, our own overlay sits on top: it maps actions to player commands (through the player state class, so a room sees them as the participant's actions) and keeps focus in our document, so `back` always reaches us. In a room, the overlay also shows the participants, pending knocks for the host, and the room's controls.
-- No user-agent sniffing and no "is this a TV" check. The layout reacts to the viewport (container and media queries) and to the input in use. Large screens keep a safe area of 5 % on each edge for TV overscan.
+- In the player, touch and mouse use the on-screen controls (tap or move to show them, double-tap a side to seek on touch); remote and controller move focus through the same controls, and `playPause`, `seekForward` and `seekBackward` act without showing them first. `back` closes a menu, then the player.
+- No user-agent sniffing and no "is this a TV" check. The layout reacts to the viewport (container and media queries) and to the input in use.
+- **Screen border**: TVs may crop the picture's edges (overscan). The "Screen border" setting (0 to 10 % of each edge, in steps of 1 %, default 0) insets the whole interface, the player's controls included. On the first start, if the first input is a remote or a controller (a direction or `select` from a D-pad or gamepad), the app shows the screen-border setup first: a frame to grow until its edges are all visible, then the app.
 - Targets are at least 48 × 48 CSS pixels; text stays readable at 10 feet on a 1080p screen at the TV breakpoints.
 
 ## What the interface shows
 
-Everything a viewer wants to know, without clutter:
+Everything a viewer wants to know, without clutter, in a modern look: `horizon-design` components, translucent surfaces with background blur over the artwork, backdrops that fade into the page, smooth transitions. Motion follows `prefers-reduced-motion`.
 
-- **Home**: continue watching (with progress), the watchlist, trending movies and series, and top titles by genre.
+**Visual effects** (`app/src/lib/effects/`): the "Visual effects" setting is Automatic (default), Full or Reduced. Reduced removes blur, transparency and decorative animations. Automatic starts full (or reduced under `prefers-reduced-transparency`) and watches the frame rate with the Long Animation Frames API (frame intervals from `requestAnimationFrame` where it is missing), only while something animates: when frames are dropped persistently (named thresholds, with tests), it switches to reduced for the rest of the session and remembers it on the device. Measured behaviour, never a device check.
+
+- **Cards**: poster, title, year, rating, and the progress bar for anything started. Hovering a card (or keeping focus on it) for a moment opens a preview: backdrop, title, year, runtime or seasons, genres, TMDB rating, the start of the synopsis, and the actions Play (or Resume), Add to watchlist and Details. Nothing is only reachable by hover: the title page has it all.
+- **Home**: a featured banner (backdrop, logo, synopsis, Play and Details), continue watching (with progress), the watchlist, trending movies, series and anime, and rows by genre.
+- **Browse**: Movies, Series and Anime, each with filters (genre, year, minimum rating) and a sort (popularity, rating, release date).
 - **Search**: movies, series and people, with results as the user types (debounced, previous request aborted).
-- **Title page**: logo or title, backdrop, year, runtime, genres, content rating, IMDb, Rotten Tomatoes and Metacritic scores, synopsis and the Wikipedia summary (as plain text), directors, cast and crew (each to their person page), seasons and episodes with stills, air dates, synopses and per-episode progress (watched marks, the position reached), similar titles, where to watch it legally in the user's country, and **Watch together**.
-- **Person page**: photo, description, birth and death, links to their public profiles, and their titles that can be played.
+- **Title page**: logo or title, backdrop, year, runtime, genres, content rating, TMDB rating, tagline, synopsis, directors and creators, cast and crew (each to their person page), the collection a movie belongs to, seasons and episodes (stills, air dates, synopses, runtimes, watched marks and the position reached, a Download button each), specials, recommendations, the IMDb link, Play or Resume, Trailer, Download, Add to watchlist, mark as watched, and **Watch together**.
+- **Person page**: photo, biography, birth and death, links to their public profiles, and their titles, aired ones only.
+- **Player**: as described in Player.
 - **Watch together**: start a room from a title or the player, join with a code or a link, the waiting screen, knocks to admit, participants, host controls.
-- **Settings**: autoplay next episode, skip intros, preferred quality, country for "where to watch", language, theme, display name for rooms, clearing the library.
+- **Library page**: continue watching, the watchlist, and the history of watched titles.
+- **Downloads page**: as described in Downloads.
+- **Settings**: playback (autoplay next episode, skip intros automatically, skip outros, show specials, seek step), subtitles (preferred language, style), appearance (theme, visual effects, screen border), the display name for rooms, backups, clearing the library, and updates (the app's version, "Install updates automatically", "Check for updates").
 - **Backups** (in Settings): the backup folder (pick, change, its status), "Back up now", automatic backups (on or off, how often, how many to keep), the last backup and any error, restore (from the folder's list or from a file, merge or replace).
-- **About and privacy**: what the app is, which services it contacts and what each receives, that the library and backups stay with the user, the credits the services' licences require.
-- **Download** (website only): the Android APK, its version, and how to install it on a phone and on a TV. In the Android app, an update banner when a newer version exists.
+- **About**: what the app is, its version, and the credits the services' terms require (TMDB's attribution and logo).
+- An update banner when a newer version exists.
 
 ## Formats
 
-- Every format we define and store or publish (IndexedDB records, backup files, the Android update feed) and every protocol we define (the room socket and data channel messages) carries a format name (or a `type`, for messages) and a version, starting at `0`; the backend's routes carry their version in their path. A reader refuses any version other than the one it writes, with a clear error naming both. In the app, a stored-data error is shown to the user with an action to clear the data or restore a backup; a protocol mismatch tells them to update the app (until the first public release; see Quality bar).
+- Every format we define and store or publish (IndexedDB records, backup files, the release manifest, the Android and portable update feeds) and every protocol we define (the room socket and data channel messages, the desktop bridge) carries a format name (or a `type`, for messages) and a version, starting at `0`; the backend's routes carry their version in their path. A reader refuses any version other than the one it writes, with a clear error naming both. In the app, a stored-data error is shown to the user with an action to clear the data or restore a backup; a protocol mismatch tells them to update the app (until the first public release; see Quality bar).
 - Times are ISO 8601 strings in UTC on the device and in backups, milliseconds since the Unix epoch on the wire; durations and positions are in seconds.
 
 ## Security
 
-- Secure by design: everything from outside a component (API responses, player messages, room and socket messages, backend requests, route parameters, backup files, local storage) is untrusted and validated at the boundary with a schema, then turned into our own types.
-- A content security policy is set on every page through the `csp` option of SvelteKit's Vite plugin (hash mode, emitted as a `<meta>` tag), built from the configuration:
-  - `default-src 'none'`; `script-src 'self'` plus SvelteKit's hashes; never `'unsafe-inline'` or `'unsafe-eval'` for scripts.
-  - `connect-src` limited to `'self'`, the website's origin (the Android build's own origin is local, and it reads the update feed there), the streamx-api origin and the backend's origin (`https:` and `wss:`); `img-src` to `'self'` and the streamx-api origin; `frame-src https://cinesrc.st`; `worker-src 'self'`; `manifest-src 'self'`; `font-src 'self'`.
-  - `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`, `upgrade-insecure-requests`.
-  - A test reads the built `index.html` and checks the policy is there and exact. Pages also sends `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and a restrictive `Permissions-Policy`, from `app/static/_headers`.
-- No `{@html}`, no `innerHTML`, no `eval`, no `new Function`. Text from outside (synopses, Wikipedia summaries, names, display names, backup contents) is always rendered as text.
-- A URL from outside the app (a provider's `webUrl`, a profile link, a Wikipedia link) is parsed with `URL`, allowed only with the `https:` scheme, and opened in a new context with `rel="noopener noreferrer"` (the system browser on Android).
+- Secure by design: everything from outside a component (TMDB responses, telescope's results, subtitle files, room and socket messages, IPC messages, backend requests, route parameters, deep links, backup files, update feeds, local storage) is untrusted and validated at the boundary with a schema, then turned into our own types.
+- A content security policy is set on the app through the `csp` option of SvelteKit's Vite plugin (hash mode, emitted as a `<meta>` tag), built from the configuration, and Electron's protocol handler sends the same policy as a header:
+  - `default-src 'none'`; `script-src 'self' 'wasm-unsafe-eval'` plus SvelteKit's hashes (WebAssembly runs telescope's bundled `crush.wasm`); never `'unsafe-inline'` or `'unsafe-eval'` for scripts.
+  - `style-src 'self'`, and `style-src-attr 'unsafe-hashes'` with the hash of SvelteKit's route announcer, the only inline style attribute allowed.
+  - `connect-src` limited to `'self'` (the stream proxy), TMDB's API origin, telescope's API origins (`https://api2.wing.st`, `https://subs2.wing.st`, `https://api.theintrodb.org`) and the backend's origin (`https:` and `wss:`); the update feeds are fetched by the shells, never by the page. `img-src` to `'self'`, `https://image.tmdb.org` and `blob:` (seek preview thumbnails); `media-src 'self' blob:`; `worker-src 'self'`; `font-src 'self'`; `frame-src https://www.youtube-nocookie.com` (trailers).
+  - Each directive arrives with the milestone that first needs it (telescope's origins, `'wasm-unsafe-eval'`, `media-src`, `worker-src` and `blob:` images with the player; `frame-src` with trailers), so the policy never allows what the app doesn't use yet.
+  - `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`.
+  - A test reads the built `index.html` and checks the policy is there and exact.
+- No `{@html}`, no `innerHTML`, no `eval`, no `new Function`. Text from outside (synopses, biographies, names, display names, subtitles, backup contents) is always rendered as text.
+- A URL from outside the app (a profile link, the IMDb link, a deep link) is parsed with `URL`, allowed only with its expected scheme and host (`https:` for links, which open in the system browser), and never navigates the app's own window.
+- The stream proxy forwards only what Streams describes; it is not reachable from outside the app. Downloads fetch only the URLs of the stream the app chose, and write only the file the user chose (desktop) or inside `Download/stargazing.tv/` (Android).
 - The backup folder is written only through the paths described in Backups: file names are built by the app, never taken from outside; nothing outside the chosen folder (or `Documents/stargazing.tv/`) is ever touched, even with "All files access"; automatic deletion is limited to this device's backup files.
-- The Android update feed is validated like any input; an APK URL outside our origin is refused, and installing relies on Android's own signature check against the installed app.
-- The app holds no secret: its configuration is public. The project's secrets are the TURN key (a Worker secret), the Android signing key and the deploy credentials (CI secrets); none is ever in the repository, printed or logged.
+- Update feeds are validated like any input; a download URL outside the releases repository's release assets is refused, and installing relies on the checksum the feed lists, and on Android, its signature check against the installed app.
+- The app holds no secret: its configuration is public, the TMDB API key included. The project's secrets are the TURN key (a Worker secret), the Android signing key, any desktop signing certificate, and the deploy credentials (CI secrets); none is ever in the repository, printed or logged.
 - Tokens we create (host tokens, rejoin tokens) are 32 random bytes and compared in constant time. Randomness comes from `crypto.getRandomValues` or `crypto.randomUUID`, never `Math.random`.
 - Never implement cryptography: transport security is TLS and WebRTC's DTLS.
 
 ## Privacy
 
 - No telemetry, analytics, crash reporting or tracking of any kind, on any platform. Errors are shown to the user; nothing is reported anywhere.
-- No accounts and no cookies. The library lives on the device and in the backups the user chooses to make, in the folder they choose; nothing about it is ever sent anywhere.
+- No accounts and no cookies. The library lives on the device and in the backups the user chooses to make, in the folder they choose; nothing about it is ever sent anywhere. TMDB and telescope's services necessarily see the requests for what the user browses and plays. The one exception is YouTube's player, which keeps its own storage while a trailer plays: the shells clear that origin's cookies and storage when the trailer dialog closes.
 - A room keeps only its participants' display names, for its lifetime. In a room, the other participants see the display name and what the room plays; relaying hides every IP address.
 - The backend logs no request data (no tokens, no IP addresses, no display names, no room codes), only its own errors. Cloudflare's aggregated Worker analytics (request counts, errors, CPU time) are the only measures, and are enough to size limits.
-- The About and privacy page states plainly which services the app contacts and what each receives.
 
 ## Performance
 
-- Budgets, checked in `just full` and in CI: the JavaScript loaded for the first screen (compressed), the largest route chunk, and a Lighthouse performance and accessibility run of the home and title pages on a mobile profile. The figures are in `docs/architecture/performance.md`; raising one needs my approval.
-- Routes and heavy modules are loaded on demand: the player, the gamepad loop, the QR code, everything in `together/`, and backup and restore (except the small scheduler that decides an automatic backup is due).
-- A backup is written without blocking the interface: serializing a full library stays within a frame budget measured under the reference throttling (below), or moves off the main thread.
+- Budgets, checked in `just full` and in CI: the JavaScript loaded for the first screen (compressed), the largest route chunk, and a Lighthouse performance and accessibility run of the home and title pages on a mobile profile, against the built app; and for the website, a Lighthouse run of the landing and download pages. The figures are in `docs/architecture/performance.md`; raising one needs my approval.
+- Routes and heavy modules are loaded on demand: the player (and hls.js and telescope), seek thumbnails, the trailer dialog, downloads, the gamepad loop, the QR code, everything in `together/`, and backup and restore (except the small scheduler that decides an automatic backup is due).
+- The player's controls never block playback: drawing them, the seek bar and subtitles stay within a frame budget under the reference throttling (below), and 4K plays without dropped frames where the device decodes it in hardware.
+- Blur and transparency are measured on the reference profile and limited to a few surfaces at a time; reduced visual effects remove them, automatically on a device that drops frames.
+- A backup is written without blocking the interface: serializing a full library stays within a frame budget measured under the reference throttling, or moves off the main thread.
 - The backend stays within the Workers CPU limits of its plan: no heavy work per request, and each route's CPU time is measured in its tests' environment and documented.
 - Animations use `transform` and `opacity` only, respect `prefers-reduced-motion`, and stay smooth on entry-level Android TV devices. With no such device to test on, the reference for every performance decision is Lighthouse's mobile profile (simulated slow CPU and network). A TV hosting a full room must keep playback smooth.
 
@@ -429,7 +515,8 @@ Everything a viewer wants to know, without clutter:
 
 - WCAG 2.2 AA everywhere: every control has an accessible name, images have alt text (decorative ones `alt=""`), headings are in order, colour contrast comes from `horizon-design`'s tokens, nothing depends on hover alone.
 - Every icon-only control has `horizon-design`'s `Tooltip` naming its action through the i18n layer, and the same text is its accessible name.
-- Live changes that matter (an error, saving off, a backup made or failing, a knock, someone joining or leaving a room, a new version) are announced through a live region.
+- Live changes that matter (an error, saving off, a backup made or failing, a knock, someone joining or leaving a room, a new version, the next episode countdown) are announced through a live region.
+- Subtitles stay readable at every style setting: the background option guarantees contrast.
 - The end-to-end suite runs an automated accessibility check (axe) on every page, in light and dark themes.
 
 ## Dependencies
@@ -438,47 +525,53 @@ Everything a viewer wants to know, without clutter:
 - I validate every dependency before it is added: ask me, with why you want it, its pros and cons, its size and what it replaces. `docs/dependencies.md` lists the validated ones and why each was chosen.
 - Validated so far:
   - Framework: TypeScript, Svelte, SvelteKit, `@sveltejs/adapter-static`, Vite, Tailwind 4, `horizon-design`, `unplugin-icons` with the Mingcute icon set.
-  - Android: Capacitor and its App plugin (back button, app links). The backup folder and updates use our own Kotlin plugin, not a third-party one.
-  - App: Valibot (schemas, shared by the app and the backend), Paraglide (i18n) with `@inlang/plugin-message-format` loaded from `node_modules` (never from a CDN), `idb` (IndexedDB), `@bbc/tv-lrud-spatial` (spatial navigation).
+  - Streams: telescope (my library, a git dependency pinned to a commit).
+  - Desktop: Electron, `electron-builder` (packaging) and `electron-updater` (updates).
+  - Playback: `hls.js`.
+  - Android: Capacitor and its App plugin (back button, app links). The stream proxy, picture-in-picture, the backup folder and updates use our own Kotlin plugin, not a third-party one.
+  - App: Valibot (schemas, shared by the app, the desktop shell and the backend), Paraglide (i18n) with `@inlang/plugin-message-format` loaded from `node_modules` (never from a CDN), `idb` (IndexedDB), `@bbc/tv-lrud-spatial` (spatial navigation).
   - Backend and tests: `wrangler`, `@cloudflare/vitest-pool-workers`, Vitest, Playwright, axe-core.
-  - Tooling: ESLint, `typescript-eslint`, `eslint-plugin-svelte`, `@eslint/js`, `globals`, `eslint-config-prettier`, Prettier, `prettier-plugin-svelte`, `prettier-plugin-tailwindcss`, `svelte-check`, `@types/node`, and `@types/wicg-file-system-access` only while TypeScript's DOM types lack `showDirectoryPicker`.
+  - Tooling: ESLint, `typescript-eslint`, `eslint-plugin-svelte`, `@eslint/js`, `globals`, `eslint-config-prettier`, Prettier, `prettier-plugin-svelte`, `prettier-plugin-tailwindcss`, `svelte-check`, `@types/node`.
   - Companions of the framework: `@sveltejs/vite-plugin-svelte`, `@tailwindcss/vite`, `@iconify-json/mingcute`.
   - Tests: `@vitest/browser-playwright` and `vitest-browser-svelte` (component tests in real Chromium), `@axe-core/playwright`, `lighthouse` (performance budgets).
 - Anything else, including a library's companion package (an ESLint plugin, a Paraglide adapter), is asked for first.
 - Libraries that make the code more correct or consistent (formatters, linters, type checkers, `cn` = `clsx` + `tailwind-merge`) are welcome; they are still asked for like any other.
-- `horizon-design` is pinned to an exact version (no `^` or `~`). If the cleaner fix belongs in `horizon-design`, propose the change to the library rather than working around it in the app.
-- Code shared by the app and the backend lives in `packages/room-protocol/`, never copied.
+- `horizon-design` is pinned to an exact version (no `^` or `~`). If the cleaner fix belongs in `horizon-design`, propose the change to the library rather than working around it in the app. The same goes for telescope.
+- Code shared by the app, the desktop shell and the backend lives in `packages/`, never copied.
 - Never patch dependencies (no `pnpm patch`, no vendored copies, no monkey-patching). The one exception: a pnpm `overrides` entry that moves a transitive dependency to a release fixing a security advisory, with a comment naming the advisory and when to remove it.
 - `pnpm audit` runs in `just lint`, in CI and in a daily job. The project has no licence of its own and dependencies' licences aren't checked.
 
 ## Testing
 
-- Cover unit, component, backend and end-to-end levels. Unit tests for every pure module: URL building, schemas and mapping, the TMDB filter, the player message protocol, progress rules, the merge rule, backup names, the backup schedule, rotation, room codes, the room protocol, the clock offset estimator, drift correction and echo suppression, input mapping, the cache.
-- Tests never call the live services. API responses come from fixtures (recorded once from the real API, then checked in and read like code), served through Playwright's request routing. The player is a fake page served from a second local origin that speaks CineSrc's documented `postMessage` protocol and simulates playback, drift and stalls, so origin and source checks, sync and echoes are tested for real, including messages from a wrong origin or window and malformed payloads. Cloudflare's credential API is a local fake.
-- Backups: the backup module works over a small folder interface, with an in-memory implementation in unit tests. Rotation is tested on folders that also hold other devices' backups, other files, look-alike names and subfolders, and must delete exactly the expected files; failures are injected at every step (write, read-back, listing, deletion, lost permission, full disk) and never lose the library or an earlier backup. End to end on Chromium, the browser's origin private file system stands in for the picked folder, through a test-only configuration the production build doesn't contain. The Android plugin has its own instrumented tests, on an emulator with a folder picker and on an Android TV emulator without one: the `Documents` fallback, with and without "All files access", the restore offered after a reinstall, and that no path outside the backup folder is reachable.
-- Android updates: the feed's validation (a URL off our origin, a version code not newer, a malformed feed), the once-a-day check on a fake clock, and an install of a newer build over an older one on an emulator before each release.
+- Cover unit, component, backend and end-to-end levels. Unit tests for every pure module: URL building, schemas and mapping, the unaired and specials filters, anime detection, stream choice and fallback, codec checks, the time display ("ends at", without the credits), skip and next-episode rules, seek preview positions and its cache, double-tap accumulation, the camera and placeholder rule, trailer choice, download naming and segment assembly (PNG unwrapping, AES-128, init segments), the visual effects watch, the screen border, subtitle parsing and timing offset, progress rules, the merge rule, backup names, the backup schedule, rotation, the stream proxy's rules, IPC validation, update feed validation, room codes, the room protocol, the clock offset estimator, drift correction, input mapping, the cache.
+- Tests never call the live services. TMDB responses come from fixtures (recorded once from the real API, then checked in and read like code). Streams come from a fake stream host served locally: HLS playlists with several variants (one HEVC, one HDR), short real video segments, a PNG-wrapped stream, a host that refuses requests without the playback headers, slow and failing providers; telescope's results are faked at the streams module's boundary. Subtitle and skip-time fixtures cover malformed files. Cloudflare's credential API is a local fake.
+- The player is tested in real Chromium: quality choice and no automatic downgrade, provider fallback, seeking, seek previews with the pointer and with arrow keys, double taps, playback speed, skip buttons and automatic skipping, the next-episode countdown and its cancellation, subtitles (listed and loaded from a file) and their style, picture-in-picture, cinema mode, resume, keyboard shortcuts.
+- Downloads are tested against the fake stream host in each shell: a full download of each segment format, pause and resume, a cancelled download leaving nothing behind, a host failing mid-way.
+- The desktop shell: unit tests of the main process's handlers (IPC validation, the stream proxy, the backup folder over a temporary folder, deep links), and end-to-end tests that drive the packaged app with Playwright's Electron support.
+- Backups: the backup module works over a small folder interface, with an in-memory implementation in unit tests. Rotation is tested on folders that also hold other devices' backups, other files, look-alike names and subfolders, and must delete exactly the expected files; failures are injected at every step (write, read-back, listing, deletion, lost permission, full disk) and never lose the library or an earlier backup. The Android plugin has its own instrumented tests, on an emulator with a folder picker and on an Android TV emulator without one: the `Documents` fallback, with and without "All files access", the restore offered after a reinstall, and that no path outside the backup folder is reachable.
+- Updates: feed validation (a URL outside the releases repository, a version not newer, a bad checksum, a malformed feed), the check schedule on a fake clock, the portable Windows swap, and an automatic update of an older build to a newer one on every platform and architecture before each release.
 - Backend tests run in the Workers runtime (`@cloudflare/vitest-pool-workers`) with real local Durable Objects: every route and room rule for what it accepts and what it refuses (a wrong host token, an unadmitted guest signaling, a removed guest rejoining, a full room, oversized and invalid messages, flooding, hibernation and wake-up, the room's end).
-- Watch together end to end: two and three browser contexts, each its own participant (in `local`, connections may use direct candidates, through a test-only configuration the production build doesn't contain), covering create, join by code and by link, admission and refusal, removal, control by everyone and by the host only, episode change, a dropped and restored connection, the host leaving.
-- A separate contract suite, run daily and never on pull requests, calls the live streamx-api and CineSrc embed URLs and checks that the responses still match our schemas, so upstream drift is noticed before users see it.
+- Watch together end to end: two and three app instances, each its own participant (in `local`, connections may use direct candidates, through a test-only configuration the production build doesn't contain), covering create, join by code and by link, admission and refusal, removal, control by everyone and by the host only, episode change, a dropped and restored connection, the host leaving.
+- A separate contract suite, run daily and never on pull requests, calls TMDB and telescope's services and checks that the responses still match our schemas and that each provider still plays, so upstream drift is noticed before users see it.
 - Test expectations are hand-computed, never recomputed by the code under test.
-- No test depends on the machine's load or on real time: fake timers for throttling, debouncing, timeouts, retries, key repeat, the backup schedule, the clock offset, drift, room alarms and TTLs; end-to-end steps wait for the event or state they expect, never a fixed delay. A test that must wait on real I/O (a real WebRTC connection) says why, with a bound set from measurements under load.
-- The Android build is compiled in CI on every change, and a smoke test runs it on a phone emulator and an Android TV emulator before each release.
+- No test depends on the machine's load or on real time: fake timers for throttling, debouncing, timeouts, retries, key repeat, controls hiding, countdowns, the backup schedule, the clock offset, drift, room alarms and TTLs; end-to-end steps wait for the event or state they expect, never a fixed delay. A test that must wait on real I/O (a real WebRTC connection, real video decoding) says why, with a bound set from measurements under load.
+- Every package is built in CI as described in Distribution, and a smoke test runs each one (Windows, macOS, Linux, an Android phone emulator, an Android TV emulator) before each release.
 
 ## Documentation
 
 Everything is documented in detail, so that anyone new can understand any part of the project from the docs alone.
 
-- **Language**: everything is in English (code, comments, docs, commits), and the interface ships in English only. Every interface string goes through the i18n layer, never a literal in a component, so languages can be added; dates, runtimes and numbers are formatted with `Intl` in the user's locale.
-- **README.md** at the root and in `app/`, `backend/` and each package: what it is, how to install, configure, run, test and deploy it, and how its modules fit together. Setting up a new environment (the Cloudflare account, Pages project, Worker, TURN key, dashboard-only settings) is documented step by step.
-- **docs/architecture/**: one page per area (data and the catalog client, the player and its protocol, the library and its formats, backups and restore, the backend, watch together with its rooms, signaling, protocol and sync algorithm, input and focus, the PWA, the Android shell, security and the content security policy, performance budgets), with diagrams (sequence diagrams for knocking, admission, negotiation, sync, and a backup with its rotation), the decisions taken and why. Pages change in the same commit as the code they describe.
-- **The user documentation** explains backups in plain words: what a backup holds, picking a folder, using a synced folder to move the library between devices, restoring.
+- **Language**: everything is in English (code, comments, docs, commits), and the app's interface ships in English only; the website ships in English and French. Every interface string goes through the i18n layer, never a literal in a component, so languages can be added; dates, runtimes and numbers are formatted with `Intl` in the user's locale.
+- **README.md** at the root and in `app/`, `desktop/`, `website/`, `backend/` and each package: what it is, how to install, configure, run, test and deploy it, and how its modules fit together. Setting up a new environment (the Cloudflare account, Pages project, Worker, TURN key, dashboard-only settings, the releases repository and its token, signing keys) is documented step by step.
+- **docs/architecture/**: one page per area (the catalog client and TMDB, streams and the stream proxy, the player, subtitles, the library and its formats, backups and restore, the backend, watch together with its rooms, signaling, protocol and sync algorithm, input and focus, the desktop shell, the Android shell, distribution and updates, the website, security and the content security policy, performance budgets), with diagrams (sequence diagrams for a stream lookup, knocking, admission, negotiation, sync, an update, and a backup with its rotation), the decisions taken and why. Pages change in the same commit as the code they describe.
+- **The user documentation** explains in plain words installing on each platform, updates, downloads, backups (what a backup holds, picking a folder, using a synced folder to move the library between devices, restoring), and watch together.
 - **Every exported item**, and every non-obvious private one, has a TSDoc comment: what it does, its parameters and result, its failures, its invariants, and an example where it helps.
 
 ## Code style (all languages)
 
 - Keep the code as simple as possible: the least code and the fewest concepts that do the job well. No speculative generality, no abstraction before there are two real uses, no options nobody asked for.
-- Short functions, early returns, descriptive names, one vocabulary from code to interface to docs: a *title* is a movie or a series; the *library* is the watch progress, the watchlist and the settings; a *backup* is one file of the library in the *backup folder*, and *restore* brings one back; the *backend* is our Worker; a *room* has a *host*, *guests* and *participants*, and a guest *knocks* before being *admitted*.
-- No cryptic or made-up abbreviation in a name we choose (files, directories, types, functions, variables, props, CSS custom properties, i18n keys, message types, error codes, recipes). Standard ones every developer reads at once are fine: `id`, `url`, `uri`, `api`, `ui`, `db`, `config`, `env`, `args`, `params`, `min`, `max`, `info`, `docs`, `i18n`, `html`, `css`, `json`, `tv`, `tmdb`, `imdb`, the protocol names (WebRTC, ICE, SDP, STUN, TURN, DTLS), and unit symbols (`ms`, `px`, `KiB`). These are always spelled out: `error` (not `err`), `event` (not `e` or `evt`, except a one-line arrow function's argument), `context` (not `ctx`), `request` and `response` (not `req`, `res`), `message` (not `msg`), `button` (not `btn`), `index` (not `idx`, `i` only as a short loop counter), `element` (not `el`), `previous` (not `prev`), `current` (not `curr`), `number` or `count` (not `num`), `position` (not `pos`), `parameter` (not `param`), `configuration` (not `cfg`), `connection` (not `conn` or `pc`), `directory` or `folder` (not `dir`), `temporary` (not `tmp`), `Durable Object` (not `DO`), Storage Access Framework (not `SAF`). Names imposed by code we don't own (DOM, WebRTC, Workers and Android APIs, a library's API, the services' fields) stay as they are.
+- Short functions, early returns, descriptive names, one vocabulary from code to interface to docs: a *title* is a movie or a series; a *provider* is one of telescope's stream sources and a *stream* what it serves; the *library* is the watch progress, the watchlist and the settings; a *backup* is one file of the library in the *backup folder*, and *restore* brings one back; the *backend* is our Worker; the *shell* is Electron or the Android app around the app; a *room* has a *host*, *guests* and *participants*, and a guest *knocks* before being *admitted*.
+- No cryptic or made-up abbreviation in a name we choose (files, directories, types, functions, variables, props, CSS custom properties, i18n keys, message types, error codes, recipes). Standard ones every developer reads at once are fine: `id`, `url`, `uri`, `api`, `ui`, `db`, `config`, `env`, `args`, `params`, `min`, `max`, `info`, `docs`, `i18n`, `html`, `css`, `json`, `tv`, `tmdb`, `imdb`, `ipc`, `hls`, the protocol names (WebRTC, ICE, SDP, STUN, TURN, DTLS), and unit symbols (`ms`, `px`, `KiB`). These are always spelled out: `error` (not `err`), `event` (not `e` or `evt`, except a one-line arrow function's argument), `context` (not `ctx`), `request` and `response` (not `req`, `res`), `message` (not `msg`), `button` (not `btn`), `index` (not `idx`, `i` only as a short loop counter), `element` (not `el`), `previous` (not `prev`), `current` (not `curr`), `number` or `count` (not `num`), `position` (not `pos`), `parameter` (not `param`), `configuration` (not `cfg`), `connection` (not `conn` or `pc`), `directory` or `folder` (not `dir`), `temporary` (not `tmp`), `subtitles` (not `subs`), `picture-in-picture` (not `pip`, except the platform APIs' own names), `Durable Object` (not `DO`), Storage Access Framework (not `SAF`). Names imposed by code we don't own (DOM, WebRTC, Electron, Workers and Android APIs, a library's API, the services' fields) stay as they are.
 - Small files with one purpose each, grouped by responsibility, never by kind.
 - Every source file (TypeScript, Svelte, CSS, scripts, Kotlin in the Android project) starts with a header saying what the file is for, what it owns and how it fits into the project: a top `/** … @module */` comment in TypeScript, `<!-- @component … -->` in Svelte, a file comment in Kotlin. Generated files and formats without comments (JSON, lockfiles) are exempt.
 - Comments inside code explain *why* (a hidden constraint, an invariant, an upstream bug link), never *what* the next line does.
@@ -494,10 +587,10 @@ Everything is documented in detail, so that anyone new can understand any part o
 - No `enum` and no `namespace`: closed sets are unions of string literals; values with variants are discriminated unions.
 - Every `switch` over a union is exhaustive, ending in a `default` that assigns the value to `never` (`switch-exhaustiveness-check` in lint). No catch-all branch that hides a new variant.
 - Expected failures are returned as values; exceptions are for bugs. Never throw a string or a plain object; `catch` narrows its `unknown` before use. One failure semantics per operation: best-effort (skip and report each failing item, as rotation does) or fail-fast (stop at the first error, as writing a backup does), never a mix.
-- No floating promises: every promise is awaited, returned, or explicitly handed to an error handler (`no-floating-promises`, `no-misused-promises`). Every async operation that can outlive its screen takes an `AbortSignal`; every listener, timer, socket, file handle and peer connection has a matching cleanup that always runs.
+- No floating promises: every promise is awaited, returned, or explicitly handed to an error handler (`no-floating-promises`, `no-misused-promises`). Every async operation that can outlive its screen takes an `AbortSignal`; every listener, timer, socket, file handle, media source and peer connection has a matching cleanup that always runs.
 - `readonly` and `ReadonlyArray` for data that isn't mutated; domain types are immutable.
-- Branded types for semantically distinct primitives (`ImdbId`, `TmdbId`, `RoomCode`, `ParticipantId`, `DeviceId`, `Seconds`), created only by their validating function.
-- `undefined` for absence, not `null` (except where a DOM, WebRTC or Workers API imposes `null`); no sentinel values (`-1`, `""`).
+- Branded types for semantically distinct primitives (`TmdbId`, `RoomCode`, `ParticipantId`, `DeviceId`, `Seconds`), created only by their validating function.
+- `undefined` for absence, not `null` (except where a DOM, WebRTC, Electron or Workers API imposes `null`); no sentinel values (`-1`, `""`).
 - Named exports only; no default exports outside the places a framework requires them (the Worker's entry point, SvelteKit's files). Imports at the top of the file; dynamic `import()` only for on-demand loading.
 - `const` by default; no `var`; `===` always.
 - Every suppression carries a reason: `// eslint-disable-next-line <rule> -- <reason>` (never file-wide, never without a rule name) and `// @ts-expect-error <reason>`, never `@ts-ignore`. Unused suppressions fail lint.
@@ -517,15 +610,15 @@ Svelte 5 in runes mode everywhere. Training data is full of Svelte 4, so check e
 - Runes only: `$state`, `$derived`, `$effect`, `$props`, `$bindable`. No `export let`, `$:`, `$$props` or `$$restProps`. Runes are compiler keywords; never import them.
 - Use `$state` only for values that must be reactive. Use `$state.raw` for large objects that are replaced rather than mutated, such as API results.
 - Compute values from state with `$derived` (`$derived.by` for multi-statement logic), never with `$effect`. Props are values that change: anything computed from a prop is `$derived`.
-- `$effect` is a last resort and never sets state. Use event handlers for user interaction, `{@attach}` to sync with the DOM (the player iframe, focus management, the gamepad loop), `createSubscriber` for external sources (the room socket, peer connection state), and `$inspect` for debugging. An effect that subscribes or allocates returns a cleanup function.
+- `$effect` is a last resort and never sets state. Use event handlers for user interaction, `{@attach}` to sync with the DOM (the `<video>` element and hls.js, focus management, the gamepad loop), `createSubscriber` for external sources (the room socket, peer connection state), and `$inspect` for debugging. An effect that subscribes or allocates returns a cleanup function.
 - Shared reactive state is a class with `$state` fields in a `.svelte.ts` module, provided through context (`createContext`), not a store and not module-level state.
 
 ### Templates and components
 
-- Event attributes (`onclick={...}`), not `on:click`. Components take callback props, not `createEventDispatcher`. Use `<svelte:window>` and `<svelte:document>` for global listeners (keys, messages, visibility), not `onMount` or `$effect`.
+- Event attributes (`onclick={...}`), not `on:click`. Components take callback props, not `createEventDispatcher`. Use `<svelte:window>` and `<svelte:document>` for global listeners (keys, visibility), not `onMount` or `$effect`.
 - Snippets and `{@render}`, not `<slot>`, `$$slots` or `<svelte:fragment>`.
 - `{@attach}`, not `use:` actions. Pass arrays or objects to `class` instead of `class:` directives. Render dynamic components directly instead of `<svelte:component>`.
-- Every `{#each}` is keyed by the item's identity (an `ImdbId`, an episode's season and number, a participant id, a backup's file name), never by index, except for fixed-length placeholders (loading skeletons), where the index is the key.
+- Every `{#each}` is keyed by the item's identity (a `TmdbId`, an episode's season and number, a participant id, a backup's file name), never by index, except for fixed-length placeholders (loading skeletons), where the index is the key.
 - `{#key}` unmounts everything inside it: use it only to replay a transition or reset a component's state (the player when the title changes).
 - Pass values to CSS with `style:--name={value}`. Style child components through CSS custom properties; `:global` only as a last resort.
 - Never use `{@html}` (see Security).
@@ -533,7 +626,7 @@ Svelte 5 in runes mode everywhere. Training data is full of Svelte 4, so check e
 ### Styling and design
 
 - Every interface element comes from `horizon-design` first. When it has nothing that fits, propose a maintained library restyled to its tokens, and build a component ourselves only when nothing fits.
-- Style with Tailwind utilities and `horizon-design` tokens. No colour is hardcoded: no colour literal (hex, `rgb()`, `hsl()`, `oklch()`, a named colour) in CSS, a `style` attribute, an SVG attribute or a Tailwind arbitrary value, and no class of Tailwind's default palette. `transparent`, `currentColor` and the CSS-wide keywords are allowed. A colour needed outside CSS (the manifest, the `theme-color` meta tag, the player's `color` parameter, the Android splash screen) takes its value from the token data `horizon-design` exports, for each theme. Artwork and posters carry their own colours.
+- Style with Tailwind utilities and `horizon-design` tokens. No colour is hardcoded: no colour literal (hex, `rgb()`, `hsl()`, `oklch()`, a named colour) in CSS, a `style` attribute, an SVG attribute or a Tailwind arbitrary value, and no class of Tailwind's default palette. `transparent`, `currentColor` and the CSS-wide keywords are allowed. A colour needed outside CSS (the Electron window's background, the Android splash screen, the website's `theme-color`) takes its value from the token data `horizon-design` exports, for each theme. Artwork and posters carry their own colours.
 - Light and dark themes follow the system, with an override in settings.
 - Icons come from the Mingcute set through `unplugin-icons` (`import Icon from '~icons/mingcute/…'`); no other icon source and no inline `<svg>` markup. Any other graphic is an asset file referenced by its path.
 - Focus rings show on `:focus-visible` (Tailwind's `focus-visible:`), never on `:focus`.
@@ -547,36 +640,41 @@ Svelte 5 in runes mode everywhere. Training data is full of Svelte 4, so check e
 
 ## Roadmap
 
-Milestones, in order. Each is one branch, reviewed at its level (Workflow, step 3) before it is merged. A checkpoint after M4 and another after M8: one more reviewer audits everything merged since the previous checkpoint, handled as at level 2.
+Milestones, in order. Each is one branch, reviewed at its level (Workflow, step 3) before it is merged. A checkpoint after M5 and another after M10: one more reviewer audits everything merged since the previous checkpoint, handled as at level 2.
+
+M1 (**Foundation**: workspace, justfile, linters and type checks, CI, the SvelteKit app with `horizon-design`, i18n, themes, the content security policy and its test, the Pages deploy) is merged. M2 turns its web deploy into the website and the shells.
 
 | Id | Milestone | Review level |
 |---|---|---|
-| M1 | **Foundation**: pnpm workspace, justfile, linters and type checks, CI, SvelteKit single-page app with `horizon-design`, i18n, themes, content security policy and its test, Cloudflare Pages deploys per environment | 2 |
-| M2 | **Catalog and pages**: the streamx-api client (schemas, cache, retries, the TMDB filter), home, search, title and person pages, settings, about | 2 |
-| M3 | **Input and focus**: actions from keyboard, remote and controller, spatial navigation, on-screen keyboard text entry, TV layout and safe area | 2 |
-| M4 | **Player and library**: the CineSrc player and its protocol, the remote overlay, watch progress, watchlist, continue watching, the merge rule | 1 |
-| M5 | **PWA**: manifest, service worker, offline state, update flow | 2 |
-| M6 | **Android**: the native shell, TV launcher and banner, back button, app links, release signing and the key's safekeeping, the download page, the update feed and in-app updates, phone and TV smoke tests | 1 |
-| M7 | **Backups**: the backup format, the backup folder on the web (File System Access API, permissions) and on Android (our plugin: Storage Access Framework, the `Documents` fallback and "All files access" on TVs without a picker), the download and open-file fallback, "Back up now", automatic backups, rotation, restore with merge or replace, the restore offered after a reinstall, status and errors | 1 |
-| M8 | **Watch together**: the backend (routing, CORS, errors, limits), room creation, the Room Durable Object (host token, knocks, admission, signaling relay, rejoin, limits, alarms), TURN credentials and the kill switch, relay-only connections, the data channel protocol, clock offset, drift correction, echoes, same source, the multi-context end-to-end suite | 1 |
-| M9 | **Release hardening**: performance budgets under the reference throttling, the accessibility audit, the privacy page, device testing of every feature on phone, tablet, TV and desktop, the release process | 2 |
+| M2 | **Shells and website**: the Electron shell (secure window, app protocol, stream proxy, typed bridge, single instance, deep links, window state), the Android shell (Capacitor, TV launcher and banner, stream proxy, back button, app links), the website in English and French (landing, download and invite pages, assetlinks) on Pages, unsigned packages of every target and architecture built in CI, the content security policy for the shells | 1 |
+| M3 | **Catalog and pages**: the TMDB client (schemas, cache, retries, the unaired, specials and anime rules), home, browse, search, title, season and person pages, hover previews, trailers, settings, visual effects, about | 2 |
+| M4 | **Input and focus**: actions from keyboard, remote and controller, spatial navigation, on-screen keyboard text entry, TV layout, the screen border and its first-start setup | 2 |
+| M5 | **Player**: telescope integration (with its changes), provider choice and fallback, the camera rule, hls.js playback, quality, audio tracks, controls, seek previews, double tap, playback speed, time display, skip, next episode, cinema mode, picture-in-picture, subtitles (listed and from a file) and their settings, the remote and controller controls | 1 |
+| M6 | **Library**: watch progress, resume, watchlist, continue watching, history, watched marks, the merge rule | 1 |
+| M7 | **Downloads**: native downloads in both shells, the Downloads page, pause, resume, cancel | 1 |
+| M8 | **Backups**: the backup format, the backup folder on desktop and on Android (our plugin: Storage Access Framework, the `Documents` fallback and "All files access" on TVs without a picker), "Back up now", automatic backups, rotation, restore with merge or replace, the restore offered after a reinstall, status and errors | 1 |
+| M9 | **Releases and updates**: the releases repository, the release recipe, signing (Android release key, self-signed Windows and macOS certificates), automatic updates on every platform, the Android feed and in-app install, the download page with real builds, install guides | 1 |
+| M10 | **Watch together**: the backend (routing, CORS, errors, limits), room creation, the Room Durable Object (host token, knocks, admission, signaling relay, rejoin, limits, alarms), TURN credentials and the kill switch, relay-only connections, the data channel protocol, clock offset, drift correction, the host's provider and speed, invite links, the multi-instance end-to-end suite | 1 |
+| M11 | **Release hardening**: performance budgets under the reference throttling, the accessibility audit, device testing of every feature on Windows, macOS, Linux, phone, tablet and TV, the release process | 2 |
+
+Milestones may be built in parallel on their own branches (by several agents); they are still reviewed and merged one at a time, in order.
 
 ## Decisions waiting on me
 
 Add each new open decision here, and ask me about it before the milestone that needs it.
 
-- **"Where to watch" country default** (M2): the region of the device's locale, with a fallback country to settle.
-- **TURN key** (M8): who creates it and how it reaches the Worker secrets.
-- **Rate limiting binding** (M8): to be checked on the free plan before M8.
+- **TURN key** (M10): created by the deploy recipe through the API token, or by me in the dashboard.
+- **Rate limiting binding** (M10): to be checked on the free plan before M10.
+- **Downloads** (M7): telescope's investigation says whether every provider's streams can be written to a playable file; a provider that can't is reported to me before M7.
 
-Settled, for reference (each is described where it applies): the name `stargazing.tv` and the domain `stargazing.tv`; Cloudflare's free plan only; one `production` environment, deployed by CI on every merge to `main`; streamx-api's public instance; Android distributed only as a sideloaded APK from the website; on TVs without a folder picker, backups in `Documents/stargazing.tv/` with "All files access" asked only there; the validated dependencies listed under Dependencies; the interface in English only; Chromium 111 and Android 8 as the minimums; the QR code from `horizon-design`; no project licence and no licence check; the performance budget figures in `docs/architecture/performance.md`; Lighthouse's mobile profile as the performance reference.
+Settled, for reference (each is described where it applies): the name `stargazing.tv` and the domain `stargazing.tv`; Cloudflare's free plan only; one `production` environment, the website and backend deployed by CI on every merge to `main`, builds published by releases; TMDB called from the app with its public key; telescope for streams, subtitles and skip times; our own player; desktop through Electron and Android through Capacitor, no web app, all distributed as GitHub Releases of the public repository `rayan-mazouz/stargazing.tv-releases` (CI publishes to it with a token limited to it), never a store; on TVs without a folder picker, backups in `Documents/stargazing.tv/` with "All files access" asked only there; the validated dependencies listed under Dependencies; the interface in English only; Chromium 111 and Android 8.0 as the minimums; the QR code from `horizon-design`; no project licence and no licence check; the performance budget figures in `docs/architecture/performance.md`; Lighthouse's mobile profile as the performance reference; no privacy page; no "where to watch" section; trailers from YouTube's embedded player; the website in English and French; self-signed desktop certificates; x64 and arm64 desktop builds and one Android APK for every processor; automatic updates everywhere; camera recordings treated as not aired.
 
 Settled about how we work:
 
 - The GitHub repository `rayan-mazouz/stargazing.tv` is private. Each milestone is one pull request, merged once CI passes.
-- The Cloudflare API token is entered by me in a private prompt and piped straight into the GitHub secret `CLOUDFLARE_API_TOKEN` (the account id is the repository variable `CLOUDFLARE_ACCOUNT_ID`); no agent sees or stores it.
-- Changes wanted in `horizon-design` are opened as detailed issues on `play-horizon/horizon-design` (never pull requests); I implement them and say when a release has them.
-- New settings default to: autoplay next episode on, skip intros off, quality automatic.
+- I give the Cloudflare API token to the agent, which stores it straight into the GitHub secret `CLOUDFLARE_API_TOKEN` with `gh secret set` (the account id is the repository variable `CLOUDFLARE_ACCOUNT_ID`), without printing it or writing it to a file.
+- Changes wanted in `horizon-design` are opened as detailed issues on `play-horizon/horizon-design` (never pull requests); I implement them and say when a release has them. Changes wanted in telescope (`rayan-mazouz/telescope`) may be made there directly by the agent.
+- New settings default to: autoplay next episode on, skip intros automatically off, skip outros off, show specials on, seek step 10 s, subtitles off, quality always the best playable, visual effects automatic, screen border 0, install updates automatically on.
 - The logo, app icons, favicon and Android TV banner are designed in the repository, as finished artwork.
 - The Android signing key lives in two places: the GitHub secret CI signs releases with, and a copy of the keystore file I keep on my desktop.
 
@@ -584,12 +682,13 @@ Settled about how we work:
 
 - [ ] `just lint`, `just check` and `just test` pass before every commit, and `just full` before a milestone is merged
 - [ ] The review of the change's level (Workflow, step 3) run to its end, unless it is a small documentation-only edit
-- [ ] Works with touch, mouse, keyboard only, D-pad only and a controller; focus is always visible and never lost; Back always works
+- [ ] Works with touch, mouse, keyboard only, D-pad only and a controller (D-pad and controller from M4 on, which builds them); focus is always visible and never lost; Back always works
 - [ ] Docs updated; every new file has a header; every new or changed exported item, and every non-obvious private one, has a TSDoc comment
 - [ ] No leftovers: replaced code removed, nothing left unused, no mentions of earlier versions
 - [ ] Everything from outside validated at the boundary; no `any`, no `as` (except `as const`), no `!`
-- [ ] No title without a TMDB id reaches the interface
-- [ ] Player messages checked for origin and source, commands posted to the exact origin; sandbox and permissions unchanged
+- [ ] Nothing unaired reaches the interface; specials follow the setting
+- [ ] The stream proxy forwards only what it allows; the player never lowers quality on its own; subtitles rendered as text
+- [ ] Electron: isolation, sandbox and navigation rules unchanged; every IPC message validated
 - [ ] Backups: atomic writes checked by reading back; rotation deletes only this device's backup files; restore validates everything before changing anything
 - [ ] Room connections relay-only; socket and data channel messages validated, sized and rate-limited; rooms store nothing about what is watched
 - [ ] No new external service, no new origin in the content security policy, no telemetry; no secret in the repository, a log or an output
