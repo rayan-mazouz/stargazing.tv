@@ -62,15 +62,19 @@ export function withoutSetCookie(
 }
 
 /**
- * Keeps `session` from storing the cookies responses set: it drops `Set-Cookie` from every
- * response. Electron keeps one `onHeadersReceived` listener per session, and this is the page's
- * session's only one.
+ * Keeps `session` from storing the cookies responses set: it drops `Set-Cookie` from every network
+ * response. The app's own `app://` responses set none, and are left out so the stream proxy's
+ * segments don't each wait on the main process. Electron keeps one `onHeadersReceived` listener
+ * per session, and this is the page's session's only one.
  */
 export function refuseResponseCookies(session: Session): void {
-	session.webRequest.onHeadersReceived((details, callback) => {
-		const headers = details.responseHeaders;
-		callback(headers === undefined ? {} : { responseHeaders: withoutSetCookie(headers) });
-	});
+	session.webRequest.onHeadersReceived(
+		{ urls: ['https://*/*', 'http://*/*'] },
+		(details, callback) => {
+			const headers = details.responseHeaders;
+			callback(headers === undefined ? {} : { responseHeaders: withoutSetCookie(headers) });
+		}
+	);
 }
 
 /** Sends the website's origin as the referrer of every request of `session` to the player. */
