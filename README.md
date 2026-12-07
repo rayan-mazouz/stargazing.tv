@@ -80,7 +80,9 @@ steps done by hand.
    - Account › Workers Scripts › Edit: the backend Worker, its Durable Objects and its secrets.
    - Zone › DNS › Edit and Zone › Workers Routes › Edit, for the zone `stargazing.tv` only: the
      website's and the backend's DNS records and routes.
-   - Account › Realtime › Edit, if the account offers it: the watch-together TURN key.
+   - Account › Realtime › Edit (the row described as covering "Realtime SFU, TURN, and
+     RealtimeKit", not the older "Cloudflare Realtime"): the deploy creates the watch-together TURN
+     key with it.
 
    Account resources: the account. Zone resources: the zone `stargazing.tv` only. No IP
    filtering, since CI runners change addresses. The Workers and Realtime permissions are only
