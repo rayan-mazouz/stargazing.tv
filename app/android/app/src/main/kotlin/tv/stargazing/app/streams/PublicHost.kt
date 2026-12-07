@@ -1,9 +1,9 @@
 /*
- * The host rule the stream proxy applies to every URL it accepts (the stream, each redirect, the
- * Origin and Referer it forwards): a public domain name, never an IP address, a single-label
- * name such as `localhost`, or anything under `.localhost`. It keeps the proxy from being turned
- * against the device itself or the local network by a literal address (see "Streams" in
- * AGENTS.md and docs/architecture/android.md).
+ * The URL rules the stream proxy applies to every URL it accepts (the stream, each redirect, the
+ * Origin and Referer it forwards): `https:`, written with URL characters only, on a public domain
+ * name, never an IP address, a single-label name such as `localhost`, or anything under
+ * `.localhost`. They keep the proxy from being turned against the device itself or the local
+ * network by a literal address (see "Streams" in AGENTS.md and docs/architecture/android.md).
  */
 package tv.stargazing.app.streams
 
@@ -13,19 +13,36 @@ import java.net.URISyntaxException
 /** The longest URL the proxy accepts, in characters; far above any real playlist or segment URL. */
 const val MAX_URL_LENGTH = 8_192
 
+/**
+ * The characters a URL may hold: RFC 3986's, without `#` (no fragment) or brackets (no IPv6
+ * literal), each `%` starting an escape. Spaces, line breaks and non-ASCII characters are refused,
+ * so a URL is always safe to send as a request line or a header value.
+ */
+private val URL_CHARACTERS = Regex("(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[0-9A-Fa-f]{2})*")
+
+/** How a URL the proxy accepts starts, in any case: an `https:` URL with an authority. */
+private const val URL_PREFIX = "https://"
+
+/** A URL's authority: a host and an optional port, without credentials. */
+private val AUTHORITY = Regex("([^:]*)(?::([0-9]{1,5}))?")
+
+private const val MAX_PORT = 65_535
 private const val MAX_HOST_LENGTH = 253
 private val LABEL = Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 /**
- * A label a URL parser reads as part of an IPv4 address (decimal, octal or hexadecimal digits).
- * A host whose last label looks like this is an address, whatever its other labels (the WHATWG
- * URL standard's rule, which Chromium follows).
+ * The last label of a domain name, which starts with a letter: a host whose last label is numeric
+ * is an IPv4 address in some notation (`127.1`, `0x7f.1`), and `java.net.URI` reads no host at
+ * all when it starts with a digit.
  */
-private val NUMERIC_LABEL = Regex("(?:0x[0-9a-f]*|[0-9]+)")
+private val LAST_LABEL = Regex("[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
+
+/** Last labels that name the device itself. */
+private val LOCAL_NAMES = setOf("localhost")
 
 /**
  * Whether [host] is a public domain name: at least two dotted labels of letters, digits and
- * hyphens (an optional final dot allowed), the last not numeric, not `localhost` or under it.
+ * hyphens (an optional final dot allowed), the last starting with a letter and not `localhost`.
  * IPv4 and IPv6 literals, single-label names and non-ASCII hosts are refused.
  */
 fun isPublicDomainName(host: String): Boolean {
@@ -33,28 +50,24 @@ fun isPublicDomainName(host: String): Boolean {
     if (name.isEmpty() || name.length > MAX_HOST_LENGTH) return false
     val labels = name.split('.')
     if (labels.size < 2 || !labels.all(LABEL::matches)) return false
-    if (NUMERIC_LABEL.matches(labels.last())) return false
-    return labels.last() != "localhost"
+    return LAST_LABEL.matches(labels.last()) && labels.last() !in LOCAL_NAMES
 }
 
 /**
- * Parses [value] as an absolute `https:` URL on a public domain name, without credentials or a
- * fragment, or returns `null`. Characters a URL can't hold (spaces, line breaks) make it invalid,
- * so a parsed URL is always safe to send as a request line or a header value.
+ * Parses [value] as an absolute `https:` URL on a public domain name, with an optional port, without
+ * credentials or a fragment, written with URL characters only, or returns `null`. The rules read
+ * the URL as written: `java.net.URI` alone would accept non-ASCII characters and any port.
  */
 fun parsePublicHttpsUrl(value: String): URI? {
-    if (value.length > MAX_URL_LENGTH) return null
-    val url =
-        try {
-            URI(value)
-        } catch (error: URISyntaxException) {
-            return null
-        }
-    val host = url.host ?: return null
-    return when {
-        !url.scheme.equals("https", ignoreCase = true) -> null
-        url.rawUserInfo != null || url.rawFragment != null -> null
-        !isPublicDomainName(host) -> null
-        else -> url
+    if (value.length > MAX_URL_LENGTH || !URL_CHARACTERS.matches(value)) return null
+    if (!value.startsWith(URL_PREFIX, ignoreCase = true)) return null
+    val authority = value.substring(URL_PREFIX.length).takeWhile { it != '/' && it != '?' }
+    val (host, port) = AUTHORITY.matchEntire(authority)?.destructured ?: return null
+    if (port.isNotEmpty() && port.toInt() !in 1..MAX_PORT) return null
+    if (!isPublicDomainName(host)) return null
+    return try {
+        URI(value).takeIf { it.host != null }
+    } catch (error: URISyntaxException) {
+        null
     }
 }

@@ -33,6 +33,8 @@ class PublicHostTest {
                 "0x7f.1",
                 "example.0x1",
                 "example.123",
+                "example.1a",
+                "cdn.example.com..",
                 "[::1]",
                 "::1",
                 "-bad.example.com",
@@ -63,6 +65,13 @@ class PublicHostTest {
     }
 
     @Test
+    fun acceptsUppercaseSchemesAndHostsAndEveryPort() {
+        assertEquals("CDN.Example.COM", parsePublicHttpsUrl("HTTPS://CDN.Example.COM/a.m3u8")?.host)
+        assertEquals(1, parsePublicHttpsUrl("https://cdn.example.com:1/a.m3u8")?.port)
+        assertEquals(65_535, parsePublicHttpsUrl("https://cdn.example.com:65535/a.m3u8")?.port)
+    }
+
+    @Test
     fun refusesOtherUrls() {
         val refused =
             listOf(
@@ -75,6 +84,16 @@ class PublicHostTest {
                 "https://user:secret@cdn.example.com/a.m3u8",
                 "https://cdn.example.com@127.0.0.1/a.m3u8",
                 "https://cdn.example.com/a.m3u8#fragment",
+                "https://@cdn.example.com/a.m3u8",
+                "https://cdn.example.com:0/a.m3u8",
+                "https://cdn.example.com:65536/a.m3u8",
+                "https://cdn.example.com:99999/a.m3u8",
+                "https://cdn.example.com:/a.m3u8",
+                "https://example.1a/a.m3u8",
+                "https://cdn.example.com/ü.m3u8",
+                "https://cdn.example.com/a|b.m3u8",
+                "https://cdn.example.com/a.m3u8?x=[1]",
+                "https://cdn.example.com/a%ZZ.m3u8",
                 "https://cdn.example.com/a b.m3u8",
                 "https://cdn.example.com/a.m3u8\r\nX-Injected: 1",
                 "//cdn.example.com/a.m3u8",

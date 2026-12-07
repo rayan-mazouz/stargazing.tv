@@ -104,10 +104,11 @@ host's status + Content-Type, Content-Length, Content-Range, Accept-Ranges, body
 
 - `GET` only. The query holds `url` alone, once, encoded with `encodeURIComponent`; any other
   parameter is refused.
-- `url` is an absolute `https:` URL, without credentials or a fragment, on a _public domain
-  name_: at least two labels of letters, digits and hyphens, the last not numeric (so no IPv4
-  address in any notation), not `localhost` or under it, no IPv6 literal. A URL can't hold spaces
-  or line breaks, so it can't inject a header.
+- `url` is an absolute `https:` URL, at most 8 KiB, written with URL characters only (no space,
+  line break, non-ASCII character or broken escape, so it can't inject a header), without
+  credentials or a fragment, on a _public domain name_: at least two labels of letters, digits
+  and inner hyphens, the last starting with a letter (so no IPv4 address in any notation), not
+  `localhost` or under it, no IPv6 literal; with an optional port from 1 to 65535.
 - The only headers sent are telescope's playback headers (`streams/PlaybackHeaders.kt`, a copy
   that the app's unit test `android-playback-headers.test.ts` keeps equal to telescope's, and
   `PlaybackHeadersTest` checks against the URL rules) and `Range`, if the page sent a single byte
