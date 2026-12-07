@@ -59,7 +59,7 @@ describe('webSocketOrigin', () => {
 });
 
 describe('ROUTE_ANNOUNCER_STYLE_HASH', () => {
-	it('is the SHA-256 of the style attribute of SvelteKit 3.5.0 route announcer', async () => {
+	it('is the SHA-256 of the style attribute of SvelteKit 3.4.1 route announcer', async () => {
 		const style =
 			'position: absolute; left: 0; top: 0; clip: rect(0 0 0 0); clip-path: inset(50%); overflow: hidden; white-space: nowrap; width: 1px; height: 1px';
 		const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(style));
