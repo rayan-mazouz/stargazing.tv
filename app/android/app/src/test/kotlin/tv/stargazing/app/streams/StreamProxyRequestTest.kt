@@ -44,6 +44,11 @@ class StreamProxyRequestTest {
     }
 
     @Test
+    fun forwardsARangeWithoutItsSurroundingWhitespace() {
+        assertEquals("bytes=0-9", accepted("url=$stream", mapOf("Range" to " bytes=0-9\t")).headers["Range"])
+    }
+
+    @Test
     fun refusesOtherMethods() {
         for (method in listOf("POST", "HEAD", "PUT", "DELETE", "OPTIONS", "get")) {
             assertEquals(method, StreamProxyRequest.Refused(405), parseStreamProxyRequest(method, "url=$stream", emptyMap()))

@@ -45,7 +45,8 @@ fun parseStreamProxyRequest(
     val parameters = parseQuery(rawQuery) ?: return badRequest
     val url = parameters["url"]?.let(::parsePublicHttpsUrl) ?: return badRequest
     val headers = LinkedHashMap(PLAYBACK_HEADERS)
-    headerValue(requestHeaders, "Range")?.let {
+    // A field value's surrounding whitespace isn't part of it (RFC 9110, 5.5).
+    headerValue(requestHeaders, "Range")?.trim(' ', '\t')?.let {
         headers["Range"] = it.takeIf(::isSingleByteRange) ?: return badRequest
     }
     return StreamProxyRequest.Accepted(url, headers)
