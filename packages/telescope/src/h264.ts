@@ -1,7 +1,7 @@
 /**
  * H.264 sequence parameter sets (ITU-T H.264, 7.3.2.1.1 and Annex E): the profile, constraint
  * flags and level that make a codec string, the picture size after cropping, the frame rate
- * and the transfer function.
+ * (when the stream declares a fixed one) and the transfer function.
  *
  * @module
  */
@@ -23,6 +23,12 @@ const HDR_TRANSFERS = new Set([16, 18]);
 
 /** Frame rates are rounded to this many decimals (23.976). */
 const FRAME_RATE_DECIMALS = 3;
+
+/**
+ * Highest frame rate believed: a higher one is a timing clock rather than the video's rate
+ * (an encoder's 1/1000 time base gives 1000), which `mediaCapabilities.decodingInfo` refuses.
+ */
+const MAX_FRAME_RATE = 240;
 
 /**
  * Reads a sequence parameter set NAL unit (its one-byte header included, emulation prevention
@@ -160,10 +166,13 @@ function readVideoUsability(reader: BitReader): {
 	if (reader.flag()) {
 		const unitsInTick = reader.bits(32);
 		const timeScale = reader.bits(32);
-		// A frame lasts two ticks (E.2.1).
-		if (unitsInTick > 0 && timeScale > 0) {
+		// Without fixed_frame_rate_flag, the timing is only a clock and frames may come at any pace
+		// (E.2.1); with it, a frame lasts two ticks.
+		const fixedFrameRate = reader.flag();
+		const rate = timeScale / (2 * unitsInTick);
+		if (fixedFrameRate && unitsInTick > 0 && rate > 0 && rate <= MAX_FRAME_RATE) {
 			const factor = 10 ** FRAME_RATE_DECIMALS;
-			frameRate = Math.round((timeScale / (2 * unitsInTick)) * factor) / factor;
+			frameRate = Math.round(rate * factor) / factor;
 		}
 	}
 	return { frameRate, hdr: transfer !== undefined && HDR_TRANSFERS.has(transfer) };

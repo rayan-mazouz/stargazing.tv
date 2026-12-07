@@ -221,7 +221,7 @@ describe('stream lookup', () => {
 				bandwidth: undefined,
 				codecs: 'avc1.4d4028,mp4a.40.2',
 				hdr: false,
-				frameRate: 23.976,
+				frameRate: undefined,
 				audioGroup: undefined
 			}
 		]);

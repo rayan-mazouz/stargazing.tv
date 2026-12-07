@@ -18,7 +18,7 @@ export interface VideoFormat {
 	readonly width: number;
 	/** Picture height in pixels, after cropping. */
 	readonly height: number;
-	/** Frames per second, when the stream carries its timing. */
+	/** Frames per second, when the stream declares a fixed rate (at most 240). */
 	readonly frameRate: number | undefined;
 	/** True for a PQ or HLG transfer function (HDR). */
 	readonly hdr: boolean;

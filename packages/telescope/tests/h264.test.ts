@@ -13,6 +13,14 @@ import { parseSequenceParameterSet } from '../src/h264.ts';
 const NEBULA_INCEPTION = '674d4032965280510113f2e022000007d200017701c00000225500000302255137797050';
 const NEBULA_SQUID_GAME = '67640028ac2b200f0044fcb808800001f480005dc07000000fbc500000a7d8c5de5c14';
 const POLARIS_TOP_GUN = '674d4028e4280f0040fcf80b50101014000003000400000301e03c60c658';
+/**
+ * Made with FFmpeg's libx264 from its `testsrc2` source at 64×48: variable frame rate
+ * (`-fps_mode vfr -enc_time_base 1/1000`, a 1/2000 clock without fixed_frame_rate_flag), and a
+ * constant 300 and 25 frames per second (`-x264-params force-cfr=1`, with the flag).
+ */
+const VARIABLE_FRAME_RATE = '6742c00ada11ec044000000300400001f403c489a8';
+const FIXED_300_FRAMES = '6742c00cda11ec0440000003004000009623c50aa8';
+const FIXED_25_FRAMES = '6742c00ada11ec0440000003004000000ca3c489a8';
 const LIGHT_INCEPTION =
 	'67640028ac2ca501e0089f97016a020202800001f480005dc07000000f424000005f5e11779447c70a4580';
 
@@ -35,10 +43,25 @@ describe('parseSequenceParameterSet', () => {
 		});
 	});
 
-	it("reads Polaris's 60 frames per second and 1012 rows", () => {
+	it("reads Polaris's 1012 rows, without a frame rate since its timing isn't fixed", () => {
 		expect(parseSequenceParameterSet(bytes(POLARIS_TOP_GUN))).toStrictEqual({
 			ok: true,
-			value: { codec: 'avc1.4d4028', width: 1920, height: 1012, frameRate: 60, hdr: false }
+			value: { codec: 'avc1.4d4028', width: 1920, height: 1012, frameRate: undefined, hdr: false }
+		});
+	});
+
+	it('reads a frame rate only when it is fixed, and at most 240', () => {
+		expect(parseSequenceParameterSet(bytes(FIXED_25_FRAMES))).toStrictEqual({
+			ok: true,
+			value: { codec: 'avc1.42c00a', width: 64, height: 48, frameRate: 25, hdr: false }
+		});
+		expect(parseSequenceParameterSet(bytes(VARIABLE_FRAME_RATE))).toStrictEqual({
+			ok: true,
+			value: { codec: 'avc1.42c00a', width: 64, height: 48, frameRate: undefined, hdr: false }
+		});
+		expect(parseSequenceParameterSet(bytes(FIXED_300_FRAMES))).toStrictEqual({
+			ok: true,
+			value: { codec: 'avc1.42c00c', width: 64, height: 48, frameRate: undefined, hdr: false }
 		});
 	});
 

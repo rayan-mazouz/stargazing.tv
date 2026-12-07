@@ -23,7 +23,7 @@ function failureOf(result: Result<unknown>): string {
 	return result.error.message;
 }
 
-/** Polaris's Top Gun: Maverick parameter set (60 frames per second, 1920×1012). */
+/** Polaris's Top Gun: Maverick parameter set (1920×1012, a timing without a fixed frame rate). */
 const TOP_GUN_SPS = [
 	0x67, 0x4d, 0x40, 0x28, 0xe4, 0x28, 0x0f, 0x00, 0x40, 0xfc, 0xf8, 0x0b, 0x50, 0x10, 0x10, 0x14,
 	0x00, 0x00, 0x03, 0x00, 0x04, 0x00, 0x00, 0x03, 0x01, 0xe0, 0x3c, 0x60, 0xc6, 0x58
@@ -97,14 +97,26 @@ describe('parseTransportStreamHead', () => {
 		expect(parseTransportStreamHead(unwrappedHead('polaris-segment-head.bin'))).toStrictEqual({
 			ok: true,
 			value: {
-				video: { codec: 'avc1.4d4028', width: 1920, height: 1080, frameRate: 23.976, hdr: false },
+				video: {
+					codec: 'avc1.4d4028',
+					width: 1920,
+					height: 1080,
+					frameRate: undefined,
+					hdr: false
+				},
 				audio: { codec: 'mp4a.40.2', channels: 2 }
 			}
 		});
 		expect(parseTransportStreamHead(unwrappedHead('polaris-top-gun-head.bin'))).toStrictEqual({
 			ok: true,
 			value: {
-				video: { codec: 'avc1.4d4028', width: 1920, height: 1012, frameRate: 60, hdr: false },
+				video: {
+					codec: 'avc1.4d4028',
+					width: 1920,
+					height: 1012,
+					frameRate: undefined,
+					hdr: false
+				},
 				audio: { codec: 'mp4a.40.2', channels: 2 }
 			}
 		});
@@ -115,7 +127,13 @@ describe('parseTransportStreamHead', () => {
 		expect(parseTransportStreamHead(head)).toStrictEqual({
 			ok: true,
 			value: {
-				video: { codec: 'avc1.4d4028', width: 1920, height: 1012, frameRate: 60, hdr: false },
+				video: {
+					codec: 'avc1.4d4028',
+					width: 1920,
+					height: 1012,
+					frameRate: undefined,
+					hdr: false
+				},
 				audio: undefined
 			}
 		});
