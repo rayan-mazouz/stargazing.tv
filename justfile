@@ -29,6 +29,7 @@ check: generate
     pnpm exec tsc --project desktop/tests/tsconfig.json
     pnpm exec tsc --project packages/bridge/tsconfig.json
     pnpm exec tsc --project packages/room-protocol/tsconfig.json
+    pnpm exec tsc --project packages/stream-proxy/tsconfig.json
     pnpm exec tsc --project packages/telescope/tsconfig.json
     pnpm exec tsc --project tsconfig.json
 

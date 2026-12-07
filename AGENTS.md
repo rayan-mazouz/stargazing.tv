@@ -172,6 +172,7 @@ backend/                the Cloudflare Worker
 packages/room-protocol/ room codes and the room socket's message schemas, shared by the app and the backend
 packages/telescope/     streams, subtitles and skip times by TMDB id, its bundled `crush.wasm`, and the live provider check
 packages/bridge/        the IPC contract between the app and the desktop shell (channel names and their schemas), shared by both
+packages/stream-proxy/  the stream proxy's rules and conformance cases, as data: the desktop shell reads them, Android's tests hold its Kotlin to them
 scripts/                repository scripts: convention checks, deploys, releases
 docs/                   architecture pages, dependency list, user documentation
 ```

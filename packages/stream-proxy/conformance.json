@@ -1,0 +1,2457 @@
+[
+	{
+		"name": "GET is forwarded with the playback headers and Accept-Encoding",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/vnd.apple.mpegurl",
+					"Content-Length": "7"
+				},
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"],
+			"passed": {
+				"Content-Type": "application/vnd.apple.mpegurl",
+				"Content-Length": "7"
+			},
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "POST is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"expect": {
+			"status": 405
+		}
+	},
+	{
+		"name": "PUT is refused",
+		"request": {
+			"method": "PUT",
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"expect": {
+			"status": 405
+		}
+	},
+	{
+		"name": "DELETE is refused",
+		"request": {
+			"method": "DELETE",
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"expect": {
+			"status": 405
+		}
+	},
+	{
+		"name": "HEAD is refused",
+		"request": {
+			"method": "HEAD",
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"expect": {
+			"status": 405
+		}
+	},
+	{
+		"name": "OPTIONS is refused",
+		"request": {
+			"method": "OPTIONS",
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"expect": {
+			"status": 405
+		}
+	},
+	{
+		"name": "PATCH is refused",
+		"request": {
+			"method": "PATCH",
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"expect": {
+			"status": 405
+		}
+	},
+	{
+		"name": "no query is refused",
+		"request": {},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "an empty query is refused",
+		"request": {
+			"query": ""
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "an empty url parameter is refused",
+		"request": {
+			"query": "url="
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a url parameter without a value is refused",
+		"request": {
+			"query": "url"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "another parameter alone is refused",
+		"request": {
+			"query": "origin=https%3A%2F%2Fcinejoy.pk"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a url beside another parameter is refused",
+		"request": {
+			"query": "url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8&cookie=a%3Db"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a referer parameter is refused",
+		"request": {
+			"query": "url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8&referer=https%3A%2F%2Fcinejoy.pk%2F"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a repeated url parameter is refused",
+		"request": {
+			"query": "url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8&url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "empty pairs around the url parameter are skipped",
+		"request": {
+			"query": "&url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8&&"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"],
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "an escaped parameter name is read",
+		"request": {
+			"query": "%75rl=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"],
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "an unescaped URL is read as it is",
+		"request": {
+			"query": "url=https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"],
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "a plus in the query is a space, which a URL never holds",
+		"request": {
+			"query": "url=https%3A%2F%2Fcdn.example.com%2Fa+b.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a query that is not UTF-8 is refused",
+		"request": {
+			"query": "url=https%3A%2F%2Fcdn.example.com%2F%E0%A4%A"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a URL with a port and an escaped query is forwarded",
+		"request": {
+			"url": "https://cdn.example.com:8443/hls/a.ts?token=a%2Fb&x=1"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "x"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com:8443/hls/a.ts?token=a%2Fb&x=1"],
+			"body": "x"
+		}
+	},
+	{
+		"name": "the lowest port is accepted",
+		"request": {
+			"url": "https://cdn.example.com:1/a.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "x"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com:1/a.ts"],
+			"body": "x"
+		}
+	},
+	{
+		"name": "the highest port is accepted",
+		"request": {
+			"url": "https://cdn.example.com:65535/a.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "x"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com:65535/a.ts"],
+			"body": "x"
+		}
+	},
+	{
+		"name": "a host with a final dot is forwarded as written",
+		"request": {
+			"url": "https://cdn.example.com./a.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "x"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com./a.ts"],
+			"body": "x"
+		}
+	},
+	{
+		"name": "an uppercase scheme and host are accepted",
+		"request": {
+			"url": "HTTPS://CDN.EXAMPLE.COM/a.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "x"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/a.ts"],
+			"body": "x"
+		}
+	},
+	{
+		"name": "an internationalized host written in ASCII is accepted",
+		"request": {
+			"url": "https://xn--bcher-kva.example/a.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "x"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://xn--bcher-kva.example/a.ts"],
+			"body": "x"
+		}
+	},
+	{
+		"name": "a host with digits and inner hyphens is accepted",
+		"request": {
+			"url": "https://edge-01.cdn-2.example.net/a.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "x"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://edge-01.cdn-2.example.net/a.ts"],
+			"body": "x"
+		}
+	},
+	{
+		"name": "a URL holding every character allowed is accepted",
+		"request": {
+			"url": "https://cdn.example.com/a;b,c=d@e:f/(1)!*~_.ts?x=$&y=+&z=/?"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "x"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/a;b,c=d@e:f/(1)!*~_.ts?x=$&y=+&z=/?"],
+			"body": "x"
+		}
+	},
+	{
+		"name": "refuses a URL: plain HTTP",
+		"request": {
+			"url": "http://cdn.example.com/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: another scheme",
+		"request": {
+			"url": "ftp://cdn.example.com/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a file",
+		"request": {
+			"url": "file:///etc/passwd"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a data URL",
+		"request": {
+			"url": "data:text/plain,x"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: an IPv4 address",
+		"request": {
+			"url": "https://127.0.0.1/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a private IPv4 address",
+		"request": {
+			"url": "https://10.0.0.1/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: an IPv4 address with a final dot",
+		"request": {
+			"url": "https://192.168.1.1./a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: an IPv4 address in hexadecimal",
+		"request": {
+			"url": "https://0x7f.0.0.1/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: an IPv4 address as one decimal number",
+		"request": {
+			"url": "https://2130706433/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: an IPv4 address in octal",
+		"request": {
+			"url": "https://017700000001/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a shortened IPv4 address",
+		"request": {
+			"url": "https://127.1/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: an IPv6 address",
+		"request": {
+			"url": "https://[::1]/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: an IPv4-mapped IPv6 address",
+		"request": {
+			"url": "https://[::ffff:127.0.0.1]/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: an IPv6 address with a port",
+		"request": {
+			"url": "https://[::1]:443/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: localhost",
+		"request": {
+			"url": "https://localhost/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: localhost with a final dot",
+		"request": {
+			"url": "https://localhost./a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: localhost in uppercase",
+		"request": {
+			"url": "https://LOCALHOST/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a name under localhost",
+		"request": {
+			"url": "https://stream.localhost/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a single-label host",
+		"request": {
+			"url": "https://intranet/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a numeric last label",
+		"request": {
+			"url": "https://example.123/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a last label starting with a digit",
+		"request": {
+			"url": "https://example.1a/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a hexadecimal last label",
+		"request": {
+			"url": "https://example.0x1/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: an underscore in the host",
+		"request": {
+			"url": "https://under_score.example.com/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: an empty label",
+		"request": {
+			"url": "https://cdn..example.com/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: two final dots",
+		"request": {
+			"url": "https://cdn.example.com../a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a label starting with a hyphen",
+		"request": {
+			"url": "https://-cdn.example.com/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a label ending with a hyphen",
+		"request": {
+			"url": "https://cdn-.example.com/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a label longer than 63 characters",
+		"request": {
+			"url": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a host longer than 253 characters",
+		"request": {
+			"url": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: an internationalized host written in Unicode",
+		"request": {
+			"url": "https://bücher.example/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: an escaped host",
+		"request": {
+			"url": "https://cdn%2Eexample.com/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: credentials",
+		"request": {
+			"url": "https://user:secret@cdn.example.com/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a user name",
+		"request": {
+			"url": "https://user@cdn.example.com/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: empty credentials",
+		"request": {
+			"url": "https://@cdn.example.com/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a public name hiding an address",
+		"request": {
+			"url": "https://cdn.example.com@127.0.0.1/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: port 0",
+		"request": {
+			"url": "https://cdn.example.com:0/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a port above 65535",
+		"request": {
+			"url": "https://cdn.example.com:65536/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a port of six digits",
+		"request": {
+			"url": "https://cdn.example.com:100000/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: an empty port",
+		"request": {
+			"url": "https://cdn.example.com:/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a port that is not a number",
+		"request": {
+			"url": "https://cdn.example.com:8a/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a fragment",
+		"request": {
+			"url": "https://cdn.example.com/a.ts#t=10"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: an empty fragment",
+		"request": {
+			"url": "https://cdn.example.com/a.ts#"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a space",
+		"request": {
+			"url": "https://cdn.example.com/a b.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a line break that would inject a header",
+		"request": {
+			"url": "https://cdn.example.com/a.ts\r\nX-Injected: 1"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a tab",
+		"request": {
+			"url": "https://cdn.example.com/a\t.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a vertical bar",
+		"request": {
+			"url": "https://cdn.example.com/a|b.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: braces",
+		"request": {
+			"url": "https://cdn.example.com/a.ts?x={1}"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: brackets outside the host",
+		"request": {
+			"url": "https://cdn.example.com/a.ts?x=[1]"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a quotation mark",
+		"request": {
+			"url": "https://cdn.example.com/a\".ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: angle brackets",
+		"request": {
+			"url": "https://cdn.example.com/<a>.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a backslash",
+		"request": {
+			"url": "https://cdn.example.com\\@127.0.0.1/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a caret",
+		"request": {
+			"url": "https://cdn.example.com/a^b.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a grave accent",
+		"request": {
+			"url": "https://cdn.example.com/a`b.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a broken escape",
+		"request": {
+			"url": "https://cdn.example.com/a%ZZ.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a truncated escape",
+		"request": {
+			"url": "https://cdn.example.com/a.ts%2"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a path that is not ASCII",
+		"request": {
+			"url": "https://cdn.example.com/ü.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: no authority",
+		"request": {
+			"url": "https:cdn.example.com/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: one slash",
+		"request": {
+			"url": "https:/cdn.example.com/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: an empty host",
+		"request": {
+			"url": "https:///cdn.example.com/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a reference without a scheme",
+		"request": {
+			"url": "//cdn.example.com/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: a path alone",
+		"request": {
+			"url": "/a.ts"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a URL: text that is not a URL",
+		"request": {
+			"url": "not a url"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "the range bytes=0-9 is forwarded",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes=0-9"
+			}
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 206,
+				"headers": {
+					"Content-Length": "10",
+					"Content-Range": "bytes 0-9/100"
+				},
+				"body": "0123456789"
+			}
+		],
+		"expect": {
+			"status": 206,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"range": "bytes=0-9",
+			"passed": {
+				"Content-Length": "10",
+				"Content-Range": "bytes 0-9/100"
+			},
+			"body": "0123456789"
+		}
+	},
+	{
+		"name": "the range bytes=90- is forwarded",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes=90-"
+			}
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 206,
+				"headers": {
+					"Content-Length": "10",
+					"Content-Range": "bytes 90-99/100"
+				},
+				"body": "0123456789"
+			}
+		],
+		"expect": {
+			"status": 206,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"range": "bytes=90-",
+			"passed": {
+				"Content-Length": "10",
+				"Content-Range": "bytes 90-99/100"
+			},
+			"body": "0123456789"
+		}
+	},
+	{
+		"name": "the range bytes=-10 is forwarded",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes=-10"
+			}
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 206,
+				"headers": {
+					"Content-Length": "10",
+					"Content-Range": "bytes 90-99/100"
+				},
+				"body": "0123456789"
+			}
+		],
+		"expect": {
+			"status": 206,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"range": "bytes=-10",
+			"passed": {
+				"Content-Length": "10",
+				"Content-Range": "bytes 90-99/100"
+			},
+			"body": "0123456789"
+		}
+	},
+	{
+		"name": "the range bytes=7-7 is forwarded",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes=7-7"
+			}
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 206,
+				"headers": {
+					"Content-Length": "1",
+					"Content-Range": "bytes 7-7/100"
+				},
+				"body": "7"
+			}
+		],
+		"expect": {
+			"status": 206,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"range": "bytes=7-7",
+			"passed": {
+				"Content-Length": "1",
+				"Content-Range": "bytes 7-7/100"
+			},
+			"body": "7"
+		}
+	},
+	{
+		"name": "a range of 15 digits is forwarded",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes=999999999999999-"
+			}
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 206,
+				"body": "x"
+			}
+		],
+		"expect": {
+			"status": 206,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"range": "bytes=999999999999999-",
+			"body": "x"
+		}
+	},
+	{
+		"name": "a range header named in lowercase is forwarded",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"range": "bytes=0-0"
+			}
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 206,
+				"body": "0"
+			}
+		],
+		"expect": {
+			"status": 206,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"range": "bytes=0-0",
+			"body": "0"
+		}
+	},
+	{
+		"name": "a range is forwarded without its surrounding whitespace",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": " \tbytes=0-0 "
+			}
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 206,
+				"body": "0"
+			}
+		],
+		"expect": {
+			"status": 206,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"range": "bytes=0-0",
+			"body": "0"
+		}
+	},
+	{
+		"name": "refuses a range reversed: bytes=10-5",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes=10-5"
+			}
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a range without bounds: bytes=-",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes=-"
+			}
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a range empty: bytes=",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes="
+			}
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a range of two ranges: bytes=0-1,5-9",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes=0-1,5-9"
+			}
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a range in another unit: items=0-1",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "items=0-1"
+			}
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a range with an uppercase unit: Bytes=0-1",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "Bytes=0-1"
+			}
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a range not numeric: bytes=a-b",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes=a-b"
+			}
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a range with two hyphens: bytes=--1",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes=--1"
+			}
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a range of 16 digits: bytes=1000000000000000-",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes=1000000000000000-"
+			}
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a range ending at 16 digits: bytes=0-1000000000000000",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes=0-1000000000000000"
+			}
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "refuses a range with spaces inside: bytes = 0-1",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes = 0-1"
+			}
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "the page's other headers are never sent",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Cookie": "session=1",
+				"Authorization": "Bearer x",
+				"Origin": "https://localhost",
+				"Referer": "https://localhost/",
+				"X-Requested-With": "tv.stargazing.app",
+				"X-Custom": "1"
+			}
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "x"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"body": "x"
+		}
+	},
+	{
+		"name": "only the allowed response headers are passed back, Content-Type normalized",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes=0-9"
+			}
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 206,
+				"headers": {
+					"Content-Type": "Video/MP2T; Charset=\"binary\"; x=1",
+					"Content-Length": "10",
+					"Content-Range": "bytes 0-9/100",
+					"Accept-Ranges": "bytes",
+					"Set-Cookie": "tracking=1",
+					"Access-Control-Allow-Origin": "*",
+					"Cache-Control": "max-age=60",
+					"Content-Security-Policy": "default-src *",
+					"Location": "https://elsewhere.example/",
+					"X-Custom": "1"
+				},
+				"body": "0123456789"
+			}
+		],
+		"expect": {
+			"status": 206,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"range": "bytes=0-9",
+			"passed": {
+				"Content-Type": "video/mp2t; charset=binary",
+				"Content-Length": "10",
+				"Content-Range": "bytes 0-9/100",
+				"Accept-Ranges": "bytes"
+			},
+			"body": "0123456789"
+		}
+	},
+	{
+		"name": "invalid response header values are dropped",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"headers": {
+					"Content-Type": "not a type",
+					"Content-Length": "-1",
+					"Content-Range": "items 1-2/3",
+					"Accept-Ranges": "pages"
+				},
+				"body": "x"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"body": "x"
+		}
+	},
+	{
+		"name": "an unknown Content-Range length and Accept-Ranges none are passed back",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes=0-0"
+			}
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 206,
+				"headers": {
+					"Content-Range": "bytes 0-0/*",
+					"Accept-Ranges": "none"
+				},
+				"body": "0"
+			}
+		],
+		"expect": {
+			"status": 206,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"range": "bytes=0-0",
+			"passed": {
+				"Content-Range": "bytes 0-0/*",
+				"Accept-Ranges": "none"
+			},
+			"body": "0"
+		}
+	},
+	{
+		"name": "an invalid charset is dropped, the media type kept",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"headers": {
+					"Content-Type": "text/plain; charset=a b"
+				},
+				"body": "x"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"passed": {
+				"Content-Type": "text/plain"
+			},
+			"body": "x"
+		}
+	},
+	{
+		"name": "the host error 404 is passed back with its body",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 404,
+				"body": "gone"
+			}
+		],
+		"expect": {
+			"status": 404,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"body": "gone"
+		}
+	},
+	{
+		"name": "the host error 403 is passed back with its body",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 403,
+				"body": "denied"
+			}
+		],
+		"expect": {
+			"status": 403,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"body": "denied"
+		}
+	},
+	{
+		"name": "the host error 410 is passed back with its body",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 410
+			}
+		],
+		"expect": {
+			"status": 410,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"body": ""
+		}
+	},
+	{
+		"name": "the host error 429 is passed back with its body",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 429
+			}
+		],
+		"expect": {
+			"status": 429,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"body": ""
+		}
+	},
+	{
+		"name": "the host error 500 is passed back with its body",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 500,
+				"body": "oops"
+			}
+		],
+		"expect": {
+			"status": 500,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"body": "oops"
+		}
+	},
+	{
+		"name": "the host error 503 is passed back with its body",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 503
+			}
+		],
+		"expect": {
+			"status": 503,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"body": ""
+		}
+	},
+	{
+		"name": "a 204 is passed back without a body",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 204
+			}
+		],
+		"expect": {
+			"status": 204,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"body": ""
+		}
+	},
+	{
+		"name": "a 300 is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 300,
+				"headers": {
+					"Location": "https://edge.example.net/a.ts"
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"]
+		}
+	},
+	{
+		"name": "a 304 is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 304,
+				"headers": {
+					"Location": "https://edge.example.net/a.ts"
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"]
+		}
+	},
+	{
+		"name": "a 305 is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 305,
+				"headers": {
+					"Location": "https://edge.example.net/a.ts"
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"]
+		}
+	},
+	{
+		"name": "the whole file in answer to a range is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes=10-19"
+			}
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "012345678901234567890123456789"
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"range": "bytes=10-19"
+		}
+	},
+	{
+		"name": "the whole file in answer to an open range is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts",
+			"headers": {
+				"Range": "bytes=0-"
+			}
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "0123456789"
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"range": "bytes=0-"
+		}
+	},
+	{
+		"name": "a compressed body is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"headers": {
+					"Content-Encoding": "gzip"
+				},
+				"body": "x"
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"]
+		}
+	},
+	{
+		"name": "a body encoded as identity is passed back",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"headers": {
+					"Content-Encoding": "Identity"
+				},
+				"body": "x"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"],
+			"body": "x"
+		}
+	},
+	{
+		"name": "an unreachable host is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts"
+		},
+		"hosts": [
+			{
+				"kind": "unreachable"
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"]
+		}
+	},
+	{
+		"name": "a host that never answers is a gateway timeout",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts"
+		},
+		"hosts": [
+			{
+				"kind": "silent"
+			}
+		],
+		"expect": {
+			"status": 504,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"]
+		}
+	},
+	{
+		"name": "a body that stops arriving fails",
+		"request": {
+			"url": "https://cdn.example.com/hls/segment-1.ts"
+		},
+		"hosts": [
+			{
+				"kind": "stalledBody",
+				"status": 200,
+				"headers": {
+					"Content-Length": "100"
+				},
+				"body": "0123456789"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/segment-1.ts"],
+			"passed": {
+				"Content-Length": "100"
+			},
+			"bodyFails": true
+		}
+	},
+	{
+		"name": "a 301 is followed, with the same headers",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8",
+			"headers": {
+				"Range": "bytes=0-6"
+			}
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 301,
+				"headers": {
+					"Location": "https://edge.example.net/moved/master.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 206,
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 206,
+			"asked": [
+				"https://cdn.example.com/hls/master.m3u8",
+				"https://edge.example.net/moved/master.m3u8"
+			],
+			"range": "bytes=0-6",
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "a 302 is followed, with the same headers",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8",
+			"headers": {
+				"Range": "bytes=0-6"
+			}
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://edge.example.net/moved/master.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 206,
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 206,
+			"asked": [
+				"https://cdn.example.com/hls/master.m3u8",
+				"https://edge.example.net/moved/master.m3u8"
+			],
+			"range": "bytes=0-6",
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "a 303 is followed, with the same headers",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8",
+			"headers": {
+				"Range": "bytes=0-6"
+			}
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 303,
+				"headers": {
+					"Location": "https://edge.example.net/moved/master.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 206,
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 206,
+			"asked": [
+				"https://cdn.example.com/hls/master.m3u8",
+				"https://edge.example.net/moved/master.m3u8"
+			],
+			"range": "bytes=0-6",
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "a 307 is followed, with the same headers",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8",
+			"headers": {
+				"Range": "bytes=0-6"
+			}
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 307,
+				"headers": {
+					"Location": "https://edge.example.net/moved/master.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 206,
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 206,
+			"asked": [
+				"https://cdn.example.com/hls/master.m3u8",
+				"https://edge.example.net/moved/master.m3u8"
+			],
+			"range": "bytes=0-6",
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "a 308 is followed, with the same headers",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8",
+			"headers": {
+				"Range": "bytes=0-6"
+			}
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 308,
+				"headers": {
+					"Location": "https://edge.example.net/moved/master.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 206,
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 206,
+			"asked": [
+				"https://cdn.example.com/hls/master.m3u8",
+				"https://edge.example.net/moved/master.m3u8"
+			],
+			"range": "bytes=0-6",
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "a redirect to a relative path with a dot segment is resolved against the file it came from",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "../moved/a.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/master.m3u8", "https://cdn.example.com/moved/a.m3u8"],
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "a redirect to a relative path is resolved against the file it came from",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "next.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/master.m3u8", "https://cdn.example.com/hls/next.m3u8"],
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "a redirect to an absolute path is resolved against the file it came from",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "/root.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/master.m3u8", "https://cdn.example.com/root.m3u8"],
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "a redirect to a reference without a scheme is resolved against the file it came from",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "//edge.example.net/a.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/master.m3u8", "https://edge.example.net/a.m3u8"],
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "a redirect to a query alone is resolved against the file it came from",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "?token=2"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": [
+				"https://cdn.example.com/hls/master.m3u8",
+				"https://cdn.example.com/hls/master.m3u8?token=2"
+			],
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "a redirect to an uppercase scheme and host is resolved against the file it came from",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "HTTPS://EDGE.EXAMPLE.NET/a.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/master.m3u8", "https://edge.example.net/a.m3u8"],
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "five redirects are followed",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://cdn.example.com/hop-1.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://cdn.example.com/hop-2.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://cdn.example.com/hop-3.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://cdn.example.com/hop-4.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://cdn.example.com/hop-5.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": [
+				"https://cdn.example.com/hls/master.m3u8",
+				"https://cdn.example.com/hop-1.m3u8",
+				"https://cdn.example.com/hop-2.m3u8",
+				"https://cdn.example.com/hop-3.m3u8",
+				"https://cdn.example.com/hop-4.m3u8",
+				"https://cdn.example.com/hop-5.m3u8"
+			],
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "a sixth redirect is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://cdn.example.com/hop-1.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://cdn.example.com/hop-2.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://cdn.example.com/hop-3.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://cdn.example.com/hop-4.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://cdn.example.com/hop-5.m3u8"
+				}
+			},
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://cdn.example.com/hop-6.m3u8"
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": [
+				"https://cdn.example.com/hls/master.m3u8",
+				"https://cdn.example.com/hop-1.m3u8",
+				"https://cdn.example.com/hop-2.m3u8",
+				"https://cdn.example.com/hop-3.m3u8",
+				"https://cdn.example.com/hop-4.m3u8",
+				"https://cdn.example.com/hop-5.m3u8"
+			]
+		}
+	},
+	{
+		"name": "a redirect to plain HTTP is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "http://cdn.example.com/a.m3u8"
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"]
+		}
+	},
+	{
+		"name": "a redirect to an IP address is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://192.168.1.1/a.m3u8"
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"]
+		}
+	},
+	{
+		"name": "a redirect to an IPv6 address is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://[::1]/a.m3u8"
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"]
+		}
+	},
+	{
+		"name": "a redirect to localhost is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://localhost/a.m3u8"
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"]
+		}
+	},
+	{
+		"name": "a redirect to a file is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "file:///etc/passwd"
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"]
+		}
+	},
+	{
+		"name": "a redirect to a scheme without an authority is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https:a.m3u8"
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"]
+		}
+	},
+	{
+		"name": "a redirect to nowhere is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": ""
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"]
+		}
+	},
+	{
+		"name": "a redirect to a URL with a space is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "/a b.m3u8"
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"]
+		}
+	},
+	{
+		"name": "a redirect to a URL that is not ASCII is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "/ü.m3u8"
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"]
+		}
+	},
+	{
+		"name": "a redirect to a URL with a vertical bar is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "/a|b.m3u8"
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"]
+		}
+	},
+	{
+		"name": "a redirect to an invalid port is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "//edge.example.net:70000/a.m3u8"
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"]
+		}
+	},
+	{
+		"name": "a redirect to credentials is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://user:secret@edge.example.net/a.m3u8"
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"]
+		}
+	},
+	{
+		"name": "a redirect to a fragment is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "/a.m3u8#x"
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"]
+		}
+	},
+	{
+		"name": "a redirect without a Location is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"]
+		}
+	},
+	{
+		"name": "an unreachable redirect target is a bad gateway",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://edge.example.net/moved/master.m3u8"
+				}
+			},
+			{
+				"kind": "unreachable"
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": [
+				"https://cdn.example.com/hls/master.m3u8",
+				"https://edge.example.net/moved/master.m3u8"
+			]
+		}
+	},
+	{
+		"name": "a redirect target that never answers is a gateway timeout",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://edge.example.net/moved/master.m3u8"
+				}
+			},
+			{
+				"kind": "silent"
+			}
+		],
+		"expect": {
+			"status": 504,
+			"asked": [
+				"https://cdn.example.com/hls/master.m3u8",
+				"https://edge.example.net/moved/master.m3u8"
+			]
+		}
+	}
+]
