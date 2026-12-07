@@ -61,6 +61,19 @@ describe('parseInitSegment', () => {
 		});
 	});
 
+	it("reads QuickTime's init segments: the media's handler, esds in wave, a zero terminator", () => {
+		// FFmpeg's `-f mov` output, and a copy whose video sample entry ends with a 32-bit zero.
+		for (const name of ['ffmpeg-quicktime-init.mp4', 'ffmpeg-quicktime-terminated-init.mp4']) {
+			expect(parseInitSegment(fixtureBytes(name))).toStrictEqual({
+				ok: true,
+				value: {
+					video: { codec: 'avc1.42c00a', width: 64, height: 48, frameRate: 25, hdr: false },
+					audio: { codec: 'mp4a.40.2', channels: 2 }
+				}
+			});
+		}
+	});
+
 	it('refuses cut, malformed and foreign data', () => {
 		const init = fixtureBytes('nebula-init.mp4');
 		expect(failureOf(parseInitSegment(init.subarray(0, 700)))).toBe(

@@ -1,6 +1,7 @@
 /**
- * fMP4 init segments (ISO/IEC 14496-12 and 14496-15): the sample entries of each track, read for
- * their codec configuration (`avcC` for H.264 video, `esds` for AAC audio).
+ * fMP4 init segments (ISO/IEC 14496-12 and 14496-15, and QuickTime's variant of them): the sample
+ * entries of each track, read for their codec configuration (`avcC` for H.264 video, `esds` for
+ * AAC audio).
  *
  * @module
  */
@@ -9,8 +10,8 @@ import { parseSequenceParameterSet } from './h264.ts';
 import type { AudioFormat, MediaFormat, VideoFormat } from './media-format.ts';
 import { failure, success, type Result } from './result.ts';
 
-/** Boxes on the way from a track (`trak`) to its sample descriptions. */
-const SAMPLE_DESCRIPTIONS_PATH = ['mdia', 'minf', 'stbl', 'stsd'] as const;
+/** Boxes on the way from a track's media (`mdia`) to its sample descriptions. */
+const SAMPLE_DESCRIPTIONS_PATH = ['minf', 'stbl', 'stsd'] as const;
 /** Handler types of video and audio tracks; other tracks (subtitles, metadata) are skipped. */
 const VIDEO_HANDLER = 'vide';
 const AUDIO_HANDLER = 'soun';
@@ -23,6 +24,10 @@ const VISUAL_SAMPLE_ENTRY_FIELDS = 78;
 const AUDIO_SAMPLE_ENTRY_FIELDS = 28;
 /** Bytes QuickTime sound sample descriptions add after the 28, by their version. */
 const AUDIO_SAMPLE_ENTRY_EXTENSIONS: readonly number[] = [0, 16, 36];
+/** QuickTime's box of a sound description's decompression parameters, which may hold `esds`. */
+const QUICKTIME_DECOMPRESSION_PARAMETERS = 'wave';
+/** The zero that may end QuickTime's lists of boxes inside a sample entry. */
+const QUICKTIME_TERMINATOR_LENGTH = 4;
 
 /** One box: its type and content. */
 interface Box {
@@ -72,17 +77,19 @@ export function parseInitSegment(bytes: Uint8Array): Result<MediaFormat> {
  * `trak` box.
  */
 function readTrack(track: Uint8Array): Result<{ readonly handler: string; readonly entry: Box }> {
-	let handler: string | undefined;
-	let content = track;
+	const media = findBox(track, 'mdia');
+	if (!media.ok) return media;
+	const mediaBoxes = readBoxes(media.value);
+	if (!mediaBoxes.ok) return mediaBoxes;
+	// The media's own hdlr: QuickTime puts a data handler's hdlr (`url `) inside minf too.
+	// hdlr: version and flags, pre_defined, then the handler type (4 bytes each).
+	const handlerBox = mediaBoxes.value.find((box) => box.type === 'hdlr');
+	const handler = handlerBox === undefined ? undefined : readType(handlerBox.content, 8);
+	let content = media.value;
 	for (const type of SAMPLE_DESCRIPTIONS_PATH) {
-		const boxes = readBoxes(content);
-		if (!boxes.ok) return boxes;
-		const box = boxes.value.find((candidate) => candidate.type === type);
-		if (box === undefined) return failure('invalidResponse', `MP4: track has no ${type} box`);
-		// hdlr: version and flags, pre_defined, then the handler type (4 bytes each).
-		const handlerBox = boxes.value.find((candidate) => candidate.type === 'hdlr');
-		if (handlerBox !== undefined) handler = readType(handlerBox.content, 8);
-		content = box.content;
+		const box = findBox(content, type);
+		if (!box.ok) return box;
+		content = box.value;
 	}
 	// stsd: version and flags, then the entry count (4 bytes each), then the entries.
 	const entries = readBoxes(content.subarray(8));
@@ -94,12 +101,21 @@ function readTrack(track: Uint8Array): Result<{ readonly handler: string; readon
 	return success({ handler, entry });
 }
 
+/** The content of the first `type` box among those `bytes` hold. */
+function findBox(bytes: Uint8Array, type: string): Result<Uint8Array> {
+	const boxes = readBoxes(bytes);
+	if (!boxes.ok) return boxes;
+	const box = boxes.value.find((candidate) => candidate.type === type);
+	if (box === undefined) return failure('invalidResponse', `MP4: track has no ${type} box`);
+	return success(box.content);
+}
+
 /** The video of an `avc1` or `avc3` sample entry, from the first parameter set of its `avcC`. */
 function readVideoEntry(entry: Box): Result<VideoFormat> {
 	if (!H264_SAMPLE_ENTRIES.has(entry.type)) {
 		return failure('invalidResponse', `MP4: unknown video sample entry ${entry.type}`);
 	}
-	const children = readBoxes(entry.content.subarray(VISUAL_SAMPLE_ENTRY_FIELDS));
+	const children = readSampleEntryBoxes(entry.content.subarray(VISUAL_SAMPLE_ENTRY_FIELDS));
 	if (!children.ok) return children;
 	const configuration = children.value.find((box) => box.type === 'avcC')?.content;
 	if (configuration === undefined) return failure('invalidResponse', 'MP4: avc1 has no avcC box');
@@ -128,15 +144,32 @@ function readAudioEntry(entry: Box): Result<AudioFormat> {
 	const extension = AUDIO_SAMPLE_ENTRY_EXTENSIONS[view.getUint16(8)];
 	if (extension === undefined) return failure('invalidResponse', 'MP4: unknown mp4a version');
 	const channels = view.getUint16(16);
-	const children = readBoxes(content.subarray(AUDIO_SAMPLE_ENTRY_FIELDS + extension));
+	const children = readSampleEntryBoxes(content.subarray(AUDIO_SAMPLE_ENTRY_FIELDS + extension));
 	if (!children.ok) return children;
-	const descriptor = children.value.find((box) => box.type === 'esds')?.content;
+	// QuickTime's version 1 and 2 descriptions put it inside a `wave` box.
+	const wave = children.value.find((box) => box.type === QUICKTIME_DECOMPRESSION_PARAMETERS);
+	const waveChildren = wave === undefined ? success([]) : readSampleEntryBoxes(wave.content);
+	if (!waveChildren.ok) return waveChildren;
+	const descriptor = [...children.value, ...waveChildren.value].find(
+		(box) => box.type === 'esds'
+	)?.content;
 	if (descriptor === undefined) return failure('invalidResponse', 'MP4: mp4a has no esds box');
 	// esds: version and flags (4 bytes), then the descriptors.
 	return parseElementaryStreamDescriptor(
 		descriptor.subarray(4),
 		channels > 0 ? channels : undefined
 	);
+}
+
+/**
+ * The boxes of a sample entry after its fields. QuickTime may end them with a 32-bit zero, as
+ * FFmpeg's reader allows; it is only looked for when they don't parse without it.
+ */
+function readSampleEntryBoxes(bytes: Uint8Array): Result<readonly Box[]> {
+	const boxes = readBoxes(bytes);
+	const end = bytes.length - QUICKTIME_TERMINATOR_LENGTH;
+	if (boxes.ok || end < 0 || bytes.subarray(end).some((byte) => byte !== 0)) return boxes;
+	return readBoxes(bytes.subarray(0, end));
 }
 
 /**
