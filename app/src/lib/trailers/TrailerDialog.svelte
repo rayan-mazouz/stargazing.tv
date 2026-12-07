@@ -25,6 +25,23 @@ is gone. Focus stays in our document (the dialog's close button) for remotes and
 		open?: boolean;
 	} = $props();
 
+	/**
+	 * How long the frame waits for the shell to clear the player's data before it loads anyway: the
+	 * clearing at close and at start is what keeps nothing behind, so a shell that never answers
+	 * must not leave the dialog blank.
+	 */
+	const CLEAR_WAIT_MS = 3000;
+
+	/** Clears the player's data before its frame loads, waiting at most {@link CLEAR_WAIT_MS}. */
+	async function clearBeforeLoading(): Promise<void> {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const waited = new Promise<void>((resolve) => {
+			timer = setTimeout(resolve, CLEAR_WAIT_MS);
+		});
+		await Promise.race([clearTrailerPlayer(), waited]);
+		clearTimeout(timer);
+	}
+
 	/** Clears the player's data when its frame is removed: the dialog closed, or the page changed. */
 	function clearOnRemoval(): () => void {
 		return () => {
@@ -43,7 +60,7 @@ is gone. Focus stays in our document (the dialog's close button) for remotes and
 >
 	<div class="aspect-video w-full overflow-hidden rounded-lg bg-sunken">
 		{#if open}
-			{#await clearTrailerPlayer() then}
+			{#await clearBeforeLoading() then}
 				<iframe
 					src={youTubeEmbedUrl(trailer.youTubeId)}
 					title={trailer.name ?? m.trailer_frame_title({ title: titleName })}
