@@ -27,6 +27,8 @@ export interface PlayerVideo extends EventTarget {
 	readonly paused: boolean;
 	readonly ended: boolean;
 	readonly duration: number;
+	/** What is buffered, as the `<video>` element's `buffered` ranges. */
+	readonly buffered: Pick<TimeRanges, 'length' | 'start' | 'end'>;
 	currentTime: number;
 	playbackRate: number;
 	volume: number;
@@ -64,6 +66,8 @@ export interface PlayerServices {
 		listener: (event: EngineEvent) => void
 	) => PlaybackEngine;
 	readonly keepScreenAwake: () => () => void;
+	/** Pops `video` out into the system's picture-in-picture window, or brings it back. */
+	readonly togglePictureInPicture: (video: PlayerVideo) => Promise<void>;
 }
 
 /** The app's services: telescope through the stream proxy, hls.js, the page's wake lock. */
@@ -89,6 +93,14 @@ export function createPlayerServices(): PlayerServices {
 			}
 			return startPlaybackEngine(video, stream, startPosition, listener);
 		},
-		keepScreenAwake: () => keepScreenAwake()
+		keepScreenAwake: () => keepScreenAwake(),
+		togglePictureInPicture: async (video) => {
+			if (!(video instanceof HTMLVideoElement)) return;
+			if (document.pictureInPictureElement === video) {
+				await document.exitPictureInPicture();
+			} else if (document.pictureInPictureEnabled) {
+				await video.requestPictureInPicture();
+			}
+		}
 	};
 }

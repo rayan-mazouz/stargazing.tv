@@ -66,7 +66,9 @@ export type PlayerEvent =
 			readonly reason: StreamStartReason;
 	  }
 	/** Nothing can play; `error` says why. */
-	| { readonly type: 'failed'; readonly error: StreamsError };
+	| { readonly type: 'failed'; readonly error: StreamsError }
+	/** The picture-in-picture window closed, or the user asked to go back to the app. */
+	| { readonly type: 'leftPictureInPicture' };
 
 /** Loads the app's services, with telescope and hls.js, on first use. */
 async function loadPlayerServices(): Promise<PlayerServices> {
@@ -80,11 +82,13 @@ export class PlayerState {
 	#error = $state.raw<StreamsError | undefined>();
 	#media = $state.raw<StreamMedia | undefined>();
 	#position = $state(seconds(0));
+	#bufferedEnd = $state(seconds(0));
 	#duration = $state<Seconds | undefined>();
 	#paused = $state(true);
 	#buffering = $state(false);
 	#ended = $state(false);
 	#pausedBySystem = $state(false);
+	#pictureInPicture = $state(false);
 	#speed = $state<PlaybackSpeed>(NORMAL_SPEED);
 	#volume = $state(1);
 	#muted = $state(false);
@@ -129,6 +133,10 @@ export class PlayerState {
 	get position(): Seconds {
 		return this.#position;
 	}
+	/** Where the buffered stretch around the position ends (the position when nothing is). */
+	get bufferedEnd(): Seconds {
+		return this.#bufferedEnd;
+	}
 	/** `undefined` until the stream's metadata arrived. */
 	get duration(): Seconds | undefined {
 		return this.#duration;
@@ -149,6 +157,10 @@ export class PlayerState {
 	 */
 	get pausedBySystem(): boolean {
 		return this.#pausedBySystem;
+	}
+	/** Whether the video plays in the system's picture-in-picture window. */
+	get pictureInPicture(): boolean {
+		return this.#pictureInPicture;
 	}
 	get speed(): PlaybackSpeed {
 		return this.#speed;
@@ -206,6 +218,17 @@ export class PlayerState {
 		const handlers: Readonly<Record<string, () => void>> = {
 			timeupdate: () => {
 				this.#position = finiteSeconds(video.currentTime) ?? seconds(0);
+				this.#bufferedEnd = bufferedEndAt(video.buffered, this.#position);
+			},
+			progress: () => {
+				this.#bufferedEnd = bufferedEndAt(video.buffered, this.#position);
+			},
+			enterpictureinpicture: () => {
+				this.#pictureInPicture = true;
+			},
+			leavepictureinpicture: () => {
+				this.#pictureInPicture = false;
+				this.#emit({ type: 'leftPictureInPicture' });
 			},
 			durationchange: () => {
 				// A live stream's `Infinity` has no duration to show.
@@ -292,6 +315,7 @@ export class PlayerState {
 		this.#error = undefined;
 		this.#media = undefined;
 		this.#position = seconds(0);
+		this.#bufferedEnd = seconds(0);
 		this.#duration = undefined;
 		this.#paused = true;
 		this.#buffering = false;
@@ -343,6 +367,16 @@ export class PlayerState {
 	/** Moves by `delta` seconds (negative: back). */
 	seekBy(delta: number): void {
 		this.seek(this.#position + delta);
+	}
+
+	/** Pops the video out into picture-in-picture, or brings it back. */
+	togglePictureInPicture(): void {
+		const video = this.#video;
+		const services = this.#session?.services;
+		if (video === undefined || services === undefined) return;
+		services.togglePictureInPicture(video).catch(() => {
+			// Refused (no picture yet, or the system's own limits): the video stays where it is.
+		});
 	}
 
 	/** Plays at `speed`, for the current video only. */
@@ -529,6 +563,19 @@ export class PlayerState {
 	#emit(event: PlayerEvent): void {
 		this.#listeners.emit(event);
 	}
+}
+
+/** The end of the buffered range holding `position`, or `position` when none holds it. */
+export function bufferedEndAt(
+	buffered: Pick<TimeRanges, 'length' | 'start' | 'end'>,
+	position: Seconds
+): Seconds {
+	for (let index = 0; index < buffered.length; index++) {
+		if (buffered.start(index) <= position && position <= buffered.end(index)) {
+			return finiteSeconds(buffered.end(index)) ?? position;
+		}
+	}
+	return position;
 }
 
 /** The app's player, provided by the root layout to every page. */

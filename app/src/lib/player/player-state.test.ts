@@ -16,7 +16,7 @@ import { NO_SKIP_SEGMENTS } from '#lib/streams/skip-times.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
 import type { EngineEvent } from './playback-engine.ts';
 import type { PlayerServices, PlayerVideo } from './player-services.ts';
-import { PlayerState, type PlayerEvent } from './player-state.svelte.ts';
+import { bufferedEndAt, PlayerState, type PlayerEvent } from './player-state.svelte.ts';
 
 /** A `<video>` element's behaviour, as far as the player uses it. */
 class FakeVideo extends EventTarget implements PlayerVideo {
@@ -27,6 +27,12 @@ class FakeVideo extends EventTarget implements PlayerVideo {
 	playbackRate = 1;
 	volume = 1;
 	muted = false;
+	ranges: (readonly [number, number])[] = [];
+	readonly buffered = {
+		length: 0,
+		start: (index: number) => this.ranges[index]?.[0] ?? 0,
+		end: (index: number) => this.ranges[index]?.[1] ?? 0
+	};
 
 	play(): Promise<void> {
 		if (this.paused) {
@@ -112,7 +118,8 @@ function fakeServices(streams: readonly PlayableStream[], lookupError?: StreamsE
 			return () => {
 				wakeLocks.held--;
 			};
-		}
+		},
+		togglePictureInPicture: () => Promise.resolve()
 	};
 	return { services, engines, signals, wakeLocks };
 }
@@ -138,6 +145,24 @@ async function openPlayer(streams: readonly PlayableStream[], lookupError?: Stre
 	video.dispatchEvent(new Event('playing'));
 	return { ...fake, player, video, detach, events };
 }
+
+describe('bufferedEndAt', () => {
+	const ranges = [
+		[0, 40],
+		[100, 160]
+	] as const;
+	const buffered = {
+		length: ranges.length,
+		start: (index: number) => ranges[index]?.[0] ?? 0,
+		end: (index: number) => ranges[index]?.[1] ?? 0
+	};
+
+	it('gives the end of the range holding the position, or the position', () => {
+		expect(bufferedEndAt(buffered, seconds(10))).toBe(40);
+		expect(bufferedEndAt(buffered, seconds(100))).toBe(160);
+		expect(bufferedEndAt(buffered, seconds(60))).toBe(60);
+	});
+});
 
 describe('PlayerState', () => {
 	it('plays the stream the lookup picks, from the start position, with skip times alongside', async () => {
