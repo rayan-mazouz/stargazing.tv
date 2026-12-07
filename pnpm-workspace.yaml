@@ -1,19 +1,80 @@
 packages:
   - app
+  - desktop
+  - website
   - backend
   - packages/*
 
 engineStrict: true
 savePrefix: ''
 
+# A dependency version is installed only once it is 7 days old (10080 minutes), so a compromised
+# release is likely to be found and pulled before it reaches us. Setting it makes the rule
+# strict: an install that needs a younger version fails. See docs/architecture/tooling.md.
+minimumReleaseAge: 10080
+minimumReleaseAgeExcludePrune: true
+
 allowBuilds:
+  electron-winstaller: false
   esbuild: true
   workerd: true
   sharp: false
-# Exceptions to the 7-day minimum release age (AGENTS.md, Daily maintenance), each with its reason;
-# expired ones are removed.
+# Exceptions to the 7-day minimum release age (AGENTS.md, Daily maintenance), grouped under their
+# reason; Daily maintenance removes each once its version is 7 days old.
 minimumReleaseAgeExclude:
-  # Owner-announced horizon-design release (2026-12-06).
+  # Owner-announced horizon-design release (2026-12-06); 7 days old on 2026-12-13.
   - horizon-design@3.0.1
-  # Owner-announced release of horizon-design's companion package (2026-12-06).
+  # Owner-announced release of horizon-design's companion package (2026-12-06); 7 days old on
+  # 2026-12-13.
   - horizon-layout@2.1.1
+  # Required by the owner-announced horizon-design 3.0.1 above (`tailwind-merge: ^3.7.3`, no older
+  # release matches); 7 days old on 2026-12-08.
+  - tailwind-merge@3.7.3
+  # The version the tar override below moves tar to. It fixes the advisories pnpm audit reports
+  # on tar 7, each fixed only in 8.0.0 or 8.0.2, none of them 7 days old: GHSA-25mm-r35j-6hgm,
+  # GHSA-qv2w-fc3h-pm27, GHSA-9hmx-4f52-v64x, GHSA-ffhw-4r4q-5cwv, GHSA-wpwg-r92p-fjjh,
+  # GHSA-mpg7-vg3p-wc3m, GHSA-xm6h-2993-3ch9, GHSA-hqgx-p3r3-2cfg, GHSA-mhqm-9wj8-w7r4,
+  # GHSA-gvrf-jx37-rjv5, GHSA-7c32-79xj-j3jp, GHSA-p96f-8xj2-g85p, GHSA-rgjp-p5j7-w36x,
+  # GHSA-98v3-7xjr-fg83, GHSA-72fp-85cc-g945, GHSA-6wwr-g865-f46r, GHSA-3wwj-8j6r-q339,
+  # GHSA-jmj2-9c5q-vw73, GHSA-4pf9-5fpx-xmr6 and GHSA-9239-v992-p74f. 7 days old on 2026-12-13.
+  - tar@8.1.4
+  # The version the minimatch override below moves minimatch to. It fixes GHSA-3924-r96c-gp9w,
+  # which pnpm audit reports on minimatch 11.0.6 to 11.0.9. 7 days old on 2026-12-07.
+  - minimatch@11.0.10
+  # Capacitor 9.1.0 is the first release whose bridge honours `disabled: true` for its HTTP and
+  # cookie plugins (capacitor.config.ts); 9.0.0, the only older 9.x, loads both whatever the
+  # configuration. A security exception approved by the owner (2026-12-07). 7 days old on
+  # 2026-12-11.
+  - '@capacitor/android@9.1.0'
+  - '@capacitor/cli@9.1.0'
+  - '@capacitor/core@9.1.0'
+  # The Capacitor App plugin, temporarily excepted by the owner (2026-12-07) so M2 merges before
+  # it turns 7 days old at 2026-12-07 18:05 UTC.
+  - '@capacitor/app@9.0.2'
+
+# Security overrides of transitive dependencies (AGENTS.md, Dependencies), each with the advisories
+# it fixes and when to remove it.
+overrides:
+  # @capacitor/cli 9.1.0 and electron-builder's app-builder-lib depend on tar 7, which every tar
+  # advisory of 2026 affects (GHSA-25mm-r35j-6hgm, GHSA-p96f-8xj2-g85p and 18 others, all fixed in
+  # 8.0.2 or later). Both only call tar's `extract` and `create`, whose API 8 keeps. Remove once
+  # both depend on tar 8.
+  tar@<8.0.2: 8.1.4
+  # electron-builder (app-builder-lib, @electron/universal) depends on minimatch 9 and 10:
+  # GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4, fixed in 11.0.8, whose API they use unchanged;
+  # GHSA-3924-r96c-gp9w affects 11.0.6 to 11.0.9, fixed in 11.0.10. Remove once electron-builder
+  # depends on a fixed minimatch and no version below 11.0.10 is left.
+  minimatch@>=7.0.0 <11.0.10: 11.0.10
+  # wrangler's miniflare pins ws 8.21.0: GHSA-37g9-w4hg-h9qr, fixed in 8.23.0, whose API it uses
+  # unchanged. Remove once wrangler's miniflare depends on a fixed ws.
+  ws@>=8.0.0 <8.23.0: 8.23.1
+
+# Advisories accepted, each with its reason.
+auditConfig:
+  ignoreGhsas:
+    # glob 7 (@electron/asar 3 in app-builder-lib, rimraf 2 in electron-winstaller): an absolute
+    # `ignore` pattern is skipped when the folder searched has braces in its path. glob 7 has no
+    # fixed release and its callers can't take a newer glob; it runs only when packaging the
+    # desktop app, over our own folders. Accepted by the owner (2026-12-07); remove once electron-builder
+    # depends on a fixed glob.
+    - GHSA-c6wh-w8c3-cv3g

@@ -1,0 +1,386 @@
+/**
+ * Tests of the stream lookup over the providers' recorded playlists and segments, served by a
+ * fake stream host: what each stream is described as, placeholders, every failure status, the
+ * order and timing of reports, aborting, and the order of streams.
+ * @module
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+	compareStreams,
+	findStreams,
+	PLAYBACK_HEADERS,
+	PROVIDER_TIMEOUT_MS,
+	type Media,
+	type ProviderReport,
+	type Stream
+} from '../src/index.ts';
+import {
+	providerFailure,
+	type ProviderFailure,
+	type ProviderResult
+} from '../src/provider-failure.ts';
+import type { Provider, ProviderReply } from '../src/stream-api.ts';
+import { createStreamLookup, isPlaceholder } from '../src/streams.ts';
+import {
+	deferred,
+	fakeStreamHost,
+	fixtureBytes,
+	fixtureText,
+	untilAborted,
+	type Deferred
+} from './helpers.ts';
+
+const INCEPTION: Media = { kind: 'movie', tmdbId: 27205 };
+const LIGHT = 'https://lightspeed.st/hls/inception/';
+const NEBULA = 'https://nebula.bright67.online/hls/inception/';
+const POLARIS = 'https://erebus.cursed.st/playlists/movie/27205/1080p.m3u8?token=TOKEN';
+const POLARIS_SEGMENT =
+	'https://p16-oec-general-useast5.ttcdn-us.com/obj/tos-useast5-i-omjb5zjo8w-tx/7fafad340db845c39b0811c12d90748f';
+
+const HOSTS = {
+	[`${LIGHT}master.m3u8`]: fixtureText('light-master.m3u8'),
+	[`${LIGHT}2160p/playlist.m3u8`]: fixtureText('light-1080p.m3u8'),
+	[`${LIGHT}2160p/seg-v0.png`]: fixtureBytes('light-segment-head.bin'),
+	[`${NEBULA}master.m3u8`]: fixtureText('nebula-master.m3u8'),
+	[`${NEBULA}1080p/playlist.jpg`]: fixtureText('nebula-1080p.m3u8'),
+	[`${NEBULA}1080p/playlist_000.jpg`]: fixtureBytes('nebula-segment-head.bin'),
+	[POLARIS]: fixtureText('polaris.m3u8'),
+	[POLARIS_SEGMENT]: fixtureBytes('polaris-segment-head.bin')
+};
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+/** A provider the site lists, with the given status. */
+function provider(name: string, siteStatus = 'ok'): Provider {
+	return { name, supports4k: false, siteStatus };
+}
+
+/** A successful provider reply with only a playlist. */
+function reply(playlistUrl: string): ProviderResult<ProviderReply> {
+	return {
+		ok: true,
+		value: { playlistUrl, captions: [], thumbnailsUrl: undefined, chaptersUrl: undefined }
+	};
+}
+
+/** Runs a lookup to the end and returns its reports by provider. */
+async function lookUp(
+	providers: readonly Provider[],
+	playlists: Readonly<Record<string, string | ProviderReply | ProviderFailure>>,
+	hosts: Parameters<typeof fakeStreamHost>[0] = HOSTS,
+	runtimeSeconds?: number
+): Promise<Map<string, ProviderReport>> {
+	const options = {
+		fetch: fakeStreamHost(hosts).fetch,
+		...(runtimeSeconds === undefined ? {} : { runtimeSeconds })
+	};
+	const lookup = createStreamLookup(providers, INCEPTION, options, (name) => {
+		const answer = playlists[name];
+		if (answer === undefined) expect.unreachable(`unexpected provider ${name}`);
+		if (typeof answer === 'string') return Promise.resolve(reply(answer));
+		return Promise.resolve('ok' in answer ? answer : { ok: true, value: answer });
+	});
+	const reports = new Map<string, ProviderReport>();
+	for await (const report of lookup) reports.set(report.provider, report);
+	return reports;
+}
+
+/** The next report of a lookup, or `undefined` once it has ended. */
+async function nextReport(
+	iterator: AsyncIterator<ProviderReport>
+): Promise<ProviderReport | undefined> {
+	const result = await iterator.next();
+	return result.done === true ? undefined : result.value;
+}
+
+/** The stream of an `available` report; fails the test on any other. */
+function streamOf(report: ProviderReport | undefined): Stream {
+	if (report?.status !== 'available') expect.unreachable(JSON.stringify(report));
+	return report.stream;
+}
+
+describe('stream lookup', () => {
+	it("describes Light's stream: fMP4, 4K first, separate audio", async () => {
+		const reports = await lookUp([provider('Light')], { Light: `${LIGHT}master.m3u8` });
+		const stream = streamOf(reports.get('Light'));
+		expect(stream.url).toBe(`${LIGHT}master.m3u8`);
+		expect(stream.headers).toStrictEqual(PLAYBACK_HEADERS);
+		expect(stream.variants.map((variant) => variant.height)).toStrictEqual([2160, 1080, 720, 360]);
+		expect(stream.audioRenditions.map((rendition) => rendition.url)).toStrictEqual([
+			`${LIGHT}audio-en/playlist.m3u8`
+		]);
+		expect(stream.container).toBe('fragmentedMp4');
+		expect(stream.segmentsWrappedInPng).toBe(false);
+		expect(stream.encryption).toBeUndefined();
+		expect(stream.byteRangeSegments).toBe(false);
+		expect(stream.duration).toBeCloseTo(120.036584, 9);
+	});
+
+	it("describes Polaris's stream: one media playlist of PNG-wrapped MPEG-TS", async () => {
+		const stream = streamOf(
+			(await lookUp([provider('Polaris')], { Polaris: POLARIS })).get('Polaris')
+		);
+		expect(stream.variants.map((variant) => [variant.url, variant.height])).toStrictEqual([
+			[POLARIS, undefined]
+		]);
+		expect(stream.container).toBe('mpegTs');
+		expect(stream.segmentsWrappedInPng).toBe(true);
+		expect(stream.duration).toBe(120);
+	});
+
+	it('sends the playback headers to stream hosts, and asks only for the start of a segment', async () => {
+		const host = fakeStreamHost(HOSTS);
+		const lookup = createStreamLookup([provider('Nebula')], INCEPTION, { fetch: host.fetch }, () =>
+			Promise.resolve(reply(`${NEBULA}master.m3u8`))
+		);
+		for await (const report of lookup) streamOf(report);
+		expect(host.requests).toStrictEqual([
+			{ url: `${NEBULA}master.m3u8`, headers: PLAYBACK_HEADERS },
+			{ url: `${NEBULA}1080p/playlist.jpg`, headers: PLAYBACK_HEADERS },
+			{
+				url: `${NEBULA}1080p/playlist_000.jpg`,
+				headers: { ...PLAYBACK_HEADERS, Range: 'bytes=0-1023' }
+			}
+		]);
+	});
+
+	it("reports Nebula's placeholder video as unreleased", async () => {
+		const hosts = {
+			...HOSTS,
+			[`${NEBULA}1080p/playlist.jpg`]: fixtureText('nebula-placeholder.m3u8')
+		};
+		const reports = await lookUp([provider('Nebula')], { Nebula: `${NEBULA}master.m3u8` }, hosts);
+		expect(reports.get('Nebula')).toStrictEqual({
+			provider: 'Nebula',
+			status: 'unreleased',
+			reason: 'the stream is a 60 s placeholder, not the title'
+		});
+	});
+
+	it('tells a placeholder from short content by the runtime', async () => {
+		const hosts = {
+			...HOSTS,
+			[`${NEBULA}1080p/playlist.jpg`]: fixtureText('nebula-placeholder.m3u8')
+		};
+		const statusWith = async (runtimeSeconds: number): Promise<string | undefined> => {
+			const reports = await lookUp(
+				[provider('Nebula')],
+				{ Nebula: `${NEBULA}master.m3u8` },
+				hosts,
+				runtimeSeconds
+			);
+			return reports.get('Nebula')?.status;
+		};
+		// The 60-second placeholder, for a 148-minute movie.
+		expect(await statusWith(148 * 60)).toBe('unreleased');
+		// The same 60 seconds, for a one-minute short.
+		expect(await statusWith(60)).toBe('available');
+	});
+
+	it("carries the captions, thumbnails and chapters of the provider's reply", async () => {
+		const caption = {
+			url: `${LIGHT}subtitles/sub-en-sdh.vtt`,
+			language: 'en',
+			label: 'sub-en-sdh',
+			format: 'vtt',
+			hearingImpaired: true
+		} as const;
+		const answer: ProviderReply = {
+			playlistUrl: `${LIGHT}master.m3u8`,
+			captions: [caption],
+			thumbnailsUrl: `${LIGHT}thumbnails/thumbnails.vtt`,
+			chaptersUrl: `${LIGHT}chapters.vtt`
+		};
+		const stream = streamOf((await lookUp([provider('Light')], { Light: answer })).get('Light'));
+		expect(stream.captions).toStrictEqual([caption]);
+		expect(stream.thumbnailsUrl).toBe(`${LIGHT}thumbnails/thumbnails.vtt`);
+		expect(stream.chaptersUrl).toBe(`${LIGHT}chapters.vtt`);
+	});
+
+	it('reports each kind of failure', async () => {
+		const hosts = {
+			...HOSTS,
+			'https://blocked.example/master.m3u8': 403,
+			'https://broken.example/master.m3u8': 500,
+			'https://html.example/master.m3u8': '<html></html>'
+		};
+		const reports = await lookUp(
+			[
+				provider('Missing'),
+				provider('Blocked'),
+				provider('Broken'),
+				provider('Html'),
+				provider('Down', 'maintenance')
+			],
+			{
+				Missing: providerFailure('notFound', 'Not Found'),
+				Blocked: 'https://blocked.example/master.m3u8',
+				Broken: 'https://broken.example/master.m3u8',
+				Html: 'https://html.example/master.m3u8'
+			},
+			hosts
+		);
+		const statuses = Object.fromEntries(
+			[...reports].map(([name, report]) => [
+				name,
+				report.status === 'available' ? 'available' : `${report.status}: ${report.reason}`
+			])
+		);
+		expect(statuses).toStrictEqual({
+			Missing: 'notFound: Not Found',
+			Blocked: 'blocked: host refused blocked.example/master.m3u8 (HTTP 403)',
+			Broken: 'failed: broken.example/master.m3u8: HTTP 500',
+			Html: 'outdated: html.example/master.m3u8 is not an HLS playlist',
+			Down: 'failed: marked "maintenance" by the site'
+		});
+	});
+
+	it('yields each report as soon as it is known, in the order they finish', async () => {
+		const answers = new Map<string, Deferred<ProviderResult<ProviderReply>>>([
+			['Light', deferred()],
+			['Nebula', deferred()],
+			['Polaris', deferred()]
+		]);
+		const answer = (name: string): Deferred<ProviderResult<ProviderReply>> =>
+			answers.get(name) ?? expect.unreachable(name);
+		const lookup = createStreamLookup(
+			[provider('Light'), provider('Nebula'), provider('Polaris')],
+			INCEPTION,
+			{ fetch: fakeStreamHost(HOSTS).fetch },
+			(name) => answer(name).promise
+		);
+		const iterator = lookup[Symbol.asyncIterator]();
+		const first = nextReport(iterator);
+		answer('Polaris').resolve(reply(POLARIS));
+		expect((await first)?.provider).toBe('Polaris');
+		const second = nextReport(iterator);
+		answer('Nebula').resolve(providerFailure('notFound', 'Not Found'));
+		expect((await second)?.status).toBe('notFound');
+		const third = nextReport(iterator);
+		answer('Light').resolve(reply(`${LIGHT}master.m3u8`));
+		expect((await third)?.provider).toBe('Light');
+		expect((await iterator.next()).done).toBe(true);
+	});
+
+	it('gives up on a provider after PROVIDER_TIMEOUT_MS', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		const lookup = createStreamLookup([provider('Slow')], INCEPTION, {}, (_name, _media, signal) =>
+			untilAborted(signal)
+		);
+		const next = lookup[Symbol.asyncIterator]().next();
+		vi.advanceTimersByTime(PROVIDER_TIMEOUT_MS);
+		expect((await next).value).toStrictEqual({
+			provider: 'Slow',
+			status: 'failed',
+			reason: 'no answer within 8 s'
+		});
+	});
+
+	it('stops without more reports when the caller aborts, and aborts the pending requests', async () => {
+		const controller = new AbortController();
+		const signals: AbortSignal[] = [];
+		const lookup = createStreamLookup(
+			[provider('Light'), provider('Nebula')],
+			INCEPTION,
+			{ signal: controller.signal },
+			(_name, _media, signal) => {
+				signals.push(signal);
+				return untilAborted(signal);
+			}
+		);
+		const next = lookup[Symbol.asyncIterator]().next();
+		controller.abort();
+		expect((await next).done).toBe(true);
+		expect(signals.map((signal) => signal.aborted)).toStrictEqual([true, true]);
+	});
+
+	it('aborts the pending requests when the loop is left early', async () => {
+		let slowSignal: AbortSignal | undefined;
+		const lookup = createStreamLookup(
+			[provider('Polaris'), provider('Slow')],
+			INCEPTION,
+			{ fetch: fakeStreamHost(HOSTS).fetch },
+			(name, _media, signal) => {
+				if (name === 'Polaris') return Promise.resolve(reply(POLARIS));
+				slowSignal = signal;
+				return untilAborted(signal);
+			}
+		);
+		for await (const report of lookup) {
+			expect(report.provider).toBe('Polaris');
+			break;
+		}
+		expect(slowSignal?.aborted).toBe(true);
+	});
+
+	it("yields nothing when the caller's signal has already fired", async () => {
+		const lookup = createStreamLookup(
+			[provider('Light')],
+			INCEPTION,
+			{ signal: AbortSignal.abort() },
+			() => expect.unreachable('not asked')
+		);
+		const reports: ProviderReport[] = [];
+		for await (const report of lookup) reports.push(report);
+		expect(reports).toStrictEqual([]);
+	});
+});
+
+describe('findStreams', () => {
+	it("refuses a runtime that isn't a non-negative number, before any request", async () => {
+		const fetch = vi.fn<typeof globalThis.fetch>();
+		vi.stubGlobal('fetch', fetch);
+		for (const runtimeSeconds of [-60, Number.NaN, Number.POSITIVE_INFINITY]) {
+			await expect(findStreams(INCEPTION, { runtimeSeconds })).rejects.toThrow(RangeError);
+		}
+		expect(fetch).not.toHaveBeenCalled();
+	});
+});
+
+describe('isPlaceholder', () => {
+	it('takes a 2.5-minute trailer for a placeholder of a feature film', () => {
+		expect(isPlaceholder(150, 148 * 60)).toBe(true);
+	});
+
+	it('keeps a 3-minute short whose runtime is 3 minutes', () => {
+		expect(isPlaceholder(180, 180)).toBe(false);
+	});
+
+	it('keeps a full movie', () => {
+		expect(isPlaceholder(8820, 148 * 60)).toBe(false);
+	});
+
+	it('with a runtime, needs at most 300 s and under half of the runtime', () => {
+		expect(isPlaceholder(300, 7200)).toBe(true);
+		expect(isPlaceholder(300.5, 7200)).toBe(false);
+		expect(isPlaceholder(60, 121)).toBe(true);
+		expect(isPlaceholder(60, 120)).toBe(false);
+	});
+
+	it('without a runtime (missing or 0), takes only streams of 90 s or less', () => {
+		for (const runtime of [undefined, 0]) {
+			expect(isPlaceholder(60, runtime)).toBe(true);
+			expect(isPlaceholder(90, runtime)).toBe(true);
+			expect(isPlaceholder(90.5, runtime)).toBe(false);
+			expect(isPlaceholder(150, runtime)).toBe(false);
+		}
+	});
+});
+
+describe('compareStreams', () => {
+	it('orders streams by resolution, then bandwidth, unknown resolutions last', async () => {
+		const reports = await lookUp([provider('Light'), provider('Nebula'), provider('Polaris')], {
+			Light: `${LIGHT}master.m3u8`,
+			Nebula: `${NEBULA}master.m3u8`,
+			Polaris: POLARIS
+		});
+		const streams = [...reports.values()].map(streamOf);
+		expect(streams.sort(compareStreams).map((stream) => stream.provider)).toStrictEqual([
+			'Light',
+			'Nebula',
+			'Polaris'
+		]);
+	});
+});

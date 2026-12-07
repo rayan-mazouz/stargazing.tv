@@ -36,5 +36,6 @@ performance and 100 for accessibility.
 The build targets Chromium 111 (`build.target` and `build.cssTarget` in `app/vite.config.ts`,
 `browserslist` in `app/package.json`): the first version with the CSS Tailwind 4 and
 `horizon-design`'s OKLCH colours need (`oklch()`, `color-mix()`, cascade layers, `@property`).
-Nothing newer is assumed, since TVs often run old WebViews. The Android app (M2) shows a plain
-page asking the user to update Android System WebView when it is older.
+Nothing newer is assumed, since TVs often run old WebViews. The Android app shows a plain page
+asking the user to update Android System WebView when it is older (see
+[The Android app](android.md), The WebView check).

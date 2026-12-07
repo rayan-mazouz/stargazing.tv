@@ -2,8 +2,8 @@
 
 The stargazing.tv app: SvelteKit 3 as a single-page app (`adapter-static`, rendered in the
 browser only), styled with Tailwind 4 and `horizon-design`, with its text in Paraglide's message
-catalog. From milestone M2 the build is bundled into the desktop and Android apps; until then it
-is what the website serves.
+catalog. The build is bundled into the desktop and Android apps; it is never served from the
+network (the website at `stargazing.tv` is a separate project, `website/`).
 
 ## Layout
 
@@ -13,13 +13,16 @@ is what the website serves.
 | `src/lib/configuration/`  | The public configuration's validation, and the content security policy built from it |
 | `src/lib/catalog/`        | TMDB's origins, used by the policy (and, from M3, the catalog client)                |
 | `src/lib/shell/`          | The app's frame (header, navigation, skip link), the error page, the root stylesheet |
+| `src/lib/platform/`       | The app's side of the shells: Android's Back button, invite links in both shells     |
 | `src/lib/i18n/messages/`  | Paraglide's compiled messages (generated at build time, not committed)               |
 | `src/env.ts`              | The environment variables SvelteKit exposes through `$app/env/public`                |
 | `src/app.html`            | The page template                                                                    |
 | `messages/en.json`        | The message catalog: every string of the interface                                   |
 | `project.inlang/`         | Paraglide's project settings (its plugin is loaded from `node_modules`, never a CDN) |
-| `static/`                 | Files served as they are: `_headers`, the pre-paint theme script, the icon           |
-| `scripts/`                | The artwork generator, the messages' compiler and the budget checks                  |
+| `static/`                 | Files served as they are: the pre-paint theme script                                 |
+| `scripts/`                | The artwork generators, the messages' compiler and the budget checks                 |
+| `android/`                | The Android app's native project (see `docs/architecture/android.md`)                |
+| `capacitor.config.ts`     | Capacitor's configuration of the Android app                                         |
 | `tests/`                  | The end-to-end suite (Playwright)                                                    |
 | `.env`, `.env.production` | The public configuration of each environment                                         |
 | `i18n.config.ts`          | Paraglide's compiler options, shared by the build and `just generate`                |
@@ -28,10 +31,9 @@ Modules are imported through the `#lib/*` alias (`package.json`, `imports`).
 
 ## Running and testing
 
-From the repository's root: `just dev` serves the app at <http://localhost:5173>; `just test`
-runs the unit tests (`*.test.ts`, in Node) and component tests (`*.svelte.test.ts`, in
-Chromium); `just full` also builds for production and runs the end-to-end suite
-(`tests/*.e2e.ts`) and the budgets.
+From the repository's root: `just dev` runs the app in the desktop shell on Vite's dev server
+(<http://localhost:5173>); `just test` runs the unit tests (`*.test.ts`, in Node); `just full`
+also builds for production and runs the end-to-end suite (`tests/*.e2e.ts`) and the budgets.
 
 ## Writing text
 
@@ -41,5 +43,14 @@ The interface ships in English only, and dates, runtimes and numbers are formatt
 
 ## Artwork
 
-The icon (`static/favicon.png`) is rendered from `horizon-design`'s font and colour tokens by
-`scripts/generate-artwork.ts` (`just artwork`); the output is committed.
+The icon, rendered from `horizon-design`'s font and colour tokens by
+`scripts/generate-artwork.ts` (`just artwork`), is the website's favicon
+(`website/static/favicon.png`): the app, inside its shells, has no browser tab. The same script
+renders the Android launcher icon, TV banner and colours (`scripts/android-artwork.ts`) and the
+desktop app's icons (`scripts/desktop-icons.ts`). The output is committed.
+
+## The Android app
+
+`just android` builds the app, copies it into `android/` (`cap sync`) and installs a debug APK on
+the connected device or emulator. The native project, the stream proxy and the Back button are
+described in `docs/architecture/android.md`.

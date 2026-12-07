@@ -1,0 +1,55 @@
+// The app module: tv.stargazing.app, Android 8.0 (API 26) and later, one APK for every processor
+// (the app has no native code of its own). Kotlin is compiled by the Android Gradle plugin's
+// built-in support. Release builds are minified and, until releases are signed (M9), unsigned.
+// Android lint fails on any warning; the exceptions, each with its reason, are in lint.xml.
+apply plugin: 'com.android.application'
+
+android {
+    namespace = "tv.stargazing.app"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId = "tv.stargazing.app"
+        minSdk = rootProject.ext.minSdkVersion
+        targetSdk = rootProject.ext.targetSdkVersion
+        versionCode = 1
+        versionName = "0.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    androidResources {
+        // Keep every file of the web build, dotfiles excepted (aapt's default also drops folders
+        // starting with an underscore, such as SvelteKit's `_app/`).
+        ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    testOptions {
+        unitTests.all {
+            // The JVM's HttpURLConnection silently drops "restricted" headers such as Origin, which
+            // Android's sends; the stream proxy's tests need the JVM to behave like Android.
+            systemProperty 'sun.net.http.allowRestrictedHeaders', 'true'
+        }
+    }
+    lint {
+        abortOnError = true
+        warningsAsErrors = true
+        checkReleaseBuilds = true
+        lintConfig = file('lint.xml')
+    }
+}
+
+dependencies {
+    implementation "androidx.appcompat:appcompat:$rootProject.ext.androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$rootProject.ext.androidxCoordinatorLayoutVersion"
+    implementation "androidx.webkit:webkit:$rootProject.ext.androidxWebkitVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$rootProject.ext.junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$rootProject.ext.androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$rootProject.ext.androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'

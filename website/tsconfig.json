@@ -1,0 +1,7 @@
+{
+	"extends": ["$app/tsconfig", "../tsconfig.base.json"],
+	"compilerOptions": {
+		"types": ["$app/types", "node", "unplugin-icons/types/svelte"]
+	},
+	"include": ["src", "tests", "scripts", "*.config.ts"]
+}

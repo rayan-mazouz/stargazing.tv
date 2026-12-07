@@ -1,0 +1,44 @@
+{
+	"data": {
+		"stream": [
+			{
+				"type": "hls",
+				"id": "primary",
+				"playlist": "https://erebus.cursed.st/playlists/movie/550/1080p.m3u8?token=TOKEN",
+				"captions": [
+					{
+						"type": "vtt",
+						"id": "und",
+						"url": "https://erebus.cursed.st/subtitles/movie/550/catalan.vtt?token=TOKEN",
+						"language": "und"
+					},
+					{
+						"type": "vtt",
+						"id": "en",
+						"url": "https://erebus.cursed.st/subtitles/movie/550/english.vtt?token=TOKEN",
+						"language": "en"
+					},
+					{
+						"type": "vtt",
+						"id": "pt",
+						"url": "https://erebus.cursed.st/subtitles/movie/550/portuguese.vtt?token=TOKEN",
+						"language": "pt"
+					},
+					{
+						"type": "vtt",
+						"id": "pt-br",
+						"url": "https://erebus.cursed.st/subtitles/movie/550/pt-br.vtt?token=TOKEN",
+						"language": "pt-br"
+					},
+					{
+						"type": "vtt",
+						"id": "zh",
+						"url": "https://erebus.cursed.st/subtitles/movie/550/zh.vtt?token=TOKEN",
+						"language": "zh"
+					}
+				]
+			}
+		]
+	},
+	"status": 200
+}

@@ -6,30 +6,38 @@ for phones, tablets and Android TV; a small website at `stargazing.tv` offers th
 `AGENTS.md` is the complete specification and the rules every contributor (human or agent)
 follows.
 
-Milestone M1 (the foundation) is in place. Until M2 brings the desktop and Android shells and
-the website, the app's build is what `stargazing.tv` serves.
+Milestone M1 (the foundation) is in place; milestone M2 brings the website at `stargazing.tv`,
+the Android and desktop shells, telescope and Daily maintenance.
 
 ## Repository
 
-| Path                   | What it holds                                                                        |
-| ---------------------- | ------------------------------------------------------------------------------------ |
-| `app/`                 | The SvelteKit app (see [app/README.md](app/README.md))                               |
-| `scripts/`             | Repository scripts: convention checks, the website's deploy                          |
-| `docs/architecture/`   | One page per area: how it works and why ([index](docs/architecture/README.md))       |
-| `docs/dependencies.md` | Every dependency, and why it was chosen                                              |
-| `.github/`             | CI: `just full` on every pull request and push, the production deploy, a daily audit |
-| `justfile`             | Every recurring command                                                              |
+| Path                      | What it holds                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `app/`                    | The SvelteKit app and, in `app/android/`, the Android app ([README](app/README.md))                     |
+| `desktop/`                | The desktop app: Electron around the app ([README](desktop/README.md))                                  |
+| `website/`                | The static website at `stargazing.tv` (see [website/README.md](website/README.md))                      |
+| `packages/room-protocol/` | Room codes, shared by the app, the backend and the website ([README](packages/room-protocol/README.md)) |
+| `packages/telescope/`     | Streams, subtitles and skip times by TMDB id ([README](packages/telescope/README.md))                   |
+| `packages/bridge/`        | The IPC contract between the app and the desktop shell ([README](packages/bridge/README.md))            |
+| `scripts/`                | Repository scripts: convention checks, the website's deploy, Daily maintenance's dependency update      |
+| `docs/architecture/`      | One page per area: how it works and why ([index](docs/architecture/README.md))                          |
+| `docs/dependencies.md`    | Every dependency, and why it was chosen                                                                 |
+| `.github/`                | CI (lint, check and test on every pull request and push, the production deploy) and Daily maintenance   |
+| `justfile`                | Every recurring command                                                                                 |
 
-The desktop shell (`desktop/`) and the website (`website/`) come with milestone M2, the backend
-Worker (`backend/`) and the room protocol package (`packages/room-protocol/`) with watch
-together (M10); see the roadmap in `AGENTS.md`.
+The backend Worker (`backend/`) and the rest of the room protocol come with watch together
+(M10); see the roadmap in `AGENTS.md`.
 
 ## Prerequisites
 
 - Node 26.13 or later (the exact version is in `.node-version`), and pnpm 12.21 (pinned through
   `packageManager` in `package.json`; `corepack` or `pnpm self-update` provides it).
 - [`just`](https://just.systems) 1.40 or later.
-- Linux, macOS or Windows (WSL). Chromium for the tests comes from Playwright (below).
+- For the Android app: the Android SDK (`$ANDROID_HOME`, or `~/Android/Sdk`) with platform 37 and
+  JDK 21. Without the SDK, `just lint` and `just test` skip the Android steps and say so.
+- For the desktop packages on Linux (`just full`): Docker, which runs electron-builder's image.
+- Linux, macOS or Windows (WSL). Chromium for the tests comes from Playwright (below); Electron
+  downloads its own binary the first time it runs.
 
 ## Install
 
@@ -42,38 +50,46 @@ pnpm --dir app exec playwright install chromium
 
 `just` alone lists them.
 
-| Command       | What it does                                                                                          |
-| ------------- | ----------------------------------------------------------------------------------------------------- |
-| `just dev`    | The app's development server at <http://localhost:5173>, in the local environment                     |
-| `just lint`   | Formats with Prettier, then ESLint, the project's convention checks and `pnpm audit`                  |
-| `just check`  | `svelte-check` over the app, `tsc` over the repository's scripts                                      |
-| `just test`   | Unit tests (Node) and component tests (Chromium)                                                      |
-| `just full`   | All of the above, the production build, the end-to-end suite and the performance budgets (CI runs it) |
-| `just deploy` | Builds and deploys the website to production (CI runs it on every merge to `main`)                    |
+| Command        | What it does                                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------------------------- |
+| `just dev`     | The app in the desktop shell (Electron) on Vite's dev server, in the local environment                        |
+| `just lint`    | Formats with Prettier, then ESLint, the project's convention checks, `pnpm audit` and Android lint            |
+| `just check`   | `svelte-check` over the app and the website, `tsc` over the desktop shell, the packages and the scripts       |
+| `just test`    | The unit tests (Vitest, in Node) and the Android app's unit tests (JVM)                                       |
+| `just full`    | All of the above, the production builds, the end-to-end suites, the budgets, the desktop and Android packages |
+| `just android` | Builds the Android app (debug), installs and starts it on the connected device or emulator                    |
+| `just deploy`  | Builds the website with the latest release and deploys it to production (CI runs it on every merge to `main`) |
+
+The website's development server, at <http://localhost:5174>, is the private recipe
+`just website`.
 
 Run `just lint`, `just check` and `just test` before every commit, and `just full` before a
 milestone is merged (see `AGENTS.md`, Workflow).
 
 ## Environments
 
-| Environment  | Website                 | Configuration         | Used by                             |
-| ------------ | ----------------------- | --------------------- | ----------------------------------- |
-| `local`      | <http://localhost:5173> | `app/.env`            | `just dev`, every test              |
-| `production` | <https://stargazing.tv> | `app/.env.production` | the production build, `just deploy` |
+| Environment  | Website                 | Configuration                                    | Used by                                                                                       |
+| ------------ | ----------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `local`      | <http://localhost:5174> | `app/.env`, `website/.env`                       | `just dev`, `just website`, the unit tests                                                    |
+| `production` | <https://stargazing.tv> | `app/.env.production`, `website/.env.production` | the production builds (and the end-to-end suites and budgets, which test them), `just deploy` |
 
 There is no staging environment. Every value in these files is public: it ends up in the app's
-JavaScript. See [Configuration and environments](docs/architecture/configuration.md).
+JavaScript or the website's pages. See [Configuration and environments](docs/architecture/configuration.md).
 
 ## Setting up Cloudflare and CI from scratch
 
 Everything runs on one Cloudflare account, on the free plan. The deploy creates what it needs
 (the Pages project, the custom domain and its DNS record) on its first run; these are the only
-steps done by hand.
+steps done by hand, the dashboard-only settings among them.
 
 1. **Account and domain.** Create a Cloudflare account and add the `stargazing.tv` zone to it
    (Websites → Add a domain, free plan), then set the registrar's name servers to the two
    Cloudflare gives. Wait until the zone shows as active.
-2. **Cloudflare API token.** In the dashboard, My Profile → API Tokens → Create Token → Create
+2. **HTTPS only** (dashboard-only setting: the CI token has no permission over the zone's
+   settings). In the dashboard, select the zone `stargazing.tv` → SSL/TLS → Edge Certificates →
+   Always Use HTTPS: On. Every hostname of the zone then redirects `http:` to `https:`; the
+   website's `Strict-Transport-Security` header keeps browsers there.
+3. **Cloudflare API token.** In the dashboard, My Profile → API Tokens → Create Token → Create
    Custom Token, named `stargazing CI`, with only the permissions the deploys use:
    - Account › Cloudflare Pages › Edit: the website's Pages project, its deploys and its custom
      domain.
@@ -85,11 +101,11 @@ steps done by hand.
    filtering, since CI runners change addresses. The Workers permissions are only used from
    milestone M10 (the backend); the production token has them already.
 
-3. **Releases token.** The builds are published as GitHub Releases of the public repository
+4. **Releases token.** The builds are published as GitHub Releases of the public repository
    `rayan-mazouz/stargazing.tv-releases`. On GitHub, Settings → Developer settings → Personal
    access tokens → Fine-grained tokens → Generate new token, named `stargazing releases CI`,
    with access to that repository only and the permission Contents › Read and write.
-4. **CI secrets.** In this repository's settings, store the Cloudflare token as the Actions
+5. **CI secrets.** In this repository's settings, store the Cloudflare token as the Actions
    secret `CLOUDFLARE_API_TOKEN`, the releases token as `RELEASES_TOKEN`, and the Cloudflare
    account id (dashboard home page, right column) as the Actions variable
    `CLOUDFLARE_ACCOUNT_ID`. With the GitHub CLI, without a token ever being printed (the
@@ -100,9 +116,12 @@ steps done by hand.
    gh variable set CLOUDFLARE_ACCOUNT_ID --body <account id>
    ```
    The tokens are never written in the repository, a file, or a log.
-5. **First deploy.** Merge to `main`. CI runs `just full`, then `just deploy`, which creates the
-   Pages project `stargazing`, uploads the build, attaches `stargazing.tv` and adds its proxied
-   CNAME record. If a record already exists at `stargazing.tv` (a registrar's parking page, for
+6. **First deploy.** Merge to `main`. CI runs `just lint`, `just check` and `just test`, then
+   `just deploy`, which builds the
+   website with the latest release of the releases repository (none yet: the download page then
+   says the first release is coming), creates the Pages project `stargazing`, uploads
+   `website/build`, attaches `stargazing.tv` and adds its proxied CNAME record. If a record
+   already exists at `stargazing.tv` (a registrar's parking page, for
    example), the deploy stops and names it: delete it in the dashboard (DNS → Records), then run
    the workflow again.
 

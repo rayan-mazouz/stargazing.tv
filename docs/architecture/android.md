@@ -1,0 +1,248 @@
+# The Android app
+
+One Android package, `tv.stargazing.app`, for phones, tablets and Android TV, Android 8.0
+(API 26) and later. It is a [Capacitor](https://capacitorjs.com) shell around the app's static
+build, plus a little Kotlin of our own: the stream proxy, the navigation rules and the WebView
+version check. The rules it follows are in `AGENTS.md` (Android, Streams, Security).
+
+```
+app/
+  capacitor.config.ts           package name, app name, web build folder, https://localhost
+  android/                      the native project (Gradle)
+    app/src/main/
+      AndroidManifest.xml       launchers, TV banner, features, App Links, one permission
+      kotlin/tv/stargazing/app/
+        MainActivity.kt         Capacitor's activity, the WebView check, our WebView client
+        streams/                the stream proxy: request rules, host rules, fetching
+        webview/                WebView client, navigation rules, range adapter, version check,
+                                the locked WebView plugin
+      res/                      artwork and colours (generated), strings, themes, XML configs
+    app/src/test/               JVM unit tests (every rule of the proxy and the navigation)
+    app/src/androidTest/        instrumented tests (the proxy inside a real WebView)
+  src/lib/platform/
+    android-shell.ts            Back button and invite links, on the app's side
+    android-navigation.ts       their rules, pure and unit-tested
+  scripts/android-artwork.ts    launcher icon, TV banner and colours, from horizon-design
+```
+
+## Building and running
+
+| Command                              | What it does                                                                     |
+| ------------------------------------ | -------------------------------------------------------------------------------- |
+| `just android`                       | Builds the app and a debug APK, installs and starts it on the device or emulator |
+| `just lint`                          | Includes Android lint, debug and release, warnings as errors (`app/lint.xml`)    |
+| `just test`                          | Includes the JVM unit tests of the Kotlin code                                   |
+| `just full`                          | Includes the release APK (unsigned until M9), one file for every processor       |
+| `just android-device-test` (private) | The instrumented tests, on the connected device or emulator                      |
+
+The recipes find the Android SDK through `$ANDROID_HOME`, or `~/Android/Sdk` (Android Studio's
+default on Linux). Without an SDK, `just lint` and `just test` skip the Android steps and say so;
+in CI (`$CI` set) a missing SDK is an error, so nothing skips there. The Android Gradle plugin
+needs JDK 21. Before Gradle runs, the recipes run `cap update` (Capacitor's generated Gradle
+files: `capacitor.settings.gradle`, `app/capacitor.build.gradle`, the Cordova module) or
+`cap sync` (those, and the web build copied into `assets/public`). All of these are generated
+and ignored by git.
+
+CI (`.github/workflows/ci.yml`) runs `just lint` and `just test`, Android lint and unit tests
+included, on Linux with the runner's Android SDK and JDK 21 (`actions/setup-java`, Gradle's
+caches kept). The release APK is built by `just full`, locally and in Daily maintenance, and in
+CI from M11.
+
+To run the instrumented tests or try the app on an emulator, create one with the SDK's
+`avdmanager` (for example `system-images;android-36;google_apis;x86_64` for a phone and
+`system-images;android-36;android-tv;x86_64` for a TV) and start it, headless if needed, with
+`emulator -avd <name> -no-window`.
+
+## The shell
+
+- **Loading.** Capacitor serves the bundled build from `https://localhost` (`server.androidScheme`
+  and `hostname`, written out in `capacitor.config.ts`). There is no `server.url`, no
+  `cleartext` and no `allowNavigation`, in any build: the app never loads code from the network.
+  Unknown paths get `index.html`, so SvelteKit's routing works on reload.
+- **WebView debugging** follows the build: on in debug builds, off in release builds (Capacitor's
+  default for `android.webContentsDebuggingEnabled`, derived from the APK's `debuggable` flag).
+  Emulator images built as `userdebug` (`ro.debuggable=1`, such as the `google_apis` ones) make
+  every app's WebView debuggable regardless, so check this on a user build or a real device.
+- **Network security.** `res/xml/network_security_config.xml` forbids cleartext and trusts only
+  the system's certificate authorities; the manifest also sets `usesCleartextTraffic="false"`.
+- **No Android backup.** `allowBackup="false"` and `data_extraction_rules.xml` keep the app's
+  data (IndexedDB included) out of Google's cloud backup and device-to-device transfer: the
+  library leaves the device only in the backups the user makes.
+- **Manifest.** `LAUNCHER` and `LEANBACK_LAUNCHER` entries, the TV banner, `touchscreen` and
+  `leanback` both `required="false"` (one APK for every device), `supportsPictureInPicture`, no
+  locked orientation, `singleTask` so links reach the running app. The only permission is
+  `INTERNET`; the others arrive with their features (M7 downloads, M8 backups, M9 updates).
+  AndroidX adds its own signature-level `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, which no
+  other app can hold and the user never sees.
+- **App Links.** An `autoVerify` intent filter for `https://stargazing.tv/together/*`. Android
+  verifies it against the website's `/.well-known/assetlinks.json`, which lists the release
+  key's fingerprint and so comes with signing (M9); until then Android shows the usual chooser.
+
+## The stream proxy
+
+Stream hosts serve files only to requests carrying the `Origin` and `Referer` telescope declares
+(`PLAYBACK_HEADERS`), which a page can't set. The proxy fetches them natively, on the app's own
+origin, with those headers, so the content security policy names no stream host.
+
+```
+page (hls.js)  GET https://localhost/stream?url=<https URL>  [Range]
+     │
+     ▼
+AppWebViewClient.shouldInterceptRequest   (any other path → Capacitor's local server)
+     │  main-frame request → 403
+     ▼
+parseStreamProxyRequest   GET only (405), every rule below (400)
+     │
+     ▼
+StreamProxy.fetch   HttpURLConnection, redirects followed by hand, each target re-checked
+     │
+     ▼
+host's status + Content-Type, Content-Length, Content-Range, Accept-Ranges, body streamed
+```
+
+**The request** (`streams/StreamProxyRequest.kt`, `streams/PublicHost.kt`):
+
+- `GET` only. The query holds `url` alone, once, encoded with `encodeURIComponent`; any other
+  parameter is refused.
+- `url` is an absolute `https:` URL, without credentials or a fragment, on a _public domain
+  name_: at least two labels of letters, digits and hyphens, the last not numeric (so no IPv4
+  address in any notation), not `localhost` or under it, no IPv6 literal. A URL can't hold spaces
+  or line breaks, so it can't inject a header.
+- The only headers sent are telescope's playback headers (`streams/PlaybackHeaders.kt`, a copy
+  that the app's unit test `android-playback-headers.test.ts` keeps equal to telescope's, and
+  `PlaybackHeadersTest` checks against the URL rules) and `Range`, if the page sent a single byte
+  range (`bytes=a-b`, `bytes=a-`, `bytes=-n`). Everything else the WebView sends
+  (cookies, the user agent, `X-Requested-With`) is dropped. The connection asks for
+  `Accept-Encoding: identity`, so the body comes as stored and `Content-Length` stays true.
+
+**The answer** (`streams/StreamProxy.kt`):
+
+- Redirects are followed by the proxy (at most 5), and each target must pass the same URL rules;
+  `Origin`, `Referer` and `Range` go along.
+- The status is relayed when the WebView accepts it (200–299, 400–599), with the proxy's own
+  reason phrase (HTTP/2 has none, and the host's is text from outside). Only `Content-Type`
+  (media type and charset, validated), `Content-Length`, `Content-Range` and `Accept-Ranges`
+  (validated) pass through.
+- `502` when the host can't be reached (15 s to connect, 30 s between reads), redirects too
+  often or somewhere refused, answers with a compressed body, or answers a range with the whole
+  file (`200`), which the page would take for the range.
+- The body is streamed: the WebView reads the connection's own stream, and closing it (done or
+  cancelled) closes the connection.
+
+**No cookies.** Capacitor's cookie plugin would install a process-wide `CookieHandler` when it
+loads, and Android's `HttpURLConnection` sends that handler's cookies (the WebView's). The plugin
+is disabled in `capacitor.config.ts` (`CapacitorCookies.disabled`), so it never loads, and the
+proxy refuses to connect (`500`) while any default handler is installed, so a change in Capacitor
+can't silently start sending cookies.
+
+**Ranges and the WebView.** For an intercepted request with a `Range` header, the WebView assumes
+the body is the whole file: it sizes it with `available()`, refuses a range beyond that size,
+and skips the range's first bytes itself (Chromium's `InputStreamReader`; Capacitor's local
+server relies on this). The proxy forwards the range to the host instead, so seeking never
+downloads a file from its start. `webview/RangedBody.kt` adapts the body: the WebView's skip
+over the range start consumes nothing, and `available()` reports no size. A ranged answer then
+reaches the page unchanged (an instrumented test checks it in a real WebView). A range the
+WebView's own parser refuses (`bytes=9-1`) fails as a network error before the proxy sees it.
+
+**Not a page.** A proxied file is never shown as a document (it would run on the app's origin):
+main-frame requests to `/stream` are refused, and navigating to it is refused too. Frames can't
+load it either: the content security policy's `frame-src` allows only YouTube's player.
+
+**What remains.** The proxy can't stop a domain name from resolving to a private address (DNS
+rebinding): it would have to resolve the name itself, and the connection resolves it again. And
+a frame in the app (YouTube's player) could make the device request a `/stream` URL, without
+reading the answer. Both need code already running in the app; neither exposes the user's data.
+
+## Navigation
+
+`webview/Navigation.kt`, applied by `AppWebViewClient.shouldOverrideUrlLoading`:
+
+| Target                                        | What happens                                              |
+| --------------------------------------------- | --------------------------------------------------------- |
+| `https://localhost/…` (but `/stream`)         | Loads in the WebView (Capacitor's own checks still apply) |
+| `https:` URL on a public domain, main frame   | Opens in the system browser, only on a tap, click or key  |
+| `https:` URL inside a frame                   | Stays in the frame; `frame-src` decides                   |
+| Anything else (`http:`, `intent:`, `tel:`, …) | Refused                                                   |
+
+Capacitor's own rule would hand any other scheme to Android as an intent; ours never does.
+
+## Back and invite links
+
+Capacitor's App plugin turns the system's Back (the gesture, the button, a remote's Back key) into
+a `backButton` event once the app listens to it. `app/src/lib/platform/android-shell.ts`, attached
+by the root layout, listens and applies `backAction` (`android-navigation.ts`):
+
+1. A dialog, menu or list is open (horizon-design's, built on Ark UI, which marks it
+   `data-state="open"`): it gets an Escape key press and closes, as with a keyboard.
+2. On the home page: the app exits (`App.exitApp`), as TV and phone apps do.
+3. Elsewhere: back in history, or to the home page when the page was opened with no history
+   (from an invite link).
+
+The player (M5) and a room (M10) add their own steps; M4's input module turns Back into the
+`back` action every component reacts to.
+
+Invite links reach the app as `appUrlOpen` (Capacitor keeps the one that launched the app until
+the listener exists, so cold starts arrive too). `inviteLinkCode` accepts only
+`<PUBLIC_WEBSITE_ORIGIN>/together/{code}` with a valid room code (`parseRoomCode`), and
+`openRoomPage` opens `/together/{code}` with the canonical code, as for the desktop app's links;
+anything else is ignored. The room page itself comes with watch together (M10): until then
+SvelteKit refuses to navigate to a path with no route, and the app stays where it is.
+
+Capacitor (about 7 KiB compressed) is loaded on demand, outside the first screen's JavaScript;
+outside the Android app it finds no Android bridge and the attachment does nothing.
+
+## The WebView check
+
+The build targets Chromium 111 (see [Performance](performance.md)). Before Capacitor starts,
+`MainActivity.load` reads the installed WebView package (`WebViewCompat.getCurrentWebViewPackage`)
+and compares the leading number of its version, Chromium's major version, with 111
+(`webview/WebViewRequirement.kt`). Older, or no WebView: the activity shows a native page
+(`res/layout/webview_update.xml`, text in `res/values/strings.xml`) asking to update Android
+System WebView, with the version found, and the app never loads. Huawei's WebView numbers its own
+releases, and some builds have no numeric version: the app can't tell those, and lets them
+through. The page's user agent is never read.
+
+## Artwork and colours
+
+`app/scripts/android-artwork.ts`, called by `just artwork`, renders with Chromium from
+horizon-design's tokens and font (see [The app shell](shell.md), Brand):
+
+- the adaptive launcher icon (`mipmap-anydpi/ic_launcher.xml`): the galaxy as the background
+  layer, "tv" in white as the foreground and monochrome (themed icon) layers, at every density;
+  the letters fit the 66 dp circle every launcher mask keeps;
+- the TV banner, 160 × 90 dp (320 × 180 pixels at `xhdpi`), at every density: the wordmark on the
+  dark theme's background;
+- `values/colors.xml` and `values-night/colors.xml`: the theme's background, text and muted
+  text, for the window (shown until the WebView paints, and behind Android 12's splash screen)
+  and the WebView update page.
+
+Since the minimum is Android 8.0, which has adaptive icons, there are no legacy icon bitmaps.
+
+## Decisions
+
+- **Capacitor 9** with its App plugin: the validated shell. Its CLI depends on `tar` 7, which
+  every 2026 `tar` advisory affects; a pnpm override moves it to `tar` 8 (same `extract` API)
+  until the CLI updates (see `pnpm-workspace.yaml`).
+- **Capacitor's HTTP and cookie plugins disabled** (`disabled: true` in `capacitor.config.ts`, not
+  only their `enabled` patches): loaded, `CapacitorHttp.request` would let the page send any
+  request past the content security policy and the proxy's rules. `SystemBars` stays loaded: it
+  keeps the WebView inside the system bars, edge to edge being enforced from Android 15.
+- **Capacitor's `WebView` plugin replaced** (`webview/LockedWebViewPlugin.kt`): Capacitor always
+  registers it, and no setting turns it off. Its methods let the page serve the app from any
+  folder on the device and keep that folder across launches, so a script running in the page
+  could make itself permanent. `MainActivity` registers a plugin of ours under the same name, with
+  no method; Capacitor registers its own plugins first, so ours replaces it (an instrumented test
+  checks it, so a change in Capacitor's order can't go unnoticed).
+- **Kotlin through the Android Gradle plugin's built-in support** (AGP 9): no Kotlin Gradle plugin
+  to add. The template's Firebase (`google-services`) classpath and `core-splashscreen` are
+  removed: the app uses neither.
+- **The proxy in a `WebViewClient`, not a plugin method:** the WebView must see the stream on the
+  app's own origin, which only request interception gives. Our Capacitor plugin class arrives with
+  its first method the page calls (picture-in-picture, M5).
+- **The playback headers in the shell, not in the URL:** the page can't choose what the proxy
+  sends; the Kotlin copy of telescope's headers is checked against telescope's by a unit test.
+- **Redirects by hand, `identity` encoding, no cookie handler:** the rules hold for every hop, the
+  length the page sees is the body's, and nothing of the WebView's leaks to stream hosts.
+- **Generated Capacitor files are not committed:** the recipes regenerate them, so they always
+  match the installed packages' paths.
+- **Version 0.0.0, code 1:** releases set them from M9.

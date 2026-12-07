@@ -1,11 +1,16 @@
-# Runs `just full` on every pull request and every push to main, and deploys the website to
-# production after a push to main passes. Nothing reaches main or production without it.
+# Runs `just lint`, `just check` and `just test` on every pull request and every push to main,
+# and deploys the website to production after a push to main passes, only if that commit is still
+# the tip of main: a run that finishes late never replaces a newer deploy. Nothing reaches main or
+# production without them. Daily maintenance dispatches it on main after pushing there, since
+# pushes made with a workflow's token start no workflow. The end-to-end suites, the budgets and
+# the packages join CI in milestone M11.
 name: CI
 
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -15,27 +20,31 @@ permissions:
   contents: read
 
 jobs:
-  full:
-    name: just full
+  checks:
+    name: Lint, check and test
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          browsers: 'true'
-      - run: just full
+          android: 'true'
+      - run: just lint
         env:
           CI: 'true'
       - name: Formatting was committed
         run: git diff --exit-code
+      - run: just check
+      - run: just test
+        env:
+          CI: 'true'
 
   deploy:
     name: Deploy to production
-    needs: full
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: checks
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:
@@ -45,11 +54,32 @@ jobs:
       group: deploy-production
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Runs inside the deploy group, so a newer commit's deploy is either done (and main's tip
+      # is past this one) or still waiting for this one. A newer commit whose checks failed
+      # deploys nothing either: production keeps an older tip until main passes again.
+      - name: Deploy only the tip of main
+        id: tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
+          if [ "$tip" = "$GITHUB_SHA" ]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main moved on to $tip: its own run deploys, not this one"
+            echo 'deploy=false' >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.tip.outputs.deploy == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
-      - run: just deploy
+      - if: steps.tip.outputs.deploy == 'true'
+        uses: ./.github/actions/setup
+      - if: steps.tip.outputs.deploy == 'true'
+        run: just deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          # The website's build reads the latest release from GitHub's API: the job's own token
+          # (read-only) lifts the anonymous rate limit runners share.
+          GITHUB_TOKEN: ${{ github.token }}

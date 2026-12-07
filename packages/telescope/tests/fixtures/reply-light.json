@@ -1,0 +1,22 @@
+{
+	"data": {
+		"stream": [
+			{
+				"type": "hls",
+				"id": "primary",
+				"playlist": "https://lightspeed.st/hls/8e7e7dad-ed31-47d4-8243-925232bdeae3/1/master.m3u8",
+				"captions": [
+					{
+						"type": "vtt",
+						"id": "en",
+						"url": "https://lightspeed.st/hls/8e7e7dad-ed31-47d4-8243-925232bdeae3/1/subtitles/sub-en-sdh.vtt",
+						"language": "en"
+					}
+				],
+				"thumbnails": "https://lightspeed.st/hls/8e7e7dad-ed31-47d4-8243-925232bdeae3/1/thumbnails/thumbnails.vtt",
+				"chapters": "https://lightspeed.st/hls/8e7e7dad-ed31-47d4-8243-925232bdeae3/1/chapters.vtt"
+			}
+		]
+	},
+	"status": 200
+}

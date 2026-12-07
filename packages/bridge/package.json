@@ -1,0 +1,16 @@
+{
+	"name": "@stargazing/bridge",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./*": "./src/*.ts"
+	},
+	"dependencies": {
+		"@stargazing/room-protocol": "workspace:*",
+		"valibot": "1.5.0"
+	},
+	"devDependencies": {
+		"typescript": "6.0.3",
+		"vitest": "5.1.2"
+	}
+}

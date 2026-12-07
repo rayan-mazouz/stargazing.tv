@@ -1,9 +1,11 @@
 /**
- * Generates the app's icon: "tv" in white, set in the wordmark's typeface (horizon-design's
+ * Generates the artwork: the icon, "tv" in white, set in the wordmark's typeface (horizon-design's
  * Horizon Sans, bold, semi-expanded, tight), on a rounded tile of the same galaxy that fills
  * ".tv" in the wordmark (`src/lib/shell/Wordmark.svelte`), drawn from the dark theme's colour
- * tokens. Chromium (through Playwright) renders it, so the letters are the font's own; the
- * output is `static/favicon.png`.
+ * tokens. Chromium (through Playwright) renders it, so the letters are the font's own. The app,
+ * inside its shells, has no browser tab: the icon is the website's favicon,
+ * `website/static/favicon.png`. The Android app's icon, banner and colours are rendered by
+ * `android-artwork.ts`, the desktop app's icons by `desktop-icons.ts`.
  *
  * Run through `just artwork`; the output is committed, since it changes only with the design.
  * @module
@@ -13,6 +15,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { tokenValues } from 'horizon-design/tokens';
 import { chromium } from 'playwright';
+import { renderAndroidArtwork } from './android-artwork.ts';
+import { renderDesktopIcons } from './desktop-icons.ts';
 
 const { primary, accent, info, paper } = tokenValues.dark;
 
@@ -65,9 +69,11 @@ try {
 	await tab.setContent(page);
 	await tab.evaluate(() => document.fonts.ready);
 	await tab.locator('.tile').screenshot({
-		path: fileURLToPath(new URL('../static/favicon.png', import.meta.url)),
+		path: fileURLToPath(new URL('../../website/static/favicon.png', import.meta.url)),
 		omitBackground: true
 	});
+	await renderAndroidArtwork(browser);
+	await renderDesktopIcons(browser, page, SIZE);
 } finally {
 	await browser.close();
 }

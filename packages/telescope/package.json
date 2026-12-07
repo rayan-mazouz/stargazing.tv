@@ -1,0 +1,17 @@
+{
+	"name": "@stargazing/telescope",
+	"private": true,
+	"description": "Looks up streams, subtitles and skip times by TMDB id.",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"dependencies": {
+		"valibot": "1.5.0"
+	},
+	"devDependencies": {
+		"@types/node": "26.6.11",
+		"typescript": "6.0.3",
+		"vitest": "5.1.2"
+	}
+}

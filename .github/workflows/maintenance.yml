@@ -1,0 +1,228 @@
+# Daily maintenance (AGENTS.md, Daily maintenance; docs/architecture/tooling.md), on Linux only.
+# Every day: telescope's live provider check, the crush.wasm refresh, pnpm audit. Every week: the
+# dependency update. Every job runs on its own: a failing one never stops the others, and fails
+# the run, so GitHub emails the owner. A job that changes main tests its commits with
+# `just full` (without the audit, which has its own job) without write access, and hands them as
+# patches to a job that pushes exactly that tree, or nothing. Releases arrive with milestone M9.
+name: Daily maintenance
+
+on:
+  schedule:
+    # Every day: providers, crush.wasm, audit.
+    - cron: '23 4 * * *'
+    # Every Monday: dependencies.
+    - cron: '53 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      tasks:
+        description: What to run
+        type: choice
+        options: [daily, weekly]
+        default: daily
+
+concurrency:
+  group: maintenance
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  providers:
+    name: Providers
+    if: github.event.schedule == '23 4 * * *' || inputs.tasks == 'daily'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Check the providers
+        id: first
+        continue-on-error: true
+        run: just check-providers
+      # Providers' outages often last minutes: only a failure that is still there fails the run.
+      - name: Check the providers again a few minutes later
+        if: steps.first.outcome == 'failure'
+        run: |
+          sleep 300
+          just check-providers
+
+  audit:
+    name: Audit
+    if: github.event.schedule == '23 4 * * *' || inputs.tasks == 'daily'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: just audit
+
+  crush-wasm:
+    name: Refresh crush.wasm
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event.schedule == '23 4 * * *' || inputs.tasks == 'daily')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      tree: ${{ steps.commit.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          browsers: 'true'
+          android: 'true'
+          desktop: 'true'
+      # Fails when the site's copy can't be downloaded, or when a provider serving the reference
+      # titles with the bundled copy doesn't with the new one (the old copy is then kept).
+      - name: Refresh crush.wasm, checked live
+        run: just update-crush-wasm
+      - name: Look for a change
+        id: changes
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then changed=true; else changed=false; fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+      - name: just full
+        if: steps.changes.outputs.changed == 'true'
+        run: just full-without-audit
+        env:
+          CI: 'true'
+      - name: Commit
+        id: commit
+        if: steps.changes.outputs.changed == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add packages/telescope/src/crush-wasm.ts
+          git commit --quiet --message 'BUILD: refresh crush.wasm'
+          if [ -n "$(git status --porcelain)" ]; then
+            echo '::error::Files other than crush.wasm changed:'
+            git status --short
+            exit 1
+          fi
+          git format-patch --quiet --output-directory patches "$GITHUB_SHA..HEAD"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.commit.outcome == 'success'
+        with:
+          name: crush-wasm-patches
+          path: patches/
+          if-no-files-found: error
+          retention-days: 1
+
+  push-crush-wasm:
+    name: Push the crush.wasm refresh
+    needs: crush-wasm
+    if: ${{ !cancelled() && needs.crush-wasm.result == 'success' && needs.crush-wasm.outputs.tree != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      # This job keeps the token in git's configuration: it runs only git and gh, never the
+      # workspace's code or its dependencies.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/push-to-main
+        with:
+          artifact: crush-wasm-patches
+          tree: ${{ needs.crush-wasm.outputs.tree }}
+
+  dependencies:
+    name: Update dependencies
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event.schedule == '53 5 * * 1' || inputs.tasks == 'weekly')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs:
+      tree: ${{ steps.commit.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          browsers: 'true'
+          android: 'true'
+          desktop: 'true'
+      - name: Update the dependencies to their latest versions
+        id: latest
+        run: node scripts/maintenance/update-dependencies.ts --latest
+      - name: just full
+        id: full
+        continue-on-error: true
+        run: just full-without-audit
+        env:
+          CI: 'true'
+      - name: Update the dependencies again, minor and patch updates only
+        id: minor
+        if: steps.full.outcome == 'failure' && steps.latest.outputs.breaking-updates == 'true'
+        run: |
+          git reset --quiet --hard "$GITHUB_SHA"
+          pnpm install --frozen-lockfile
+          node scripts/maintenance/update-dependencies.ts --minor-and-patch
+      - name: just full, minor and patch updates only
+        id: full-retry
+        if: steps.minor.outcome == 'success'
+        run: just full-without-audit
+        env:
+          CI: 'true'
+      - name: Fail when just full failed
+        if: steps.full.outcome == 'failure' && steps.minor.outcome == 'skipped'
+        run: |
+          echo '::error::just full failed with the updated dependencies: nothing is pushed.'
+          exit 1
+      - name: Commit
+        id: commit
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add pnpm-lock.yaml pnpm-workspace.yaml $(git ls-files -- package.json '*/package.json')
+          if ! git diff --cached --quiet; then
+            git commit --quiet --message 'BUILD: update dependencies'
+          fi
+          git add --all
+          if ! git diff --cached --quiet; then
+            git commit --quiet --message 'STYLE: format with the updated tools'
+          fi
+          if [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]; then
+            echo 'Nothing changed.'
+            exit 0
+          fi
+          git log --oneline "$GITHUB_SHA..HEAD"
+          git format-patch --quiet --output-directory patches "$GITHUB_SHA..HEAD"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.commit.outputs.tree != ''
+        with:
+          name: dependency-patches
+          path: patches/
+          if-no-files-found: error
+          retention-days: 1
+
+  push-dependencies:
+    name: Push the dependency update
+    needs: dependencies
+    if: ${{ !cancelled() && needs.dependencies.result == 'success' && needs.dependencies.outputs.tree != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/push-to-main
+        with:
+          artifact: dependency-patches
+          tree: ${{ needs.dependencies.outputs.tree }}

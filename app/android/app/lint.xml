@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android lint's exceptions for the app module, each with its reason. -->
+<lint>
+    <!-- Versions are pinned and updated on purpose, in their own commit; a release upstream must
+         not fail a build that passed yesterday. -->
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <!-- Cordova's configuration, which `cap sync` writes and Capacitor reads at run time. -->
+    <issue id="UnusedResources">
+        <ignore path="src/main/res/xml/config.xml" />
+    </issue>
+</lint>

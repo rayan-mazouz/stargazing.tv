@@ -2,7 +2,7 @@
  * Checks that no colour is hardcoded (AGENTS.md, Styling and design): no hex colour, no colour
  * function (`rgb()`, `hsl()`, `oklch()`, …), no named colour as a CSS value, and no class of
  * Tailwind's default palette, in TypeScript, JavaScript, Svelte, CSS and HTML. Colours come from
- * horizon-design's tokens, even in the artwork (`app/scripts/generate-artwork.ts` renders it from
+ * horizon-design's tokens, even in the artwork (`website/scripts/generate-artwork.ts` renders it from
  * them); images aren't scanned. Exits with an error and every offending line when one is found.
  * @module
  */

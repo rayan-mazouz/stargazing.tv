@@ -20,7 +20,7 @@ export const test = base.extend<{ health: PageHealth }>({
 			page.on('pageerror', (error) => problems.push(`uncaught: ${error.message}`));
 			page.on('console', (message) => {
 				if (message.type() !== 'error') return;
-				// A path the app doesn't know is a 404 document in `vite preview`; Pages serves it 200.
+				// A path the app doesn't know is a 404 document in `vite preview`; the shells serve the app.
 				if (
 					message.text().startsWith('Failed to load resource') &&
 					message.location().url === page.url()

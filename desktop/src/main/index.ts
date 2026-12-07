@@ -1,0 +1,173 @@
+/**
+ * The main process's entry point. Before the app is ready: the privileged `app` scheme, the
+ * single-instance lock and the deep link listeners. Once ready: the page's session locked down
+ * (permissions, navigation), the `app` scheme's handler (the bundled app and the stream proxy)
+ * and the window. A second launch, or a `stargazing://` link, focuses the running window and
+ * hands it the link.
+ * @module
+ */
+
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { CHANNELS, BRIDGE_VERSION } from '@stargazing/bridge/contract';
+import type { DeepLink, DeepLinkMessage } from '@stargazing/bridge/deep-link';
+import { app, ipcMain, net, protocol, session, shell, type BrowserWindow } from 'electron';
+import { setApplicationMenu } from './application-menu.ts';
+import { headerPolicy, policyFromIndexHtml } from './content-security-policy.ts';
+import { createAppProtocolHandler } from './app-protocol.ts';
+import {
+	DEEP_LINK_SCHEME,
+	DeepLinkDelivery,
+	deepLinkInArguments,
+	parseDeepLink
+} from './deep-links.ts';
+import { developmentServerOrigin } from './development.ts';
+import { filterAppRequests } from './request-filter.ts';
+import { createStreamFetch, streamRequestOptions } from './stream-host.ts';
+import { logError, logWarning } from './log.ts';
+import { createMainWindow } from './main-window.ts';
+import { lockNavigation } from './navigation.ts';
+import { APP_ORIGIN, APP_SCHEME } from './page-origin.ts';
+import { receivePageMessages } from './page-messages.ts';
+import { lockPermissions } from './permissions.ts';
+
+/** The in-memory session the stream proxy fetches with: it keeps no cookies, cache or storage. */
+const STREAM_PROXY_PARTITION = 'stream-proxy';
+
+protocol.registerSchemesAsPrivileged([
+	{
+		scheme: APP_SCHEME,
+		privileges: {
+			standard: true,
+			secure: true,
+			supportFetchAPI: true,
+			stream: true,
+			codeCache: true
+		}
+	}
+]);
+
+const developmentOrigin = developmentServerOrigin(app.isPackaged, process.env);
+const pageOrigin = developmentOrigin ?? APP_ORIGIN;
+let mainWindow: BrowserWindow | undefined;
+
+const deepLinks = new DeepLinkDelivery((link: DeepLink) => {
+	const message: DeepLinkMessage = { type: 'deepLink', version: BRIDGE_VERSION, link };
+	mainWindow?.webContents.send(CHANNELS.deepLink, message);
+});
+
+/** Brings the window to the front, as a second launch or a deep link asks. */
+function focusMainWindow(): void {
+	if (mainWindow === undefined) return;
+	if (mainWindow.isMinimized()) mainWindow.restore();
+	mainWindow.focus();
+}
+
+/** Opens `url` in the system browser; `url` was checked to be an `https:` link. */
+function openExternally(url: string): void {
+	shell.openExternal(url).catch((error: unknown) => {
+		logError('could not open a link in the system browser', error);
+	});
+}
+
+/** The policy of the built app, which the `app` scheme sends as a header. */
+function builtAppPolicy(root: string): string {
+	const policy = policyFromIndexHtml(readFileSync(join(root, 'index.html'), 'utf8'));
+	if (policy === undefined)
+		throw new Error('the built index.html holds no content security policy');
+	return headerPolicy(policy);
+}
+
+/** Registers the `app` scheme's handler: the bundled app and the stream proxy. */
+function serveBundledApp(): void {
+	const root = join(import.meta.dirname, '../app');
+	const streamSession = session.fromPartition(STREAM_PROXY_PARTITION, { cache: false });
+	filterAppRequests(session.defaultSession);
+	protocol.handle(
+		APP_SCHEME,
+		createAppProtocolHandler({
+			root,
+			policy: builtAppPolicy(root),
+			fetchStream: createStreamFetch((url, headers) =>
+				net.request(streamRequestOptions(streamSession, url, headers))
+			)
+		})
+	);
+}
+
+/** Creates the window, and receives its page's messages. */
+function openMainWindow(): void {
+	const window = createMainWindow({
+		preloadPath: join(import.meta.dirname, '../preload/index.cjs'),
+		dataFolder: app.getPath('userData'),
+		devTools: !app.isPackaged
+	});
+	mainWindow = window;
+	const contents = window.webContents;
+	const stopReceiving = receivePageMessages(ipcMain, contents, pageOrigin, {
+		deepLinksReady: () => {
+			deepLinks.pageReady();
+		}
+	});
+	contents.on('did-start-navigation', (details) => {
+		if (details.isMainFrame && !details.isSameDocument) deepLinks.pageGone();
+	});
+	window.once('closed', () => {
+		stopReceiving();
+		mainWindow = undefined;
+	});
+	window.loadURL(`${pageOrigin}/`).catch((error: unknown) => {
+		logError('could not load the app', error);
+	});
+}
+
+/** Everything that runs once Electron is ready. */
+function start(): void {
+	setApplicationMenu(process.platform);
+	lockPermissions(session.defaultSession);
+	app.on('web-contents-created', (_event, contents) => {
+		// The window's, and any other that should never exist.
+		lockNavigation(contents, pageOrigin, openExternally);
+	});
+	if (developmentOrigin === undefined) serveBundledApp();
+	openMainWindow();
+}
+
+/** Registers `stargazing://` links with Windows, which reads them from the registry. */
+function registerDeepLinkScheme(): void {
+	if (process.platform !== 'win32' || !app.isPackaged) return;
+	// `--` ends Chromium's switches, so nothing in a link can pass itself off as one.
+	if (!app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME, process.execPath, ['--'])) {
+		logWarning('could not register stargazing:// links');
+	}
+}
+
+if (app.requestSingleInstanceLock()) {
+	const launchLink = deepLinkInArguments(process.argv);
+	if (launchLink !== undefined) deepLinks.receive(launchLink);
+	app.on('second-instance', (_event, launchArguments) => {
+		focusMainWindow();
+		const link = deepLinkInArguments(launchArguments);
+		if (link !== undefined) deepLinks.receive(link);
+	});
+	app.on('open-url', (event, url) => {
+		event.preventDefault();
+		focusMainWindow();
+		const link = parseDeepLink(url);
+		if (link !== undefined) deepLinks.receive(link);
+	});
+	app.on('window-all-closed', () => {
+		app.quit();
+	});
+	registerDeepLinkScheme();
+	app
+		.whenReady()
+		.then(start)
+		.catch((error: unknown) => {
+			logError('could not start', error);
+			app.exit(1);
+		});
+} else {
+	// Another instance runs: it receives this launch's arguments through `second-instance`.
+	app.quit();
+}

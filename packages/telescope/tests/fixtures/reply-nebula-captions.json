@@ -1,0 +1,26 @@
+{
+	"data": {
+		"stream": [
+			{
+				"type": "hls",
+				"id": "primary",
+				"playlist": "https://nebula.bright67.online/hls/a8f57c58-aac6-4027-a875-c4f87faf398d/master.m3u8",
+				"captions": [
+					{
+						"type": "vtt",
+						"id": "en",
+						"url": "https://nebula.bright67.online/hls/a8f57c58-aac6-4027-a875-c4f87faf398d/subtitles/sub_eng_2.vtt",
+						"language": "en"
+					},
+					{
+						"type": "vtt",
+						"id": "es",
+						"url": "https://nebula.bright67.online/hls/a8f57c58-aac6-4027-a875-c4f87faf398d/subtitles/sub_spa_4.vtt",
+						"language": "es"
+					}
+				]
+			}
+		]
+	},
+	"status": 200
+}

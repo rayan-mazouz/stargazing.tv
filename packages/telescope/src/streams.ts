@@ -1,0 +1,393 @@
+/**
+ * Stream lookup: asks every provider at once and reports each one's answer as
+ * soon as it is known, with what a player and a downloader need to know about
+ * its stream, and the captions, thumbnails and chapters that come with it.
+ *
+ * @module
+ */
+import type { Caption } from './captions.ts';
+import { startDeadline } from './deadline.ts';
+import { errorMessage, readUpTo } from './http.ts';
+import { assertValidMedia, type Media } from './media.ts';
+import {
+	compareVariants,
+	isMasterPlaylist,
+	parseMasterPlaylist,
+	parseMediaPlaylist,
+	unknownVariant,
+	type AudioRendition,
+	type Encryption,
+	type Variant
+} from './playlist.ts';
+import { providerFailure, type FailureStatus, type ProviderResult } from './provider-failure.ts';
+import { failure, type Result } from './result.ts';
+import { detectSegmentFormat, SEGMENT_SNIFF_LENGTH, type Container } from './segments.ts';
+import {
+	fetchProviders,
+	requestProviderReply,
+	type Provider,
+	type ProviderReply
+} from './stream-api.ts';
+import {
+	fetchFromStreamHost,
+	fetchPlaylist,
+	PLAYBACK_HEADERS,
+	type StreamHostFetch
+} from './stream-hosts.ts';
+import { verifiedProviders } from './verified-providers.ts';
+
+/**
+ * How long one provider gets for all its requests (the stream API, the
+ * playlists and the start of a segment). Measured in December 2026: every
+ * successful answer took under 1.2 s one title at a time, and under 6.7 s
+ * with 80 lookups at once, while Sirius took up to 30 s to fail. 8 s keeps
+ * slow connections working without waiting long on a provider that is down.
+ */
+export const PROVIDER_TIMEOUT_MS = 8_000;
+
+/**
+ * Longest placeholder, in seconds, when the title's runtime is known. Some providers answer a
+ * title that isn't out with a short video instead: Nebula with 60 s of white text on black
+ * ("Avengers Doomsday is not out until December 18, 2026", TMDB 1003596, December 2026), others
+ * with a trailer. Five minutes covers both, and stays far below any feature or episode.
+ */
+export const PLACEHOLDER_MAX_DURATION = 300;
+
+/**
+ * A stream of at most `PLACEHOLDER_MAX_DURATION` is a placeholder only when it is also shorter
+ * than this share of the runtime. Real streams run close to their listed runtime: TMDB rounds it
+ * to the minute, and a provider's cut may lack a few minutes (credits, another edition), but
+ * never half of it. A 2.5-minute trailer is under half of any feature's runtime, while a
+ * three-minute short listed at three minutes stays `available`.
+ */
+export const PLACEHOLDER_MAX_SHARE_OF_RUNTIME = 0.5;
+
+/**
+ * Longest placeholder, in seconds, when the runtime is unknown (missing on TMDB, or 0). Nothing
+ * tells a trailer from a short film then, so only streams as short as the "not out until …"
+ * videos seen count: real content this short is rare, and a real stream is never hidden for
+ * being a few minutes long.
+ */
+export const PLACEHOLDER_MAX_DURATION_WITHOUT_RUNTIME = 90;
+
+/**
+ * What one provider said about the requested movie or episode.
+ *
+ * - `available`: it has it, and this library can read its stream.
+ * - `notFound`: it doesn't have it.
+ * - `unreleased`: it answered with a placeholder video (a "not out until …"
+ *   clip, or a trailer) instead of the title (see `isPlaceholder`).
+ * - `failed`: the provider or its host failed (an error status, a network
+ *   error, no answer within `PROVIDER_TIMEOUT_MS`, marked offline by the
+ *   site). Usually temporary.
+ * - `blocked`: the host refused to serve the playlist or a segment. Usually
+ *   the playback headers didn't reach it (see `StreamHostFetch`); otherwise
+ *   the host changed its rules.
+ * - `outdated`: the provider answered something this library doesn't
+ *   understand (the reply didn't decrypt, unexpected JSON, an unknown
+ *   playlist, segment format or encryption). The site changed, and the
+ *   library needs updating.
+ *
+ * Camera recordings can't be told apart: their replies, playlists and files
+ * look exactly like a proper release's (checked in December 2026 on titles
+ * still in cinemas), so they come back `available`.
+ */
+export type ProviderReport =
+	| { readonly provider: string; readonly status: 'available'; readonly stream: Stream }
+	| { readonly provider: string; readonly status: FailureStatus; readonly reason: string };
+
+/** A playable HLS stream, with what a player and a downloader need to know about it. */
+export interface Stream {
+	/** Name of the provider, e.g. "Nebula", "Light", "Polaris". */
+	readonly provider: string;
+	/**
+	 * HLS playlist: a master playlist when the provider offers several
+	 * qualities, otherwise a single media playlist. Polaris URLs carry a signed
+	 * token that expires after about an hour (look the stream up again after
+	 * that). The others have no token, but their host domains may change.
+	 */
+	readonly url: string;
+	/** Headers to send with every playlist, key and segment request (`PLAYBACK_HEADERS`). */
+	readonly headers: Readonly<Record<string, string>>;
+	/**
+	 * Qualities, best first (see `compareVariants`). A provider without a
+	 * master playlist (Polaris) has a single variant whose resolution is
+	 * unknown.
+	 */
+	readonly variants: readonly Variant[];
+	/**
+	 * Audio tracks served separately from the video (Light's), which a
+	 * downloader has to fetch and mux itself. Empty when the audio is in the
+	 * video's segments (Nebula, Polaris).
+	 */
+	readonly audioRenditions: readonly AudioRendition[];
+	/** Duration in seconds, from the best variant's media playlist. */
+	readonly duration: number;
+	/**
+	 * Container of the segments: `mpegTs`, or `fragmentedMp4`, whose media
+	 * playlists start with an init segment (`#EXT-X-MAP`) to put before the
+	 * fragments. Read from the best variant's first segment, after unwrapping.
+	 */
+	readonly container: Container;
+	/**
+	 * True when each segment is a PNG image with the real data hidden inside
+	 * (Polaris). Players and downloaders must pass every segment through
+	 * `unwrapSegment` first.
+	 */
+	readonly segmentsWrappedInPng: boolean;
+	/** How segments are encrypted, from the best variant's playlist; `undefined` when they aren't. */
+	readonly encryption: Encryption | undefined;
+	/** True when segments are byte ranges of larger files (`#EXT-X-BYTERANGE`). */
+	readonly byteRangeSegments: boolean;
+	/**
+	 * Captions the provider serves with this stream, in its order, timed to
+	 * its cut: prefer them to `getSubtitles`' files, which may be synced to
+	 * another release. Empty when it has none.
+	 */
+	readonly captions: readonly Caption[];
+	/**
+	 * WebVTT index of seek-preview thumbnail sprites (read it with
+	 * `getThumbnails`), or `undefined` when the provider has none. Fetching it
+	 * costs a request, so the lookup leaves it to the player.
+	 */
+	readonly thumbnailsUrl: string | undefined;
+	/** WebVTT chapter list (read it with `getChapters`), or `undefined` when the provider has none. */
+	readonly chaptersUrl: string | undefined;
+}
+
+/** Options of `findStreams`. */
+export interface LookupOptions {
+	/** Used for every request to a stream host. Defaults to the global `fetch`. */
+	readonly fetch?: StreamHostFetch;
+	/** Stops the lookup: pending requests are aborted and no more reports come. */
+	readonly signal?: AbortSignal;
+	/**
+	 * The movie's or episode's runtime on TMDB, in seconds (for an episode, its
+	 * own, not the series' usual one). Tells a placeholder from short content
+	 * (see `isPlaceholder`). Leave it out, or pass TMDB's 0, when unknown.
+	 */
+	readonly runtimeSeconds?: number;
+}
+
+/**
+ * The providers being asked, and their reports as they arrive. Iterate it
+ * once: each report comes as soon as that provider's answer is known, in
+ * whatever order they finish, so playback can start before the slowest
+ * provider answers. Every provider in `providers` gets exactly one report,
+ * unless the lookup is stopped: by the caller's signal, or by leaving the
+ * loop early, which aborts the pending requests.
+ */
+export interface StreamLookup extends AsyncIterable<ProviderReport> {
+	/** Every provider asked (the verified ones the site lists), in the site's order. */
+	readonly providers: readonly Provider[];
+}
+
+/**
+ * Looks up a movie or episode on every verified provider at once (see
+ * `VERIFIED_PROVIDERS`); the others the site lists are never asked.
+ *
+ * Fetches the provider list first: that is the only failure returned here
+ * (see `TelescopeError`), `invalidResponse` included when the list names none
+ * of the verified providers. Then each provider costs four requests (the
+ * stream API, the master and media playlists, and the first kilobyte of a
+ * segment) and at most `PROVIDER_TIMEOUT_MS`.
+ *
+ * @throws RangeError when `media` holds an invalid id or number, or
+ *   `runtimeSeconds` isn't a non-negative finite number.
+ * @example
+ * const lookup = await findStreams({ kind: "movie", tmdbId: 27205 }, { fetch: proxyFetch, runtimeSeconds: 148 * 60 });
+ * if (lookup.ok) {
+ *   for await (const report of lookup.value) {
+ *     if (report.status === "available") console.log(report.provider, report.stream.variants[0]?.height);
+ *     else console.log(report.provider, report.status, report.reason);
+ *   }
+ * }
+ */
+export async function findStreams(
+	media: Media,
+	options: LookupOptions = {}
+): Promise<Result<StreamLookup>> {
+	assertValidMedia(media);
+	const runtime = options.runtimeSeconds;
+	if (runtime !== undefined && !(Number.isFinite(runtime) && runtime >= 0)) {
+		throw new RangeError(`runtimeSeconds must be a non-negative number, got ${String(runtime)}`);
+	}
+	const listed = await fetchProviders(options.signal);
+	if (!listed.ok) return listed;
+	const providers = verifiedProviders(listed.value);
+	if (providers.length === 0) {
+		return failure('invalidResponse', 'provider list names none of the verified providers');
+	}
+	return { ok: true, value: createStreamLookup(providers, media, options, requestProviderReply) };
+}
+
+/**
+ * Orders streams best first, by their best variant: higher resolution, then
+ * higher bandwidth; an unknown resolution ranks last. Codecs and HDR aren't
+ * considered: check what the device can play first.
+ */
+export function compareStreams(first: Stream, second: Stream): number {
+	const unknown = unknownVariant('');
+	return compareVariants(first.variants[0] ?? unknown, second.variants[0] ?? unknown);
+}
+
+/**
+ * Builds the lookup over a known provider list. Separate from `findStreams`
+ * so tests can replace the encrypted stream API with `requestReply`.
+ */
+export function createStreamLookup(
+	providers: readonly Provider[],
+	media: Media,
+	options: LookupOptions,
+	requestReply: typeof requestProviderReply
+): StreamLookup {
+	async function* reports(): AsyncGenerator<ProviderReport, void, undefined> {
+		const controller = new AbortController();
+		const abort = (): void => {
+			controller.abort(options.signal?.reason);
+		};
+		if (options.signal?.aborted) return;
+		options.signal?.addEventListener('abort', abort, { once: true });
+		try {
+			const streamHostFetch = options.fetch ?? ((url, init) => fetch(url, init));
+			const pending = new Map(
+				providers.map((provider, index) => [
+					index,
+					checkProvider(
+						provider,
+						media,
+						options.runtimeSeconds,
+						streamHostFetch,
+						controller.signal,
+						requestReply
+					).then((report) => ({ index, report }))
+				])
+			);
+			while (pending.size > 0) {
+				const { index, report } = await Promise.race(pending.values());
+				pending.delete(index);
+				if (controller.signal.aborted) return;
+				yield report;
+			}
+		} finally {
+			options.signal?.removeEventListener('abort', abort);
+			controller.abort();
+		}
+	}
+	return Object.assign(reports(), { providers });
+}
+
+/** Runs every check for one provider and turns the outcome into its report. Never rejects. */
+async function checkProvider(
+	provider: Provider,
+	media: Media,
+	runtime: number | undefined,
+	fetch: StreamHostFetch,
+	signal: AbortSignal,
+	requestReply: typeof requestProviderReply
+): Promise<ProviderReport> {
+	const name = provider.name;
+	if (provider.siteStatus !== 'ok') {
+		return {
+			provider: name,
+			status: 'failed',
+			reason: `marked "${provider.siteStatus.slice(0, 50)}" by the site`
+		};
+	}
+	const deadline = startDeadline(signal, PROVIDER_TIMEOUT_MS);
+	const timedOut: ProviderReport = {
+		provider: name,
+		status: 'failed',
+		reason: `no answer within ${String(PROVIDER_TIMEOUT_MS / 1000)} s`
+	};
+	try {
+		const reply = await requestReply(name, media, deadline.signal);
+		const stream = reply.ok
+			? await inspectStream(name, reply.value, runtime, fetch, deadline.signal)
+			: reply;
+		if (deadline.timedOut()) return timedOut;
+		if (!stream.ok) return { provider: name, status: stream.status, reason: stream.reason };
+		return { provider: name, status: 'available', stream: stream.value };
+	} catch (error) {
+		if (deadline.timedOut()) return timedOut;
+		return { provider: name, status: 'failed', reason: errorMessage(error) };
+	} finally {
+		deadline.dispose();
+	}
+}
+
+/**
+ * Reads a stream's playlists to learn its qualities, audio tracks and
+ * duration, then the start of the best quality's first segment to learn its
+ * format. Captions, thumbnails and chapters come from the reply as they are.
+ *
+ * Fails with "unreleased" for a placeholder video; see `fetchPlaylist`,
+ * `parseMasterPlaylist`, `parseMediaPlaylist` and `detectSegmentFormat` for
+ * the rest. Rejects like `fetch` when a request itself fails.
+ */
+async function inspectStream(
+	provider: string,
+	reply: ProviderReply,
+	runtime: number | undefined,
+	fetch: StreamHostFetch,
+	signal: AbortSignal
+): Promise<ProviderResult<Stream>> {
+	const url = reply.playlistUrl;
+	const playlist = await fetchPlaylist(fetch, url, signal);
+	if (!playlist.ok) return playlist;
+	const master = isMasterPlaylist(playlist.value)
+		? parseMasterPlaylist(playlist.value, url)
+		: { ok: true as const, value: { variants: [unknownVariant(url)], audioRenditions: [] } };
+	if (!master.ok) return master;
+	const [best] = master.value.variants;
+	if (best === undefined) return providerFailure('outdated', 'master playlist lists no variants');
+
+	const mediaPlaylist = best.url === url ? playlist : await fetchPlaylist(fetch, best.url, signal);
+	if (!mediaPlaylist.ok) return mediaPlaylist;
+	const media = parseMediaPlaylist(mediaPlaylist.value, best.url);
+	if (!media.ok) return media;
+	const { duration, firstSegmentUrl, encryption, byteRangeSegments } = media.value;
+	if (isPlaceholder(duration, runtime)) {
+		const seconds = String(Math.round(duration));
+		return providerFailure('unreleased', `the stream is a ${seconds} s placeholder, not the title`);
+	}
+	const range = `bytes=0-${String(SEGMENT_SNIFF_LENGTH - 1)}`;
+	const segment = await fetchFromStreamHost(fetch, firstSegmentUrl, signal, range);
+	if (!segment.ok) return segment;
+	const format = detectSegmentFormat(await readUpTo(segment.value, SEGMENT_SNIFF_LENGTH));
+	if (!format.ok) return format;
+
+	return {
+		ok: true,
+		value: {
+			provider,
+			url,
+			headers: { ...PLAYBACK_HEADERS },
+			variants: master.value.variants,
+			audioRenditions: master.value.audioRenditions,
+			duration,
+			container: format.value.container,
+			segmentsWrappedInPng: format.value.wrappedInPng,
+			encryption,
+			byteRangeSegments,
+			captions: reply.captions,
+			thumbnailsUrl: reply.thumbnailsUrl,
+			chaptersUrl: reply.chaptersUrl
+		}
+	};
+}
+
+/**
+ * True when a stream of `duration` seconds is a placeholder rather than the title: with a known
+ * runtime (in seconds), at most `PLACEHOLDER_MAX_DURATION` and under
+ * `PLACEHOLDER_MAX_SHARE_OF_RUNTIME` of it; without one (`undefined` or TMDB's 0), at most
+ * `PLACEHOLDER_MAX_DURATION_WITHOUT_RUNTIME`.
+ */
+export function isPlaceholder(duration: number, runtime: number | undefined): boolean {
+	if (runtime === undefined || runtime === 0) {
+		return duration <= PLACEHOLDER_MAX_DURATION_WITHOUT_RUNTIME;
+	}
+	return (
+		duration <= PLACEHOLDER_MAX_DURATION && duration < runtime * PLACEHOLDER_MAX_SHARE_OF_RUNTIME
+	);
+}

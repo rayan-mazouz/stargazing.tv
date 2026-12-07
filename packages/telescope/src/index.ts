@@ -1,0 +1,73 @@
+/**
+ * telescope: looks up streams, subtitles and skip times of movies and
+ * episodes by TMDB id, using the same services as cinejoy.pk.
+ *
+ * - `findStreams(media, options)`: asks every provider at once, and reports
+ *   each one's answer as it arrives.
+ * - `getSubtitles(media, options)`: the subtitle files available.
+ * - `getSkipTimes(media, options)`: intro, recap, outro and preview times.
+ * - `getThumbnails(url, options)`, `thumbnailAt(thumbnails, seconds)`: a
+ *   stream's seek-preview thumbnail sprites, when its provider has them.
+ * - `getChapters(url, options)`: a stream's chapters, when its provider has them.
+ * - `unwrapSegment(bytes)`: the video inside a PNG-wrapped segment (Polaris).
+ *
+ * Expected failures come back as values (`Result`), never as exceptions; only
+ * an invalid `Media` (a bug in the caller) throws.
+ *
+ * Where each answer comes from:
+ * - Streams: the providers listed by `api2.wing.st/servers` (Light, Nebula,
+ *   Sirius, Polaris in December 2026) that are in `VERIFIED_PROVIDERS` (all
+ *   but Sirius). Each one is asked with `POST /g`, sealed by the site's own
+ *   `crush.wasm` (bundled, see `crush-wasm.ts`). The reply holds an HLS
+ *   playlist URL, and sometimes captions, a thumbnail index and chapters; the
+ *   library reads that playlist and the first kilobyte of a segment to
+ *   describe the stream. A provider outside the verified list is never asked
+ *   until its streams have been checked and it has been added.
+ * - Subtitles: `subs2.wing.st/subtitles`.
+ * - Skip times: TheIntroDB (`api.theintrodb.org`).
+ *
+ * Runtime: any environment with `fetch`, `WebAssembly`, `crypto.subtle` and
+ * `atob`: Chromium 111 and later (Electron, Android WebView), Node 20 and
+ * later. The three APIs allow cross-origin requests; stream hosts need the
+ * `PLAYBACK_HEADERS`, which a page can't send (see `StreamHostFetch`).
+ *
+ * @module
+ */
+
+export type { Media } from './media.ts';
+export type { Result, TelescopeError, TelescopeErrorKind } from './result.ts';
+export type { FailureStatus } from './provider-failure.ts';
+export type { Provider } from './stream-api.ts';
+export type { AudioRendition, Encryption, Variant } from './playlist.ts';
+export type { Caption } from './captions.ts';
+export type { Container } from './segments.ts';
+export { PLAYBACK_HEADERS, type StreamHostFetch, type StreamHostOptions } from './stream-hosts.ts';
+export {
+	compareStreams,
+	findStreams,
+	isPlaceholder,
+	PLACEHOLDER_MAX_DURATION,
+	PLACEHOLDER_MAX_DURATION_WITHOUT_RUNTIME,
+	PLACEHOLDER_MAX_SHARE_OF_RUNTIME,
+	PROVIDER_TIMEOUT_MS,
+	type LookupOptions,
+	type ProviderReport,
+	type Stream,
+	type StreamLookup
+} from './streams.ts';
+export { unwrapSegment } from './segments.ts';
+export { VERIFIED_PROVIDERS } from './verified-providers.ts';
+export { getThumbnails, thumbnailAt, type Rectangle, type Thumbnail } from './thumbnails.ts';
+export { getChapters, type Chapter } from './chapters.ts';
+export {
+	getSubtitles,
+	type Subtitle,
+	type SubtitleFormat,
+	type SubtitlesOptions
+} from './subtitles.ts';
+export {
+	getSkipTimes,
+	type SkipTimes,
+	type SkipTimesOptions,
+	type TimeRange
+} from './skip-times.ts';

@@ -1,0 +1,200 @@
+/**
+ * The stream proxy, at `app://stargazing/stream?url=…`. Stream hosts serve their playlists and
+ * segments only to requests carrying the playback headers telescope declares
+ * (`PLAYBACK_HEADERS`: `Origin` and `Referer`), which a page can't set. The player asks this
+ * same-origin URL instead, and the main process fetches the file natively with those headers,
+ * so the content security policy allows no stream host.
+ *
+ * The rules (`AGENTS.md`, Streams): only `GET`, with an optional single `Range`; the query holds
+ * `url` alone, an `https:` URL whose host is a domain name, never an IP address; the page never
+ * chooses a header: the proxy sends telescope's playback headers and the range, nothing else;
+ * no cookies or credentials; the body streamed through, never buffered; and only the status,
+ * `Content-Type`, `Content-Length`, `Content-Range` and `Accept-Ranges` passed back. Redirects
+ * are followed here, each target checked by the same rules and asked with the same headers. A host
+ * that doesn't answer in time is a `504`.
+ * @module
+ */
+
+import { PLAYBACK_HEADERS } from '@stargazing/telescope';
+
+/** The path of the proxy under the app's origin. */
+export const STREAM_PROXY_PATH = '/stream';
+
+/** The longest URL accepted: stream URLs are long, but never this long. */
+const MAX_URL_LENGTH = 8192;
+
+/** How many redirects a request may follow before it fails. */
+const MAX_REDIRECTS = 5;
+
+/** The response headers passed back to the page. */
+const PASSED_HEADERS = ['content-type', 'content-range', 'accept-ranges'] as const;
+
+/** Statuses whose response has no body (the `Response` constructor refuses one). */
+export const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
+
+/** Statuses that redirect to their `Location`. */
+const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
+
+/** A single byte range: `bytes=start-`, `bytes=start-end` or `bytes=-suffix`. */
+const RANGE_PATTERN = /^bytes=(?:\d{1,15}-\d{0,15}|-\d{1,15})$/;
+
+/** A request the proxy accepted: the file to fetch and the headers to send for it. */
+export interface StreamRequest {
+	/** The file's URL. */
+	readonly url: URL;
+	/** The headers sent to the stream host: telescope's playback headers and the range, if any. */
+	readonly headers: Readonly<Record<string, string>>;
+}
+
+/** Why a request was refused, with the status it is answered with. */
+export type StreamRequestRefusal =
+	| { readonly reason: 'method'; readonly status: 405 }
+	| { readonly reason: 'parameters'; readonly status: 400 }
+	| { readonly reason: 'url'; readonly status: 400 }
+	| { readonly reason: 'header'; readonly status: 400 };
+
+/** The result of {@link parseStreamRequest}. */
+export type StreamRequestResult =
+	| { readonly ok: true; readonly value: StreamRequest }
+	| { readonly ok: false; readonly error: StreamRequestRefusal };
+
+/**
+ * What a stream host answered one request with: a response, a redirect not yet followed, or
+ * nothing in time.
+ */
+export type HostAnswer =
+	| { readonly kind: 'response'; readonly response: Response }
+	| { readonly kind: 'redirect'; readonly location: string }
+	| { readonly kind: 'timeout' };
+
+/**
+ * Asks a stream host for `url` with exactly `headers`, without credentials, cache or redirects:
+ * a redirect is answered as such, unfollowed. Rejects when the host can't be reached. The page
+ * gives up on a request by cancelling the response's body, which releases the host's request;
+ * a host that answers too slowly is answered `timeout`. In the app, `net.request` of a session
+ * that keeps nothing (`stream-host.ts`); in tests, a fake.
+ */
+export type StreamFetch = (
+	url: URL,
+	headers: Readonly<Record<string, string>>
+) => Promise<HostAnswer>;
+
+/** Whether `hostname` (as `URL` normalized it) is an IP address: IPv4 or a bracketed IPv6. */
+function isIpAddress(hostname: string): boolean {
+	return hostname.startsWith('[') || /^\d+\.\d+\.\d+\.\d+$/.test(hostname);
+}
+
+/**
+ * Whether `text` is a URL the proxy may contact: `https:`, no credentials, and a host that is a
+ * public-looking domain name (dotted, not an IP address, not `localhost`).
+ *
+ * @example
+ * isAllowedStreamUrl('https://cdn.example.com/a.m3u8'); // true
+ * isAllowedStreamUrl('https://127.0.0.1/a.m3u8'); // false
+ */
+export function isAllowedStreamUrl(text: string): boolean {
+	if (text.length > MAX_URL_LENGTH || !URL.canParse(text)) return false;
+	const url = new URL(text);
+	if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') return false;
+	const hostname = url.hostname.replace(/\.$/, '');
+	if (isIpAddress(hostname) || !hostname.includes('.')) return false;
+	return hostname !== 'localhost' && !hostname.endsWith('.localhost');
+}
+
+/** Refuses with `reason`. */
+function refuse(error: StreamRequestRefusal): StreamRequestResult {
+	return { ok: false, error };
+}
+
+/**
+ * Checks a request to the proxy against its rules and reads the file to fetch and the headers
+ * to send. Every refusal names its reason and the status to answer with.
+ */
+export function parseStreamRequest(request: Request): StreamRequestResult {
+	if (request.method !== 'GET') return refuse({ reason: 'method', status: 405 });
+	const parameters = [...new URL(request.url).searchParams];
+	const [parameter] = parameters;
+	if (parameters.length !== 1 || parameter?.[0] !== 'url') {
+		return refuse({ reason: 'parameters', status: 400 });
+	}
+	const url = parameter[1];
+	if (!isAllowedStreamUrl(url)) return refuse({ reason: 'url', status: 400 });
+
+	const headers: Record<string, string> = { ...PLAYBACK_HEADERS };
+	const range = request.headers.get('range');
+	if (range !== null) {
+		if (!RANGE_PATTERN.test(range)) return refuse({ reason: 'header', status: 400 });
+		headers['Range'] = range;
+	}
+	return { ok: true, value: { url: new URL(url), headers } };
+}
+
+/**
+ * The headers passed back to the page. `Content-Length` only when the body arrives as the host
+ * sent it: a body the network stack decompressed is longer than the length announced.
+ */
+function passedHeaders(upstream: Headers): Headers {
+	const headers = new Headers();
+	for (const name of PASSED_HEADERS) {
+		const value = upstream.get(name);
+		if (value !== null) headers.set(name, value);
+	}
+	const encoding = upstream.get('content-encoding');
+	const length = upstream.get('content-length');
+	if (length !== null && (encoding === null || encoding === 'identity')) {
+		headers.set('content-length', length);
+	}
+	return headers;
+}
+
+/** An empty response with `status`. */
+function emptyResponse(status: number): Response {
+	return new Response(null, { status });
+}
+
+/**
+ * Fetches `request` (already accepted) from its stream host, following up to
+ * {@link MAX_REDIRECTS} redirects whose targets pass {@link isAllowedStreamUrl}, each asked anew
+ * with the same headers. Answers `502` when a redirect is refused, or there are too many, and
+ * `504` when a host doesn't answer in time.
+ */
+async function fetchFromHost(request: StreamRequest, fetchStream: StreamFetch): Promise<Response> {
+	let url = request.url;
+	for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+		const answer = await fetchStream(url, request.headers);
+		if (answer.kind === 'timeout') return emptyResponse(504);
+		if (answer.kind === 'response') {
+			if (!REDIRECT_STATUSES.has(answer.response.status)) return answer.response;
+			// A redirect status the network stack didn't treat as one: no usable `Location`.
+			await answer.response.body?.cancel();
+			return emptyResponse(502);
+		}
+		if (!URL.canParse(answer.location, url)) return emptyResponse(502);
+		const target = new URL(answer.location, url);
+		if (!isAllowedStreamUrl(target.href)) return emptyResponse(502);
+		url = target;
+	}
+	return emptyResponse(502);
+}
+
+/**
+ * Answers a request to the proxy: refuses it with its status if it breaks a rule, otherwise
+ * fetches the file and streams it back with the allowed headers only.
+ */
+export async function proxyStream(request: Request, fetchStream: StreamFetch): Promise<Response> {
+	const parsed = parseStreamRequest(request);
+	if (!parsed.ok) return emptyResponse(parsed.error.status);
+	let upstream: Response;
+	try {
+		upstream = await fetchFromHost(parsed.value, fetchStream);
+	} catch {
+		// The host is unreachable: nobody reads the details.
+		return emptyResponse(502);
+	}
+	const headers = passedHeaders(upstream.headers);
+	if (NULL_BODY_STATUSES.has(upstream.status)) {
+		await upstream.body?.cancel();
+		return new Response(null, { status: upstream.status, headers });
+	}
+	return new Response(upstream.body, { status: upstream.status, headers });
+}

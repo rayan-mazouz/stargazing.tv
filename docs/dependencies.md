@@ -1,8 +1,12 @@
 # Dependencies
 
 Every dependency is validated by the project's owner before it is added (`AGENTS.md`,
-Dependencies). All are development dependencies: the app is a static build, so what reaches
-users is only the code bundled from them. Versions are exact; the lockfile pins the rest.
+Dependencies). The app and the website use only development dependencies: both are static
+builds, so what reaches users is only the code bundled from them. The workspace packages
+(`packages/*`) are TypeScript source their users bundle; each declares what its code imports as
+a dependency (`valibot` for `@stargazing/room-protocol`, `@stargazing/telescope` and
+`@stargazing/bridge`, its only runtime dependency). Versions are exact; the lockfile pins
+the rest. The app and the website use the same versions.
 
 ## Framework (bundled into the app)
 
@@ -18,26 +22,59 @@ users is only the code bundled from them. Versions are exact; the lockfile pins 
 | `unplugin-icons`, `@iconify-json/mingcute` | Mingcute icons compiled into Svelte components at build time                                    |
 | `@inlang/paraglide-js`                     | The message catalog, compiled into tree-shakable functions                                      |
 | `@inlang/plugin-message-format`            | Paraglide's JSON message format, loaded from `node_modules` so no build fetches code from a CDN |
-| `valibot`                                  | Schemas: configuration (and later API responses, stored data, messages)                         |
+| `valibot`                                  | Schemas: configuration, room codes, telescope's replies (and later stored data, messages)       |
+
+## The Android app
+
+| Package                                                   | Why                                                                                        |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `@capacitor/core`, `@capacitor/android`, `@capacitor/cli` | The Android shell: the WebView host, its bridge to native code, the native project's tools |
+| `@capacitor/app`                                          | The Back button and App Links reaching the app (`backButton`, `appUrlOpen`)                |
+
+The native project adds no library of its own: AndroidX `appcompat`, `coordinatorlayout` and
+`webkit` (the WebView package's version) are Capacitor's, JUnit and AndroidX Test are its
+template's, and Kotlin is compiled by the Android Gradle plugin.
+
+`@capacitor/cli` depends on `tar` 7, which every 2026 `tar` advisory affects:
+`pnpm-workspace.yaml` overrides it (see below).
+
+## The desktop app
+
+| Package            | Why                                                                                                                                                                  |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `electron`         | The desktop shell. Its binary is downloaded on first use                                                                                                             |
+| `electron-builder` | Packages the desktop app for each platform and flips Electron's fuses. Its `electron-winstaller` (for Squirrel.Windows, which we don't build) runs no install script |
+
+The desktop shell also uses `vite` (bundling the main process and the preload), `valibot` (the
+bridge's schemas), `horizon-design` (the window's background colour) and Playwright (the smoke
+test). `electron-updater` comes with updates (M9).
+
+## Security overrides
+
+`pnpm-workspace.yaml` moves vulnerable transitive dependencies to fixed releases (`overrides`,
+each with its advisories and when to remove it): `tar` 7 (`@capacitor/cli`, electron-builder) to
+8.1.4, and `minimatch` 9 and 10 (electron-builder) to 11.0.10. The advisory of `glob` 7
+(GHSA-c6wh-w8c3-cv3g, in electron-builder, run only when packaging) has no fixed release its
+callers can take: it is ignored by `auditConfig.ignoreGhsas`, with its reason, pending the
+project owner's approval.
 
 ## Tooling
 
-| Package                                                                        | Why                                                                             |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| `typescript`                                                                   | Type checking (6.0: `typescript-eslint` and `svelte-check` don't support 7 yet) |
-| `svelte-check`                                                                 | Type checks Svelte components and the app's TypeScript                          |
-| `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-svelte`, `globals` | Linting                                                                         |
-| `eslint-config-prettier`                                                       | Turns off the lint rules Prettier owns                                          |
-| `prettier`, `prettier-plugin-svelte`, `prettier-plugin-tailwindcss`            | Formatting, Svelte files, sorted Tailwind classes                               |
-| `@types/node`                                                                  | Node's types, for configuration files and scripts                               |
-| `wrangler`                                                                     | Deploys to Cloudflare Pages (and, later, the backend Worker)                    |
+| Package                                                                        | Why                                                                                                                             |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `typescript`                                                                   | Type checking (6.0: `typescript-eslint` and `svelte-check` don't support 7 yet)                                                 |
+| `svelte-check`                                                                 | Type checks Svelte components and the app's TypeScript                                                                          |
+| `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-svelte`, `globals` | Linting                                                                                                                         |
+| `eslint-config-prettier`                                                       | Turns off the lint rules Prettier owns                                                                                          |
+| `prettier`, `prettier-plugin-svelte`, `prettier-plugin-tailwindcss`            | Formatting, Svelte files, sorted Tailwind classes                                                                               |
+| `@types/node`                                                                  | Node's types, for configuration files and scripts                                                                               |
+| `wrangler`                                                                     | Deploys to Cloudflare Pages (and, later, the backend Worker); serves the website's build as Pages does for its end-to-end suite |
 
 ## Tests
 
-| Package                                               | Why                                                                      |
-| ----------------------------------------------------- | ------------------------------------------------------------------------ |
-| `vitest`                                              | Unit and component tests                                                 |
-| `@vitest/browser-playwright`, `vitest-browser-svelte` | Component tests in a real Chromium                                       |
-| `@playwright/test`, `playwright`                      | The end-to-end suite, and the browser for component tests and Lighthouse |
-| `@axe-core/playwright` (with `axe-core`)              | Automated accessibility checks of every page, in both themes             |
-| `lighthouse`                                          | The performance and accessibility budgets                                |
+| Package                                  | Why                                                                   |
+| ---------------------------------------- | --------------------------------------------------------------------- |
+| `vitest`                                 | Unit tests                                                            |
+| `@playwright/test`, `playwright`         | The end-to-end suites, and the browser for the artwork and Lighthouse |
+| `@axe-core/playwright` (with `axe-core`) | Automated accessibility checks of every page, in both themes          |
+| `lighthouse`                             | The performance and accessibility budgets                             |

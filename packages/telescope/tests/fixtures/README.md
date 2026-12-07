@@ -1,0 +1,21 @@
+# Test fixtures
+
+Recorded once from the live services in December 2026, then trimmed, and read by the unit tests like code. Tests never call the services; `just check-providers` is the live check.
+
+| File                                                                                                             | Recorded from                                                                                                                                   |
+| ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `servers.json`                                                                                                   | `GET https://api2.wing.st/servers`                                                                                                              |
+| `reply-light.json`, `reply-nebula.json`, `reply-polaris.json`, `reply-not-found.json`, `reply-server-error.json` | Decrypted `POST https://api2.wing.st/g` replies for Inception (TMDB 27205); Polaris's tokens replaced by `TOKEN` and its caption list shortened |
+| `reply-nebula-captions.json`, `reply-nebula-thumbnails.json`                                                     | Nebula's replies for Avatar: Fire and Ash (TMDB 83533, two caption files) and Lilo & Stitch (TMDB 552524, a thumbnail index)                    |
+| `reply-polaris-fight-club.json`                                                                                  | Polaris's reply for Fight Club (TMDB 550), tokens replaced by `TOKEN`, five of its captions kept (one marked `und`, one `pt-br`)                |
+| `light-thumbnails.vtt`, `nebula-thumbnails.vtt`                                                                  | Light's thumbnail index for Inception and Nebula's for Lilo & Stitch: the first six cues and the last                                           |
+| `light-chapters.vtt`                                                                                             | Light's chapters for Inception, complete                                                                                                        |
+| `light-master.m3u8`, `light-1080p.m3u8`                                                                          | Light's master playlist for Inception and its 1080p media playlist, cut after 30 segments                                                       |
+| `nebula-master.m3u8`, `nebula-1080p.m3u8`                                                                        | Nebula's master playlist for Inception and its 1080p media playlist, cut after 12 segments                                                      |
+| `nebula-placeholder.m3u8`                                                                                        | Nebula's 1080p media playlist for Avengers: Doomsday (TMDB 1003596) before its release: the 60-second "not out until …" placeholder, complete   |
+| `polaris.m3u8`                                                                                                   | Polaris's media playlist for Breaking Bad S1E1 (TMDB 1396), cut after 15 segments                                                               |
+| `*-segment-head.bin`                                                                                             | The first 1024 bytes of each provider's first segment: fMP4 (Light, Nebula), PNG-wrapped MPEG-TS (Polaris)                                      |
+| `subtitles-breaking-bad-s1e1.json`                                                                               | `GET https://subs2.wing.st/subtitles?type=tv&tmdb=1396&season=1&episode=1`, four entries kept                                                   |
+| `skip-times-*.json`                                                                                              | `GET https://api.theintrodb.org/v2/media` for Breaking Bad S1E1 and Inception                                                                   |
+
+Cut playlists end with `#EXT-X-ENDLIST` and stay longer than `PLACEHOLDER_MAX_DURATION_WITHOUT_RUNTIME`, except the placeholder; tests that pass a runtime keep it short enough for them.

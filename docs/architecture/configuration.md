@@ -7,7 +7,7 @@ every value ends up in the app's JavaScript, so none is ever a secret.
 
 | Variable                | Production                  | Local                   | Used for                                  |
 | ----------------------- | --------------------------- | ----------------------- | ----------------------------------------- |
-| `PUBLIC_WEBSITE_ORIGIN` | `https://stargazing.tv`     | `http://localhost:5173` | The deploy's domain, invite links         |
+| `PUBLIC_WEBSITE_ORIGIN` | `https://stargazing.tv`     | `http://localhost:5174` | Invite links                              |
 | `PUBLIC_BACKEND_ORIGIN` | `https://api.stargazing.tv` | `http://localhost:8787` | Watch-together rooms (the backend Worker) |
 
 TMDB's origins (`https://api.themoviedb.org` and `https://image.tmdb.org`) aren't configurable:
@@ -31,8 +31,8 @@ on `localhost` or `127.0.0.1` for the local environment. The host must be a dott
 
 The same schema validates every variable in `app/src/env.ts`; `PublicConfiguration` holds only
 the values the content security policy is built from (today, the backend's origin).
-`PUBLIC_WEBSITE_ORIGIN` is read by the production deploy (`scripts/deploy-website.ts`), for the
-website's domain, and later by invite links.
+`PUBLIC_WEBSITE_ORIGIN` is for invite links (watch together, M10); the deploy reads the
+website's own configuration (below).
 
 The schema is used twice:
 
@@ -43,6 +43,25 @@ The schema is used twice:
    `parsePublicConfiguration`, and builds the content security policy from them (see
    [Security](security.md)). The origins the app talks to and the origins the policy allows
    therefore come from the same values and can't drift.
+
+The local website origin is the website's development server (`just website`), so invite links
+made by a local app open the local website.
+
+## The website's configuration
+
+The website (`website/`) has its own, in `website/.env` and `website/.env.production`, validated
+the same way by `website/src/env.ts` (schemas in
+`website/src/lib/configuration/website-configuration.ts`):
+
+| Variable                     | Production                            | Local                   | Used for                                                              |
+| ---------------------------- | ------------------------------------- | ----------------------- | --------------------------------------------------------------------- |
+| `PUBLIC_WEBSITE_ORIGIN`      | `https://stargazing.tv`               | `http://localhost:5174` | Canonical and alternate-language links, the deploy's custom domain    |
+| `PUBLIC_RELEASES_REPOSITORY` | `rayan-mazouz/stargazing.tv-releases` | the same                | Download links, and where the build reads the latest release manifest |
+
+`RELEASE_MANIFEST`, a build-time file path, hands the build a release manifest instead of the
+releases repository's latest one: `just build` and `just website` set it to the tests' fixture,
+and `just deploy` never does (see [The website](website.md#the-release-manifest)).
+`GITHUB_TOKEN`, when set (CI's deploy job), lifts GitHub's anonymous rate limit.
 
 ## Decisions
 

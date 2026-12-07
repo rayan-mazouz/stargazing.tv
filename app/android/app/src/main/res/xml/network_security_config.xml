@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+Every connection the app makes (the WebView's, the stream proxy's) uses TLS, verified against the
+system's certificate authorities only: no cleartext, no user-installed authorities.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

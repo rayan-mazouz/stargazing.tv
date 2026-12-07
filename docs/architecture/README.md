@@ -3,15 +3,18 @@
 One page per area of the project: how it works, the decisions taken, and why. Each page changes
 in the same commit as the code it describes.
 
-| Page                                               | Area                                                                |
-| -------------------------------------------------- | ------------------------------------------------------------------- |
-| [Configuration and environments](configuration.md) | The public configuration, the environments, build-time validation   |
-| [Security](security.md)                            | The content security policy, response headers, conventions enforced |
-| [The app shell](shell.md)                          | The frame, error pages, themes, text and artwork                    |
-| [Performance](performance.md)                      | The budgets, how they are measured, the browser target              |
-| [Tooling and CI](tooling.md)                       | Lint, type checks, tests, convention checks, CI and the deploy      |
+| Page                                               | Area                                                                  |
+| -------------------------------------------------- | --------------------------------------------------------------------- |
+| [Configuration and environments](configuration.md) | The public configuration, the environments, build-time validation     |
+| [Security](security.md)                            | The content security policies, response headers, conventions enforced |
+| [The app shell](shell.md)                          | The frame, error pages, themes, text and artwork                      |
+| [Performance](performance.md)                      | The budgets, how they are measured, the browser target                |
+| [Tooling and CI](tooling.md)                       | Lint, type checks, tests, convention checks, CI and the deploy        |
+| [The website](website.md)                          | The static website: pages, languages, the release manifest, invites   |
+| [The Android app](android.md)                      | Capacitor, the stream proxy, navigation, Back, the WebView check      |
+| [The desktop app](desktop.md)                      | Electron, the `app` scheme, the stream proxy, security, deep links    |
 
 The overall picture (the app in its desktop and Android shells, TMDB, telescope and the stream
 proxy, the player, the website and the backend Worker) is in `AGENTS.md`, Architecture.
-Pages for the shells, the website, the catalog, streams, the player, the library, backups,
+Pages for the catalog, streams, the player, the library, backups,
 input, distribution, the backend and watch together come with the milestones that build them.

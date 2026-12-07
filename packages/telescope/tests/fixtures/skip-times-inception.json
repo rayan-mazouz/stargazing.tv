@@ -1,0 +1,16 @@
+{
+	"tmdb_id": 27205,
+	"type": "movie",
+	"intro": [
+		{
+			"start_ms": null,
+			"end_ms": 38000
+		}
+	],
+	"credits": [
+		{
+			"start_ms": 8455447,
+			"end_ms": null
+		}
+	]
+}

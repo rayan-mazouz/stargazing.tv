@@ -1,0 +1,350 @@
+/**
+ * Live health check of the services telescope reads, run every day by Daily maintenance
+ * (`.github/workflows/maintenance.yml`) and by hand with `just check-providers`. The unit tests
+ * never call these services; this, with `update-crush-wasm.ts`, is the one place that does.
+ *
+ * Looks up reference titles on every provider the site lists, verified or not, and prints a
+ * provider × title table (also added to the GitHub Actions job summary). Exits with code 1 when
+ * something broke:
+ * - a provider verdict of `judgeProviders` (`provider-health.ts`): a verified provider
+ *   `outdated`, `blocked`, missing every reference title or no longer listed, a provider outside
+ *   the verified list serving them, or a new provider;
+ * - the provider list can't be read;
+ * - a thumbnail index or chapter list a stream lists can't be read;
+ * - unwrapping a PNG-wrapped segment no longer yields MPEG-TS;
+ * - a verified provider answers one of `PLACEHOLDER_CANDIDATES` with an `available` stream
+ *   before its release date: a placeholder the library no longer recognises;
+ * - subtitles or skip times stop coming back for a title known to have them.
+ *
+ * Daily maintenance runs it a second time a few minutes after a failure, and only the second
+ * run's result counts, so a provider's short outage doesn't email the owner.
+ *
+ * Only warns (exit code 0) on a verified provider `failed` (usually a temporary outage), on
+ * streams that start using encryption or byte ranges (downloads may need work), and on
+ * captions, thumbnails or chapters that stop being listed or fetched. Only notes
+ * (`::notice::`) when no provider currently answers a candidate with a placeholder, since that
+ * depends on the providers, not on this library.
+ *
+ * @module
+ */
+import { appendFileSync } from 'node:fs';
+import { errorMessage } from '../src/http.ts';
+import {
+	getChapters,
+	getSkipTimes,
+	getSubtitles,
+	getThumbnails,
+	unwrapSegment,
+	type Media,
+	type ProviderReport,
+	type Result,
+	type Stream
+} from '../src/index.ts';
+import { fetchProviders, requestProviderReply, type Provider } from '../src/stream-api.ts';
+import { createStreamLookup } from '../src/streams.ts';
+import { VERIFIED_PROVIDERS, verifiedProviders } from '../src/verified-providers.ts';
+import { judgeProviders } from './provider-health.ts';
+import { REFERENCE_TITLES } from './reference-titles.ts';
+
+/** An announced title, and the date it comes out (the first, in the US). */
+interface PlaceholderCandidate {
+	readonly name: string;
+	readonly media: Media;
+	readonly releaseDate: string;
+}
+
+/**
+ * The runtime candidates are looked up with. Every candidate is a feature film, whose runtime TMDB
+ * often doesn't list before its release; any feature runs longer than this, so a trailer or a
+ * "not out until …" clip is recognised as a placeholder.
+ */
+const CANDIDATE_RUNTIME_SECONDS = 90 * 60;
+
+/**
+ * Announced titles a provider may answer with a "not out until …"
+ * placeholder before their release date (the first in the US). Providers
+ * make placeholders for only a few titles: in December 2026, Nebula had one
+ * for Avengers: Doomsday and none for the others, nor for any later title
+ * tried. Each one is looked up until its date; the check notes when none
+ * gets a placeholder. To refresh the list, add announced titles (the ones
+ * most awaited, a few weeks out, are the likeliest) with their TMDB id and
+ * date, and remove those whose date has passed.
+ */
+const PLACEHOLDER_CANDIDATES: readonly PlaceholderCandidate[] = [
+	{
+		name: 'Avengers: Doomsday',
+		media: { kind: 'movie', tmdbId: 1003596 },
+		releaseDate: '2026-12-18'
+	},
+	{
+		name: 'Dune: Part Three',
+		media: { kind: 'movie', tmdbId: 1170608 },
+		releaseDate: '2026-12-18'
+	},
+	{
+		name: 'Avengers: Secret Wars',
+		media: { kind: 'movie', tmdbId: 1003598 },
+		releaseDate: '2027-12-17'
+	},
+	{ name: 'Avatar 4', media: { kind: 'movie', tmdbId: 216527 }, releaseDate: '2029-12-21' },
+	{ name: 'Avatar 5', media: { kind: 'movie', tmdbId: 393209 }, releaseDate: '2031-12-19' }
+];
+
+/** The first byte of every MPEG-TS packet, and the length of a packet. */
+const MPEG_TS_SYNC_BYTE = 0x47;
+const MPEG_TS_PACKET_LENGTH = 188;
+
+const errors: string[] = [];
+const warnings: string[] = [];
+const notices: string[] = [];
+
+const listed = await fetchProviders(undefined);
+if (!listed.ok) errors.push(`Provider list: ${listed.error.kind}: ${listed.error.message}`);
+const listedProviders = listed.ok ? listed.value : [];
+
+const reportsByTitle = await Promise.all(
+	REFERENCE_TITLES.map(async (title) => ({
+		title,
+		reports: await collectReports(listedProviders, title.media, title.runtimeSeconds)
+	}))
+);
+const allReports = reportsByTitle.flatMap(({ reports }) => reports);
+if (listed.ok) {
+	const verdict = judgeProviders(
+		listedProviders.map(({ name }) => name),
+		allReports
+	);
+	errors.push(...verdict.errors);
+	warnings.push(...verdict.warnings);
+}
+
+for (const report of allReports) {
+	if (report.status !== 'available' || !VERIFIED_PROVIDERS.includes(report.provider)) continue;
+	checkDownloadFacts(report.stream);
+	if (report.stream.segmentsWrappedInPng) await checkUnwrapping(report.stream);
+	await checkStreamFiles(report.stream);
+}
+checkKnownStreamFiles();
+await checkPlaceholders(verifiedProviders(listedProviders));
+await checkSubtitlesAndSkipTimes();
+
+printTable();
+for (const warning of new Set(warnings)) print(`::warning::${warning}`);
+for (const notice of new Set(notices)) print(`::notice::${notice}`);
+for (const error of new Set(errors)) print(`::error::${error}`);
+process.exitCode = errors.length > 0 ? 1 : 0;
+
+/** Every report of the given providers for one title. */
+async function collectReports(
+	providers: readonly Provider[],
+	media: Media,
+	runtimeSeconds?: number
+): Promise<ProviderReport[]> {
+	const options = runtimeSeconds === undefined ? {} : { runtimeSeconds };
+	const reports: ProviderReport[] = [];
+	for await (const report of createStreamLookup(providers, media, options, requestProviderReply)) {
+		reports.push(report);
+	}
+	return reports;
+}
+
+/** Downloads rely on what `Stream` reports; warn when a provider starts using what they may not handle yet. */
+function checkDownloadFacts(stream: Stream): void {
+	if (stream.encryption) {
+		const method = stream.encryption.method;
+		warnings.push(`${stream.provider} now encrypts segments (${method}): check downloads`);
+	}
+	if (stream.byteRangeSegments) {
+		warnings.push(`${stream.provider} now uses byte-range segments: check downloads`);
+	}
+}
+
+/** Downloads one whole PNG-wrapped segment and checks that unwrapping it yields MPEG-TS packets. */
+async function checkUnwrapping(stream: Stream): Promise<void> {
+	try {
+		const problem = await unwrappingProblem(stream);
+		if (problem !== undefined)
+			errors.push(`${stream.provider}: unwrapping segments broke: ${problem}`);
+	} catch (error) {
+		errors.push(`${stream.provider}: unwrapping segments broke: ${errorMessage(error)}`);
+	}
+}
+
+/** What is wrong with unwrapping a stream's first segment, or `undefined` when nothing is. */
+async function unwrappingProblem(stream: Stream): Promise<string | undefined> {
+	const mediaPlaylistUrl = stream.variants[0]?.url ?? stream.url;
+	const mediaPlaylist = await (await fetch(mediaPlaylistUrl, { headers: stream.headers })).text();
+	const firstSegment = mediaPlaylist
+		.split('\n')
+		.map((line) => line.trim())
+		.find((line) => line !== '' && !line.startsWith('#'));
+	if (firstSegment === undefined) return 'media playlist lists no segments';
+	const response = await fetch(new URL(firstSegment, mediaPlaylistUrl), {
+		headers: stream.headers
+	});
+	const unwrapped = unwrapSegment(new Uint8Array(await response.arrayBuffer()));
+	if (!unwrapped.ok) return unwrapped.error.message;
+	const packets = unwrapped.value;
+	if (packets[0] !== MPEG_TS_SYNC_BYTE || packets[MPEG_TS_PACKET_LENGTH] !== MPEG_TS_SYNC_BYTE) {
+		return 'unwrapped segment is not MPEG-TS';
+	}
+	return undefined;
+}
+
+/**
+ * Reads the thumbnail index and chapters a stream lists, which must parse,
+ * and fetches its first caption file, which must be WebVTT or SRT.
+ */
+async function checkStreamFiles(stream: Stream): Promise<void> {
+	const files: readonly (readonly [
+		string,
+		string | undefined,
+		(url: string) => Promise<Result<readonly unknown[]>>
+	])[] = [
+		['thumbnail index', stream.thumbnailsUrl, (url) => getThumbnails(url)],
+		['chapters', stream.chaptersUrl, (url) => getChapters(url)]
+	];
+	for (const [what, url, read] of files) {
+		if (url === undefined) continue;
+		const result = await read(url);
+		if (!result.ok) {
+			const list = result.error.kind === 'invalidResponse' ? errors : warnings;
+			list.push(`${stream.provider}'s ${what}: ${result.error.message}`);
+		} else if (result.value.length === 0) {
+			warnings.push(`${stream.provider}'s ${what} is empty`);
+		}
+	}
+
+	const [caption] = stream.captions;
+	if (caption === undefined) return;
+	const name = `${stream.provider}'s caption ${caption.label}`;
+	try {
+		const response = await fetch(caption.url, { headers: stream.headers });
+		const start = (await response.text()).replace(/^\uFEFF/, '').slice(0, 10);
+		const expected = caption.format === 'vtt' ? start.startsWith('WEBVTT') : /^\s*1\s/.test(start);
+		if (!response.ok) warnings.push(`${name}: HTTP ${String(response.status)}`);
+		else if (!expected) warnings.push(`${name} is not ${caption.format}`);
+	} catch (error) {
+		warnings.push(`${name}: ${errorMessage(error)}`);
+	}
+}
+
+/** What the README says the providers list with their streams, checked on titles known to have it. */
+function checkKnownStreamFiles(): void {
+	const streamOf = (provider: string, title: string): Stream | undefined => {
+		const report = reportsByTitle
+			.find((entry) => entry.title.name === title)
+			?.reports.find((entry) => entry.provider === provider);
+		return report?.status === 'available' ? report.stream : undefined;
+	};
+	const light = streamOf('Light', 'Inception (movie)');
+	if (light && (light.captions.length === 0 || !light.thumbnailsUrl || !light.chaptersUrl)) {
+		warnings.push(
+			'Light no longer lists captions, thumbnails and chapters for Inception: update the README'
+		);
+	}
+	const polaris = streamOf('Polaris', 'Breaking Bad S1E1 (TV)');
+	if (polaris && polaris.captions.length < 10) {
+		const count = String(polaris.captions.length);
+		warnings.push(
+			`Polaris lists ${count} captions for Breaking Bad S1E1, not dozens: update the README`
+		);
+	}
+}
+
+/**
+ * Looks up every candidate not out yet on the verified providers. An
+ * `available` stream before the release date is an error: a placeholder the
+ * library no longer recognises (or, rarely, an early copy, which the app's
+ * release-date rules hide).
+ */
+async function checkPlaceholders(providers: readonly Provider[]): Promise<void> {
+	const today = new Date().toISOString().slice(0, 10);
+	const candidates = PLACEHOLDER_CANDIDATES.filter((candidate) => today < candidate.releaseDate);
+	let recognised = 0;
+	for (const candidate of candidates) {
+		const reports = await collectReports(providers, candidate.media, CANDIDATE_RUNTIME_SECONDS);
+		for (const report of reports) {
+			if (report.status === 'unreleased') recognised++;
+			if (report.status === 'available') {
+				const seconds = String(Math.round(report.stream.duration));
+				errors.push(
+					`${report.provider} answers ${candidate.name}, out on ${candidate.releaseDate}, with a ${seconds} s stream reported available`
+				);
+			}
+		}
+	}
+	if (recognised === 0) {
+		const count = String(candidates.length);
+		notices.push(
+			`No provider answers PLACEHOLDER_CANDIDATES with a placeholder now (${count} not out yet): placeholder detection is checked by its unit test only. Add announced titles to the list.`
+		);
+	}
+}
+
+/** Breaking Bad S1E1 has had both subtitles and skip times for years. */
+async function checkSubtitlesAndSkipTimes(): Promise<void> {
+	const media: Media = { kind: 'episode', tmdbId: 1396, season: 1, episode: 1 };
+	const subtitles = await getSubtitles(media);
+	if (!subtitles.ok) errors.push(`Subtitles: ${subtitles.error.kind}: ${subtitles.error.message}`);
+	else if (subtitles.value.length === 0) errors.push('Subtitles: none found for Breaking Bad S1E1');
+
+	const skipTimes = await getSkipTimes(media);
+	if (skipTimes.ok) {
+		if (skipTimes.value.intro.length === 0) {
+			errors.push('Skip times: no intro found for Breaking Bad S1E1');
+		}
+	} else if (skipTimes.error.status === 403) {
+		// TheIntroDB's Cloudflare blocks datacenter addresses such as GitHub's
+		// runners. People's own connections aren't affected, so this can't fail the check.
+		warnings.push("Skip times not checked: TheIntroDB refuses this machine's address (HTTP 403)");
+	} else {
+		errors.push(`Skip times: ${skipTimes.error.kind}: ${skipTimes.error.message}`);
+	}
+}
+
+/** Prints the provider × title table, and adds it to the GitHub Actions job summary when running in CI. */
+function printTable(): void {
+	const describe = (report: ProviderReport | undefined): string => {
+		if (!report) return '—';
+		if (report.status !== 'available') return `${report.status}: ${report.reason}`;
+		const { variants, container, segmentsWrappedInPng, audioRenditions } = report.stream;
+		const best = variants[0];
+		const quality =
+			best?.height === undefined
+				? 'unknown quality'
+				: `${String(best.height)}p${best.hdr ? ' HDR' : ''}`;
+		const details = [
+			container,
+			segmentsWrappedInPng ? 'PNG-wrapped' : '',
+			audioRenditions.length > 0 ? 'separate audio' : ''
+		];
+		return `✅ ${quality} (${details.filter((detail) => detail !== '').join(', ')})`;
+	};
+	const providers = [...new Set(allReports.map((report) => report.provider))].sort();
+	const rows = providers.map((provider) => {
+		const label = VERIFIED_PROVIDERS.includes(provider) ? provider : `${provider} (not verified)`;
+		const cells = reportsByTitle.map(({ reports }) =>
+			describe(reports.find((report) => report.provider === provider))
+		);
+		return `| ${label} | ${cells.join(' | ')} |`;
+	});
+	const table = [
+		`| Provider | ${REFERENCE_TITLES.map((title) => title.name).join(' | ')} |`,
+		`|---|${REFERENCE_TITLES.map(() => '---').join('|')}|`,
+		...rows
+	].join('\n');
+
+	print(table);
+	const summaryPath = process.env['GITHUB_STEP_SUMMARY'];
+	if (summaryPath !== undefined && summaryPath !== '') {
+		const outcome =
+			errors.length > 0 ? `❌ ${String(errors.length)} problem(s)` : '✅ All providers healthy';
+		appendFileSync(summaryPath, `## Provider health: ${outcome}\n\n${table}\n`);
+	}
+}
+
+/** Writes a line to the standard output. */
+function print(line: string): void {
+	process.stdout.write(`${line}\n`);
+}

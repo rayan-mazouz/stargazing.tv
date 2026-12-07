@@ -1,0 +1,26 @@
+{
+	"data": {
+		"stream": [
+			{
+				"type": "hls",
+				"id": "primary",
+				"playlist": "https://erebus.cursed.st/playlists/movie/27205/1080p.m3u8?token=TOKEN",
+				"captions": [
+					{
+						"type": "vtt",
+						"id": "und",
+						"url": "https://erebus.cursed.st/subtitles/movie/27205/albanian.vtt?token=TOKEN",
+						"language": "und"
+					},
+					{
+						"type": "vtt",
+						"id": "ar",
+						"url": "https://erebus.cursed.st/subtitles/movie/27205/arabic.vtt?token=TOKEN",
+						"language": "ar"
+					}
+				]
+			}
+		]
+	},
+	"status": 200
+}

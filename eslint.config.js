@@ -48,6 +48,12 @@ export default defineConfig(
 		'**/.wrangler/',
 		'app/src/lib/i18n/messages/',
 		'app/project.inlang/',
+		'website/src/lib/i18n/messages/',
+		'website/project.inlang/',
+		'app/android/app/src/main/assets/',
+		'app/android/capacitor-cordova-android-plugins/',
+		'desktop/dist/',
+		'desktop/release/',
 		'test-results/',
 		'playwright-report/',
 		'.lighthouse/',
@@ -72,11 +78,24 @@ export default defineConfig(
 		}
 	},
 	{
-		files: ['app/src/**', 'app/tests/**'],
+		files: ['app/src/**', 'app/tests/**', 'website/src/**', 'website/tests/**'],
 		languageOptions: { globals: globals.browser }
 	},
 	{
-		files: ['scripts/**', '*.config.{js,ts}', 'app/*.config.{js,ts}', 'app/src/env.ts'],
+		files: [
+			'scripts/**',
+			'*.config.{js,ts}',
+			'app/*.config.{js,ts}',
+			'app/src/env.ts',
+			'packages/*/scripts/**',
+			'packages/*/tests/**',
+			'website/scripts/**',
+			'website/*.config.{js,ts}',
+			'website/src/env.ts',
+			'website/src/lib/releases/latest-release-plugin.ts',
+			'packages/*/*.config.ts',
+			'desktop/**'
+		],
 		languageOptions: { globals: globals.node }
 	},
 	{
@@ -121,14 +140,25 @@ export default defineConfig(
 		}
 	},
 	{
+		// The website's internal links are SvelteKit's `resolve()` under the page's language prefix
+		// (`localizedPath` in `website/src/lib/frame/links.ts`), which the rule can't follow; its
+		// other links leave the website (downloads, the desktop app's `stargazing://` link).
+		files: ['website/src/**/*.svelte'],
+		rules: { 'svelte/no-navigation-without-resolve': ['error', { ignoreLinks: true }] }
+	},
+	{
 		// Svelte compiles each component to a module whose default export is the component, so the
 		// "named exports only" rule applies to TypeScript modules.
 		files: ['**/*.ts', '**/*.js'],
 		ignores: [
 			'*.config.{js,ts}',
 			'app/*.config.{js,ts}',
+			'website/*.config.{js,ts}',
+			'packages/*/*.config.ts',
+			'desktop/*.config.ts',
 			'backend/src/index.ts',
-			'app/src/routes/**'
+			'app/src/routes/**',
+			'website/src/routes/**'
 		],
 		rules: {
 			'no-restricted-exports': ['error', { restrictDefaultExports: { direct: true, named: true } }]
@@ -141,12 +171,12 @@ export default defineConfig(
 	},
 	{
 		// SvelteKit declares its app types in `namespace App`, inside `declare global`.
-		files: ['app/src/app.d.ts'],
+		files: ['app/src/app.d.ts', 'website/src/app.d.ts'],
 		rules: { '@typescript-eslint/no-namespace': 'off', 'no-restricted-syntax': 'off' }
 	},
 	{
 		// Classic scripts the page loads before the app (no module, no TypeScript project).
-		files: ['app/static/**/*.js'],
+		files: ['app/static/**/*.js', 'website/static/**/*.js'],
 		extends: [ts.configs.disableTypeChecked],
 		rules: { '@typescript-eslint/no-implied-eval': 'off' },
 		languageOptions: { sourceType: 'script', globals: globals.browser }
