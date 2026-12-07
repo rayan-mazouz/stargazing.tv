@@ -50,6 +50,17 @@ const VIDEO_CODEC_PREFIXES: readonly string[] = [
  */
 const ASSUMED_VIDEO = { width: 1920, height: 1080, bitrate: 5_000_000, framerate: 30 } as const;
 
+/**
+ * How an HDR variant is checked: every HDR stream the providers serve is HDR10 (HEVC Main 10, PQ,
+ * BT.2020, SMPTE ST 2086 metadata; a survey of 95 streams in December 2026). Without the colour
+ * gamut and the metadata type, Chromium may call HDR supported on a screen that can't show it.
+ */
+const HDR10 = {
+	transferFunction: 'pq',
+	colorGamut: 'rec2020',
+	hdrMetadataType: 'smpteSt2086'
+} as const;
+
 /** Whether `codec` (an RFC 6381 codec) is a video codec. */
 function isVideoCodec(codec: string): boolean {
 	return VIDEO_CODEC_PREFIXES.some((prefix) => codec.startsWith(`${prefix}.`) || codec === prefix);
@@ -84,7 +95,7 @@ export async function decodes(variant: Variant, support: MediaSupport): Promise<
 				height: variant.height ?? ASSUMED_VIDEO.height,
 				bitrate: variant.bandwidth ?? ASSUMED_VIDEO.bitrate,
 				framerate: variant.frameRate ?? ASSUMED_VIDEO.framerate,
-				...(variant.hdr ? { transferFunction: 'pq' } : {})
+				...(variant.hdr ? HDR10 : {})
 			}
 		});
 		return info.supported;

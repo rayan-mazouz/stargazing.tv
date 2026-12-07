@@ -58,7 +58,7 @@ describe('decodes', () => {
 		expect(await decodes(variant('avc1.640028,ec-3'), device)).toBe(false);
 	});
 
-	it('asks mediaCapabilities with the variant’s picture, and HDR as PQ', async () => {
+	it('asks mediaCapabilities with the variant’s picture, and HDR as HDR10', async () => {
 		const asked: MediaDecodingConfiguration[] = [];
 		const support: MediaSupport = {
 			isTypeSupported: () => true,
@@ -84,7 +84,9 @@ describe('decodes', () => {
 					height: 2160,
 					bitrate: 20_000_000,
 					framerate: 23.976,
-					transferFunction: 'pq'
+					transferFunction: 'pq',
+					colorGamut: 'rec2020',
+					hdrMetadataType: 'smpteSt2086'
 				}
 			}
 		]);
