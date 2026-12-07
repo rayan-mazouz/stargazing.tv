@@ -112,7 +112,7 @@ class StreamProxy(
                     HostAnswer.Unreachable -> return emptyResponse(BAD_GATEWAY)
                     HostAnswer.TimedOut -> return emptyResponse(GATEWAY_TIMEOUT)
                 }
-            if (status !in REDIRECT_STATUSES) return relay(connection, status, ranged = RANGE_HEADER in request.headers)
+            if (status !in REDIRECT_STATUSES) return relay(connection, status, request.headers[RANGE_HEADER])
             val location = connection.getHeaderField("Location")
             connection.disconnect()
             url = location?.let { resolveRedirect(url, it) } ?: return emptyResponse(BAD_GATEWAY)
@@ -162,14 +162,14 @@ class StreamProxy(
     }
 
     /**
-     * Relays the host's answer, or `502` for one the page can't use: a status the WebView refuses,
-     * a compressed body, or the whole file in answer to a range (the page would take it for the
-     * range).
+     * Relays the host's answer to a request sent with [range] (`null` for none), or `502` for one
+     * the page can't use: a status the WebView refuses, a compressed body, or the whole file in
+     * answer to a range starting later than its first byte (see [acceptsWholeFile]).
      */
-    private fun relay(connection: HttpURLConnection, status: Int, ranged: Boolean): ProxyResponse {
+    private fun relay(connection: HttpURLConnection, status: Int, range: String?): ProxyResponse {
         val encoding = connection.contentEncoding
         val compressed = encoding != null && !encoding.equals(ENCODING, ignoreCase = true)
-        if (RELAYED_STATUSES.none { status in it } || compressed || (ranged && status == 200)) {
+        if (RELAYED_STATUSES.none { status in it } || compressed || (status == 200 && !acceptsWholeFile(range))) {
             connection.disconnect()
             return emptyResponse(BAD_GATEWAY)
         }

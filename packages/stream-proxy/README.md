@@ -5,12 +5,12 @@ The stream proxy's rules, shared by the two shells that implement it: the deskto
 (`app/android/app/src/main/kotlin/tv/stargazing/app/streams/`). The rules are data, so neither
 side can drift from the other.
 
-| File                 | What it holds                                                                                                                                                                                            |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rules.json`         | Every rule: the path, method and query parameter, the URL and host rules, the accepted `Range`, the encoding asked, redirects, relayed statuses, the headers passed back, timeouts, the proxy's statuses |
-| `conformance.json`   | Cases: a request to the proxy and how each host asked behaves, and what the page must get (status, URLs asked, `Range` sent, headers passed back, body)                                                  |
-| `src/rules.ts`       | `STREAM_PROXY_RULES`, typed, and `wholeMatch(pattern)`                                                                                                                                                   |
-| `src/conformance.ts` | `CONFORMANCE_CASES`, validated with their defaults applied, and `caseQuery(request)`                                                                                                                     |
+| File                 | What it holds                                                                                                                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `rules.json`         | Every rule: the path, method and query parameter, the URL and host rules, the accepted `Range` and the ranges a `200` may answer, the encoding asked, redirects, relayed statuses, the headers passed back, timeouts, the proxy's statuses |
+| `conformance.json`   | Cases: a request to the proxy and how each host asked behaves, and what the page must get (status, URLs asked, `Range` sent, headers passed back, body)                                                                                    |
+| `src/rules.ts`       | `STREAM_PROXY_RULES`, typed, and `wholeMatch(pattern)`                                                                                                                                                                                     |
+| `src/conformance.ts` | `CONFORMANCE_CASES`, validated with their defaults applied, and `caseQuery(request)`                                                                                                                                                       |
 
 Telescope's playback headers stay in telescope (`packages/telescope/src/playback-headers.json`);
 `rules.json` names that file (`playbackHeaders`), and every request carries them, plus

@@ -53,6 +53,12 @@ export interface StreamProxyRules {
 		readonly header: string;
 		/** One byte range; its first bound, when both are there, is at most its last. */
 		readonly pattern: string;
+		/**
+		 * The first byte of the only ranges a `200` (the whole file) may answer: a host that ignores
+		 * ranges then gives the page what it asked for from where it asked. To any other range, a
+		 * `200` is a bad gateway, as the page would take the file's start for the range.
+		 */
+		readonly wholeFileStart: number;
 	};
 	/** The repository path of telescope's playback headers, sent with every request. */
 	readonly playbackHeaders: string;
@@ -64,7 +70,10 @@ export interface StreamProxyRules {
 		/** Redirects followed for one request; one more is a bad gateway. */
 		readonly max: number;
 	};
-	/** The host statuses passed back; any other is a bad gateway, as is `200` to a range. */
+	/**
+	 * The host statuses passed back; any other is a bad gateway, as is `200` to a range that doesn't
+	 * start at `range.wholeFileStart`.
+	 */
 	readonly relayedStatuses: readonly StatusRange[];
 	/** `Content-Type`, passed back as its media type (lowercased) and its charset, if valid. */
 	readonly contentType: { readonly mediaType: string; readonly charset: string };

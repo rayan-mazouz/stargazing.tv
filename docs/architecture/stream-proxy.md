@@ -17,7 +17,8 @@ packages/telescope/src/playback-headers.json   named by rules.json, sent with ev
 
 `rules.json` holds the path, the method, the query's one parameter, the URL rules (characters,
 `https://`, the authority, ports, how a redirect's reference names its scheme), the host rules
-(labels, the last starting with a letter, `localhost`), the `Range` accepted, the encoding asked
+(labels, the last starting with a letter, `localhost`), the `Range` accepted and the ranges the
+whole file may answer, the encoding asked
 (`identity`), redirects (which statuses, how many), the statuses relayed, the headers passed back
 with their valid values, the two timeouts, and the statuses the proxy answers with. The package's
 [README](../../packages/stream-proxy/README.md) describes each.
@@ -58,6 +59,9 @@ constructor's body-less statuses.
   other is resolved against the file it came from (`URI.resolve` gets a query alone wrong, so
   Android handles it), and the target passes the same rule.
 - **Only usable answers.** A `3xx` that isn't a followed redirect, a compressed body (both ask for
-  `identity`), or the whole file in answer to a range are a 502 on both.
+  `identity`), or the whole file in answer to a range starting past the first byte are a 502 on
+  both. The whole file in answer to a range from the first byte is passed back as a `200`: a host
+  that ignores ranges answers telescope's check of a segment's first bytes that way, and the page
+  sees from the status that it got the whole file.
 - **One deadline for the status.** 15 s from asking to the status, each redirect's target
   included, then a 504; a body that receives nothing for 30 s fails.
