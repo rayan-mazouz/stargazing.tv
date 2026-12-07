@@ -130,7 +130,7 @@ describe('stream lookup', () => {
 		expect(stream.duration).toBe(120);
 	});
 
-	it('sends the playback headers to stream hosts, and asks only for the start of a segment', async () => {
+	it('sends only the playback headers to stream hosts, never a range', async () => {
 		const host = fakeStreamHost(HOSTS);
 		const lookup = createStreamLookup([provider('Nebula')], INCEPTION, { fetch: host.fetch }, () =>
 			Promise.resolve(reply(`${NEBULA}master.m3u8`))
@@ -139,11 +139,32 @@ describe('stream lookup', () => {
 		expect(host.requests).toStrictEqual([
 			{ url: `${NEBULA}master.m3u8`, headers: PLAYBACK_HEADERS },
 			{ url: `${NEBULA}1080p/playlist.jpg`, headers: PLAYBACK_HEADERS },
-			{
-				url: `${NEBULA}1080p/playlist_000.jpg`,
-				headers: { ...PLAYBACK_HEADERS, Range: 'bytes=0-1023' }
-			}
+			{ url: `${NEBULA}1080p/playlist_000.jpg`, headers: PLAYBACK_HEADERS }
 		]);
+	});
+
+	it("reads only a segment's first bytes, then cancels the rest of the file", async () => {
+		const host = fakeStreamHost(HOSTS);
+		let cancelled = false;
+		// The recorded first 1024 bytes, then a host still sending the rest of the file.
+		const wholeFile = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(fixtureBytes('nebula-segment-head.bin'));
+			},
+			pull: () => new Promise<void>(() => undefined),
+			cancel() {
+				cancelled = true;
+			}
+		});
+		const fetch: typeof host.fetch = (url, init) =>
+			url === `${NEBULA}1080p/playlist_000.jpg`
+				? Promise.resolve(new Response(wholeFile))
+				: host.fetch(url, init);
+		const lookup = createStreamLookup([provider('Nebula')], INCEPTION, { fetch }, () =>
+			Promise.resolve(reply(`${NEBULA}master.m3u8`))
+		);
+		for await (const report of lookup) expect(streamOf(report).container).toBe('fragmentedMp4');
+		expect(cancelled).toBe(true);
 	});
 
 	it("reports Nebula's placeholder video as unreleased", async () => {

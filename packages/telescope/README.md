@@ -22,11 +22,8 @@ import {
 } from '@stargazing/telescope';
 
 // In a page, route stream-host requests through a proxy that adds the playback headers.
-const proxyFetch: StreamHostFetch = (url, { headers, signal }) =>
-	fetch(`/stream?url=${encodeURIComponent(url)}`, {
-		headers: headers['Range'] ? { Range: headers['Range'] } : {},
-		signal
-	});
+const proxyFetch: StreamHostFetch = (url, { signal }) =>
+	fetch(`/stream?url=${encodeURIComponent(url)}`, { signal });
 
 const media = { kind: 'episode', tmdbId: 1396, season: 1, episode: 1 } as const;
 // The runtime on TMDB, when known, tells short content from a placeholder.

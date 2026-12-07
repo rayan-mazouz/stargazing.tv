@@ -38,9 +38,8 @@ export async function readBody(response: Response, maxBytes: number): Promise<Li
 }
 
 /**
- * Reads at most the first `length` bytes of a body, then cancels the rest.
- * Used to recognise a segment's format even when a host ignores `Range` and
- * sends the whole file.
+ * Reads at most the first `length` bytes of a body, then cancels the rest, so
+ * a segment's format is recognised without downloading the whole file.
  *
  * @throws The stream's error when reading fails.
  */
