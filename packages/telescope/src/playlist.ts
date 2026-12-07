@@ -34,7 +34,7 @@ export interface Variant {
 	readonly codecs: string | undefined;
 	/** True for HDR video (`VIDEO-RANGE` PQ or HLG, or a PQ or HLG transfer function). */
 	readonly hdr: boolean;
-	/** Frames per second, when declared or carried by the video's timing. */
+	/** Frames per second, when declared, or when the video declares a fixed rate (see `VideoFormat.frameRate`). */
 	readonly frameRate: number | undefined;
 	/** `GROUP-ID` of the audio renditions this variant plays with, when its audio is separate. */
 	readonly audioGroup: string | undefined;
