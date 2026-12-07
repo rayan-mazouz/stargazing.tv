@@ -43,7 +43,8 @@ minimumReleaseAgeExclude:
   - minimatch@11.0.10
   # Capacitor 9.1.0 is the first release whose bridge honours `disabled: true` for its HTTP and
   # cookie plugins (capacitor.config.ts); 9.0.0, the only older 9.x, loads both whatever the
-  # configuration. 7 days old on 2026-12-11.
+  # configuration. A security exception approved by the owner (2026-12-07). 7 days old on
+  # 2026-12-11.
   - '@capacitor/android@9.1.0'
   - '@capacitor/cli@9.1.0'
   - '@capacitor/core@9.1.0'
