@@ -2,12 +2,11 @@
  * The stream proxy's request rules: what a request to `https://localhost/stream?url=…` must look
  * like, and the only headers it may send upstream. The page asks for a stream file with
  *
- *     /stream?url=<https URL>[&origin=<https origin>][&referer=<https URL>]
+ *     /stream?url=<https URL, encoded with encodeURIComponent>
  *
- * every value encoded with `encodeURIComponent`. `origin` and `referer` carry the playback
- * headers telescope declares for the stream (`Stream.headers`), which a page can't set itself.
- * Only `GET` is accepted, with an optional single-range `Range` header. Pure Kotlin, so the JVM
- * unit tests cover every rule; `StreamProxy` does the fetching.
+ * Only `GET` is accepted, with an optional single-range `Range` header. Upstream, the proxy sends
+ * telescope's playback headers (PlaybackHeaders.kt) and that `Range`, nothing else. Pure Kotlin,
+ * so the JVM unit tests cover every rule; `StreamProxy` does the fetching.
  */
 package tv.stargazing.app.streams
 
@@ -27,14 +26,15 @@ sealed interface StreamProxyRequest {
 }
 
 private val SINGLE_BYTE_RANGE = Regex("bytes=(\\d{1,18})?-(\\d{1,18})?")
-private val QUERY_KEYS = setOf("url", "origin", "referer")
+private val QUERY_KEYS = setOf("url")
 
 /**
  * Checks a request to the proxy: its [method], its [rawQuery] (still percent-encoded, as the
  * WebView reports it) and the [requestHeaders] the page sent. Returns what to fetch and the
- * headers to send, or the status to refuse it with: `405` for a method other than `GET`, `400`
- * for anything else that breaks a rule (a missing, repeated or unknown parameter, a URL that
- * isn't `https:` on a public domain name, an invalid origin, referer or range).
+ * headers to send (the playback headers, and the page's `Range`), or the status to refuse it
+ * with: `405` for a method other than `GET`, `400` for anything else that breaks a rule (a
+ * missing, repeated or unknown parameter, a URL that isn't `https:` on a public domain name, an
+ * invalid range).
  */
 fun parseStreamProxyRequest(
     method: String,
@@ -44,11 +44,7 @@ fun parseStreamProxyRequest(
     if (method != "GET") return StreamProxyRequest.Refused(405)
     val parameters = parseQuery(rawQuery) ?: return badRequest
     val url = parameters["url"]?.let(::parsePublicHttpsUrl) ?: return badRequest
-    val headers = linkedMapOf<String, String>()
-    parameters["origin"]?.let { headers["Origin"] = parseOrigin(it) ?: return badRequest }
-    parameters["referer"]?.let {
-        headers["Referer"] = parsePublicHttpsUrl(it)?.toASCIIString() ?: return badRequest
-    }
+    val headers = LinkedHashMap(PLAYBACK_HEADERS)
     headerValue(requestHeaders, "Range")?.let {
         headers["Range"] = it.takeIf(::isSingleByteRange) ?: return badRequest
     }
@@ -75,14 +71,6 @@ private fun decode(value: String): String? =
     } catch (error: IllegalArgumentException) {
         null
     }
-
-/** `https://host[:port]`, from a bare origin (no path, query or fragment), or `null`. */
-private fun parseOrigin(value: String): String? {
-    val url = parsePublicHttpsUrl(value) ?: return null
-    if (!url.rawPath.isNullOrEmpty() || url.rawQuery != null) return null
-    val port = if (url.port == -1) "" else ":${url.port}"
-    return "https://${url.host.lowercase()}$port"
-}
 
 /** Whether [value] is one byte range (`bytes=0-499`, `bytes=500-`, `bytes=-500`), in order. */
 private fun isSingleByteRange(value: String): Boolean {

@@ -15,22 +15,10 @@ class StreamProxyRequestTest {
         parseStreamProxyRequest("GET", query, headers) as StreamProxyRequest.Accepted
 
     @Test
-    fun acceptsAStreamUrlAlone() {
+    fun acceptsAStreamUrlAndSendsThePlaybackHeaders() {
         val request = accepted("url=$stream")
         assertEquals(URI("https://cdn.example.com/hls/index.m3u8?t=1"), request.url)
-        assertEquals(emptyMap<String, String>(), request.headers)
-    }
-
-    @Test
-    fun forwardsTheValidatedPlaybackHeaders() {
-        val request = accepted("url=$stream&origin=https%3A%2F%2FCinejoy.pk&referer=https%3A%2F%2Fcinejoy.pk%2F")
         assertEquals(mapOf("Origin" to "https://cinejoy.pk", "Referer" to "https://cinejoy.pk/"), request.headers)
-    }
-
-    @Test
-    fun keepsAnOriginPort() {
-        val request = accepted("url=$stream&origin=https%3A%2F%2Fcinejoy.pk%3A8443")
-        assertEquals(mapOf("Origin" to "https://cinejoy.pk:8443"), request.headers)
     }
 
     @Test
@@ -45,7 +33,7 @@ class StreamProxyRequestTest {
                 "Referer" to "https://localhost/",
                 "X-Requested-With" to "tv.stargazing.app",
             )
-        assertEquals(mapOf("Range" to "bytes=0-1023"), accepted("url=$stream", headers).headers)
+        assertEquals(PLAYBACK_HEADERS + ("Range" to "bytes=0-1023"), accepted("url=$stream", headers).headers)
     }
 
     @Test
@@ -77,13 +65,10 @@ class StreamProxyRequestTest {
                 "url=http%3A%2F%2Fcdn.example.com%2Fa.m3u8",
                 "url=https%3A%2F%2F127.0.0.1%2Fa.m3u8",
                 "url=https%3A%2F%2Flocalhost%2Fstream",
-                "url=$stream&origin=https%3A%2F%2Fcinejoy.pk%2F",
-                "url=$stream&origin=https%3A%2F%2Fcinejoy.pk%2Fpath",
-                "url=$stream&origin=http%3A%2F%2Fcinejoy.pk",
-                "url=$stream&origin=null",
-                "url=$stream&referer=http%3A%2F%2Fcinejoy.pk%2F",
-                "url=$stream&referer=https%3A%2F%2Fcinejoy.pk%2F%0D%0AX-Injected%3A%201",
-                "url=$stream&referer=https%3A%2F%2Fuser%3Apass%40cinejoy.pk%2F",
+                "url=$stream&origin=https%3A%2F%2Fcinejoy.pk",
+                "url=$stream&referer=https%3A%2F%2Fcinejoy.pk%2F",
+                "url=https%3A%2F%2Fuser%3Apass%40cdn.example.com%2Fa.m3u8",
+                "url=https%3A%2F%2Fcdn.example.com%2Fa.m3u8%0D%0AX-Injected%3A%201",
             )
         for (query in refused) {
             assertEquals(query, StreamProxyRequest.Refused(400), parseStreamProxyRequest("GET", query, emptyMap()))

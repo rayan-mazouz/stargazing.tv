@@ -76,11 +76,11 @@ To run the instrumented tests or try the app on an emulator, create one with the
 ## The stream proxy
 
 Stream hosts serve files only to requests carrying the `Origin` and `Referer` telescope declares
-(`Stream.headers`), which a page can't set. The proxy fetches them natively, on the app's own
-origin, so the content security policy names no stream host.
+(`PLAYBACK_HEADERS`), which a page can't set. The proxy fetches them natively, on the app's own
+origin, with those headers, so the content security policy names no stream host.
 
 ```
-page (hls.js)  GET https://localhost/stream?url=<https URL>&origin=<origin>&referer=<URL>  [Range]
+page (hls.js)  GET https://localhost/stream?url=<https URL>  [Range]
      │
      ▼
 AppWebViewClient.shouldInterceptRequest   (any other path → Capacitor's local server)
@@ -97,15 +97,16 @@ host's status + Content-Type, Content-Length, Content-Range, Accept-Ranges, body
 
 **The request** (`streams/StreamProxyRequest.kt`, `streams/PublicHost.kt`):
 
-- `GET` only. The query holds `url` (required), `origin` and `referer` (optional), each once,
-  each encoded with `encodeURIComponent`; any other parameter is refused.
-- `url` and `referer` are absolute `https:` URLs, without credentials or a fragment, on a
-  _public domain name_: at least two labels of letters, digits and hyphens, the last not numeric
-  (so no IPv4 address in any notation), not `localhost` or under it, no IPv6 literal. `origin` is
-  a bare `https:` origin on such a name. A URL can't hold spaces or line breaks, so no value can
-  inject a header.
-- The only headers sent are `Origin`, `Referer` (from the query) and `Range`, if the page sent a
-  single byte range (`bytes=a-b`, `bytes=a-`, `bytes=-n`). Everything else the WebView sends
+- `GET` only. The query holds `url` alone, once, encoded with `encodeURIComponent`; any other
+  parameter is refused.
+- `url` is an absolute `https:` URL, without credentials or a fragment, on a _public domain
+  name_: at least two labels of letters, digits and hyphens, the last not numeric (so no IPv4
+  address in any notation), not `localhost` or under it, no IPv6 literal. A URL can't hold spaces
+  or line breaks, so it can't inject a header.
+- The only headers sent are telescope's playback headers (`streams/PlaybackHeaders.kt`, a copy
+  that the app's unit test `android-playback-headers.test.ts` keeps equal to telescope's, and
+  `PlaybackHeadersTest` checks against the URL rules) and `Range`, if the page sent a single byte
+  range (`bytes=a-b`, `bytes=a-`, `bytes=-n`). Everything else the WebView sends
   (cookies, the user agent, `X-Requested-With`) is dropped. The connection asks for
   `Accept-Encoding: identity`, so the body comes as stored and `Content-Length` stays true.
 
@@ -197,8 +198,8 @@ Since the minimum is Android 8.0, which has adaptive icons, there are no legacy 
 - **The proxy in a `WebViewClient`, not a plugin method:** the WebView must see the stream on the
   app's own origin, which only request interception gives. Our Capacitor plugin class arrives with
   its first method the page calls (picture-in-picture, M5).
-- **`origin` and `referer` as query parameters:** they carry telescope's declared playback
-  headers, the only ones a page can ask for, each validated as an `https:` origin or URL.
+- **The playback headers in the shell, not in the URL:** the page can't choose what the proxy
+  sends; the Kotlin copy of telescope's headers is checked against telescope's by a unit test.
 - **Redirects by hand, `identity` encoding, no cookie handler:** the rules hold for every hop, the
   length the page sees is the body's, and nothing of the WebView's leaks to stream hosts.
 - **Generated Capacitor files are not committed:** the recipes regenerate them, so they always
