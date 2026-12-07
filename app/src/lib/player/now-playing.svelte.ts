@@ -42,10 +42,6 @@ export class NowPlaying {
 	get startPosition(): Seconds | undefined {
 		return this.#startPosition;
 	}
-	/** Whether the player's interface is up: on its page, or in picture-in-picture elsewhere. */
-	get active(): boolean {
-		return this.#item !== undefined && (this.#onPlayerPage || this.#player.pictureInPicture);
-	}
 	/** Whether the app fills the screen, for the player. */
 	get fullscreen(): boolean {
 		return this.#fullscreen;

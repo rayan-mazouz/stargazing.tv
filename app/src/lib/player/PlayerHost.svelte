@@ -69,7 +69,9 @@ picture-in-picture from another page leads back to the player's page.
 >
 	<!-- Our own overlay draws the subtitles: the element has no text tracks. -->
 	<video {@attach attachVideo} class="size-full object-contain" playsinline></video>
-	{#if nowPlaying.active && host !== undefined}
+	<!-- Mounted while an item is open, out of sight too: its state (the subtitles and their
+	offset, the parts skipped, the next-episode card) is the video's, and outlives the page. -->
+	{#if nowPlaying.item !== undefined && host !== undefined}
 		{#await import('./PlayerView.svelte') then { default: PlayerView }}
 			<PlayerView {host} />
 		{/await}

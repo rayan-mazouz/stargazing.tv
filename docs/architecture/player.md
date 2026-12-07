@@ -102,7 +102,7 @@ wake lock is held while the video plays.
 ```
 root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in the first bundle
   └─ PlayerHost.svelte          the <video>, attached once for the app's life
-       └─ PlayerView.svelte      loaded on demand while the player shows
+       └─ PlayerView.svelte      loaded on demand, mounted while an item is open
             └─ PlayerScreen      the interface's state: controls, subtitles, next episode, …
 /watch/movie/[id], /watch/series/[id]/[season]/[episode]   load a WatchItem (watch-item.ts)
 ```
@@ -113,6 +113,10 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   which opens it (unless the player holds it already) or, on any other page, closes the player
   unless it plays in picture-in-picture. Leaving picture-in-picture from another page leads back
   to the player's page. `/watch/series/[id]` only redirects to the first aired episode.
+- **The view outlives its page.** `PlayerView` (and its `PlayerScreen`) stays mounted, out of
+  sight, while `NowPlaying` holds an item, so what belongs to the video (the subtitles and their
+  offset, the parts skipped, the next-episode card) is still there when picture-in-picture leads
+  back to the player's page. A new video (`opened`) resets it.
 - **Layout.** `PlayerHost` sits at the top of the page's `<main>` on the player's page (the
   picture, then the page's text below), fills the window in cinema mode (`NowPlaying.cinema`,
   the app's frame hiding around it) and on a phone held sideways (a short landscape viewport), and
