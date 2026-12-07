@@ -10,7 +10,7 @@
  * chooses a header: the proxy sends telescope's playback headers and the range, nothing else;
  * no cookies or credentials; the body streamed through, never buffered; and only the status,
  * `Content-Type`, `Content-Length`, `Content-Range` and `Accept-Ranges` passed back. Redirects
- * are followed here, each target checked by the same rules.
+ * are followed here, each target checked by the same rules and asked with the same headers.
  * @module
  */
 
@@ -29,7 +29,7 @@ const MAX_REDIRECTS = 5;
 const PASSED_HEADERS = ['content-type', 'content-range', 'accept-ranges'] as const;
 
 /** Statuses whose response has no body (the `Response` constructor refuses one). */
-const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
+export const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
 
 /** Statuses that redirect to their `Location`. */
 const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
@@ -57,11 +57,22 @@ export type StreamRequestResult =
 	| { readonly ok: true; readonly value: StreamRequest }
 	| { readonly ok: false; readonly error: StreamRequestRefusal };
 
+/** What a stream host answered one request with: a response, or a redirect not yet followed. */
+export type HostAnswer =
+	| { readonly kind: 'response'; readonly response: Response }
+	| { readonly kind: 'redirect'; readonly location: string };
+
 /**
- * The function that fetches from stream hosts: in the app, `fetch` of a session that keeps no
- * cookies or cache; in tests, a fake.
+ * Asks a stream host for `url` with exactly `headers`, without credentials, cache or redirects:
+ * a redirect is answered as such, unfollowed. Rejects when the host can't be reached or `signal`
+ * aborts. In the app, `net.request` of a session that keeps nothing (`stream-host.ts`); in
+ * tests, a fake.
  */
-export type StreamFetch = (url: string, init: RequestInit) => Promise<Response>;
+export type StreamFetch = (
+	url: URL,
+	headers: Readonly<Record<string, string>>,
+	signal: AbortSignal
+) => Promise<HostAnswer>;
 
 /** Whether `hostname` (as `URL` normalized it) is an IP address: IPv4 or a bracketed IPv6. */
 function isIpAddress(hostname: string): boolean {
@@ -138,8 +149,8 @@ function emptyResponse(status: number): Response {
 
 /**
  * Fetches `request` (already accepted) from its stream host, following up to
- * {@link MAX_REDIRECTS} redirects whose targets pass {@link isAllowedStreamUrl}. Answers `502`
- * when the host can't be reached, a redirect is refused, or there are too many.
+ * {@link MAX_REDIRECTS} redirects whose targets pass {@link isAllowedStreamUrl}, each asked anew
+ * with the same headers. Answers `502` when a redirect is refused, or there are too many.
  */
 async function fetchFromHost(
 	request: StreamRequest,
@@ -148,19 +159,15 @@ async function fetchFromHost(
 ): Promise<Response> {
 	let url = request.url;
 	for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
-		const response = await fetchStream(url.href, {
-			method: 'GET',
-			headers: request.headers,
-			credentials: 'omit',
-			cache: 'no-store',
-			redirect: 'manual',
-			signal
-		});
-		if (!REDIRECT_STATUSES.has(response.status)) return response;
-		await response.body?.cancel();
-		const location = response.headers.get('location');
-		if (location === null || !URL.canParse(location, url)) return emptyResponse(502);
-		const target = new URL(location, url);
+		const answer = await fetchStream(url, request.headers, signal);
+		if (answer.kind === 'response') {
+			if (!REDIRECT_STATUSES.has(answer.response.status)) return answer.response;
+			// A redirect status the network stack didn't treat as one: no usable `Location`.
+			await answer.response.body?.cancel();
+			return emptyResponse(502);
+		}
+		if (!URL.canParse(answer.location, url)) return emptyResponse(502);
+		const target = new URL(answer.location, url);
 		if (!isAllowedStreamUrl(target.href)) return emptyResponse(502);
 		url = target;
 	}

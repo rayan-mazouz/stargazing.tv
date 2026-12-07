@@ -7,7 +7,7 @@ it follows are in `AGENTS.md` (Desktop, Streams, Security, Distribution).
 ```
 main process                                          renderer (sandboxed)
  ├─ app:// handler ── app files (ASAR) ─────────────▶ the app, at app://stargazing/
- │    └─ /stream ── stream proxy ── session.fetch ──▶ stream hosts
+ │    └─ /stream ── stream proxy ── net.request ────▶ stream hosts
  ├─ navigation, permissions, request filter           preload ── contextBridge
  └─ deep links (argv, open-url) ── IPC ─────────────▶   window.stargazingDesktop
 ```
@@ -38,10 +38,16 @@ fetches the file (`stream-proxy.ts`):
   address (in any notation `URL` normalizes), no `localhost`.
 - Sent: telescope's playback headers, imported from `@stargazing/telescope` (so they can't
   drift), and `Range` if the page sent one single byte range (`bytes=a-b`, `a-`, `-n`); nothing
-  else. Fetched with `session.fetch` of an in-memory session (no cookies, cache or storage),
-  `credentials: 'omit'`.
-- Redirects are followed by the proxy (at most 5), each target checked by the same URL rule,
-  with the same headers; a refused one is a 502, as is a host that can't be reached.
+  else. Fetched with `net.request` on an in-memory session (no cookies, cache or storage),
+  `credentials: 'omit'` (`stream-host.ts`). Not `session.fetch`: it makes CORS-mode requests, so
+  with telescope's `Origin` a host that sends no CORS headers fails, and its `redirect: 'manual'`
+  rejects instead of returning the redirect. `net.request` makes a no-CORS request with exactly
+  these headers and reports each redirect unfollowed.
+- Redirects are followed by the proxy (at most 5): each target is checked by the same URL rule,
+  then asked as a new request with the same headers (Chromium's own redirect would send
+  `Origin: null` to another origin). A refused one is a 502, as is a host that can't be reached.
+- The smoke test checks it end to end against a local HTTPS host that sends no CORS headers,
+  through a redirect to another origin.
 - Answered: the host's status, `Content-Type`, `Content-Range`, `Accept-Ranges`, and
   `Content-Length` when the body isn't decompressed on the way; the body streamed, never
   buffered.

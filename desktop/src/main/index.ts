@@ -23,6 +23,7 @@ import {
 } from './deep-links.ts';
 import { developmentServerOrigin } from './development.ts';
 import { filterAppRequests } from './request-filter.ts';
+import { createStreamFetch } from './stream-host.ts';
 import { logError, logWarning } from './log.ts';
 import { createMainWindow } from './main-window.ts';
 import { lockNavigation } from './navigation.ts';
@@ -87,7 +88,7 @@ function serveBundledApp(): void {
 		createAppProtocolHandler({
 			root,
 			policy: builtAppPolicy(root),
-			fetchStream: (url, init) => streamSession.fetch(url, init)
+			fetchStream: createStreamFetch(streamSession)
 		})
 	);
 }

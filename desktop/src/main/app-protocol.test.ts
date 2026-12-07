@@ -26,10 +26,11 @@ beforeAll(() => {
 	writeFileSync(join(folder, 'app', '_app', 'immutable', 'start.js'), 'export {};');
 	writeFileSync(join(folder, 'secret.txt'), 'outside the app');
 	const fetchStream: StreamFetch = (url) => {
-		streamRequests.push(url);
-		return Promise.resolve(
-			new Response('#EXTM3U', { headers: { 'content-type': 'application/vnd.apple.mpegurl' } })
-		);
+		streamRequests.push(url.href);
+		const response = new Response('#EXTM3U', {
+			headers: { 'content-type': 'application/vnd.apple.mpegurl' }
+		});
+		return Promise.resolve({ kind: 'response', response });
 	};
 	handle = createAppProtocolHandler({ root: join(folder, 'app'), policy: POLICY, fetchStream });
 });

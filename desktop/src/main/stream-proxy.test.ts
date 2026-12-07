@@ -1,12 +1,14 @@
 /**
  * Tests of the stream proxy's rules: what it accepts and refuses, what it sends to the stream
- * host, what it passes back, and how it follows redirects. The stream host is a fake `fetch`.
+ * host, what it passes back, and how it follows redirects. The stream host is a fake
+ * `StreamFetch`, answering as `stream-host.ts` does: a response, or a redirect left unfollowed.
  * @module
  */
 
 import { PLAYBACK_HEADERS } from '@stargazing/telescope';
 import { describe, expect, it, vi } from 'vitest';
 import {
+	type HostAnswer,
 	isAllowedStreamUrl,
 	parseStreamRequest,
 	proxyStream,
@@ -20,17 +22,32 @@ function proxyRequest(query: Record<string, string>, init: RequestInit = {}): Re
 	return new Request(`app://stargazing/stream?${new URLSearchParams(query).toString()}`, init);
 }
 
-/** A fake stream host answering every request with `response()`, recording what it was sent. */
-function fakeHost(response: () => Response): {
+/** A request the fake stream host received. */
+interface HostCall {
+	readonly url: string;
+	readonly headers: Readonly<Record<string, string>>;
+}
+
+/**
+ * A fake stream host answering every request with `answer()` (a `Response` is answered as
+ * such), recording what it was sent.
+ */
+function fakeHost(answer: () => Response | HostAnswer): {
 	fetchStream: StreamFetch;
-	calls: [string, RequestInit][];
+	calls: HostCall[];
 } {
-	const calls: [string, RequestInit][] = [];
-	const fetchStream: StreamFetch = (url, init) => {
-		calls.push([url, init]);
-		return Promise.resolve(response());
+	const calls: HostCall[] = [];
+	const fetchStream: StreamFetch = (url, headers) => {
+		calls.push({ url: url.href, headers });
+		const next = answer();
+		return Promise.resolve(next instanceof Response ? { kind: 'response', response: next } : next);
 	};
 	return { fetchStream, calls };
+}
+
+/** A redirect to `location`, as the host's `Location` header gives it. */
+function redirectTo(location: string): HostAnswer {
+	return { kind: 'redirect', location };
 }
 
 describe('isAllowedStreamUrl', () => {
@@ -134,7 +151,7 @@ describe('parseStreamRequest', () => {
 });
 
 describe('proxyStream', () => {
-	it('sends only the playback headers and the range, without credentials or redirects', async () => {
+	it('sends only the playback headers and the range', async () => {
 		const host = fakeHost(() => new Response('#EXTM3U'));
 		const request = proxyRequest(
 			{ url: PLAYLIST },
@@ -148,17 +165,10 @@ describe('proxyStream', () => {
 			}
 		);
 		await proxyStream(request, host.fetchStream);
-		expect(host.calls).toHaveLength(1);
-		const [url, init] = host.calls[0] ?? ['', {}];
-		expect(url).toBe(PLAYLIST);
-		expect(init).toMatchObject({
-			method: 'GET',
-			headers: { ...PLAYBACK_HEADERS, Range: 'bytes=0-' },
-			credentials: 'omit',
-			cache: 'no-store',
-			redirect: 'manual'
-		});
-		expect(Object.keys(init.headers ?? {})).toEqual(['Origin', 'Referer', 'Range']);
+		expect(host.calls).toEqual([
+			{ url: PLAYLIST, headers: { ...PLAYBACK_HEADERS, Range: 'bytes=0-' } }
+		]);
+		expect(Object.keys(host.calls[0]?.headers ?? {})).toEqual(['Origin', 'Referer', 'Range']);
 	});
 
 	it('never contacts the host for a refused request', async () => {
@@ -244,18 +254,38 @@ describe('proxyStream', () => {
 	});
 
 	it('follows a redirect to an allowed URL, with the same headers', async () => {
-		const responses = [
-			new Response(null, { status: 302, headers: { location: '/moved/master.m3u8' } }),
+		const answers = [
+			redirectTo('https://media.example.net/moved/master.m3u8'),
 			new Response('#EXTM3U')
 		];
-		const host = fakeHost(() => responses.shift() ?? new Response(null, { status: 500 }));
-		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+		const host = fakeHost(() => answers.shift() ?? new Response(null, { status: 500 }));
+		const response = await proxyStream(
+			proxyRequest({ url: PLAYLIST }, { headers: { range: 'bytes=0-' } }),
+			host.fetchStream
+		);
 		expect(response.status).toBe(200);
-		expect(host.calls.map(([url]) => url)).toEqual([
+		expect(await response.text()).toBe('#EXTM3U');
+		const headers = { ...PLAYBACK_HEADERS, Range: 'bytes=0-' };
+		expect(host.calls).toEqual([
+			{ url: PLAYLIST, headers },
+			{ url: 'https://media.example.net/moved/master.m3u8', headers }
+		]);
+	});
+
+	it('resolves a relative redirect against the URL it came from', async () => {
+		const answers = [redirectTo('../moved/master.m3u8'), new Response('#EXTM3U')];
+		const host = fakeHost(() => answers.shift() ?? new Response(null, { status: 500 }));
+		await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+		expect(host.calls.map(({ url }) => url)).toEqual([
 			PLAYLIST,
 			'https://cdn.example.com/moved/master.m3u8'
 		]);
-		expect(host.calls[1]?.[1].headers).toEqual({ ...PLAYBACK_HEADERS });
+	});
+
+	it('answers 502 for a redirect status without a usable Location', async () => {
+		const host = fakeHost(() => new Response(null, { status: 302 }));
+		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+		expect(response.status).toBe(502);
 	});
 
 	it.each([
@@ -263,16 +293,14 @@ describe('proxyStream', () => {
 		['https://192.168.1.1/a.m3u8', 'an IP address'],
 		['https://localhost/a.m3u8', 'localhost']
 	])('refuses a redirect to %s (%s) with 502', async (location) => {
-		const host = fakeHost(() => new Response(null, { status: 301, headers: { location } }));
+		const host = fakeHost(() => redirectTo(location));
 		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
 		expect(response.status).toBe(502);
 		expect(host.calls).toHaveLength(1);
 	});
 
 	it('gives up after five redirects', async () => {
-		const host = fakeHost(
-			() => new Response(null, { status: 307, headers: { location: PLAYLIST } })
-		);
+		const host = fakeHost(() => redirectTo(PLAYLIST));
 		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
 		expect(response.status).toBe(502);
 		expect(host.calls).toHaveLength(6);
@@ -280,10 +308,10 @@ describe('proxyStream', () => {
 
 	it('cancels the request when the page gives up on it', async () => {
 		const controller = new AbortController();
-		const fetchStream = vi.fn<StreamFetch>((_url, init) => {
-			expect(init.signal?.aborted).toBe(false);
+		const fetchStream = vi.fn<StreamFetch>((_url, _headers, signal) => {
+			expect(signal.aborted).toBe(false);
 			controller.abort();
-			expect(init.signal?.aborted).toBe(true);
+			expect(signal.aborted).toBe(true);
 			return Promise.reject(new DOMException('aborted', 'AbortError'));
 		});
 		const response = await proxyStream(
