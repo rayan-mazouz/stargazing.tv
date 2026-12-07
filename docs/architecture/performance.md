@@ -21,11 +21,11 @@ project owner's approval.
 **The first screen** is what the home page needs before it can render: SvelteKit's entries, the
 root layout and the home page, and every chunk they import statically, found by following the
 build's Vite manifest from those roots (dynamic imports load on demand, so they don't count).
-Sizes are gzip at level 9: browsers get Brotli from Cloudflare, which is smaller, so the budget
-is conservative.
+Sizes are gzip at level 9, a stable measure of how much code the app loads and parses, whether
+it comes from the website or from the files bundled into the desktop and Android apps.
 
 **Lighthouse** runs on the production build served by `vite preview`, in Playwright's
-Chromium, on the home page (the title page joins in M2). Each page is measured three times and
+Chromium, on the home page (the title page joins in M3). Each page is measured three times and
 judged on its median score, so a single run slowed by a busy machine doesn't fail the check.
 
 At the end of M1: 38 KiB for the first screen, 18 KiB for the largest chunk, Lighthouse 99 for
@@ -36,5 +36,5 @@ performance and 100 for accessibility.
 The build targets Chromium 111 (`build.target` and `build.cssTarget` in `app/vite.config.ts`,
 `browserslist` in `app/package.json`): the first version with the CSS Tailwind 4 and
 `horizon-design`'s OKLCH colours need (`oklch()`, `color-mix()`, cascade layers, `@property`).
-Nothing newer is assumed, since TVs often run old WebViews. The Android app (M6) shows a plain
+Nothing newer is assumed, since TVs often run old WebViews. The Android app (M2) shows a plain
 page asking the user to update Android System WebView when it is older.

@@ -10,21 +10,24 @@ SvelteKit from the `csp` option of its Vite plugin, in hash mode: SvelteKit adds
 each inline script it generates (the one that starts the app) to `script-src`. The directives
 come from `contentSecurityPolicyDirectives` in
 `app/src/lib/configuration/content-security-policy.ts`, built from the public configuration and
-the player's origin. In production:
+TMDB's origins. In production:
 
-| Directive                               | Value                                                                                                                   | Why                                                                 |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `default-src`                           | `'none'`                                                                                                                | Everything not listed is refused                                    |
-| `script-src`                            | `'self'` and SvelteKit's hashes                                                                                         | Our bundles only; never `'unsafe-inline'` or `'unsafe-eval'`        |
-| `style-src`                             | `'self'`                                                                                                                | Our stylesheet only                                                 |
-| `style-src-attr`                        | `'unsafe-hashes'` and one hash                                                                                          | See below                                                           |
-| `connect-src`                           | `'self'`, `https://stargazing.tv`, `https://api.streamx.qzz.io`, `https://api.stargazing.tv`, `wss://api.stargazing.tv` | The website (update feed), streamx-api, the backend and its sockets |
-| `img-src`                               | `'self'`, `https://api.streamx.qzz.io`                                                                                  | Our assets and the API's artwork                                    |
-| `font-src`                              | `'self'`                                                                                                                | `horizon-design`'s fonts, bundled with the app                      |
-| `frame-src`                             | `https://cinesrc.st`                                                                                                    | The player iframe, nothing else                                     |
-| `worker-src`, `manifest-src`            | `'self'`                                                                                                                | The service worker and the web manifest                             |
-| `object-src`, `base-uri`, `form-action` | `'none'`                                                                                                                | No plugins, no `<base>`, no form submissions                        |
-| `upgrade-insecure-requests`             |                                                                                                                         | Any `http:` request is upgraded                                     |
+| Directive                               | Value                                                                                          | Why                                                          |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `default-src`                           | `'none'`                                                                                       | Everything not listed is refused (frames included)           |
+| `script-src`                            | `'self'` and SvelteKit's hashes                                                                | Our bundles only; never `'unsafe-inline'` or `'unsafe-eval'` |
+| `style-src`                             | `'self'`                                                                                       | Our stylesheet only                                          |
+| `style-src-attr`                        | `'unsafe-hashes'` and one hash                                                                 | See below                                                    |
+| `connect-src`                           | `'self'`, `https://api.themoviedb.org`, `https://api.stargazing.tv`, `wss://api.stargazing.tv` | TMDB, the backend and its sockets                            |
+| `img-src`                               | `'self'`, `https://image.tmdb.org`                                                             | Our assets and TMDB's artwork                                |
+| `font-src`                              | `'self'`                                                                                       | `horizon-design`'s fonts, bundled with the app               |
+| `object-src`, `base-uri`, `form-action` | `'none'`                                                                                       | No plugins, no `<base>`, no form submissions                 |
+
+Directives arrive with the milestone that first needs them (telescope's origins,
+`'wasm-unsafe-eval'`, `media-src`, `worker-src` and `blob:` images with the player, `frame-src`
+with trailers), so the policy never allows what the app doesn't use yet. Workers aren't covered by
+`default-src` alone: without `worker-src` they fall back to `script-src`, which allows only our
+own files.
 
 **The one inline style attribute.** Styles Svelte applies at run time go through the CSSOM
 (`element.style.cssText`), which a policy doesn't restrict. A `style` attribute written in a
@@ -58,9 +61,8 @@ Cloudflare Pages adds the headers in `app/static/_headers` to every response:
 - `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
   `Cross-Origin-Opener-Policy: same-origin`.
 - `Permissions-Policy`: every powerful feature denied (camera, microphone, geolocation, payment,
-  USB, serial, HID, Bluetooth, sensors, …). Only what the player needs to play video (autoplay,
-  encrypted media, fullscreen, picture-in-picture) is allowed, to our page and the player's
-  origin only, and the screen wake lock to our page.
+  USB, serial, HID, Bluetooth, sensors, encrypted media, …). Only what playing video needs
+  (autoplay, fullscreen, picture-in-picture, the screen wake lock) is allowed, to our own page.
 - `Cache-Control: public, max-age=31536000, immutable` for `/_app/immutable/*`, the build's
   content-hashed files.
 

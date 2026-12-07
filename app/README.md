@@ -2,26 +2,27 @@
 
 The stargazing.tv app: SvelteKit 3 as a single-page app (`adapter-static`, rendered in the
 browser only), styled with Tailwind 4 and `horizon-design`, with its text in Paraglide's message
-catalog. The same build is the website (and, later, the Android app's content).
+catalog. From milestone M2 the build is bundled into the desktop and Android apps; until then it
+is what the website serves.
 
 ## Layout
 
-| Path                       | What it holds                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------------ |
-| `src/routes/`              | SvelteKit routes, thin: they compose the modules below                               |
-| `src/lib/configuration/`   | The public configuration's validation, and the content security policy built from it |
-| `src/lib/player/origin.ts` | The player's origin (`https://cinesrc.st`), used by the policy and the player        |
-| `src/lib/shell/`           | The app's frame (header, navigation, skip link), the error page, the root stylesheet |
-| `src/lib/i18n/messages/`   | Paraglide's compiled messages (generated at build time, not committed)               |
-| `src/env.ts`               | The environment variables SvelteKit exposes through `$app/env/public`                |
-| `src/app.html`             | The page template                                                                    |
-| `messages/en.json`         | The message catalog: every string of the interface                                   |
-| `project.inlang/`          | Paraglide's project settings (its plugin is loaded from `node_modules`, never a CDN) |
-| `static/`                  | Files served as they are: `_headers`, the pre-paint theme script, the icon           |
-| `scripts/`                 | The artwork generator, the messages' compiler and the budget checks                  |
-| `tests/`                   | The end-to-end suite (Playwright)                                                    |
-| `.env`, `.env.production`  | The public configuration of each environment                                         |
-| `i18n.config.ts`           | Paraglide's compiler options, shared by the build and `just generate`                |
+| Path                      | What it holds                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------ |
+| `src/routes/`             | SvelteKit routes, thin: they compose the modules below                               |
+| `src/lib/configuration/`  | The public configuration's validation, and the content security policy built from it |
+| `src/lib/catalog/`        | TMDB's origins, used by the policy (and, from M3, the catalog client)                |
+| `src/lib/shell/`          | The app's frame (header, navigation, skip link), the error page, the root stylesheet |
+| `src/lib/i18n/messages/`  | Paraglide's compiled messages (generated at build time, not committed)               |
+| `src/env.ts`              | The environment variables SvelteKit exposes through `$app/env/public`                |
+| `src/app.html`            | The page template                                                                    |
+| `messages/en.json`        | The message catalog: every string of the interface                                   |
+| `project.inlang/`         | Paraglide's project settings (its plugin is loaded from `node_modules`, never a CDN) |
+| `static/`                 | Files served as they are: `_headers`, the pre-paint theme script, the icon           |
+| `scripts/`                | The artwork generator, the messages' compiler and the budget checks                  |
+| `tests/`                  | The end-to-end suite (Playwright)                                                    |
+| `.env`, `.env.production` | The public configuration of each environment                                         |
+| `i18n.config.ts`          | Paraglide's compiler options, shared by the build and `just generate`                |
 
 Modules are imported through the `#lib/*` alias (`package.json`, `imports`).
 

@@ -1,5 +1,5 @@
 /**
- * The app's public configuration: the origins it talks to, fixed at build time per environment
+ * The app's public configuration: the origins of our own services, fixed at build time per environment
  * (`.env` for local, `.env.production` for production). The same schemas validate the values in
  * `src/env.ts`, which exposes them to the app through `$app/env/public`, and in `vite.config.ts`,
  * which builds the content security policy from them, so the two can never drift.
@@ -47,17 +47,11 @@ export const originSchema = v.pipe(
 
 /** The validated public configuration. */
 export interface PublicConfiguration {
-	/** The website's origin: invite links and the Android update feed point here. */
-	readonly websiteOrigin: Origin;
-	/** The origin of the streamx-api instance that serves every title, person and image. */
-	readonly streamxApiBase: Origin;
 	/** The origin of our backend Worker (watch-together rooms). */
 	readonly backendOrigin: Origin;
 }
 
 const environmentSchema = v.object({
-	PUBLIC_WEBSITE_ORIGIN: originSchema,
-	PUBLIC_STREAMX_API_BASE: originSchema,
 	PUBLIC_BACKEND_ORIGIN: originSchema
 });
 
@@ -78,8 +72,6 @@ export function parsePublicConfiguration(
 		throw new Error(`Invalid public configuration:\n${problems.join('\n')}`);
 	}
 	return {
-		websiteOrigin: result.output.PUBLIC_WEBSITE_ORIGIN,
-		streamxApiBase: result.output.PUBLIC_STREAMX_API_BASE,
 		backendOrigin: result.output.PUBLIC_BACKEND_ORIGIN
 	};
 }

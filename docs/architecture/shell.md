@@ -33,7 +33,7 @@ the theme in effect as `data-theme` on `<html>`, following the OS while the choi
   inline script, so the content security policy needs no exception.
 - **Once the app runs**, the root layout starts the controller (`theme.initialize()`, attached to
   the layout's root element so its listeners are removed with it).
-- The choice in Settings comes with the settings page (milestone M2). Colours always come from
+- The choice in Settings comes with the settings page (milestone M3). Colours always come from
   `horizon-design`'s tokens; a colour needed outside CSS (here, `theme-color`) is read from
   `horizon-design/tokens`.
 
@@ -57,5 +57,5 @@ colours are the theme's variables, so it follows the theme. The header shows it,
 galaxy, from the dark theme's tokens. `app/scripts/generate-artwork.ts` renders it with
 Chromium (through Playwright), so the letters are the font's own and the colours the tokens'.
 The output, `app/static/favicon.png` (64 × 64), is committed and regenerated with
-`just artwork`. The web manifest's icons (M5) and the Android launcher icons and TV banner (M6)
-will be rendered by the same script.
+`just artwork`. The desktop app icons, and the Android launcher icons and TV banner (M2), will be
+rendered by the same script.

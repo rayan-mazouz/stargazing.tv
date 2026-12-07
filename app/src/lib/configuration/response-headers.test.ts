@@ -1,13 +1,12 @@
 /**
  * Tests of `static/_headers`, the response headers Cloudflare Pages adds to every page: the
- * security headers AGENTS.md requires, and a Permissions-Policy that delegates the player's
- * features to the player's origin only.
+ * security headers AGENTS.md requires, and a Permissions-Policy that allows our own page only
+ * what playing video needs.
  * @module
  */
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PLAYER_ORIGIN } from '../player/origin.ts';
 
 const headersFile = readFileSync(new URL('../../../static/_headers', import.meta.url), 'utf8');
 
@@ -35,16 +34,23 @@ describe('_headers', () => {
 		expect(everyPage.get('Cross-Origin-Opener-Policy')).toBe('same-origin');
 	});
 
-	it("delegates the player's features to the player's origin only", () => {
+	it('allows what playing video needs to our own page only', () => {
 		const policy = everyPage.get('Permissions-Policy') ?? '';
-		for (const feature of ['autoplay', 'encrypted-media', 'fullscreen', 'picture-in-picture']) {
-			expect(policy).toContain(`${feature}=(self "${PLAYER_ORIGIN}")`);
+		for (const feature of ['autoplay', 'fullscreen', 'picture-in-picture', 'screen-wake-lock']) {
+			expect(policy).toContain(`${feature}=(self)`);
 		}
 	});
 
 	it('denies the powerful features the app never uses', () => {
 		const policy = everyPage.get('Permissions-Policy') ?? '';
-		for (const feature of ['camera', 'microphone', 'geolocation', 'payment', 'usb']) {
+		for (const feature of [
+			'camera',
+			'microphone',
+			'geolocation',
+			'payment',
+			'usb',
+			'encrypted-media'
+		]) {
 			expect(policy).toContain(`${feature}=()`);
 		}
 	});

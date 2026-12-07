@@ -13,14 +13,10 @@ import {
 import { parsePublicConfiguration } from './public-configuration.ts';
 
 const production = parsePublicConfiguration({
-	PUBLIC_WEBSITE_ORIGIN: 'https://stargazing.tv',
-	PUBLIC_STREAMX_API_BASE: 'https://api.streamx.qzz.io',
 	PUBLIC_BACKEND_ORIGIN: 'https://api.stargazing.tv'
 });
 
 const local = parsePublicConfiguration({
-	PUBLIC_WEBSITE_ORIGIN: 'http://localhost:5173',
-	PUBLIC_STREAMX_API_BASE: 'https://api.streamx.qzz.io',
 	PUBLIC_BACKEND_ORIGIN: 'http://localhost:8787'
 });
 
@@ -33,28 +29,22 @@ describe('contentSecurityPolicyDirectives', () => {
 			'style-src-attr': ['unsafe-hashes', 'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='],
 			'connect-src': [
 				'self',
-				'https://stargazing.tv',
-				'https://api.streamx.qzz.io',
+				'https://api.themoviedb.org',
 				'https://api.stargazing.tv',
 				'wss://api.stargazing.tv'
 			],
-			'img-src': ['self', 'https://api.streamx.qzz.io'],
+			'img-src': ['self', 'https://image.tmdb.org'],
 			'font-src': ['self'],
-			'frame-src': ['https://cinesrc.st'],
-			'worker-src': ['self'],
-			'manifest-src': ['self'],
 			'object-src': ['none'],
 			'base-uri': ['none'],
-			'form-action': ['none'],
-			'upgrade-insecure-requests': true
+			'form-action': ['none']
 		});
 	});
 
 	it('connects to the local backend over plain WebSocket', () => {
 		expect(contentSecurityPolicyDirectives(local)['connect-src']).toEqual([
 			'self',
-			'http://localhost:5173',
-			'https://api.streamx.qzz.io',
+			'https://api.themoviedb.org',
 			'http://localhost:8787',
 			'ws://localhost:8787'
 		]);

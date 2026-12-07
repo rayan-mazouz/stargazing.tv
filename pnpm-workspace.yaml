@@ -10,6 +10,10 @@ allowBuilds:
   esbuild: true
   workerd: true
   sharp: false
+# Exceptions to the 7-day minimum release age (AGENTS.md, Daily maintenance), each with its reason;
+# expired ones are removed.
 minimumReleaseAgeExclude:
+  # Owner-announced horizon-design release (2026-12-06).
   - horizon-design@3.0.1
+  # Owner-announced release of horizon-design's companion package (2026-12-06).
   - horizon-layout@2.1.1

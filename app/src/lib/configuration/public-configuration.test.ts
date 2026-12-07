@@ -10,7 +10,7 @@ import { isAllowedOrigin, parsePublicConfiguration } from './public-configuratio
 describe('isAllowedOrigin', () => {
 	it.each([
 		'https://stargazing.tv',
-		'https://api.streamx.qzz.io',
+		'https://api.stargazing.tv',
 		'https://example.com:8443',
 		'http://localhost:5173',
 		'http://127.0.0.1:8787'
@@ -36,26 +36,15 @@ describe('isAllowedOrigin', () => {
 });
 
 describe('parsePublicConfiguration', () => {
-	it('reads the three origins', () => {
+	it("reads the backend's origin", () => {
 		expect(
-			parsePublicConfiguration({
-				PUBLIC_WEBSITE_ORIGIN: 'https://stargazing.tv',
-				PUBLIC_STREAMX_API_BASE: 'https://api.streamx.qzz.io',
-				PUBLIC_BACKEND_ORIGIN: 'https://api.stargazing.tv'
-			})
-		).toEqual({
-			websiteOrigin: 'https://stargazing.tv',
-			streamxApiBase: 'https://api.streamx.qzz.io',
-			backendOrigin: 'https://api.stargazing.tv'
-		});
+			parsePublicConfiguration({ PUBLIC_BACKEND_ORIGIN: 'https://api.stargazing.tv' })
+		).toEqual({ backendOrigin: 'https://api.stargazing.tv' });
 	});
 
 	it('names every missing or invalid variable', () => {
 		expect(() =>
-			parsePublicConfiguration({
-				PUBLIC_WEBSITE_ORIGIN: 'https://stargazing.tv/',
-				PUBLIC_STREAMX_API_BASE: 'https://api.streamx.qzz.io'
-			})
-		).toThrow(/PUBLIC_WEBSITE_ORIGIN[\s\S]*PUBLIC_BACKEND_ORIGIN/);
+			parsePublicConfiguration({ PUBLIC_BACKEND_ORIGIN: 'https://api.stargazing.tv/' })
+		).toThrow(/PUBLIC_BACKEND_ORIGIN/);
 	});
 });
