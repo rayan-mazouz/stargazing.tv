@@ -77,6 +77,12 @@ the player. Its state is read-only from outside (getters over `$state`), and it 
 through its commands. telescope and hls.js load with `player-services.ts` the first time
 something is opened.
 
+**Replacing the source.** Moving to another provider tears the engine down, which reloads the
+`<video>`: back to 0, with a `timeupdate`. Until the new source can play (`playing` or
+`canplay`), and while no engine is attached, the element's positions are ignored: the player's
+position stays where playback is headed, so a fallback starts where the last one stood, and
+neither the seek bar nor automatic skipping sees the 0.
+
 **Pauses.** `PauseTracker` counts the pauses the player itself asks for. A `pause` event nobody
 asked for is the system's (audio focus, headphones, the picture-in-picture window closed): it
 sets `pausedBySystem` and emits `pausedBySystem`. The end of the video, and the source being

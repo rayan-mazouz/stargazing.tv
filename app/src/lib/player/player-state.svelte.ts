@@ -9,9 +9,10 @@
  * files), commands (`open`, `play`, `pause`, `seek`, …, `close`) and events. Opening a movie or
  * episode looks its streams up (with the skip times and the subtitle list alongside), starts the
  * best stream as soon as the early-start rule allows, and moves to the next provider when one
- * fails to play. A pause the player didn't command (`pausedBySystem`) is told apart from the
- * user's. Closing releases everything: the lookup, the engine and its media source, the wake
- * lock.
+ * fails to play. While a source is replaced (another provider), the position stays where
+ * playback is headed: the element's reload to 0 is no move. A pause the player didn't command
+ * (`pausedBySystem`) is told apart from the user's. Closing releases everything: the lookup, the
+ * engine and its media source, the wake lock.
  * @module
  */
 
@@ -115,7 +116,10 @@ export class PlayerState {
 	#video: PlayerVideo | undefined;
 	#session: PlayerSession | undefined;
 	readonly #pauses = new PauseTracker();
-	/** Set while the engine replaces the source, whose events are no pauses. */
+	/**
+	 * Set while the source is replaced, until the new one can play: its pauses are no pauses, and
+	 * its positions (the reload's 0, the seek to the start) are no moves.
+	 */
 	#replacingSource = false;
 	#releaseWakeLock: (() => void) | undefined;
 	readonly #listeners = new EventListeners<PlayerEvent>();
@@ -223,11 +227,10 @@ export class PlayerState {
 		video.muted = this.#muted;
 		const handlers: Readonly<Record<string, () => void>> = {
 			timeupdate: () => {
+				if (this.#replacingSource || this.#session?.engine === undefined) return;
 				this.#position = finiteSeconds(video.currentTime) ?? seconds(0);
 				this.#bufferedEnd = bufferedEndAt(video.buffered, this.#position);
-				if (this.#session !== undefined) {
-					this.#emit({ type: 'timeUpdated', position: this.#position });
-				}
+				this.#emit({ type: 'timeUpdated', position: this.#position });
 			},
 			progress: () => {
 				this.#bufferedEnd = bufferedEndAt(video.buffered, this.#position);

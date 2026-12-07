@@ -1,7 +1,7 @@
 /**
  * Tests of the player state class, with a fake `<video>` and fake services: opening plays the
  * stream the lookup picks, pauses the player didn't command are told apart, a stream that fails
- * hands over to the next provider, and closing releases everything.
+ * hands over to the next provider from where it stood, and closing releases everything.
  * @module
  */
 
@@ -50,6 +50,21 @@ class FakeVideo extends EventTarget implements PlayerVideo {
 	systemPause(): void {
 		this.paused = true;
 		this.dispatchEvent(new Event('pause'));
+	}
+
+	/**
+	 * The element reloads, as when its source is removed or replaced: paused without a `pause`
+	 * event, and back at 0. Its `timeupdate` comes later, as a task.
+	 */
+	reload(): void {
+		this.paused = true;
+		this.currentTime = 0;
+	}
+
+	/** Playback reaches `position`. */
+	playTo(position: number): void {
+		this.currentTime = position;
+		this.dispatchEvent(new Event('timeupdate'));
 	}
 
 	/** The video plays to its end. */
@@ -207,8 +222,7 @@ describe('PlayerState', () => {
 			playable('Light', 2160),
 			playable('Nebula', 1080)
 		]);
-		video.currentTime = 600;
-		video.dispatchEvent(new Event('timeupdate'));
+		video.playTo(600);
 		engines[0]?.fail();
 		await settle();
 		expect(
@@ -228,6 +242,30 @@ describe('PlayerState', () => {
 		await settle();
 		expect(player.status).toBe('failed');
 		expect(player.error).toEqual({ kind: 'playbackFailed' });
+	});
+
+	it('keeps the position while the source is replaced', async () => {
+		const { player, video, engines, events } = await openPlayer([
+			playable('Light', 2160),
+			playable('Nebula', 1080)
+		]);
+		video.playTo(600);
+		engines[0]?.fail();
+		video.reload();
+		video.dispatchEvent(new Event('timeupdate'));
+		await settle();
+		// The new source's element starts at 0 until it seeks to the start position.
+		video.playTo(0);
+		expect(player.position).toBe(600);
+		expect(events.filter((event) => event.type === 'timeUpdated')).toEqual([
+			{ type: 'timeUpdated', position: 600 }
+		]);
+
+		video.playTo(600);
+		video.dispatchEvent(new Event('playing'));
+		video.playTo(601);
+		expect(player.position).toBe(601);
+		expect(engines[1]?.position).toBe(600);
 	});
 
 	it('says why nothing plays', async () => {
