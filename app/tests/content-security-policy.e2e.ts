@@ -32,6 +32,7 @@ test('the built index.html carries the exact production policy', () => {
 
 	expect(directives.filter((directive) => directive !== scriptSource)).toEqual([
 		"default-src 'none'",
+		'frame-src https://www.youtube-nocookie.com',
 		"connect-src 'self' https://api.themoviedb.org https://api.stargazing.tv wss://api.stargazing.tv",
 		"font-src 'self'",
 		"img-src 'self' https://image.tmdb.org",

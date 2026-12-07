@@ -1,8 +1,8 @@
 /**
  * The app's build: SvelteKit as a single-page app (`adapter-static` with an `index.html`
  * fallback), Tailwind, Paraglide's compiled messages, Mingcute icons, the content security
- * policy built from the public configuration, the browser target, and the unit tests (Vitest, in
- * Node).
+ * policy built from the public configuration, the app's version, the browser target, and the unit
+ * tests (Vitest, in Node).
  * @module
  */
 
@@ -14,6 +14,7 @@ import Icons from 'unplugin-icons/vite';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { messageCompilerOptions } from './i18n.config.ts';
+import packageJson from './package.json' with { type: 'json' };
 import { contentSecurityPolicyDirectives } from './src/lib/configuration/content-security-policy.ts';
 import { parsePublicConfiguration } from './src/lib/configuration/public-configuration.ts';
 
@@ -32,6 +33,8 @@ export default defineConfig(({ mode }) => {
 			sveltekit({
 				adapter: adapter({ fallback: 'index.html', strict: true }),
 				csp: { mode: 'hash', directives: contentSecurityPolicyDirectives(configuration) },
+				// The app's version (the About page); the app is never served, so nothing polls it.
+				version: { name: packageJson.version, pollInterval: 0 },
 				compilerOptions: {
 					// Runes mode for our code; libraries keep their own mode.
 					runes: ({ filename }) =>

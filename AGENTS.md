@@ -152,7 +152,7 @@ app/                    the SvelteKit app, bundled into the desktop and Android 
       i18n/             message catalog and formatting of dates, runtimes and numbers
       configuration/    the public configuration's validation, and the content security policy built from it
     routes/             SvelteKit routes, thin: they compose the modules above
-    params/             route parameter matchers
+    params.ts           route parameter matchers
   android/              the native Android project, with our plugin
   scripts/              the app's build-time scripts: artwork, messages, budget checks
   tests/                end-to-end suites, fixtures, the fake stream host
@@ -644,7 +644,7 @@ Svelte 5 in runes mode everywhere. Training data is full of Svelte 4, so check e
 
 - Read page state from `$app/state`, not `$app/stores`.
 - Public data a route needs is read in its `load` function through the catalog client; on-device and live data (the library, backup status, the player, the room) lives in state classes created by the page or the layout, never read in `onMount` or an `$effect`.
-- Route parameters (ids, room codes) are validated with SvelteKit param matchers (`src/params/`) and again by the module that uses them; an invalid one shows the not-found page.
+- Route parameters (ids, room codes) are validated with SvelteKit param matchers (`src/params.ts`, which turn them into branded ids) and again by the module that uses them; an invalid one shows the not-found page.
 - Navigation keeps the user's place: going back restores scroll position and the focused element, on every input.
 
 ## Roadmap

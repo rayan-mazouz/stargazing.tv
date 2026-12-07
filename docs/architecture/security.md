@@ -23,12 +23,12 @@ TMDB's origins. In production:
 | `connect-src`                           | `'self'`, `https://api.themoviedb.org`, `https://api.stargazing.tv`, `wss://api.stargazing.tv` | TMDB, the backend and its sockets                            |
 | `img-src`                               | `'self'`, `https://image.tmdb.org`                                                             | Our assets and TMDB's artwork                                |
 | `font-src`                              | `'self'`                                                                                       | `horizon-design`'s fonts, bundled with the app               |
+| `frame-src`                             | `https://www.youtube-nocookie.com`                                                             | The trailers' embedded player                                |
 | `object-src`, `base-uri`, `form-action` | `'none'`                                                                                       | No plugins, no `<base>`, no form submissions                 |
 
 Directives arrive with the milestone that first needs them (telescope's origins,
-`'wasm-unsafe-eval'`, `media-src`, `worker-src` and `blob:` images with the player, `frame-src`
-with trailers), so the policy never allows what the app doesn't use yet. Workers aren't covered by
-`default-src` alone: without `worker-src` they fall back to `script-src`, which allows only our
+`'wasm-unsafe-eval'`, `media-src`, `worker-src` and `blob:` images with the player), so the
+policy never allows what the app doesn't use yet. Workers aren't covered by `default-src` alone: without `worker-src` they fall back to `script-src`, which allows only our
 own files.
 
 **The one inline style attribute.** Styles Svelte applies at run time go through the CSSOM

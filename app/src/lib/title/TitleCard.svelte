@@ -1,0 +1,83 @@
+<!--
+@component
+A title in a list: its poster, name, year and TMDB rating, linking to its page. Resting the pointer
+on it, or keeping keyboard focus on it, opens its preview after a moment (see `title-preview`).
+The poster grows a little under the pointer or focus, by `transform` only.
+-->
+<script lang="ts">
+	import StarIcon from '~icons/mingcute/star-fill';
+	import TmdbImage from '#lib/catalog/TmdbImage.svelte';
+	import type { TitleSummary } from '#lib/catalog/title-summary.ts';
+	import { formatRating, formatYear } from '#lib/i18n/format.ts';
+	import { m } from '#lib/i18n/messages/messages.js';
+	import { titleHref } from './title-links.ts';
+	import { getTitlePreview } from './title-preview.svelte.ts';
+
+	let {
+		title,
+		sizes,
+		loading = 'lazy',
+		note
+	}: {
+		title: TitleSummary;
+		/** A line under the year, such as the roles a person had on the title. */
+		note?: string | undefined;
+		/** The card's width, for the poster's `srcset`. */
+		sizes: string;
+		loading?: 'lazy' | 'eager';
+	} = $props();
+
+	const preview = getTitlePreview();
+</script>
+
+<a
+	href={titleHref(title.kind, title.id)}
+	class="group relative block rounded-lg focus-visible:outline-offset-4"
+	onpointerenter={(event) => {
+		if (event.pointerType === 'mouse') preview.schedule(title, event.currentTarget, 'pointer');
+	}}
+	onpointerleave={() => {
+		preview.leave();
+	}}
+	onfocus={(event) => {
+		if (event.currentTarget.matches(':focus-visible')) {
+			preview.schedule(title, event.currentTarget, 'focus');
+		}
+	}}
+	onblur={() => {
+		preview.leave();
+	}}
+	onclick={preview.close}
+>
+	<span
+		class="relative block aspect-2/3 overflow-hidden rounded-lg bg-surface shadow-sm ring-1 ring-border transition-transform duration-(--duration-base) ease-standard group-hover:scale-[1.04] group-focus-visible:scale-[1.04] effects-reduced:transition-none"
+	>
+		<TmdbImage
+			path={title.posterPath}
+			kind="poster"
+			alt=""
+			{sizes}
+			{loading}
+			class="size-full object-cover"
+		/>
+		{#if title.posterPath === undefined}
+			<span class="absolute inset-0 grid place-items-center p-3 text-center text-md text-fg-2">
+				{title.name}
+			</span>
+		{/if}
+	</span>
+	<span class="mt-2 block truncate text-md font-medium text-fg">{title.name}</span>
+	<span class="flex items-center gap-2 text-sm text-muted">
+		<span>{formatYear(title.releaseDate)}</span>
+		{#if title.rating !== undefined}
+			<span class="flex items-center gap-0.5">
+				<StarIcon class="size-3 text-warning" aria-hidden="true" />
+				<span class="sr-only">{m.rating_label()}</span>
+				{formatRating(title.rating.average)}
+			</span>
+		{/if}
+	</span>
+	{#if note !== undefined}
+		<span class="line-clamp-2 text-sm text-muted">{note}</span>
+	{/if}
+</a>

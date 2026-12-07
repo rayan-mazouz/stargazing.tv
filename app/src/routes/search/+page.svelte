@@ -1,0 +1,149 @@
+<!--
+@component
+The search page: a field whose results (movies, series and people) follow what is typed, after a
+short pause; the query lives in the page's URL. Titles and people are listed apart, and more
+results load as the user reaches the end.
+-->
+<script lang="ts">
+	import { Button, Input } from 'horizon-design';
+	import SearchIcon from '~icons/mingcute/search-line';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import type { SearchResult } from '#lib/catalog/search.ts';
+	import type { TitleSummary } from '#lib/catalog/title-summary.ts';
+	import { m } from '#lib/i18n/messages/messages.js';
+	import PersonCard from '#lib/person/PersonCard.svelte';
+	import {
+		MAXIMUM_QUERY_LENGTH,
+		querySearch,
+		SEARCH_DEBOUNCE_MS
+	} from '#lib/search/search-query.ts';
+	import { catalogErrorMessage } from '#lib/shell/catalog-error-message.ts';
+	import ListStatus from '#lib/title/ListStatus.svelte';
+	import { PagedList } from '#lib/title/paged-list.svelte.ts';
+	import TitleCard from '#lib/title/TitleCard.svelte';
+	import type { PageData } from './$types';
+
+	let { data }: { data: PageData } = $props();
+
+	// The field follows the URL's query (going back), and the user's typing until it reaches it.
+	let query = $derived(data.query);
+	let pending: ReturnType<typeof setTimeout> | undefined;
+
+	const results = $derived(
+		data.results.ok ? new PagedList<SearchResult>(data.results.value) : undefined
+	);
+	const titles = $derived(
+		(results?.items ?? []).filter((item): item is TitleSummary => item.kind !== 'person')
+	);
+	const people = $derived(
+		(results?.items ?? []).flatMap((item) => (item.kind === 'person' ? [item] : []))
+	);
+
+	const SIZES =
+		'(min-width: 96rem) 12rem, (min-width: 64rem) 11rem, (min-width: 40rem) 10rem, 45vw';
+
+	/** Cancels the pending update of the results when the page goes away. */
+	function stopFollowing(): () => void {
+		return () => {
+			clearTimeout(pending);
+		};
+	}
+
+	function follow(text: string): void {
+		clearTimeout(pending);
+		pending = setTimeout(() => {
+			const search = querySearch(text);
+			void goto(search === '' ? resolve('/search') : resolve(`/search?${search}`), {
+				replace: true,
+				reset: false
+			});
+		}, SEARCH_DEBOUNCE_MS);
+	}
+</script>
+
+<svelte:head>
+	<title>{m.page_title({ page: m.navigation_search() })}</title>
+</svelte:head>
+
+<div class="flex flex-col gap-8 px-4 py-8 sm:px-8" {@attach stopFollowing}>
+	<h1 class="sr-only">{m.navigation_search()}</h1>
+	<form
+		role="search"
+		class="max-w-2xl"
+		onsubmit={(event) => {
+			event.preventDefault();
+		}}
+	>
+		<Input
+			type="search"
+			size="lg"
+			bind:value={query}
+			maxlength={MAXIMUM_QUERY_LENGTH}
+			aria-label={m.search_label()}
+			placeholder={m.search_placeholder()}
+			autocomplete="off"
+			enterkeyhint="search"
+			oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
+				follow(event.currentTarget.value);
+			}}
+		>
+			{#snippet start()}<SearchIcon aria-hidden="true" />{/snippet}
+		</Input>
+	</form>
+
+	{#if !data.results.ok}
+		{#if data.results.error.kind !== 'aborted'}
+			<div class="flex flex-col items-start gap-3" role="status">
+				<p class="text-lg text-fg-2">{catalogErrorMessage(data.results.error)}</p>
+				<Button
+					variant="default"
+					size="lg"
+					onclick={() => {
+						follow(query);
+					}}
+				>
+					{m.action_retry()}
+				</Button>
+			</div>
+		{/if}
+	{:else if data.query.trim() === ''}
+		<p class="text-lg text-fg-2">{m.search_prompt()}</p>
+	{:else if results !== undefined}
+		{#if results.isEmpty && results.status.kind === 'complete'}
+			<p class="text-lg text-fg-2" role="status">{m.search_empty({ query: data.query })}</p>
+		{/if}
+		{#if people.length > 0}
+			<section class="flex flex-col gap-3" aria-labelledby="people-heading">
+				<h2 id="people-heading" class="text-xl font-semibold">{m.search_people()}</h2>
+				<ul class="flex snap-x [scrollbar-width:none] gap-4 overflow-x-auto pb-2">
+					{#each people as person (person.id)}
+						<li class="w-28 shrink-0 snap-start lg:w-36">
+							<PersonCard
+								id={person.id}
+								name={person.name}
+								profilePath={person.profilePath}
+								role={person.knownForDepartment}
+							/>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+		<section class="flex flex-col gap-3" aria-labelledby="titles-heading">
+			{#if titles.length > 0}
+				<h2 id="titles-heading" class="text-xl font-semibold">{m.search_titles()}</h2>
+			{/if}
+			<ul
+				aria-labelledby="titles-heading"
+				class="grid grid-cols-[repeat(auto-fill,minmax(min(9rem,40vw),1fr))] gap-x-4 gap-y-6 lg:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] 2xl:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]"
+				{@attach results.attach}
+			>
+				{#each titles as title (`${title.kind}:${String(title.id)}`)}
+					<li><TitleCard {title} sizes={SIZES} /></li>
+				{/each}
+				<ListStatus list={results} skeletons={6} nearness={{ margin: '800px 0px' }} />
+			</ul>
+		</section>
+	{/if}
+</div>
