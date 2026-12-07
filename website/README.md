@@ -62,8 +62,7 @@ manifest file named by `RELEASE_MANIFEST`: `just build` and `just website` use t
 From the repository's root:
 
 - `just website` (private) serves the website at <http://localhost:5174>.
-- `just test` runs its unit tests (`*.test.ts`, in Node) and component tests
-  (`*.svelte.test.ts`, in Chromium).
+- `just test` runs its unit tests (`*.test.ts`, in Node).
 - `just full` also builds it for production and runs the end-to-end suite (`tests/*.e2e.ts`)
   against `wrangler pages dev`, which serves the build as Cloudflare Pages does (`_headers`,
   `_redirects`, the nearest `404.html`).

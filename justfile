@@ -27,7 +27,7 @@ check: generate
     pnpm exec tsc --project packages/telescope/tsconfig.json
     pnpm exec tsc --project tsconfig.json
 
-# Run the unit and component tests of the app, the website and the packages, and the Android app's unit tests
+# Run the unit tests of the app, the website, the packages and the scripts, and the Android app's
 test: generate && android-test
     pnpm --dir app exec vitest run
     pnpm --dir website exec vitest run

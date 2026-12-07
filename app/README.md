@@ -32,8 +32,7 @@ Modules are imported through the `#lib/*` alias (`package.json`, `imports`).
 ## Running and testing
 
 From the repository's root: `just dev` serves the app at <http://localhost:5173>; `just test`
-runs the unit tests (`*.test.ts`, in Node) and component tests (`*.svelte.test.ts`, in
-Chromium); `just full` also builds for production and runs the end-to-end suite
+runs the unit tests (`*.test.ts`, in Node); `just full` also builds for production and runs the end-to-end suite
 (`tests/*.e2e.ts`) and the budgets.
 
 ## Writing text

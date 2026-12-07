@@ -51,10 +51,9 @@ affects) with `tar` 8.1.4; remove the override once `@capacitor/cli` depends on 
 
 ## Tests
 
-| Package                                               | Why                                                                      |
-| ----------------------------------------------------- | ------------------------------------------------------------------------ |
-| `vitest`                                              | Unit and component tests                                                 |
-| `@vitest/browser-playwright`, `vitest-browser-svelte` | Component tests in a real Chromium                                       |
-| `@playwright/test`, `playwright`                      | The end-to-end suite, and the browser for component tests and Lighthouse |
-| `@axe-core/playwright` (with `axe-core`)              | Automated accessibility checks of every page, in both themes             |
-| `lighthouse`                                          | The performance and accessibility budgets                                |
+| Package                                  | Why                                                                   |
+| ---------------------------------------- | --------------------------------------------------------------------- |
+| `vitest`                                 | Unit tests                                                            |
+| `@playwright/test`, `playwright`         | The end-to-end suites, and the browser for the artwork and Lighthouse |
+| `@axe-core/playwright` (with `axe-core`) | Automated accessibility checks of every page, in both themes          |
+| `lighthouse`                             | The performance and accessibility budgets                             |

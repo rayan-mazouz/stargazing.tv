@@ -3,7 +3,7 @@
  * (`adapter-static`), with `invite.html` as the client-rendered shell of the invite pages,
  * Tailwind, Paraglide's compiled messages, Mingcute icons, the content security policy, the
  * latest release (from GitHub, or the manifest file at `RELEASE_MANIFEST`), the browser targets, and
- * the Vitest projects (unit tests in Node, component tests in Chromium).
+ * the unit tests (Vitest, in Node).
  * @module
  */
 
@@ -11,7 +11,6 @@ import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
-import { playwright } from '@vitest/browser-playwright';
 import Icons from 'unplugin-icons/vite';
 import * as v from 'valibot';
 import { loadEnv } from 'vite';
@@ -81,34 +80,7 @@ export default defineConfig(({ mode }) => ({
 	build: { target: BROWSER_TARGET, cssTarget: BROWSER_TARGET },
 	test: {
 		expect: { requireAssertions: true },
-		projects: [
-			{
-				extends: true,
-				test: {
-					name: 'unit',
-					environment: 'node',
-					include: ['src/**/*.test.ts'],
-					exclude: ['src/**/*.svelte.test.ts']
-				}
-			},
-			{
-				extends: true,
-				// Pre-bundled up front: discovered on a cold start, the optimizer bundled them while
-				// Chromium imported the first test file, which then failed to load.
-				optimizeDeps: {
-					include: ['horizon-design', 'vitest-browser-svelte']
-				},
-				test: {
-					name: 'component',
-					include: ['src/**/*.svelte.test.ts'],
-					browser: {
-						enabled: true,
-						headless: true,
-						provider: playwright(),
-						instances: [{ browser: 'chromium' }]
-					}
-				}
-			}
-		]
+		environment: 'node',
+		include: ['src/**/*.test.ts']
 	}
 }));

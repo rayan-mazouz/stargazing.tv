@@ -50,7 +50,7 @@ pnpm --dir app exec playwright install chromium
 | `just dev`     | The app's development server at <http://localhost:5173>, in the local environment                             |
 | `just lint`    | Formats with Prettier, then ESLint, the project's convention checks, `pnpm audit` and Android lint            |
 | `just check`   | `svelte-check` over the app and the website, `tsc` over the packages and the repository's scripts             |
-| `just test`    | Unit tests (Node), component tests (Chromium) and the Android app's unit tests                                |
+| `just test`    | The unit tests (Vitest, in Node) and the Android app's unit tests (JVM)                                       |
 | `just full`    | All of the above, the production builds, the end-to-end suites, the budgets and the Android APK               |
 | `just android` | Builds the Android app (debug), installs and starts it on the connected device or emulator                    |
 | `just deploy`  | Builds the website with the latest release and deploys it to production (CI runs it on every merge to `main`) |

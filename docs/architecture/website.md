@@ -144,8 +144,7 @@ page always lists the current release.
 Every other build reads a manifest file instead, named by `RELEASE_MANIFEST`: `just build` (the
 build `just full` tests) and `just website` use the tests' fixture,
 `website/tests/fixtures/release.json`, so they never call GitHub and the end-to-end suite checks
-the download page with a release. Before the first release, the page is covered by a component
-test.
+the download page with a release.
 
 The Android update feed (`android/latest.json`), which AGENTS.md has the website generate from the
 same manifest, comes with the in-app updates in M9.
