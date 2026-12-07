@@ -8,7 +8,7 @@
 		"prefix": "https://",
 		"authority": "([^:]*)(?::([0-9]{1,5}))?",
 		"maxPort": 65535,
-		"scheme": "[A-Za-z][A-Za-z0-9+.-]*:"
+		"scheme": "[A-Za-z][A-Za-z0-9+.-]*:.*"
 	},
 	"host": {
 		"maxLength": 253,

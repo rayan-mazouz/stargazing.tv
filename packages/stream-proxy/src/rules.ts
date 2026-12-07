@@ -34,7 +34,7 @@ export interface StreamProxyRules {
 		readonly authority: string;
 		/** The highest port; the lowest is 1. */
 		readonly maxPort: number;
-		/** How a redirect's reference that names its scheme starts (not resolved against anything). */
+		/** A redirect's reference that names its scheme, so is resolved against nothing. */
 		readonly scheme: string;
 	};
 	readonly host: {
@@ -71,9 +71,19 @@ export interface StreamProxyRules {
 	/** The other headers passed back, each with its valid values. */
 	readonly passedHeaders: Readonly<Record<string, string>>;
 	readonly timeouts: {
-		/** How long a host may take to answer each request with its status. */
+		/**
+		 * How long a host may take to answer each request (each redirect's included) with its
+		 * status: DNS, the connection, TLS and a busy host's first byte fit well within it on a slow
+		 * connection, and a stalled host's connection is freed soon after the page gave up on it
+		 * (hls.js waits 10 s for a segment's first byte), before its retries use up the host's
+		 * connections. Past it, `statuses.gatewayTimeout`.
+		 */
 		readonly responseMs: number;
-		/** How long a body may receive nothing while it is read. */
+		/**
+		 * How long a body may receive nothing while the page reads it. A slow connection still
+		 * brings a segment's bytes every few seconds, so this long a silence means the host stalled;
+		 * the body then fails.
+		 */
 		readonly bodyIdleMs: number;
 	};
 	/** The statuses the proxy answers with itself. */

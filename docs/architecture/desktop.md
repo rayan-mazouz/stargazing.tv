@@ -31,7 +31,9 @@ Stream hosts serve files only to requests carrying telescope's playback headers
 (`PLAYBACK_HEADERS`, an `Origin` and `Referer`), which a page can't set. The player asks
 `app://stargazing/stream?url=<encodeURIComponent(https URL)>`, same-origin as on Android
 (`https://localhost/stream?url=…`), so the policy names no stream host, and the main process
-fetches the file (`stream-proxy.ts`):
+fetches the file (`stream-proxy.ts`). Its rules come from `@stargazing/stream-proxy`, which
+Android's proxy is held to as well, and its unit tests run every shared conformance case against
+it (`stream-proxy-conformance.test.ts`); see [the stream proxy's rules](stream-proxy.md).
 
 - `GET` only (405). The query holds `url` alone, once (400 otherwise): the page never chooses a
   header. `url` is `https:`, at most 8 KiB, written with URL characters only (no space, line
