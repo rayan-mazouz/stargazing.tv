@@ -61,10 +61,12 @@ backed up.
 
 Resting the pointer on a card (0.7 s), or keeping keyboard focus on it (1.2 s), opens its preview
 (`app/src/lib/title/title-preview.svelte.ts`): one at a time, drawn by `TitlePreviewLayer.svelte`
-in a fixed layer over the card, so the rows' horizontal scrolling never clips it. It loads the
-title's details (cached for its page). It is a pointer convenience over what the title page shows,
-so it is hidden from assistive technology and out of the Tab order, and closes on scroll, resize,
-navigation and when the pointer or focus leaves. `horizon-design`'s `HoverCard` isn't used: its
+in a fixed layer, so the rows' horizontal scrolling never clips it (`preview-placement.ts`): over
+the card for the pointer, which can move onto it and keep it open, and beside the card (or above
+or below it) for focus, never over the focused card; without room, a focus preview doesn't show.
+It loads the title's details (cached for its page). It is a convenience over what the title page
+shows, so it is hidden from assistive technology and out of the Tab order, and closes on Escape,
+scroll, resize, navigation and when the pointer or focus leaves. `horizon-design`'s `HoverCard` isn't used: its
 trigger is a button, and a card is a link.
 
 ## Themes

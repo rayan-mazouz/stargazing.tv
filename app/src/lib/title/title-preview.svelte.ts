@@ -26,7 +26,12 @@ export interface OpenPreview {
 	readonly title: TitleSummary;
 	/** The card's box, in the viewport's coordinates, when the preview opened. */
 	readonly anchor: DOMRectReadOnly;
+	/** What opened it: the pointer resting on the card, or focus staying on it. */
+	readonly cause: PreviewCause;
 }
+
+/** What opens a preview. */
+export type PreviewCause = 'pointer' | 'focus';
 
 /** The app's one title preview. */
 export class TitlePreview {
@@ -42,12 +47,12 @@ export class TitlePreview {
 	}
 
 	/** Opens the preview of `title` after a moment, unless the card is left before. */
-	schedule(title: TitleSummary, card: HTMLElement, cause: 'pointer' | 'focus'): void {
+	schedule(title: TitleSummary, card: HTMLElement, cause: PreviewCause): void {
 		this.#clearTimer();
 		if (this.current?.title === title) return;
 		this.#timer = setTimeout(
 			() => {
-				this.#open(title, card);
+				this.#open(title, card, cause);
 			},
 			cause === 'pointer' ? POINTER_DELAY_MS : FOCUS_DELAY_MS
 		);
@@ -76,10 +81,10 @@ export class TitlePreview {
 		this.details = undefined;
 	};
 
-	#open(title: TitleSummary, card: HTMLElement): void {
+	#open(title: TitleSummary, card: HTMLElement, cause: PreviewCause): void {
 		if (!card.isConnected) return;
 		this.close();
-		this.current = { title, anchor: card.getBoundingClientRect() };
+		this.current = { title, anchor: card.getBoundingClientRect(), cause };
 		const loading = new AbortController();
 		this.#loading = loading;
 		void this.#load(title, loading.signal);
