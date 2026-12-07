@@ -1,11 +1,12 @@
 /**
  * Tests of room code parsing and formatting: the canonical and grouped forms, Crockford's
- * forgiving decoding, and every input that must be refused.
+ * forgiving decoding, every input that must be refused, and the canonical form's schema.
  * @module
  */
 
+import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { formatRoomCode, parseRoomCode, ROOM_CODE_ALPHABET } from './room-code.ts';
+import { formatRoomCode, parseRoomCode, ROOM_CODE_ALPHABET, roomCodeSchema } from './room-code.ts';
 
 /** The code an input reads as, or the kind of error. */
 function read(input: string): string {
@@ -66,5 +67,14 @@ describe('formatRoomCode', () => {
 	it('groups the symbols by four', () => {
 		const result = parseRoomCode('7kq2m9xd');
 		expect(result.ok && formatRoomCode(result.value)).toBe('7KQ2-M9XD');
+	});
+});
+
+describe('roomCodeSchema', () => {
+	it('accepts the canonical form only', () => {
+		expect(v.is(roomCodeSchema, '7KQ2M9XD')).toBe(true);
+		for (const input of ['7kq2m9xd', '7KQ2-M9XD', '7KQ2M9XU', 'IKQ2M9XD', '7KQ2M9X', 7]) {
+			expect(v.is(roomCodeSchema, input), String(input)).toBe(false);
+		}
 	});
 });

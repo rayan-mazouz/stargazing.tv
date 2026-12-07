@@ -10,6 +10,7 @@ export {
 	ROOM_CODE_ALPHABET,
 	ROOM_CODE_GROUP_LENGTH,
 	ROOM_CODE_LENGTH,
+	roomCodeSchema,
 	type RoomCode,
 	type RoomCodeError,
 	type RoomCodeResult

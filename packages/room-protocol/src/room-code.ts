@@ -39,15 +39,19 @@ const SYMBOLS: ReadonlyMap<string, string> = new Map([
 	...Array.from('Oo', (letter) => [letter, '0'] as const)
 ]);
 
-/** The canonical form: 8 symbols of the alphabet, upper case, no dashes. */
-const canonicalRoomCodeSchema = v.pipe(
+/**
+ * A room code in its canonical form (8 symbols of the alphabet, upper case, no dashes), as
+ * messages carry it: anything else, a dashed or lower-case code included, is refused. Text a
+ * person typed or a link carried is read with {@link parseRoomCode} instead.
+ */
+export const roomCodeSchema = v.pipe(
 	v.string(),
 	v.regex(/^[0-9A-HJKMNP-TV-Z]{8}$/, 'expected 8 symbols of Crockford base32'),
 	v.brand('RoomCode')
 );
 
-/** A room code in its canonical form, created only by {@link parseRoomCode}. */
-export type RoomCode = v.InferOutput<typeof canonicalRoomCodeSchema>;
+/** A room code in its canonical form, created only by {@link parseRoomCode} or {@link roomCodeSchema}. */
+export type RoomCode = v.InferOutput<typeof roomCodeSchema>;
 
 /** Why an input isn't a room code. */
 export type RoomCodeError =
@@ -79,7 +83,7 @@ export function parseRoomCode(input: string): RoomCodeResult {
 		if (symbol === undefined) return { ok: false, error: { kind: 'invalidCharacter' } };
 		symbols += symbol;
 	}
-	const result = v.safeParse(canonicalRoomCodeSchema, symbols);
+	const result = v.safeParse(roomCodeSchema, symbols);
 	if (!result.success) return { ok: false, error: { kind: 'invalidLength' } };
 	return { ok: true, value: result.output };
 }
