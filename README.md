@@ -77,7 +77,7 @@ steps done by hand.
    Custom Token, named `stargazing CI`, with only the permissions the deploys use:
    - Account › Cloudflare Pages › Edit: the website's Pages project, its deploys and its custom
      domain.
-   - Account › Workers Scripts › Edit: the backend Worker, its Durable Objects and its secrets.
+   - Account › Workers Scripts › Edit: the backend Worker and its Durable Objects.
    - Zone › DNS › Edit and Zone › Workers Routes › Edit, for the zone `stargazing.tv` only: the
      website's and the backend's DNS records and routes.
 
