@@ -2,16 +2,19 @@
 @component
 A series' seasons and episodes: a link to each aired season (the specials last, when shown), and
 the chosen season's episodes (none when the series' page found no season to open on), each with its still, number, name, air date, runtime, rating and
-synopsis. Choosing another season keeps the scroll position and the focus, so the list changes in
-place.
+synopsis, and a Play button. Choosing another season keeps the scroll position and the focus, so
+the list changes in place.
 -->
 <script lang="ts">
+	import { buttonVariants } from 'horizon-design';
+	import PlayIcon from '~icons/mingcute/play-fill';
 	import StarIcon from '~icons/mingcute/star-fill';
 	import type { Season } from '#lib/catalog/season.ts';
 	import type { SeriesDetails } from '#lib/catalog/series-details.ts';
 	import TmdbImage from '#lib/catalog/TmdbImage.svelte';
 	import { formatDate, formatRating, formatRuntime } from '#lib/i18n/format.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { episodeWatchHref } from '#lib/player/watch-links.ts';
 	import { seasonHref } from './title-links.ts';
 
 	let { series, season }: { series: SeriesDetails; season: Season | undefined } = $props();
@@ -84,6 +87,21 @@ place.
 						{#if episode.overview !== undefined}
 							<p class="line-clamp-3 text-md text-fg-2">{episode.overview}</p>
 						{/if}
+						<a
+							href={episodeWatchHref(series.id, episode.seasonNumber, episode.episodeNumber)}
+							aria-label={m.action_play_episode({
+								number: String(episode.episodeNumber),
+								name: episode.name
+							})}
+							class={buttonVariants({
+								variant: 'tint',
+								size: 'lg',
+								className: 'mt-1 min-h-12 self-start'
+							})}
+						>
+							<PlayIcon aria-hidden="true" />
+							{m.action_play()}
+						</a>
 					</div>
 				</li>
 			{/each}
