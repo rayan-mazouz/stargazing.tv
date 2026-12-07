@@ -2,7 +2,7 @@
 
 ## Workspace
 
-A pnpm workspace (`pnpm-workspace.yaml`): `app/`, `packages/*` (telescope in
+A pnpm workspace (`pnpm-workspace.yaml`): `app/`, `packages/*` (room codes in `packages/room-protocol/`, telescope in
 `packages/telescope/`), and later `backend/`. pnpm is
 pinned through `packageManager`, Node through `.node-version`, and `engineStrict` refuses other
 versions. Dependencies are saved at exact versions (`savePrefix: ''`); the lockfile is the

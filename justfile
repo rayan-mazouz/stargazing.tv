@@ -17,6 +17,7 @@ lint: generate format eslint conventions audit
 # Type-check everything: svelte-check over the app, tsc over the packages and the scripts
 check: generate
     pnpm --dir app exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+    pnpm exec tsc --project packages/room-protocol/tsconfig.json
     pnpm exec tsc --project packages/telescope/tsconfig.json
     pnpm exec tsc --project tsconfig.json
 
