@@ -65,7 +65,7 @@ keyboard and remote never lose it.
 	const pictureInPictureAvailable =
 		'pictureInPictureEnabled' in document && document.pictureInPictureEnabled;
 	const fullscreenAvailable = document.fullscreenEnabled;
-	const button = 'size-12 text-on-art hover:text-on-art [&_svg]:size-6';
+	const button = 'text-on-art hover:text-on-art [&_svg]:size-6';
 	/** How far an arrow moves the volume, in percent: the arrows are how a remote changes it. */
 	const VOLUME_STEP_PERCENT = 5;
 
@@ -98,7 +98,7 @@ keyboard and remote never lose it.
 						{...props}
 						href={titleHref(item.title.kind, item.title.id)}
 						aria-label={m.player_back_to_title({ title: item.title.name })}
-						class={iconButtonVariants({ variant: 'ghost', size: 'lg', className: button })}
+						class={iconButtonVariants({ variant: 'ghost', size: 'md', className: button })}
 					>
 						<BackIcon aria-hidden="true" />
 					</a>
@@ -121,7 +121,7 @@ keyboard and remote never lose it.
 			<IconButton
 				label={player.paused ? m.player_play() : m.player_pause()}
 				variant="ghost"
-				size="lg"
+				size="md"
 				class={button}
 				data-player-play
 				onclick={() => {
@@ -133,7 +133,7 @@ keyboard and remote never lose it.
 			<IconButton
 				label={m.player_seek_backward({ seconds: String(step) })}
 				variant="ghost"
-				size="lg"
+				size="md"
 				class={[button, 'hidden sm:inline-flex']}
 				onclick={() => {
 					screen.action('seekBackward');
@@ -144,7 +144,7 @@ keyboard and remote never lose it.
 			<IconButton
 				label={m.player_seek_forward({ seconds: String(step) })}
 				variant="ghost"
-				size="lg"
+				size="md"
 				class={[button, 'hidden sm:inline-flex']}
 				onclick={() => {
 					screen.action('seekForward');
@@ -155,7 +155,7 @@ keyboard and remote never lose it.
 			<IconButton
 				label={player.muted ? m.player_unmute() : m.player_mute()}
 				variant="ghost"
-				size="lg"
+				size="md"
 				class={[button, 'max-sm:pointer-coarse:hidden']}
 				onclick={() => {
 					screen.toggleMute();
@@ -185,7 +185,7 @@ keyboard and remote never lose it.
 					<IconButton
 						label={m.player_next_episode()}
 						variant="ghost"
-						size="lg"
+						size="md"
 						class={button}
 						onclick={() => {
 							screen.playNextEpisode();
@@ -203,7 +203,7 @@ keyboard and remote never lose it.
 					<IconButton
 						label={m.player_picture_in_picture()}
 						variant="ghost"
-						size="lg"
+						size="md"
 						class={button}
 						aria-pressed={player.pictureInPicture}
 						onclick={() => {
@@ -216,7 +216,7 @@ keyboard and remote never lose it.
 				<IconButton
 					label={m.player_cinema()}
 					variant="ghost"
-					size="lg"
+					size="md"
 					class={[button, 'hidden lg:inline-flex']}
 					aria-pressed={screen.nowPlaying.cinema}
 					onclick={() => {
@@ -231,7 +231,7 @@ keyboard and remote never lose it.
 							? m.player_exit_fullscreen()
 							: m.player_fullscreen()}
 						variant="ghost"
-						size="lg"
+						size="md"
 						class={button}
 						onclick={() => {
 							screen.nowPlaying.toggleFullscreen();

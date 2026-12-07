@@ -29,8 +29,8 @@ closes it. Any input stops the countdown; the card stays.
 			<IconButton
 				label={m.action_close()}
 				variant="ghost"
-				size="lg"
-				class="-m-1 size-12"
+				size="md"
+				class="-m-1"
 				onclick={() => {
 					screen.nextCard.close();
 				}}
@@ -59,7 +59,6 @@ closes it. Any input stops the countdown; the card stays.
 		<Button
 			variant="primary"
 			size="lg"
-			class="min-h-12"
 			onclick={() => {
 				screen.nextCard.playNow();
 			}}

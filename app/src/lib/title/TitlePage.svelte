@@ -51,7 +51,7 @@ marks and Watch together arrive with the milestones that build them.
 		{#snippet actions()}
 			<a
 				href={details.kind === 'movie' ? movieWatchHref(details.id) : seriesWatchHref(details.id)}
-				class={buttonVariants({ variant: 'primary', size: 'lg', className: 'min-h-12' })}
+				class={buttonVariants({ variant: 'primary', size: 'lg' })}
 			>
 				<PlayIcon aria-hidden="true" />
 				{m.action_play()}
@@ -64,7 +64,7 @@ marks and Watch together arrive with the milestones that build them.
 					href={details.imdbLink.url}
 					target="_blank"
 					rel="external noopener noreferrer"
-					class={buttonVariants({ variant: 'art', size: 'lg', className: 'min-h-12' })}
+					class={buttonVariants({ variant: 'art', size: 'lg' })}
 				>
 					{m.title_imdb()}
 					<ExternalIcon aria-hidden="true" />

@@ -42,8 +42,8 @@ choice is remembered.
 			<Button
 				{...props}
 				variant="ghost"
-				size="lg"
-				class="min-h-12 px-2 text-sm text-on-art tabular-nums hover:text-on-art sm:text-md"
+				size="md"
+				class="px-2 text-sm text-on-art tabular-nums hover:text-on-art sm:text-md"
 				onclick={() => {
 					screen.cycleTimeDisplay();
 				}}

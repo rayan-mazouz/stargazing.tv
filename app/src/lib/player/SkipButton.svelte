@@ -28,7 +28,6 @@ when there is one.
 		<Button
 			variant="art"
 			size="lg"
-			class="min-h-12"
 			onclick={() => {
 				screen.skip(skip);
 			}}

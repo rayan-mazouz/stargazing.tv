@@ -19,7 +19,6 @@ the button is pressed (AGENTS.md, Performance), then opened.
 <Button
 	variant="art"
 	size="lg"
-	class="min-h-12"
 	onclick={() => {
 		dialog ??= import('./TrailerDialog.svelte');
 		open = true;

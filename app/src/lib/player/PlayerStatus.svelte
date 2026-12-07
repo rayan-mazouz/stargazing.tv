@@ -73,7 +73,6 @@ again may help, and the way back to the title), and the notice that another prov
 				<Button
 					variant="primary"
 					size="lg"
-					class="min-h-12"
 					onclick={() => {
 						screen.nowPlaying.retry();
 					}}
@@ -84,7 +83,7 @@ again may help, and the way back to the title), and the notice that another prov
 			{#if screen.item !== undefined}
 				<a
 					href={titleHref(screen.item.title.kind, screen.item.title.id)}
-					class={buttonVariants({ variant: 'tint', size: 'lg', className: 'min-h-12' })}
+					class={buttonVariants({ variant: 'tint', size: 'lg' })}
 				>
 					{m.player_back_to_title({ title: screen.item.title.name })}
 				</a>

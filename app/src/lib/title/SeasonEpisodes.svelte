@@ -96,7 +96,7 @@ the list changes in place.
 							class={buttonVariants({
 								variant: 'tint',
 								size: 'lg',
-								className: 'mt-1 min-h-12 self-start'
+								className: 'mt-1 self-start'
 							})}
 						>
 							<PlayIcon aria-hidden="true" />

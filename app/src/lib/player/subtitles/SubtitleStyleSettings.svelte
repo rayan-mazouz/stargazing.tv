@@ -140,7 +140,6 @@ applies at once and is saved.
 				{field.label}
 				<NativeSelect
 					size="lg"
-					class="min-h-12"
 					value={field.value}
 					onchange={(event: Event & { currentTarget: HTMLSelectElement }) => {
 						field.select(event.currentTarget.value);

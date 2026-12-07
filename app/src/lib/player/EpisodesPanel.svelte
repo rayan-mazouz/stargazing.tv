@@ -19,7 +19,7 @@ one playing marked; choosing another plays it in its place.
 	title={m.player_episodes()}
 	closeLabel={m.action_close()}
 	triggerLabel={m.player_episodes()}
-	triggerClass={iconButtonVariants({ variant: 'ghost', size: 'lg', className: triggerClass })}
+	triggerClass={iconButtonVariants({ variant: 'ghost', size: 'md', className: triggerClass })}
 	side="right"
 	frosted
 	open={screen.panel === 'episodes'}

@@ -48,14 +48,14 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 	}
 
 	const option =
-		'flex min-h-12 w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-md hover:bg-hover focus-visible:outline-2 focus-visible:outline-primary aria-pressed:bg-primary-subtle aria-pressed:text-primary';
+		'flex min-h-touch-target w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-md hover:bg-hover focus-visible:outline-2 focus-visible:outline-primary aria-pressed:bg-primary-subtle aria-pressed:text-primary';
 </script>
 
 <Sheet
 	title={m.player_subtitles()}
 	closeLabel={m.action_close()}
 	triggerLabel={m.player_subtitles()}
-	triggerClass={iconButtonVariants({ variant: 'ghost', size: 'lg', className: triggerClass })}
+	triggerClass={iconButtonVariants({ variant: 'ghost', size: 'md', className: triggerClass })}
 	side="right"
 	frosted
 	open={screen.panel === 'subtitles'}
@@ -118,7 +118,7 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 			<Button
 				variant="tint"
 				size="lg"
-				class="mt-3 min-h-12 self-start"
+				class="mt-3 self-start"
 				onclick={() => {
 					fileInput?.click();
 				}}
@@ -145,7 +145,6 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 						label={m.subtitles_earlier()}
 						variant="default"
 						size="lg"
-						class="size-12"
 						onclick={() => {
 							track.shiftOffset(-1);
 						}}
@@ -159,7 +158,6 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 						label={m.subtitles_later()}
 						variant="default"
 						size="lg"
-						class="size-12"
 						onclick={() => {
 							track.shiftOffset(1);
 						}}
@@ -170,7 +168,6 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 						<Button
 							variant="ghost"
 							size="lg"
-							class="min-h-12"
 							onclick={() => {
 								track.resetOffset();
 							}}

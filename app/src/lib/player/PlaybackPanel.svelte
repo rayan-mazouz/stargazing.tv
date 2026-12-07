@@ -53,7 +53,7 @@ the playback speed for this video, and the keyboard shortcuts.
 	title={m.player_settings()}
 	closeLabel={m.action_close()}
 	triggerLabel={m.player_settings()}
-	triggerClass={iconButtonVariants({ variant: 'ghost', size: 'lg', className: triggerClass })}
+	triggerClass={iconButtonVariants({ variant: 'ghost', size: 'md', className: triggerClass })}
 	side="right"
 	frosted
 	open={screen.panel === 'settings'}
@@ -121,7 +121,7 @@ the playback speed for this video, and the keyboard shortcuts.
 		<Button
 			variant="tint"
 			size="lg"
-			class="min-h-12 self-start"
+			class="self-start"
 			onclick={() => {
 				shortcutsOpen = true;
 			}}

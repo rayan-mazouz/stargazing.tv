@@ -50,7 +50,6 @@ way back to the title's page.
 			<Button
 				variant="tint"
 				size="lg"
-				class="min-h-12"
 				onclick={() => {
 					player.seek(0);
 					player.play();
@@ -61,7 +60,7 @@ way back to the title's page.
 		{/if}
 		<a
 			href={titleHref(watch.title.kind, watch.title.id)}
-			class={buttonVariants({ variant: 'tint', size: 'lg', className: 'min-h-12' })}
+			class={buttonVariants({ variant: 'tint', size: 'lg' })}
 		>
 			{m.player_back_to_title({ title: watch.title.name })}
 		</a>

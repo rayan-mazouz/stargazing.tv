@@ -133,7 +133,7 @@ preview, so the bar is our own `slider`.
 	aria-valuenow={Math.round(pressed ? (preview ?? player.position) : player.position)}
 	aria-valuetext={valueText}
 	aria-disabled={duration === undefined}
-	class="group relative flex h-12 w-full cursor-pointer touch-none items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+	class="group relative flex h-touch-target w-full cursor-pointer touch-none items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 	onpointerdown={(event) => {
 		if (duration === undefined || event.button !== 0) return;
 		event.currentTarget.setPointerCapture(event.pointerId);
