@@ -193,15 +193,14 @@ horizon-design's token values while prerendering (`src/hooks.server.ts`).
 
 - Unit tests: the manifest's validation, reading the latest release from GitHub (against a fake
   `fetch`: no release, a release, and every failure), download links, the platform guess, the
-  invite's language, the configuration's schemas, the policy's directives, `_headers`, how builds are
-  named and sorted. Component test (Chromium): the download page with a release, the suggestion
-  for the test browser's platform, and before the first release.
+  invite's language, the configuration's schemas, the policy's directives, `_headers`, the
+  generated `_redirects`, how builds are named and sorted.
 - End-to-end (`website/tests/`, `just full`): the production build served by `wrangler pages dev`,
   which emulates Pages (`_headers`, `_redirects`, the nearest `404.html`). Every page in both
   languages and both themes renders with its heading, title and `lang`, and axe finds no
   violation; the alternate-language links; the language switcher; the download page with the fixture's release; the invite page with valid codes (canonical, grouped, lower case, look-alike
   letters), invalid ones, the copy button, and a browser that prefers French; the 404 status; the
-  response headers; the skip link. Every test fails on a policy violation, an uncaught exception
+  response headers; the short links; the skip link. Every test fails on a policy violation, an uncaught exception
   or a console error. Another suite reads every built page and checks the exact policy, before
   every resource, and that no page holds an inline `style` attribute.
 

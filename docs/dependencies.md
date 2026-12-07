@@ -4,7 +4,8 @@ Every dependency is validated by the project's owner before it is added (`AGENTS
 Dependencies). The app and the website use only development dependencies: both are static
 builds, so what reaches users is only the code bundled from them. The workspace packages
 (`packages/*`) are TypeScript source their users bundle; each declares what its code imports as
-a dependency (`valibot` for `@stargazing/room-protocol`). Versions are exact; the lockfile pins
+a dependency (`valibot` for `@stargazing/room-protocol` and `@stargazing/telescope`, its only
+runtime dependency). Versions are exact; the lockfile pins
 the rest. The app and the website use the same versions.
 
 ## Framework (bundled into the app)
@@ -21,7 +22,7 @@ the rest. The app and the website use the same versions.
 | `unplugin-icons`, `@iconify-json/mingcute` | Mingcute icons compiled into Svelte components at build time                                    |
 | `@inlang/paraglide-js`                     | The message catalog, compiled into tree-shakable functions                                      |
 | `@inlang/plugin-message-format`            | Paraglide's JSON message format, loaded from `node_modules` so no build fetches code from a CDN |
-| `valibot`                                  | Schemas: configuration (and later API responses, stored data, messages)                         |
+| `valibot`                                  | Schemas: configuration, room codes, telescope's replies (and later stored data, messages)       |
 
 ## The Android app
 

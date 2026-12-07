@@ -6,8 +6,8 @@ for phones, tablets and Android TV; a small website at `stargazing.tv` offers th
 `AGENTS.md` is the complete specification and the rules every contributor (human or agent)
 follows.
 
-Milestone M1 (the foundation) is in place, and milestone M2 brings the website, which
-`stargazing.tv` serves, and the desktop and Android shells.
+Milestone M1 (the foundation) is in place; milestone M2 brings the website at `stargazing.tv`,
+the Android and desktop shells, telescope and Daily maintenance.
 
 ## Repository
 
@@ -16,10 +16,11 @@ Milestone M1 (the foundation) is in place, and milestone M2 brings the website, 
 | `app/`                    | The SvelteKit app and, in `app/android/`, the Android app ([README](app/README.md))                     |
 | `website/`                | The static website at `stargazing.tv` (see [website/README.md](website/README.md))                      |
 | `packages/room-protocol/` | Room codes, shared by the app, the backend and the website ([README](packages/room-protocol/README.md)) |
-| `scripts/`                | Repository scripts: convention checks, the website's deploy                                             |
+| `packages/telescope/`     | Streams, subtitles and skip times by TMDB id ([README](packages/telescope/README.md))                   |
+| `scripts/`                | Repository scripts: convention checks, the website's deploy, Daily maintenance's dependency update      |
 | `docs/architecture/`      | One page per area: how it works and why ([index](docs/architecture/README.md))                          |
 | `docs/dependencies.md`    | Every dependency, and why it was chosen                                                                 |
-| `.github/`                | CI: `just full` on every pull request and push, the production deploy, a daily audit                    |
+| `.github/`                | CI (lint, check and test on every pull request and push, the production deploy) and Daily maintenance   |
 | `justfile`                | Every recurring command                                                                                 |
 
 The desktop shell (`desktop/`) comes with milestone M2, the backend Worker (`backend/`) and the
@@ -111,7 +112,8 @@ steps done by hand, the dashboard-only settings among them.
    gh variable set CLOUDFLARE_ACCOUNT_ID --body <account id>
    ```
    The tokens are never written in the repository, a file, or a log.
-6. **First deploy.** Merge to `main`. CI runs `just full`, then `just deploy`, which builds the
+6. **First deploy.** Merge to `main`. CI runs `just lint`, `just check` and `just test`, then
+   `just deploy`, which builds the
    website with the latest release of the releases repository (none yet: the download page then
    says the first release is coming), creates the Pages project `stargazing`, uploads
    `website/build`, attaches `stargazing.tv` and adds its proxied CNAME record. If a record
