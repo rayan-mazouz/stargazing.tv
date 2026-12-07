@@ -13,12 +13,10 @@ import {
 import { parsePublicConfiguration } from './public-configuration.ts';
 
 const production = parsePublicConfiguration({
-	PUBLIC_WEBSITE_ORIGIN: 'https://stargazing.tv',
 	PUBLIC_BACKEND_ORIGIN: 'https://api.stargazing.tv'
 });
 
 const local = parsePublicConfiguration({
-	PUBLIC_WEBSITE_ORIGIN: 'http://localhost:5173',
 	PUBLIC_BACKEND_ORIGIN: 'http://localhost:8787'
 });
 

@@ -29,7 +29,12 @@ There is no staging environment: production deploys from CI on every merge to `m
 on `localhost` or `127.0.0.1` for the local environment. The host must be a dotted name or
 `localhost`, the shapes a content security policy can name.
 
-The same schema is used twice:
+The same schema validates every variable in `app/src/env.ts`; `PublicConfiguration` holds only
+the values the content security policy is built from (today, the backend's origin).
+`PUBLIC_WEBSITE_ORIGIN` is read by the production deploy (`scripts/deploy-website.ts`), for the
+website's domain, and later by invite links.
+
+The schema is used twice:
 
 1. `app/src/env.ts` declares the variables to SvelteKit (`defineEnvVars`), public and static, so
    they are inlined at build time and read from `$app/env/public`. SvelteKit validates each with

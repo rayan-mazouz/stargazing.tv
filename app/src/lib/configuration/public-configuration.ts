@@ -47,14 +47,11 @@ export const originSchema = v.pipe(
 
 /** The validated public configuration. */
 export interface PublicConfiguration {
-	/** The website's origin: the production deploy's domain, and invite links. */
-	readonly websiteOrigin: Origin;
 	/** The origin of our backend Worker (watch-together rooms). */
 	readonly backendOrigin: Origin;
 }
 
 const environmentSchema = v.object({
-	PUBLIC_WEBSITE_ORIGIN: originSchema,
 	PUBLIC_BACKEND_ORIGIN: originSchema
 });
 
@@ -75,7 +72,6 @@ export function parsePublicConfiguration(
 		throw new Error(`Invalid public configuration:\n${problems.join('\n')}`);
 	}
 	return {
-		websiteOrigin: result.output.PUBLIC_WEBSITE_ORIGIN,
 		backendOrigin: result.output.PUBLIC_BACKEND_ORIGIN
 	};
 }
