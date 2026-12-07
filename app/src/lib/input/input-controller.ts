@@ -6,8 +6,8 @@
  *
  * - a direction moves focus spatially, unless the focused control uses that arrow itself (a
  *   text field, a slider, a menu), or focuses the page's first element when nothing has focus;
- * - `select` activates the focused element where the browser doesn't (a controller's button, a
- *   switch, a native select);
+ * - `select` activates the focused element where the browser doesn't (a controller's button or
+ *   text field, a switch, a native select);
  * - `back` closes the open dialog or menu (leaving Escape untouched to it), then lets a handler
  *   close what it has open (a title's preview), then goes back in history (see `back-step`).
  *
@@ -308,7 +308,12 @@ export class InputController {
 		const control = describeControl(focused);
 		// Enter activates links and buttons by itself, and a text field keeps it (a search's
 		// "search" key); a switch or a radio button only toggles on Space, so it is clicked here.
-		if (control.kind === 'text') return false;
+		if (control.kind === 'text') {
+			if (source === 'gamepad') activateField(focused);
+			// Not counted as handled: the key a controller also sends on Android, which carries the
+			// user activation the Gamepad API lacks, still reaches the field (see `#press`).
+			return false;
+		}
 		const toggles =
 			focused instanceof HTMLInputElement &&
 			(focused.type === 'checkbox' || focused.type === 'radio');
@@ -316,6 +321,16 @@ export class InputController {
 		focused.click();
 		return true;
 	}
+}
+
+/**
+ * Activates a text field for a controller's A, as a tap would: focused anew and clicked, which opens
+ * the system's on-screen keyboard where there is one, so a controller alone can type.
+ */
+function activateField(field: HTMLElement): void {
+	field.blur();
+	field.focus({ focusVisible: true });
+	field.click();
 }
 
 /** Opens a native select's options, where the browser can (`showPicker`, Chromium 121). */

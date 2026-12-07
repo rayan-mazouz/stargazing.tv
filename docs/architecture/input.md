@@ -33,7 +33,9 @@ setup), then to its default:
   focus moves, and `select` opens it (`showPicker`).
 - **`select`** is left to the browser for keys (Enter activates links and buttons, and submits
   a search), except on switches and radio buttons, which only toggle on Space natively; a
-  controller's A clicks the focused element.
+  controller's A clicks the focused element, and gives a text field focus anew and a click, as a
+  tap would, to open the on-screen keyboard (on Android, the key the controller also sends still
+  reaches the field).
 - **`back`** closes the open `horizon-design` dialog, menu or list (Escape reaches it by itself;
   other Backs send it the Escape it closes on), then lets a handler close its layer, then goes
   back in history. Escape in a search field with text clears it instead.
