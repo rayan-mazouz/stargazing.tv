@@ -2,7 +2,8 @@
  * A list that loads page by page as the user reaches its end (AGENTS.md, Data): the items so
  * far, whether the next page is loading or failed, and the action that loads it. The page's
  * `load` function gives it its first page, or, for a row below the fold, it loads the first page
- * itself once the row comes near the screen. Its requests stop when its component goes away.
+ * itself once the row comes near the screen. Its requests stop when its element goes away; a list
+ * kept for going back (see `list-place`) takes up again where it stopped once it is shown again.
  * @module
  */
 
@@ -26,9 +27,12 @@ type PageLoader<Item extends ListItem> = (
 export class PagedList<Item extends ListItem> {
 	items: readonly Item[] = $state.raw([]);
 	status: PagedListStatus = $state.raw({ kind: 'idle' });
+	/** How far a row of the list is scrolled sideways, so going back shows it where it was. */
+	scrollPosition = 0;
 
 	#next: PageLoader<Item> | undefined;
-	readonly #controller = new AbortController();
+	/** The signal of the element the list is attached to: none while the list isn't shown. */
+	#controller: AbortController | undefined;
 
 	/**
 	 * @param first The list's first page, or how to load it when the list is first shown.
@@ -46,17 +50,22 @@ export class PagedList<Item extends ListItem> {
 		return this.items.length === 0;
 	}
 
-	/** Loads the next page, unless one is loading, the list failed or is complete. */
+	/** Loads the next page, unless one is loading, the list failed, is complete or isn't shown. */
 	loadMore = async (): Promise<void> => {
 		const next = this.#next;
-		if (next === undefined || this.status.kind !== 'idle') return;
+		const controller = this.#controller;
+		if (next === undefined || controller === undefined || this.status.kind !== 'idle') return;
 		this.status = { kind: 'loading' };
-		const result = await next({ fetch, signal: this.#controller.signal });
+		const result = await next({ fetch, signal: controller.signal });
 		if (result.ok) {
 			this.#receive(result.value);
 			return;
 		}
-		if (result.error.kind === 'aborted') return;
+		// The list stopped being shown: the same page loads once it is shown again.
+		if (result.error.kind === 'aborted') {
+			this.status = { kind: 'idle' };
+			return;
+		}
 		this.status = { kind: 'failed', error: result.error, canRetry: canRetry(result.error) };
 	};
 
@@ -68,8 +77,13 @@ export class PagedList<Item extends ListItem> {
 	};
 
 	/** Attaches to the list's element: its requests stop when the element goes away. */
-	attach = (): (() => void) => () => {
-		this.#controller.abort();
+	attach = (): (() => void) => {
+		const controller = new AbortController();
+		this.#controller = controller;
+		return () => {
+			controller.abort();
+			if (this.#controller === controller) this.#controller = undefined;
+		};
 	};
 
 	#receive(page: Page<Item>): void {

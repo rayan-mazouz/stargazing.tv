@@ -3,11 +3,13 @@
 A row of titles under its heading, scrolling sideways: home rows, a title's recommendations. The
 row loads its next page as its end comes into view, and a row whose first page wasn't loaded by
 the page loads it as the row nears the screen. Previous and next buttons scroll it by a screenful
-for a mouse; touch swipes it, and focus moving along it scrolls it into view.
+for a mouse; touch swipes it, and focus moving along it scrolls it into view. The list keeps how
+far the row is scrolled, so going back to the page shows the row where the user left it.
 -->
 <script lang="ts">
 	import { IconButton } from 'horizon-design';
 	import type { Snippet } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
 	import LeftIcon from '~icons/mingcute/left-line';
 	import RightIcon from '~icons/mingcute/right-line';
 	import type { TitleSummary } from '#lib/catalog/title-summary.ts';
@@ -37,6 +39,20 @@ for a mouse; touch swipes it, and focus moving along it scrolls it into view.
 
 	const ITEM_CLASS = 'w-32 shrink-0 snap-start sm:w-36 lg:w-40 2xl:w-48';
 	const SIZES = '(min-width: 96rem) 12rem, (min-width: 64rem) 10rem, (min-width: 40rem) 9rem, 8rem';
+
+	/** Scrolls the row to where its list was left, and keeps track of it from there. */
+	function keepScroll(rowList: PagedList<TitleSummary>): Attachment<HTMLElement> {
+		return (element) => {
+			element.scrollLeft = rowList.scrollPosition;
+			const record = (): void => {
+				rowList.scrollPosition = element.scrollLeft;
+			};
+			element.addEventListener('scroll', record, { passive: true });
+			return () => {
+				element.removeEventListener('scroll', record);
+			};
+		};
+	}
 
 	function scrollByScreen(direction: 1 | -1): void {
 		if (scroller === undefined) return;
@@ -76,6 +92,7 @@ for a mouse; touch swipes it, and focus moving along it scrolls it into view.
 	</div>
 	<ul
 		bind:this={scroller}
+		{@attach keepScroll(list)}
 		data-scroll-row
 		class="relative flex snap-x scroll-px-4 [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain px-4 pt-1 pb-3 sm:scroll-px-8 sm:gap-4 sm:px-8"
 	>

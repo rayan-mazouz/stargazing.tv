@@ -2,14 +2,22 @@
 @component
 The search page: a field whose results (movies, series and people) follow what is typed, after a
 short pause; the query lives in the page's URL. Titles and people are listed apart, and more
-results load as the user reaches the end.
+results load as the user reaches the end; going back to the page shows every page loaded, scrolled
+where the user was (see `list-place`).
 -->
+<script lang="ts" module>
+	import type { SearchResult } from '#lib/catalog/search.ts';
+	import { KeptPlaces } from '#lib/title/kept-places.ts';
+	import type { PageLists } from '#lib/title/list-place.svelte.ts';
+
+	const kept = new KeptPlaces<PageLists<SearchResult>>();
+</script>
+
 <script lang="ts">
 	import { Button, Input } from 'horizon-design';
 	import SearchIcon from '~icons/mingcute/search-line';
 	import { goto, invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import type { SearchResult } from '#lib/catalog/search.ts';
 	import type { TitleSummary } from '#lib/catalog/title-summary.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import PersonCard from '#lib/person/PersonCard.svelte';
@@ -22,6 +30,7 @@ results load as the user reaches the end.
 	} from '#lib/search/search-query.ts';
 	import { catalogErrorMessage } from '#lib/shell/catalog-error-message.ts';
 	import ListStatus from '#lib/title/ListStatus.svelte';
+	import { ListPlace } from '#lib/title/list-place.svelte.ts';
 	import { PagedList } from '#lib/title/paged-list.svelte.ts';
 	import TitleCard from '#lib/title/TitleCard.svelte';
 	import type { PageData } from './$types';
@@ -38,8 +47,18 @@ results load as the user reaches the end.
 	// follows the URL when it changes otherwise (a link, going back or forward).
 	const query = $derived(data.query === sent ? typed : data.query);
 
-	const results = $derived(
-		data.results.ok ? new PagedList<SearchResult>(data.results.value) : undefined
+	const place = new ListPlace<SearchResult>({
+		id: 'search',
+		kept,
+		owner: () => data,
+		lists: (): PageLists<SearchResult> =>
+			new Map(results === undefined ? [] : [['results', results]]),
+		filters: () => data.services.settings.contentFilters
+	});
+	const results: PagedList<SearchResult> | undefined = $derived(
+		data.results.ok
+			? (place.restored('results') ?? new PagedList<SearchResult>(data.results.value))
+			: undefined
 	);
 	const titles = $derived(
 		(results?.items ?? []).filter((item): item is TitleSummary => item.kind !== 'person')

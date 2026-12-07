@@ -41,7 +41,20 @@ SvelteKit 3 gives `load` no `AbortSignal`, so the root layout starts a new `Navi
 before each navigation (`beforeNavigate`), aborting the previous navigation's requests: a page
 the user already left, or a search query they typed on from, stops loading at once and its
 results are `aborted`. Lists that load more pages as the user scrolls (`PagedList`) have their own
-signal, aborted when their component goes away.
+signal, aborted when their element goes away; a page they were loading loads again once the list
+is shown again.
+
+## Going back
+
+Going back to a page of lists (home, browse, search) shows it as the user left it: every page
+each list had loaded, each row scrolled sideways where it was, and the page scrolled where it was
+(`list-place.svelte.ts`). SvelteKit's `snapshot` keeps, in the history entry, the page's scroll
+position and the id its lists are kept under: lists hold cursors, which can't be serialized, so
+each page keeps them in a `KeptPlaces` of its own (its `<script module>`), the last 20 places at
+most. SvelteKit hands the snapshot back after it restored the scroll position over the first page
+alone, so the page scrolls again once the lists are back. Lists kept under other content filters
+than the current ones aren't restored: the page loads afresh. After a reload nothing is kept, and
+the page starts over.
 
 ## Visual effects
 
