@@ -40,7 +40,8 @@ fetches the file (`stream-proxy.ts`):
   hyphens, the last starting with a letter: no IP address in any notation, no `localhost`) and
   an optional port from 1 to 65535.
 - Sent: telescope's playback headers, imported from `@stargazing/telescope` (so they can't
-  drift), and `Range` if the page sent one single byte range (`bytes=a-b`, `a-`, `-n`); nothing
+  drift), and `Range` if the page sent one single byte range, in order (`bytes=a-b` with
+  `a ≤ b`, `a-`, `-n`, at most 15 digits each); nothing
   else. Fetched with `net.request` on an in-memory session (no cookies, cache or storage),
   `credentials: 'omit'` (`stream-host.ts`). Not `session.fetch`: it makes CORS-mode requests, so
   with telescope's `Origin` a host that sends no CORS headers fails, and its `redirect: 'manual'`

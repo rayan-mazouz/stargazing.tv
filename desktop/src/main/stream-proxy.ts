@@ -37,7 +37,7 @@ export const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
 const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 
 /** A single byte range: `bytes=start-`, `bytes=start-end` or `bytes=-suffix`. */
-const RANGE_PATTERN = /^bytes=(?:\d{1,15}-\d{0,15}|-\d{1,15})$/;
+const RANGE_PATTERN = /^bytes=([0-9]{1,15})?-([0-9]{1,15})?$/;
 
 /** A request the proxy accepted: the file to fetch and the headers to send for it. */
 export interface StreamRequest {
@@ -157,6 +157,16 @@ function redirectTarget(location: string, from: URL): URL | undefined {
 	return isAllowedStreamUrl(target) ? new URL(target) : undefined;
 }
 
+/**
+ * Whether `value` is one byte range, in order: `bytes=0-499`, `bytes=500-` or `bytes=-500`. At
+ * most 15 digits each, so every bound is a safe integer.
+ */
+function isSingleByteRange(value: string): boolean {
+	const [, start, end] = RANGE_PATTERN.exec(value) ?? [];
+	if (start === undefined) return end !== undefined;
+	return end === undefined || Number(start) <= Number(end);
+}
+
 /** Refuses with `reason`. */
 function refuse(error: StreamRequestRefusal): StreamRequestResult {
 	return { ok: false, error };
@@ -179,7 +189,7 @@ export function parseStreamRequest(request: Request): StreamRequestResult {
 	const headers: Record<string, string> = { ...PLAYBACK_HEADERS };
 	const range = request.headers.get('range');
 	if (range !== null) {
-		if (!RANGE_PATTERN.test(range)) return refuse({ reason: 'header', status: 400 });
+		if (!isSingleByteRange(range)) return refuse({ reason: 'header', status: 400 });
 		headers['Range'] = range;
 	}
 	return { ok: true, value: { url: new URL(url), headers } };

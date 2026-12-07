@@ -154,21 +154,30 @@ describe('parseStreamRequest', () => {
 		}
 	});
 
-	it.each(['bytes=0-', 'bytes=0-499', 'bytes=-500'])('accepts the range %s', (range) => {
-		const result = parseStreamRequest(proxyRequest({ url: PLAYLIST }, { headers: { range } }));
-		expect(result.ok && result.value.headers['Range']).toBe(range);
-	});
-
-	it.each(['bytes=0-1,5-9', 'items=0-1', 'bytes=a-b', 'bytes=--1'])(
-		'refuses the range %j',
+	it.each(['bytes=0-', 'bytes=0-499', 'bytes=-500', 'bytes=7-7', 'bytes=999999999999999-'])(
+		'accepts the range %s',
 		(range) => {
-			const request = proxyRequest({ url: PLAYLIST }, { headers: { range } });
-			expect(parseStreamRequest(request)).toEqual({
-				ok: false,
-				error: { reason: 'header', status: 400 }
-			});
+			const result = parseStreamRequest(proxyRequest({ url: PLAYLIST }, { headers: { range } }));
+			expect(result.ok && result.value.headers['Range']).toBe(range);
 		}
 	);
+
+	it.each([
+		'bytes=0-1,5-9',
+		'items=0-1',
+		'bytes=a-b',
+		'bytes=--1',
+		'bytes=-',
+		'bytes=10-5',
+		'bytes=1000000000000000-',
+		'Bytes=0-1'
+	])('refuses the range %j', (range) => {
+		const request = proxyRequest({ url: PLAYLIST }, { headers: { range } });
+		expect(parseStreamRequest(request)).toEqual({
+			ok: false,
+			error: { reason: 'header', status: 400 }
+		});
+	});
 });
 
 describe('proxyStream', () => {
