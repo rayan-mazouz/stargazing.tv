@@ -46,6 +46,12 @@ fetches the file (`stream-proxy.ts`):
 - Redirects are followed by the proxy (at most 5): each target is checked by the same URL rule,
   then asked as a new request with the same headers (Chromium's own redirect would send
   `Origin: null` to another origin). A refused one is a 502, as is a host that can't be reached.
+- Releasing requests: Electron never aborts the `request.signal` `protocol.handle` gives, so a
+  page giving up reaches the host's request only through the body (Electron cancels the response
+  stream, which aborts the request). Timeouts release the rest: a host that sends neither a status
+  nor a redirect within 15 s, for each request, is a 504; a body that receives nothing for 30 s
+  while the page reads it fails, and its request is aborted. Without them a stalled host would
+  hold the session's six connections to it for good.
 - The smoke test checks it end to end against a local HTTPS host that sends no CORS headers,
   through a redirect to another origin.
 - Answered: the host's status, `Content-Type`, `Content-Range`, `Accept-Ranges`, and

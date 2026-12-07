@@ -10,7 +10,8 @@
  * chooses a header: the proxy sends telescope's playback headers and the range, nothing else;
  * no cookies or credentials; the body streamed through, never buffered; and only the status,
  * `Content-Type`, `Content-Length`, `Content-Range` and `Accept-Ranges` passed back. Redirects
- * are followed here, each target checked by the same rules and asked with the same headers.
+ * are followed here, each target checked by the same rules and asked with the same headers. A host
+ * that doesn't answer in time is a `504`.
  * @module
  */
 
@@ -57,21 +58,25 @@ export type StreamRequestResult =
 	| { readonly ok: true; readonly value: StreamRequest }
 	| { readonly ok: false; readonly error: StreamRequestRefusal };
 
-/** What a stream host answered one request with: a response, or a redirect not yet followed. */
+/**
+ * What a stream host answered one request with: a response, a redirect not yet followed, or
+ * nothing in time.
+ */
 export type HostAnswer =
 	| { readonly kind: 'response'; readonly response: Response }
-	| { readonly kind: 'redirect'; readonly location: string };
+	| { readonly kind: 'redirect'; readonly location: string }
+	| { readonly kind: 'timeout' };
 
 /**
  * Asks a stream host for `url` with exactly `headers`, without credentials, cache or redirects:
- * a redirect is answered as such, unfollowed. Rejects when the host can't be reached or `signal`
- * aborts. In the app, `net.request` of a session that keeps nothing (`stream-host.ts`); in
- * tests, a fake.
+ * a redirect is answered as such, unfollowed. Rejects when the host can't be reached. The page
+ * gives up on a request by cancelling the response's body, which releases the host's request;
+ * a host that answers too slowly is answered `timeout`. In the app, `net.request` of a session
+ * that keeps nothing (`stream-host.ts`); in tests, a fake.
  */
 export type StreamFetch = (
 	url: URL,
-	headers: Readonly<Record<string, string>>,
-	signal: AbortSignal
+	headers: Readonly<Record<string, string>>
 ) => Promise<HostAnswer>;
 
 /** Whether `hostname` (as `URL` normalized it) is an IP address: IPv4 or a bracketed IPv6. */
@@ -150,16 +155,14 @@ function emptyResponse(status: number): Response {
 /**
  * Fetches `request` (already accepted) from its stream host, following up to
  * {@link MAX_REDIRECTS} redirects whose targets pass {@link isAllowedStreamUrl}, each asked anew
- * with the same headers. Answers `502` when a redirect is refused, or there are too many.
+ * with the same headers. Answers `502` when a redirect is refused, or there are too many, and
+ * `504` when a host doesn't answer in time.
  */
-async function fetchFromHost(
-	request: StreamRequest,
-	fetchStream: StreamFetch,
-	signal: AbortSignal
-): Promise<Response> {
+async function fetchFromHost(request: StreamRequest, fetchStream: StreamFetch): Promise<Response> {
 	let url = request.url;
 	for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
-		const answer = await fetchStream(url, request.headers, signal);
+		const answer = await fetchStream(url, request.headers);
+		if (answer.kind === 'timeout') return emptyResponse(504);
 		if (answer.kind === 'response') {
 			if (!REDIRECT_STATUSES.has(answer.response.status)) return answer.response;
 			// A redirect status the network stack didn't treat as one: no usable `Location`.
@@ -183,9 +186,9 @@ export async function proxyStream(request: Request, fetchStream: StreamFetch): P
 	if (!parsed.ok) return emptyResponse(parsed.error.status);
 	let upstream: Response;
 	try {
-		upstream = await fetchFromHost(parsed.value, fetchStream, request.signal);
+		upstream = await fetchFromHost(parsed.value, fetchStream);
 	} catch {
-		// The host is unreachable or the page gave up on the request: nobody reads the details.
+		// The host is unreachable: nobody reads the details.
 		return emptyResponse(502);
 	}
 	const headers = passedHeaders(upstream.headers);

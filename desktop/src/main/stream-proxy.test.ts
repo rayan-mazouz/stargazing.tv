@@ -1,7 +1,8 @@
 /**
  * Tests of the stream proxy's rules: what it accepts and refuses, what it sends to the stream
  * host, what it passes back, and how it follows redirects. The stream host is a fake
- * `StreamFetch`, answering as `stream-host.ts` does: a response, or a redirect left unfollowed.
+ * `StreamFetch`, answering as `stream-host.ts` does: a response, a redirect left unfollowed, or a
+ * timeout.
  * @module
  */
 
@@ -306,19 +307,26 @@ describe('proxyStream', () => {
 		expect(host.calls).toHaveLength(6);
 	});
 
-	it('cancels the request when the page gives up on it', async () => {
-		const controller = new AbortController();
-		const fetchStream = vi.fn<StreamFetch>((_url, _headers, signal) => {
-			expect(signal.aborted).toBe(false);
-			controller.abort();
-			expect(signal.aborted).toBe(true);
-			return Promise.reject(new DOMException('aborted', 'AbortError'));
-		});
-		const response = await proxyStream(
-			proxyRequest({ url: PLAYLIST }, { signal: controller.signal }),
-			fetchStream
-		);
-		expect(response.status).toBe(502);
-		expect(fetchStream).toHaveBeenCalledOnce();
+	it("hands the page's cancellation to the host's body", async () => {
+		const cancel = vi.fn<() => void>();
+		const body = new ReadableStream<Uint8Array>({ cancel });
+		const host = fakeHost(() => new Response(body));
+		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+		await response.body?.cancel();
+		expect(cancel).toHaveBeenCalledOnce();
+	});
+
+	it('answers 504 when a host takes too long to answer', async () => {
+		const host = fakeHost(() => ({ kind: 'timeout' }));
+		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+		expect(response.status).toBe(504);
+	});
+
+	it('answers 504 when the target of a redirect takes too long to answer', async () => {
+		const answers: HostAnswer[] = [redirectTo('https://media.example.net/a.m3u8')];
+		const host = fakeHost(() => answers.shift() ?? { kind: 'timeout' });
+		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
+		expect(response.status).toBe(504);
+		expect(host.calls).toHaveLength(2);
 	});
 });
