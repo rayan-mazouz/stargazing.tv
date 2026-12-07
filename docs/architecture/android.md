@@ -14,7 +14,8 @@ app/
       kotlin/tv/stargazing/app/
         MainActivity.kt         Capacitor's activity, the WebView check, our WebView client
         streams/                the stream proxy: request rules, host rules, fetching
-        webview/                WebView client, navigation rules, range adapter, version check
+        webview/                WebView client, navigation rules, range adapter, version check,
+                                the locked WebView plugin
       res/                      artwork and colours (generated), strings, themes, XML configs
     app/src/test/               JVM unit tests (every rule of the proxy and the navigation)
     app/src/androidTest/        instrumented tests (the proxy inside a real WebView)
@@ -226,6 +227,12 @@ Since the minimum is Android 8.0, which has adaptive icons, there are no legacy 
   only their `enabled` patches): loaded, `CapacitorHttp.request` would let the page send any
   request past the content security policy and the proxy's rules. `SystemBars` stays loaded: it
   keeps the WebView inside the system bars, edge to edge being enforced from Android 15.
+- **Capacitor's `WebView` plugin replaced** (`webview/LockedWebViewPlugin.kt`): Capacitor always
+  registers it, and no setting turns it off. Its methods let the page serve the app from any
+  folder on the device and keep that folder across launches, so a script running in the page
+  could make itself permanent. `MainActivity` registers a plugin of ours under the same name, with
+  no method; Capacitor registers its own plugins first, so ours replaces it (an instrumented test
+  checks it, so a change in Capacitor's order can't go unnoticed).
 - **Kotlin through the Android Gradle plugin's built-in support** (AGP 9): no Kotlin Gradle plugin
   to add. The template's Firebase (`google-services`) classpath and `core-splashscreen` are
   removed: the app uses neither.

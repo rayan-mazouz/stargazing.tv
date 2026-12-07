@@ -3,19 +3,28 @@
  * bundled build, set up for stargazing.tv. Before the app loads, it checks the WebView is recent
  * enough (WebViewRequirement.kt) and shows a plain native page asking to update it otherwise.
  * Once the bridge exists, it installs the app's WebView client (the stream proxy and the
- * navigation rules).
+ * navigation rules). Capacitor's `WebView` plugin is replaced by one without methods
+ * (LockedWebViewPlugin.kt).
  */
 package tv.stargazing.app
 
+import android.os.Bundle
 import android.widget.TextView
 import androidx.webkit.WebViewCompat
 import com.getcapacitor.BridgeActivity
 import tv.stargazing.app.webview.AppWebViewClient
+import tv.stargazing.app.webview.LockedWebViewPlugin
 import tv.stargazing.app.webview.MINIMUM_CHROMIUM_VERSION
 import tv.stargazing.app.webview.isWebViewSupported
 
 /** The activity every launch, App Link and recents entry opens. */
 class MainActivity : BridgeActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Plugins registered here come after Capacitor's own, so this one replaces its `WebView`.
+        registerPlugin(LockedWebViewPlugin::class.java)
+        super.onCreate(savedInstanceState)
+    }
+
     override fun load() {
         val webView = WebViewCompat.getCurrentWebViewPackage(this)
         if (webView == null || !isWebViewSupported(webView.packageName, webView.versionName)) {

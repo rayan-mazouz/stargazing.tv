@@ -2,8 +2,8 @@
  * Instrumented tests of the Android shell, on a device or emulator (`just android-device-test`):
  * the stream proxy answers the page's requests on the app's origin and refuses what its rules
  * refuse, Android's HttpURLConnection sends the playback headers (the JVM's drops Origin),
- * Capacitor's HTTP and cookie plugins never load, and no cookie handler is installed. None of them
- * reaches the network.
+ * Capacitor's HTTP and cookie plugins never load, no cookie handler is installed, and the page
+ * can't change the folder the app is served from. None of them reaches the network.
  */
 package tv.stargazing.app
 
@@ -17,11 +17,13 @@ import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import tv.stargazing.app.streams.StreamProxy
 import tv.stargazing.app.webview.AppWebViewClient
+import tv.stargazing.app.webview.LockedWebViewPlugin
 
 @RunWith(AndroidJUnit4::class)
 class AppShellTest {
@@ -89,6 +91,15 @@ class AppShellTest {
         scenario.onActivity {
             assertNull(it.bridge.getPlugin("CapacitorHttp"))
             assertNull(it.bridge.getPlugin("CapacitorCookies"))
+        }
+    }
+
+    @Test
+    fun thePageCantChangeTheServedFolder() {
+        scenario.onActivity {
+            val plugin = it.bridge.getPlugin("WebView")
+            assertTrue(plugin?.instance is LockedWebViewPlugin)
+            assertEquals(emptyList<Any>(), plugin?.methods?.toList())
         }
     }
 
