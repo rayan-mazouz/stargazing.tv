@@ -199,7 +199,8 @@ included (`trailers/TrailerData.kt`): `WebStorageCompat.deleteBrowsingDataForSit
 Cache Storage and service workers too) where the WebView supports `DELETE_BROWSING_DATA`, and
 otherwise `WebStorage.deleteOrigin` for their known origins, which clears only quota-managed
 storage. The dialog renders the frame only after the clearing on open settled. The activity
-clears at start too, in case the app quit with the dialog open.
+clears at start too, in case the app quit with the dialog open. The trailer test (AGENTS.md,
+Privacy: nothing left once the dialog closes) comes with the end-to-end suites, in M11.
 
 ## Back and invite links
 

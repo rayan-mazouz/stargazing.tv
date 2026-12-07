@@ -96,6 +96,8 @@ sandboxed frame (AGENTS.md, Trailers). `trailers.ts`:
   open. The app's own origin is never in the list, so the library is never touched.
 - The request filter above doesn't apply to the frame's own requests: it cancels only requests
   to the `app` scheme.
+- The trailer test (AGENTS.md, Privacy: nothing left once the dialog closes) comes with the
+  packaged app's end-to-end suite, in M11.
 
 ## The window and its security
 
