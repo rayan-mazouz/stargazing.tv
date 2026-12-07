@@ -7,6 +7,9 @@
 /** The URL parameter that holds the query. */
 export const QUERY_PARAMETER = 'query';
 
+/** What the search page's `load` function depends on: invalidating it searches again. */
+export const SEARCH_DEPENDENCY = 'app:search';
+
 /** How long the user pauses typing before the results follow the query. */
 export const SEARCH_DEBOUNCE_MS = 300;
 

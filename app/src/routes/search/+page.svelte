@@ -7,7 +7,7 @@ results load as the user reaches the end.
 <script lang="ts">
 	import { Button, Input } from 'horizon-design';
 	import SearchIcon from '~icons/mingcute/search-line';
-	import { goto } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { SearchResult } from '#lib/catalog/search.ts';
 	import type { TitleSummary } from '#lib/catalog/title-summary.ts';
@@ -17,7 +17,8 @@ results load as the user reaches the end.
 		MAXIMUM_QUERY_LENGTH,
 		querySearch,
 		readQuery,
-		SEARCH_DEBOUNCE_MS
+		SEARCH_DEBOUNCE_MS,
+		SEARCH_DEPENDENCY
 	} from '#lib/search/search-query.ts';
 	import { catalogErrorMessage } from '#lib/shell/catalog-error-message.ts';
 	import ListStatus from '#lib/title/ListStatus.svelte';
@@ -109,7 +110,7 @@ results load as the user reaches the end.
 					variant="default"
 					size="lg"
 					onclick={() => {
-						follow(query);
+						void invalidate(SEARCH_DEPENDENCY);
 					}}
 				>
 					{m.action_retry()}
