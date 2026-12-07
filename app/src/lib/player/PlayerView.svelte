@@ -4,7 +4,9 @@ The player's view over its `<video>` (AGENTS.md, Player), loaded on demand: the 
 picture as a play and pause button (taps on a touch screen: show or hide the controls, a double
 tap on a side seeks), the state of the lookup and why nothing plays, the provider notice, the
 skip button, the next-episode card and the controls, which hide a few seconds after the last
-input while the video plays. Keys reach the player's shortcuts while its page shows. A live
+input while the video plays. Every input's actions reach the player first (play and pause and
+seeking wherever it plays; the arrows and `select` from the picture on its page), and keys the
+actions leave alone reach its shortcuts while its page shows. A live
 region announces what changes without a press: an error, a skipped intro, the next episode's
 countdown, another provider taking over.
 -->
@@ -19,6 +21,8 @@ countdown, another provider taking over.
 </script>
 
 <script lang="ts">
+	import type { InputAction } from '#lib/input/actions.ts';
+	import { getInput } from '#lib/input/input-controller.ts';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getNowPlaying } from './now-playing.svelte.ts';
@@ -36,6 +40,27 @@ countdown, another provider taking over.
 	const player = getPlayer();
 	const nowPlaying = getNowPlaying();
 	const screen = new PlayerScreen(player, nowPlaying, getSettings());
+	const input = getInput();
+
+	const ACTIONS: readonly InputAction[] = [
+		'playPause',
+		'seekForward',
+		'seekBackward',
+		'left',
+		'right',
+		'up',
+		'down',
+		'select',
+		'back'
+	];
+
+	/** Lets the player take every input's actions first, while it shows. */
+	function handleActions(): () => void {
+		const stops = ACTIONS.map((action) => input.handle(action, () => screen.action(action)));
+		return () => {
+			for (const stop of stops) stop();
+		};
+	}
 
 	/** Where the last touch went down, to tell a tap from a swipe or a scroll. */
 	let touchStart: { x: number; y: number } | undefined;
@@ -57,10 +82,13 @@ countdown, another provider taking over.
 
 <div
 	class={[
-		'absolute inset-0',
+		'absolute',
+		// Fullscreen, the player fills the screen: its controls keep within the screen border.
+		screen.fullscreen ? 'inset-x-(--screen-border-x) inset-y-(--screen-border-y)' : 'inset-0',
 		!screen.controls.visible && player.status === 'playing' && 'cursor-none'
 	]}
 	{@attach () => screen.attach(host)}
+	{@attach handleActions}
 >
 	<SubtitleOverlay {screen} />
 

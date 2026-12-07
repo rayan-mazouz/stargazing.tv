@@ -19,7 +19,13 @@ by `KeyboardEvent.key` only; a key pressed with a modifier is left to the browse
 | `seekBackward`, `seekForward` | `MediaRewind`, `MediaFastForward`   | LB, RB                        |
 | `menu`                        | `ContextMenu` (a remote's Menu key) | Y, Menu                       |
 
-The player's letter shortcuts and `MediaTrackNext` arrive with the player (M5).
+The player takes the actions first while it shows (`PlayerScreen.action`): `playPause` and
+seeking wherever it plays (picture-in-picture included), and on its page, with the focus on the
+picture or nowhere, the arrows seek and change the volume and `select` shows the controls with
+the focus on play; on a control, the arrows move focus as anywhere else. Its seek bar is a
+horizontal `slider`, so it keeps left and right, which move its preview; `select` seeks there
+and `back` cancels. The keys no action uses reach the player's own shortcuts
+(`player-shortcuts.ts`): Space and K, F, M, C, N and `MediaTrackNext`, P, T, `<` and `>`.
 
 `InputController` (`input-controller.ts`, created by the root layout, shared by context) listens
 to `keydown` in the capture phase, before any component. An action goes to the handlers the app

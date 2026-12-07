@@ -7,6 +7,7 @@ applies at once and is saved.
 -->
 <script lang="ts">
 	import { NativeSelect } from 'horizon-design';
+	import { formatPercent } from '#lib/i18n/format.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
 	import {
@@ -100,13 +101,12 @@ applies at once and is saved.
 			'backgroundOpacity',
 			m.subtitles_background_opacity(),
 			SUBTITLE_BACKGROUND_OPACITIES,
-			(choice) =>
-				choice === 0 ? m.subtitles_background_none() : m.percent({ value: String(choice * 100) })
+			(choice) => (choice === 0 ? m.subtitles_background_none() : formatPercent(choice * 100))
 		),
 		field('edge', m.subtitles_edge(), SUBTITLE_EDGES, (choice) => EDGE_NAMES[choice]()),
 		field('weight', m.subtitles_weight(), SUBTITLE_WEIGHTS, (choice) => WEIGHT_NAMES[choice]()),
 		field('position', m.subtitles_position(), SUBTITLE_POSITIONS, (choice) =>
-			m.subtitles_position_from_bottom({ value: String(choice) })
+			m.subtitles_position_from_bottom({ percent: formatPercent(choice) })
 		)
 	]);
 </script>

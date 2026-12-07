@@ -1,7 +1,8 @@
 /**
- * The player's keyboard shortcuts (AGENTS.md, Player): Space and K play or pause, the arrows seek
- * and change the volume, F fullscreen, M mute, C subtitles, N next episode, P picture-in-picture,
- * T cinema mode, `<` and `>` the playback speed, and the media keys. Matched by
+ * The player's keyboard shortcuts (AGENTS.md, Player) beyond the actions every input has
+ * (`actions.ts`: the arrows, Enter, Escape and the media keys, which the player takes as actions):
+ * Space and K play or pause, F fullscreen, M mute, C subtitles, N and the next-track media key the
+ * next episode, P picture-in-picture, T cinema mode, `<` and `>` the playback speed. Matched by
  * `KeyboardEvent.key`, letters in either case; a press with Ctrl, Alt or Meta is the system's.
  * @module
  */
@@ -17,10 +18,6 @@ export interface ShortcutPress {
 /** What a shortcut asks the player for. */
 export type PlayerShortcut =
 	| 'togglePlay'
-	| 'seekBackward'
-	| 'seekForward'
-	| 'volumeUp'
-	| 'volumeDown'
 	| 'fullscreen'
 	| 'mute'
 	| 'subtitles'
@@ -33,13 +30,6 @@ export type PlayerShortcut =
 const SHORTCUTS: ReadonlyMap<string, PlayerShortcut> = new Map([
 	[' ', 'togglePlay'],
 	['k', 'togglePlay'],
-	['MediaPlayPause', 'togglePlay'],
-	['ArrowLeft', 'seekBackward'],
-	['MediaRewind', 'seekBackward'],
-	['ArrowRight', 'seekForward'],
-	['MediaFastForward', 'seekForward'],
-	['ArrowUp', 'volumeUp'],
-	['ArrowDown', 'volumeDown'],
 	['f', 'fullscreen'],
 	['m', 'mute'],
 	['c', 'subtitles'],
@@ -57,14 +47,4 @@ export function playerShortcut(press: ShortcutPress): PlayerShortcut | undefined
 	if (press.altKey || press.ctrlKey || press.metaKey) return undefined;
 	const key = press.key.length === 1 ? press.key.toLowerCase() : press.key;
 	return SHORTCUTS.get(key);
-}
-
-/** Whether `shortcut` is an arrow key's, which also moves focus among the controls. */
-export function isArrowShortcut(shortcut: PlayerShortcut): boolean {
-	return (
-		shortcut === 'seekBackward' ||
-		shortcut === 'seekForward' ||
-		shortcut === 'volumeUp' ||
-		shortcut === 'volumeDown'
-	);
 }

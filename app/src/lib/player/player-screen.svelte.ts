@@ -8,7 +8,7 @@
  * @module
  */
 
-import { untrack } from 'svelte';
+import { tick, untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { goto } from '$app/navigation';
 import type { ResolvedPathname } from '$app/types';
@@ -19,11 +19,9 @@ import { fetchThroughStreamProxy } from '#lib/platform/stream-proxy.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
 import { fetchSeekThumbnails, type SeekThumbnails } from '#lib/streams/thumbnails.ts';
-import {
-	isArrowShortcut,
-	playerShortcut,
-	type PlayerShortcut
-} from '#lib/input/player-shortcuts.ts';
+import type { InputAction } from '#lib/input/actions.ts';
+import { playerShortcut, type PlayerShortcut } from '#lib/input/player-shortcuts.ts';
+import { moveFocus } from '#lib/input/spatial-navigation.ts';
 import { ControlsVisibility } from './controls-visibility.svelte.ts';
 import { NO_TAPS, registerTap, tapZone, type TapState } from './double-tap-seek.ts';
 import { connectMediaSession, updateMediaSessionPosition } from './media-session.ts';
@@ -108,8 +106,9 @@ function isEditable(target: EventTarget | null): boolean {
 }
 
 /**
- * Whether keys reach the player's shortcuts from `target`: nothing focused, the page, or the
- * picture itself. Elsewhere, the arrows move focus or a slider, and Space presses a button.
+ * Whether the arrows, Enter and Space reach the player from `target`: nothing focused, the page,
+ * or the picture itself. On a control, the arrows move focus (or a slider), and Enter and Space
+ * press it.
  */
 function isPlayerFocus(target: EventTarget | null): boolean {
 	if (!(target instanceof HTMLElement)) return true;
@@ -256,21 +255,89 @@ export class PlayerScreen {
 		this.nextCard.cancelCountdown();
 	}
 
-	/** A key pressed anywhere while the player's page shows. */
+	/**
+	 * A key the actions leave alone, pressed while the player's page shows: the player's own
+	 * shortcuts.
+	 */
 	keyDown(event: KeyboardEvent): void {
 		this.input();
 		if (event.defaultPrevented || this.panel !== undefined || isEditable(event.target)) return;
-		if (event.key === 'Escape' && this.nowPlaying.cinema) {
-			event.preventDefault();
-			this.nowPlaying.cinema = false;
-			return;
-		}
 		const shortcut = playerShortcut(event);
 		if (shortcut === undefined) return;
-		const fromPlayer = isPlayerFocus(event.target);
-		if ((isArrowShortcut(shortcut) || event.key === ' ') && !fromPlayer) return;
+		if (event.key === ' ' && !isPlayerFocus(event.target)) return;
 		event.preventDefault();
 		this.run(shortcut);
+	}
+
+	/**
+	 * An action of any input (`#lib/input/actions.ts`), before its default; whether the player
+	 * took it. Play and pause and seeking act wherever the player plays (in picture-in-picture
+	 * too), without showing the controls. On the player's page, with the focus on the picture (or
+	 * nowhere), the arrows seek and change the volume and `select` brings the controls with the
+	 * focus on play; on a control, they are the control's. Back leaves cinema mode first.
+	 */
+	action(action: InputAction): boolean {
+		this.nextCard.cancelCountdown();
+		switch (action) {
+			case 'playPause':
+				this.togglePlay();
+				return true;
+			case 'seekBackward':
+				this.player.seekBy(this.seekStep * -1);
+				return true;
+			case 'seekForward':
+				this.player.seekBy(this.seekStep);
+				return true;
+			case 'back':
+				if (!this.nowPlaying.onPlayerPage || !this.nowPlaying.cinema) return false;
+				this.nowPlaying.cinema = false;
+				return true;
+			case 'menu':
+				return false;
+			case 'left':
+			case 'right':
+			case 'up':
+			case 'down':
+			case 'select':
+				if (!this.nowPlaying.onPlayerPage) return false;
+				this.controls.show();
+				if (this.panel !== undefined || !isPlayerFocus(document.activeElement)) return false;
+				this.#onPicture(action);
+				return true;
+			default: {
+				const unhandled: never = action;
+				throw new Error(`Unhandled input action: ${String(unhandled)}`);
+			}
+		}
+	}
+
+	/** A direction or `select` from the picture. */
+	#onPicture(action: 'left' | 'right' | 'up' | 'down' | 'select'): void {
+		switch (action) {
+			case 'left':
+				this.player.seekBy(this.seekStep * -1);
+				return;
+			case 'right':
+				this.player.seekBy(this.seekStep);
+				return;
+			case 'up':
+				this.setVolume(this.player.volume + VOLUME_STEP);
+				return;
+			case 'down':
+				this.setVolume(this.player.volume - VOLUME_STEP);
+				return;
+			case 'select':
+				// Once the controls show (they can't take the focus while hidden).
+				void tick().then(() => {
+					const play = this.#host?.querySelector('[data-player-play]');
+					if (play instanceof HTMLElement) moveFocus(play);
+				});
+				return;
+			default: {
+				const unhandled: never = action;
+				throw new Error(`Unhandled action: ${String(unhandled)}`);
+			}
+		}
 	}
 
 	/** Does what `shortcut` asks. */
@@ -278,18 +345,6 @@ export class PlayerScreen {
 		switch (shortcut) {
 			case 'togglePlay':
 				this.togglePlay();
-				return;
-			case 'seekBackward':
-				this.player.seekBy(this.seekStep * -1);
-				return;
-			case 'seekForward':
-				this.player.seekBy(this.seekStep);
-				return;
-			case 'volumeUp':
-				this.setVolume(this.player.volume + VOLUME_STEP);
-				return;
-			case 'volumeDown':
-				this.setVolume(this.player.volume - VOLUME_STEP);
 				return;
 			case 'fullscreen':
 				this.toggleFullscreen();

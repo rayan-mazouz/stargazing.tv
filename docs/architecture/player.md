@@ -109,12 +109,16 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
 - **Controls** hide 3 s after the last input while the video plays (`ControlsVisibility`); a
   paused or loading video, an open panel or a seek preview keeps them. Hidden, they are `inert`.
   The panels (episodes, subtitles, playback settings) are `horizon-design` sheets.
-- **Keys** reach the player's shortcuts (`#lib/input/player-shortcuts.ts`) from the picture, the
-  page or nothing focused; on a focused control the arrows and Space are the control's. Escape
-  leaves cinema mode.
+- **Input.** The view registers a handler for every action of the input module while it shows
+  (`PlayerScreen.action`; see [Input](input.md)): play and pause and seeking wherever the player
+  plays, and on its page, from the picture (or nothing focused), the arrows seek and change the
+  volume and `select` brings the controls with the focus on play. On a control, the arrows move
+  focus. `back` leaves cinema mode first, then goes back (closing the player). The keys no action
+  uses reach the player's shortcuts (`#lib/input/player-shortcuts.ts`); Space plays and pauses
+  only from the picture, since on a control it presses the control.
 - **Seek bar.** Our own `slider`: the buffered range, the intro, recap and credits, and a preview
   with the provider's sprite (or the time alone). Hovering previews; a drag or the arrows move the
-  preview, releasing or Enter seeks, Escape cancels, so a remote previews before it seeks.
+  preview, releasing or `select` seeks, `back` cancels, so a remote previews before it seeks.
 - **Next episode** (`NextEpisodeCard`): from the credits (or 30 s before the end), a 10 s
   countdown when "Autoplay next episode" is on; any input stops it, the card stays. The next
   episode replaces the current one in the history, so Back leads to the title.

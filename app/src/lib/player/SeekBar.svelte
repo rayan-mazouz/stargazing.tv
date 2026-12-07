@@ -4,12 +4,13 @@ The seek bar (AGENTS.md, Player): what played, what is buffered, the intro, reca
 marked on it, and a preview of a moment, with its thumbnail when the provider has sprites (the
 time alone otherwise). Hovering shows the moment under the pointer; dragging (a mouse or a finger)
 moves the preview and seeks where it is released; with the focus on the bar, the arrows move the
-preview by the seek step, Enter seeks there and Escape cancels, the same for a keyboard, a remote
-or a controller. horizon-design's slider has no room for the buffered range, the marks or the
+preview by the seek step, `select` seeks there and `back` cancels, the same for a keyboard, a
+remote or a controller (the input module leaves a slider its arrows, and sends a controller's). horizon-design's slider has no room for the buffered range, the marks or the
 preview, so the bar is our own `slider`.
 -->
 <script lang="ts">
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { getInput } from '#lib/input/input-controller.ts';
 	import { formatPlaybackTime } from '#lib/i18n/format.ts';
 	import type { Seconds } from '#lib/seconds.ts';
 	import type { SkipRange } from '#lib/streams/skip-times.ts';
@@ -22,6 +23,8 @@ preview, so the bar is our own `slider`.
 	} from './thumbnails/seek-preview.ts';
 
 	let { screen }: { screen: PlayerScreen } = $props();
+
+	const input = getInput();
 
 	/** The preview's width, in pixels. */
 	const PREVIEW_WIDTH = 176;
@@ -87,23 +90,28 @@ preview, so the bar is our own `slider`.
 	function onKeyDown(event: KeyboardEvent): void {
 		if (duration === undefined) return;
 		const steps = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-		if (steps !== 0) {
-			event.preventDefault();
-			pressed = true;
-			startPreview(movePreview(preview ?? player.position, steps, screen.seekStep, duration));
-			return;
-		}
-		if (event.key === 'Enter' && preview !== undefined) {
-			event.preventDefault();
+		if (steps === 0) return;
+		event.preventDefault();
+		pressed = true;
+		startPreview(movePreview(preview ?? player.position, steps, screen.seekStep, duration));
+	}
+
+	/** While a preview of the arrows or a drag is under way, `select` seeks and `back` cancels. */
+	function handlePreviewActions(): () => void {
+		const stopSelect = input.handle('select', () => {
+			if (!pressed || preview === undefined) return false;
 			endPreview(true);
-			return;
-		}
-		if (event.key === 'Escape' && preview !== undefined) {
-			// The preview is cancelled; nothing else closes on this Escape.
-			event.preventDefault();
-			event.stopPropagation();
+			return true;
+		});
+		const stopBack = input.handle('back', () => {
+			if (!pressed || preview === undefined) return false;
 			endPreview(false);
-		}
+			return true;
+		});
+		return () => {
+			stopSelect();
+			stopBack();
+		};
 	}
 
 	const valueText = $derived(
@@ -145,6 +153,7 @@ preview, so the bar is our own `slider`.
 		if (!pressed) endPreview(false);
 	}}
 	onkeydown={onKeyDown}
+	{@attach handlePreviewActions}
 	onblur={() => {
 		endPreview(false);
 	}}

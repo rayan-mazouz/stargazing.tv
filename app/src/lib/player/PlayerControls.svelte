@@ -29,6 +29,7 @@ and fullscreen. Hidden, they can't take the focus.
 	import VolumeIcon from '~icons/mingcute/volume-line';
 	import VolumeMutedIcon from '~icons/mingcute/volume-mute-line';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { FOCUS_GROUP, WHOLE_AREA } from '#lib/input/spatial-navigation.ts';
 	import { titleHref } from '#lib/title/title-links.ts';
 	import EpisodesPanel from './EpisodesPanel.svelte';
 	import type { PlayerScreen } from './player-screen.svelte.ts';
@@ -120,7 +121,7 @@ and fullscreen. Hidden, they can't take the focus.
 				size="lg"
 				class={[button, 'hidden sm:inline-flex']}
 				onclick={() => {
-					screen.run('seekBackward');
+					screen.action('seekBackward');
 				}}
 			>
 				<BackwardIcon />
@@ -131,7 +132,7 @@ and fullscreen. Hidden, they can't take the focus.
 				size="lg"
 				class={[button, 'hidden sm:inline-flex']}
 				onclick={() => {
-					screen.run('seekForward');
+					screen.action('seekForward');
 				}}
 			>
 				<ForwardIcon />
@@ -150,7 +151,8 @@ and fullscreen. Hidden, they can't take the focus.
 			<Slider
 				label={m.player_volume()}
 				hideLabel
-				class="hidden w-24 md:flex"
+				class={`${FOCUS_GROUP} hidden w-24 md:flex`}
+				{...WHOLE_AREA}
 				min={0}
 				max={100}
 				value={[Math.round(player.volume * 100)]}
