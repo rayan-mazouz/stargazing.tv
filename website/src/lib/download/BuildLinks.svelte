@@ -38,7 +38,7 @@ platform's main build, its installer) is the page's primary action.
 				class={buttonVariants({
 					variant: emphasized && index === 0 ? 'primary' : 'default',
 					size: 'lg',
-					className: 'min-h-12 flex-1 justify-start'
+					className: 'flex-1 justify-start'
 				})}
 			>
 				<DownloadIcon aria-hidden="true" />

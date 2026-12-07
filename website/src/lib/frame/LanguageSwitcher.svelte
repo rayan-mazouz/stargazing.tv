@@ -23,7 +23,7 @@ loads the page afresh, so the whole document, `<html lang>` included, is in the 
 				hreflang={locale}
 				lang={locale}
 				data-sveltekit-reload
-				class={buttonVariants({ variant: 'ghost', size: 'lg', className: 'min-h-12' })}
+				class={buttonVariants({ variant: 'ghost', size: 'lg' })}
 			>
 				<TranslateIcon aria-hidden="true" />
 				{m.language_name({}, { locale })}

@@ -31,7 +31,7 @@ place.
 						href={seasonHref(series.id, entry.seasonNumber)}
 						data-sveltekit-reset="false"
 						aria-current={entry.seasonNumber === season?.seasonNumber ? 'page' : undefined}
-						class="flex h-12 items-center rounded-full border border-border bg-surface px-4 text-md font-medium text-fg-2 hover:bg-hover hover:text-fg aria-[current=page]:border-primary aria-[current=page]:bg-primary-subtle aria-[current=page]:text-primary"
+						class="flex min-h-touch-target items-center rounded-full border border-border bg-surface px-4 py-1 text-md font-medium text-fg-2 hover:bg-hover hover:text-fg aria-[current=page]:border-primary aria-[current=page]:bg-primary-subtle aria-[current=page]:text-primary"
 					>
 						{entry.name}
 					</a>

@@ -20,10 +20,7 @@ and to this page in the other languages.
 			<p class="text-md text-fg-2">{m.footer_tagline()}</p>
 		</div>
 		<nav aria-label={m.footer_label()} class="flex flex-wrap items-center gap-1">
-			<a
-				href={localizedPath('/download')}
-				class={buttonVariants({ variant: 'ghost', size: 'lg', className: 'min-h-12' })}
-			>
+			<a href={localizedPath('/download')} class={buttonVariants({ variant: 'ghost', size: 'lg' })}>
 				{m.navigation_download()}
 			</a>
 			<LanguageSwitcher />

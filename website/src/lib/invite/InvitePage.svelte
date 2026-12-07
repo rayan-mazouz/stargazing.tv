@@ -77,10 +77,7 @@ is the room's.
 				class="max-w-sm"
 			/>
 			<div class="flex flex-col items-start gap-2">
-				<a
-					href={appLink}
-					class={buttonVariants({ variant: 'primary', size: 'lg', className: 'min-h-12' })}
-				>
+				<a href={appLink} class={buttonVariants({ variant: 'primary', size: 'lg' })}>
 					<ExternalIcon aria-hidden="true" />
 					{m.invite_open()}
 				</a>
@@ -109,10 +106,7 @@ is the room's.
 			<BuildLinks {repository} release={release.release} {builds} emphasized />
 		</div>
 	{/if}
-	<a
-		href={localizedPath('/download')}
-		class={buttonVariants({ variant: 'default', size: 'lg', className: 'min-h-12' })}
-	>
+	<a href={localizedPath('/download')} class={buttonVariants({ variant: 'default', size: 'lg' })}>
 		{m.invite_all_downloads()}
 	</a>
 </section>
