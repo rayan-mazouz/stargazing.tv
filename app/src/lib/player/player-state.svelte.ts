@@ -341,20 +341,35 @@ export class PlayerState {
 		this.#listedSubtitles = [];
 	}
 
-	/** Plays (or resumes after a pause the system made). */
+	/**
+	 * Plays (or resumes after a pause the system made). While the next provider is looked up,
+	 * the stream it finds plays.
+	 */
 	play(): void {
 		const video = this.#video;
-		if (video === undefined || this.#session?.engine === undefined) return;
+		if (video === undefined || this.#session === undefined) return;
+		if (this.#session.engine === undefined) {
+			this.#paused = false;
+			return;
+		}
 		this.#pausedBySystem = false;
 		video.play().catch(() => {
 			// Refused (the source changed meanwhile): the video stays paused, as shown.
 		});
 	}
 
-	/** Pauses. */
+	/**
+	 * Pauses. While the source is replaced (a provider failed and the next is looked up), the
+	 * element is already paused, without a `pause` event: the pause is recorded, and the next
+	 * stream starts paused.
+	 */
 	pause(): void {
 		const video = this.#video;
-		if (video === undefined || video.paused) return;
+		if (video === undefined || this.#session === undefined) return;
+		if (video.paused) {
+			this.#paused = true;
+			return;
+		}
 		this.#pauses.expectPause();
 		video.pause();
 	}

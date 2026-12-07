@@ -252,6 +252,38 @@ describe('PlayerState', () => {
 		expect(player.error).toEqual({ kind: 'playbackFailed' });
 	});
 
+	it('starts the next provider paused when the user paused during the fallback', async () => {
+		const { player, video, engines } = await openPlayer([
+			playable('Light', 2160),
+			playable('Nebula', 1080)
+		]);
+		engines[0]?.fail();
+		// Tearing the engine down reloads the element: paused, without a `pause` event.
+		video.reload();
+		player.pause();
+		expect(player.paused).toBe(true);
+		await settle();
+		expect(engines[1]?.provider).toBe('Nebula');
+		expect(video.paused).toBe(true);
+		expect(player.paused).toBe(true);
+		expect(player.pausedBySystem).toBe(false);
+	});
+
+	it('plays the next provider when the user paused, then played, during the fallback', async () => {
+		const { player, video, engines } = await openPlayer([
+			playable('Light', 2160),
+			playable('Nebula', 1080)
+		]);
+		engines[0]?.fail();
+		video.reload();
+		player.pause();
+		player.play();
+		expect(player.paused).toBe(false);
+		await settle();
+		expect(engines[1]?.provider).toBe('Nebula');
+		expect(video.paused).toBe(false);
+	});
+
 	it('keeps the position while the source is replaced', async () => {
 		const { player, video, engines, events } = await openPlayer([
 			playable('Light', 2160),
