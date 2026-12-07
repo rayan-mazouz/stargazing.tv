@@ -193,9 +193,12 @@ referrer, so `AppWebViewClient` makes the frame's `GET` requests to that host it
 Third-party cookies are off (Android's default for the WebView, which `MainActivity` sets again),
 so the frame keeps no cookie. When the dialog closes, the app calls our plugin
 (`ShellPlugin.kt`, `Shell.clearTrailerData`, from `app/src/lib/platform/trailer-player.ts`),
-which removes every cookie (the app sets none of its own) and the WebView storage
-(`WebStorage.deleteOrigin`) of YouTube's and Google's origins (`trailers/TrailerData.kt`). The
-activity does the same at start, in case the app quit with the dialog open.
+which removes every cookie (the app sets none of its own) and all the browsing data of
+`youtube-nocookie.com`, `youtube.com`, `google.com` and `doubleclick.net`, their subdomains
+included (`trailers/TrailerData.kt`): `WebStorageCompat.deleteBrowsingDataForSite` (DOM storage,
+Cache Storage and service workers too) where the WebView supports `DELETE_BROWSING_DATA`, and
+otherwise `WebStorage.deleteOrigin` for their known origins, which clears only quota-managed
+storage. The activity does the same at start, in case the app quit with the dialog open.
 
 ## Back and invite links
 

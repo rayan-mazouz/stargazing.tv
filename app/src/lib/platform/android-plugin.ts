@@ -6,7 +6,7 @@
 
 /** The plugin's methods. */
 export interface AndroidShellPlugin {
-	/** Clears the WebView's cookies and the storage of YouTube's and Google's origins. */
+	/** Clears the WebView's cookies and the storage of YouTube's and Google's sites. */
 	readonly clearTrailerData: () => Promise<void>;
 }
 
