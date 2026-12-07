@@ -11,7 +11,8 @@
  * only by its own end, by the page cancelling the body (Electron cancels the response's stream),
  * or by a timeout: one for the host's answer to each request, one for a body that stops arriving
  * (`@stargazing/stream-proxy`'s rules). Chromium reports as redirects exactly the statuses the
- * rules follow.
+ * rules follow, with a `Location`; the proxy reads that header as the host wrote it, never the
+ * URL Chromium resolved from it.
  * The request is written apart from `net` (`openRequest`), so these rules run in unit tests.
  * @module
  */
@@ -35,7 +36,12 @@ export interface HostRequest {
 	on(event: 'response', listener: (message: HostMessage) => void): unknown;
 	on(
 		event: 'redirect',
-		listener: (statusCode: number, method: string, redirectUrl: string) => void
+		listener: (
+			statusCode: number,
+			method: string,
+			redirectUrl: string,
+			responseHeaders: Readonly<Record<string, readonly string[]>>
+		) => void
 	): unknown;
 	on(event: 'error', listener: (error: Error) => void): unknown;
 	on(event: 'abort', listener: () => void): unknown;
@@ -72,6 +78,18 @@ function headersOf(message: HostMessage): Headers {
 		for (const item of Array.isArray(value) ? value : [value]) headers.append(name, item);
 	}
 	return headers;
+}
+
+/**
+ * The `Location` a redirect's `headers` carry as the host sent it, when there is exactly one.
+ * Not the `redirectUrl` Electron reports: Chromium resolves it with its own parser, which repairs
+ * what the proxy's rules refuse (a space, a non-ASCII character, `https:host`).
+ */
+function locationOf(headers: Readonly<Record<string, readonly string[]>>): string | undefined {
+	const values = Object.entries(headers)
+		.filter(([name]) => name.toLowerCase() === 'location')
+		.flatMap(([, value]) => value);
+	return values.length === 1 ? values[0] : undefined;
 }
 
 /**
@@ -178,8 +196,10 @@ export function createStreamFetch(openRequest: OpenHostRequest): StreamFetch {
 				clearTimeout(timer);
 				reject(error);
 			};
-			request.on('redirect', (_status, _method, location) => {
-				answer({ kind: 'redirect', location });
+			request.on('redirect', (_status, _method, _redirectUrl, responseHeaders) => {
+				const location = locationOf(responseHeaders);
+				if (location === undefined) fail(new Error('a redirect without one Location'));
+				else answer({ kind: 'redirect', location });
 				// Not following the redirect cancels this request: its target is asked anew.
 				request.abort();
 			});

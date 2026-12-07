@@ -67,7 +67,11 @@ export type StreamRequestResult =
  */
 export type HostAnswer =
 	| { readonly kind: 'response'; readonly response: Response }
-	| { readonly kind: 'redirect'; readonly location: string }
+	| {
+			readonly kind: 'redirect';
+			/** The `Location` header, as the host wrote it. */
+			readonly location: string;
+	  }
 	| { readonly kind: 'timeout' };
 
 /**

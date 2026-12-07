@@ -50,8 +50,10 @@ it (`stream-proxy-conformance.test.ts`); see [the stream proxy's rules](stream-p
   with telescope's `Origin` a host that sends no CORS headers fails, and its `redirect: 'manual'`
   rejects instead of returning the redirect. `net.request` makes a no-CORS request with exactly
   these headers and reports each redirect unfollowed.
-- Redirects are followed by the proxy (at most 5): each target (a reference with a scheme as it
-  is, any other resolved against the file it came from) is checked by the same URL rule,
+- Redirects are followed by the proxy (at most 5): each target (the `Location` header as the host
+  wrote it, from the headers of `net.request`'s `redirect` event, never the URL Chromium resolved
+  from it, which repairs what the rules refuse; a reference with a scheme as it is, any other
+  resolved against the file it came from) is checked by the same URL rule,
   then asked as a new request with the same headers (Chromium's own redirect would send
   `Origin: null` to another origin). A refused one is a 502, as is a host that can't be reached,
   and an answer the page can't use: a status outside 200–299 and 400–599 (a `3xx` Chromium didn't

@@ -76,11 +76,35 @@ describe('createStreamFetch', () => {
 	it('answers a redirect unfollowed, aborts it, and clears its timer', async () => {
 		const { fetchStream, opened } = fakeHosts();
 		const pending = fetchStream(SEGMENT, {});
-		opened().emit('redirect', 302, 'GET', 'https://media.example.net/segment-1.ts');
+		opened().emit('redirect', 302, 'GET', 'https://media.example.net/segment-1.ts', {
+			location: ['https://media.example.net/segment-1.ts']
+		});
 		expect(await pending).toEqual({
 			kind: 'redirect',
 			location: 'https://media.example.net/segment-1.ts'
 		});
+		expect(opened().aborts).toBe(1);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("answers a redirect's Location as the host wrote it, not as Chromium resolved it", async () => {
+		const { fetchStream, opened } = fakeHosts();
+		const pending = fetchStream(SEGMENT, {});
+		opened().emit('redirect', 302, 'GET', 'https://cdn.example.com/hls/a%20b.ts', {
+			'content-length': ['0'],
+			location: ['a b.ts']
+		});
+		expect(await pending).toEqual({ kind: 'redirect', location: 'a b.ts' });
+	});
+
+	it.each([
+		['no Location', {}],
+		['two Locations', { location: ['/a.ts', '/b.ts'] }]
+	])('rejects a redirect with %s, and aborts it', async (_case, responseHeaders) => {
+		const { fetchStream, opened } = fakeHosts();
+		const pending = fetchStream(SEGMENT, {});
+		opened().emit('redirect', 302, 'GET', 'https://cdn.example.com/hls/a.ts', responseHeaders);
+		await expect(pending).rejects.toThrow('a redirect without one Location');
 		expect(opened().aborts).toBe(1);
 		expect(vi.getTimerCount()).toBe(0);
 	});

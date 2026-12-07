@@ -1,8 +1,10 @@
 /**
  * Runs every conformance case of `@stargazing/stream-proxy` against the desktop proxy: the real
  * `proxyStream` over the real `createStreamFetch`, whose requests to hosts are fakes behaving as
- * each case's hosts do, the way Electron's `net.request` reports them (a redirect status with a
- * `Location` as a redirect, anything else as a response). Android's JVM tests run the same cases.
+ * each case's hosts do, the way Electron's `net.request` reports them: a redirect status with a
+ * `Location` as a redirect, with the URL Chromium resolves from it (WHATWG's `URL`, as lenient)
+ * and the raw response headers, or as a failed request when Chromium can't resolve it; anything
+ * else as a response. Android's JVM tests run the same cases.
  * @module
  */
 
@@ -32,13 +34,37 @@ function lowercased(headers: Readonly<Record<string, string>>): Record<string, s
 	);
 }
 
-/** A request answered, once sent, as `host` behaves; `undefined` when the case has no host left. */
+/** `headers` as Electron reports a response's: names lowercased, each value in a list. */
+function electronHeaders(
+	headers: Readonly<Record<string, string>>
+): Record<string, readonly string[]> {
+	return Object.fromEntries(
+		Object.entries(lowercased(headers)).map(([name, value]) => [name, [value]])
+	);
+}
+
+/**
+ * A request for `url` answered, once sent, as `host` behaves; `undefined` when the case has no
+ * host left.
+ */
 class ScriptedRequest extends FakeRequest {
+	private readonly url: URL;
 	private readonly host: ConformanceHost | undefined;
 
-	constructor(host: ConformanceHost | undefined) {
+	constructor(url: URL, host: ConformanceHost | undefined) {
 		super();
+		this.url = url;
 		this.host = host;
+	}
+
+	/** Reports a redirect to `location` as Electron does, or fails as Chromium does on a bad one. */
+	private redirect(status: number, location: string, headers: Readonly<Record<string, string>>) {
+		if (!URL.canParse(location, this.url)) {
+			this.emit('error', new Error('net::ERR_INVALID_REDIRECT'));
+			return;
+		}
+		const resolved = new URL(location, this.url).href;
+		this.emit('redirect', status, 'GET', resolved, electronHeaders(headers));
 	}
 
 	override end(): void {
@@ -65,7 +91,7 @@ class ScriptedRequest extends FakeRequest {
 				const headers = lowercased(host.headers);
 				const location = headers['location'];
 				if (RULES.redirects.statuses.includes(host.status) && location !== undefined) {
-					this.emit('redirect', host.status, 'GET', location);
+					this.redirect(host.status, location, host.headers);
 					return;
 				}
 				const message = new FakeMessage(host.status, headers);
@@ -86,7 +112,7 @@ class ScriptedRequest extends FakeRequest {
 function scriptedHosts(hosts: readonly ConformanceHost[]) {
 	const asked: Asked[] = [];
 	const fetchStream = createStreamFetch((url, headers) => {
-		const request = new ScriptedRequest(hosts[asked.length]);
+		const request = new ScriptedRequest(url, hosts[asked.length]);
 		asked.push({ url: url.href, headers: { ...headers } });
 		return request;
 	});
