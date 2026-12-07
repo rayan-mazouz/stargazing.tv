@@ -70,9 +70,10 @@ generate:
 format:
     pnpm exec prettier --write --log-level warn .
 
+# Typed linting of the whole workspace needs more than Node's default heap (about 2 GiB on CI).
 [private]
 eslint:
-    pnpm exec eslint --max-warnings 0 .
+    NODE_OPTIONS=--max-old-space-size=6144 pnpm exec eslint --max-warnings 0 .
 
 [private]
 conventions:
