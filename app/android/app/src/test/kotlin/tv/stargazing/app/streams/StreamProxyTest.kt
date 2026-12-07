@@ -142,7 +142,18 @@ class StreamProxyTest {
 
     @Test
     fun refusesRedirectsTheRulesRefuse() {
-        val targets = listOf("http://edge.example.net/a.ts", "https://127.0.0.1/a.ts", "https://localhost/stream", "file:///etc/hosts", "https://a b")
+        val targets =
+            listOf(
+                "http://edge.example.net/a.ts",
+                "https://127.0.0.1/a.ts",
+                "https://localhost/stream",
+                "file:///etc/hosts",
+                "https://a b",
+                "https:a.ts",
+                "/a b.ts",
+                "/ü.ts",
+                "//edge.example.net:70000/a.ts",
+            )
         var target = ""
         route("/a.ts") { respond(it, 302, ByteArray(0), "Location" to target) }
         for (refused in targets) {
@@ -151,6 +162,23 @@ class StreamProxyTest {
             assertEquals(refused, 502, proxy.fetch(request("/a.ts")).status)
             assertEquals(refused, 1, opened.size)
         }
+    }
+
+    @Test
+    fun resolvesRedirectsAsRfc3986Does() {
+        val from = URI("https://cdn.example.com/hls/master.m3u8?t=1")
+        val resolved =
+            mapOf(
+                "?t=2" to "https://cdn.example.com/hls/master.m3u8?t=2",
+                "next.m3u8" to "https://cdn.example.com/hls/next.m3u8",
+                "../moved/a.m3u8" to "https://cdn.example.com/moved/a.m3u8",
+                "/a.m3u8" to "https://cdn.example.com/a.m3u8",
+                "//edge.example.net/a.m3u8" to "https://edge.example.net/a.m3u8",
+                "https://edge.example.net/a.m3u8" to "https://edge.example.net/a.m3u8",
+            )
+        for ((location, target) in resolved) assertEquals(location, URI(target), resolveRedirect(from, location))
+        assertNull(resolveRedirect(from, ""))
+        assertNull(resolveRedirect(from, "  "))
     }
 
     @Test

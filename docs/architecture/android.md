@@ -118,7 +118,9 @@ host's status + Content-Type, Content-Length, Content-Range, Accept-Ranges, body
 
 **The answer** (`streams/StreamProxy.kt`):
 
-- Redirects are followed by the proxy (at most 5), and each target must pass the same URL rules;
+- Redirects are followed by the proxy (at most 5), and each target (a reference with a scheme as
+  it is, any other resolved against the file it came from as RFC 3986 does, which `URI.resolve`
+  doesn't for a query alone) must pass the same URL rules;
   `Origin`, `Referer` and `Range` go along.
 - The status is relayed when the WebView accepts it (200–299, 400–599), with the proxy's own
   reason phrase (HTTP/2 has none, and the host's is text from outside). Only `Content-Type`

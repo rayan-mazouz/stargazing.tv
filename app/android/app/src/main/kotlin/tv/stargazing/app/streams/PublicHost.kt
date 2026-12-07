@@ -18,7 +18,7 @@ const val MAX_URL_LENGTH = 8_192
  * literal), each `%` starting an escape. Spaces, line breaks and non-ASCII characters are refused,
  * so a URL is always safe to send as a request line or a header value.
  */
-private val URL_CHARACTERS = Regex("(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[0-9A-Fa-f]{2})*")
+internal val URL_CHARACTERS = Regex("(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[0-9A-Fa-f]{2})*")
 
 /** How a URL the proxy accepts starts, in any case: an `https:` URL with an authority. */
 private const val URL_PREFIX = "https://"

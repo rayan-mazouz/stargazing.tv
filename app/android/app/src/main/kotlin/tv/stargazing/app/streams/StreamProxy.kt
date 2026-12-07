@@ -134,13 +134,30 @@ private val RELAYED_STATUSES = (200..299) + (400..599)
 fun emptyResponse(status: Int): ProxyResponse =
     ProxyResponse(status, reasonPhrase(status), null, null, emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
-/** The redirect target [location], resolved against [from], if it passes the proxy's URL rules. */
-internal fun resolveRedirect(from: URI, location: String): URI? =
-    try {
-        parsePublicHttpsUrl(from.resolve(location.trim()).toString())
-    } catch (error: IllegalArgumentException) {
-        null
-    }
+/** A reference that names its scheme, so is resolved against nothing. */
+private val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
+
+/**
+ * The target of a redirect to [location] from [from], if it passes the proxy's URL rules: a
+ * reference with a scheme stands on its own, any other is resolved against [from].
+ */
+internal fun resolveRedirect(from: URI, location: String): URI? {
+    val reference = location.trim()
+    if (reference.isEmpty() || !URL_CHARACTERS.matches(reference)) return null
+    val target =
+        when {
+            SCHEME.containsMatchIn(reference) -> reference
+            // URI.resolve drops the last path segment here, which RFC 3986 (5.2.2) keeps.
+            reference.startsWith('?') -> from.toString().substringBefore('?') + reference
+            else ->
+                try {
+                    from.resolve(reference).toString()
+                } catch (error: IllegalArgumentException) {
+                    return null
+                }
+        }
+    return parsePublicHttpsUrl(target)
+}
 
 private val MEDIA_TYPE = Regex("[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+")
 private val CHARSET = Regex("[a-z0-9!#$%&'+.^_`|~-]+", RegexOption.IGNORE_CASE)
