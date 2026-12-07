@@ -15,8 +15,16 @@ describe('navigationDecision', () => {
 		expect(navigationDecision('app://stargazing/title/movie/550?x=1#y', ORIGIN)).toBe('stay');
 	});
 
-	it('opens https links in the system browser', () => {
-		expect(navigationDecision('https://www.themoviedb.org/', ORIGIN)).toBe('openExternally');
+	it.each([
+		'https://www.imdb.com/title/tt0137523/',
+		'https://www.imdb.com/name/nm0000093/',
+		'https://www.instagram.com/bradpitt/',
+		'https://x.com/bradpitt',
+		'https://www.facebook.com/BradPitt',
+		'https://www.tiktok.com/@bradpitt'
+	])('opens %s in the system browser', (url) => {
+		expect(navigationDecision(url, ORIGIN)).toBe('openExternally');
+		expect(newWindowDecision(url)).toBe('openExternally');
 	});
 
 	it.each([
