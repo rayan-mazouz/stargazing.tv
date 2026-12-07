@@ -5,7 +5,7 @@
  * tokens. Chromium (through Playwright) renders it, so the letters are the font's own. The app,
  * inside its shells, has no browser tab: the icon is the website's favicon,
  * `website/static/favicon.png`. The Android app's icon, banner and colours are rendered by
- * `android-artwork.ts`.
+ * `android-artwork.ts`, the desktop app's icons by `desktop-icons.ts`.
  *
  * Run through `just artwork`; the output is committed, since it changes only with the design.
  * @module
@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { tokenValues } from 'horizon-design/tokens';
 import { chromium } from 'playwright';
 import { renderAndroidArtwork } from './android-artwork.ts';
+import { renderDesktopIcons } from './desktop-icons.ts';
 
 const { primary, accent, info, paper } = tokenValues.dark;
 
@@ -72,6 +73,7 @@ try {
 		omitBackground: true
 	});
 	await renderAndroidArtwork(browser);
+	await renderDesktopIcons(browser, page, SIZE);
 } finally {
 	await browser.close();
 }
