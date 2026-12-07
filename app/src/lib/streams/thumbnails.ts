@@ -37,11 +37,15 @@ export class SeekThumbnails {
 		this.#thumbnails = thumbnails;
 	}
 
-	/** The thumbnail of the moment `position`, or `undefined` when none covers it. */
+	/**
+	 * The thumbnail of the moment `position`, or `undefined` when none covers it or the proxy
+	 * would refuse its image's URL.
+	 */
 	at(position: Seconds): SeekThumbnail | undefined {
 		const thumbnail = thumbnailAt(this.#thumbnails, position);
 		if (thumbnail === undefined) return undefined;
-		return { ...thumbnail, imageUrl: streamProxyUrl(thumbnail.imageUrl) };
+		const imageUrl = streamProxyUrl(thumbnail.imageUrl);
+		return imageUrl.ok ? { ...thumbnail, imageUrl: imageUrl.value } : undefined;
 	}
 }
 

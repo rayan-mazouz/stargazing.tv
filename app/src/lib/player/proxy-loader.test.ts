@@ -1,6 +1,6 @@
 /**
  * Tests of the hls.js loader: every request goes to the stream proxy, hls.js sees the real URLs,
- * and wrapped segments arrive unwrapped.
+ * wrapped segments arrive unwrapped, and a URL the proxy would refuse fails without asking it.
  * @module
  */
 
@@ -14,6 +14,7 @@ import Hls, {
 	type LoaderStats
 } from 'hls.js';
 import { describe, expect, it } from 'vitest';
+import { failure, success, type Result } from '#lib/result.ts';
 import { proxyLoaderClass } from './proxy-loader.ts';
 
 /** Empty load statistics. */
@@ -69,15 +70,19 @@ const configuration: LoaderConfiguration = {
 	...legacyFields
 };
 
-const proxyUrl = (url: string): string => `/stream?url=${encodeURIComponent(url)}`;
+/** The proxy's URL for `url`, refusing any host but `cdn.example.com`. */
+function proxyUrl(url: string): Result<string, 'notAllowed'> {
+	return url.startsWith('https://cdn.example.com/')
+		? success(`/stream?url=${encodeURIComponent(url)}`)
+		: failure('notAllowed');
+}
 
 /** Loads `context` through a proxy loader and returns what hls.js receives. */
 function load(
 	context: LoaderContext,
-	unwrapSegment: ((data: ArrayBuffer) => ArrayBuffer | undefined) | undefined
+	unwrapSegment: ((data: ArrayBuffer) => ArrayBuffer | undefined) | undefined,
+	loader = new (proxyLoaderClass(FakeLoader, { proxyUrl, unwrapSegment }))(Hls.DefaultConfig)
 ): { success?: LoaderResponse; error?: string; context?: LoaderContext } {
-	const Loader = proxyLoaderClass(FakeLoader, { proxyUrl, unwrapSegment });
-	const loader = new Loader(Hls.DefaultConfig);
 	const received: { success?: LoaderResponse; error?: string; context?: LoaderContext } = {};
 	loader.load(context, configuration, {
 		onSuccess: (response, _stats, loaded) => {
@@ -177,6 +182,35 @@ describe('proxyLoaderClass', () => {
 		const ranged = load({ ...segment, rangeStart: 0, rangeEnd: 1000 }, undefined);
 		expect(ranged.error).toBe('whole file for a range');
 		expect(load(segment, undefined).success?.code).toBe(200);
+	});
+
+	it('fails a URL the proxy would refuse, after loading returns, without asking it', async () => {
+		seen.length = 0;
+		const context: LoaderContext = {
+			url: 'https://192.168.1.1/a.m3u8',
+			type: LoaderContextType.LEVEL,
+			responseType: 'text'
+		};
+		const received = load(context, undefined);
+		expect(received.error).toBeUndefined();
+		await Promise.resolve();
+		expect(received.error).toBe('stream URL refused');
+		expect(seen).toEqual([]);
+		expect(context.url).toBe('https://192.168.1.1/a.m3u8');
+	});
+
+	it('reports no refusal once aborted', async () => {
+		const loader = new (proxyLoaderClass(FakeLoader, { proxyUrl, unwrapSegment: undefined }))(
+			Hls.DefaultConfig
+		);
+		const received = load(
+			{ url: 'https://192.168.1.1/a.m3u8', type: LoaderContextType.LEVEL, responseType: 'text' },
+			undefined,
+			loader
+		);
+		loader.abort();
+		await Promise.resolve();
+		expect(received.error).toBeUndefined();
 	});
 
 	it('restores the real URL on errors too', () => {

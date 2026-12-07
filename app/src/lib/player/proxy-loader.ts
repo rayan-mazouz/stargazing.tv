@@ -4,7 +4,8 @@
  * each request to the stream proxy instead, restoring the real URL before hls.js sees the
  * answer. Segments of a stream wrapped in PNG images (Polaris) are unwrapped on arrival, before
  * the demuxer sees them. A ranged request answered with the whole file (`200` instead of `206`)
- * is an error: hls.js would take the whole file for the range.
+ * is an error: hls.js would take the whole file for the range. A URL the proxy would refuse is a
+ * load error too, without asking it.
  * @module
  */
 
@@ -17,14 +18,15 @@ import {
 	type LoaderContext,
 	type LoaderStats
 } from 'hls.js';
+import type { Result } from '#lib/result.ts';
 
 /** A loader class, as hls.js's `loader` option takes it. */
 export type LoaderClass = new (config: HlsConfig) => Loader<LoaderContext>;
 
 /** How the loader reaches the files. */
 export interface ProxyLoaderOptions {
-	/** The URL that fetches a stream host's file through the stream proxy. */
-	readonly proxyUrl: (url: string) => string;
+	/** The URL that fetches a stream host's file through the stream proxy, if it accepts it. */
+	readonly proxyUrl: (url: string) => Result<string, unknown>;
 	/** Unwraps a segment's bytes; `undefined` when they are unusable. */
 	readonly unwrapSegment: ((data: ArrayBuffer) => ArrayBuffer | undefined) | undefined;
 }
@@ -35,6 +37,9 @@ const UNUSABLE_RESPONSE_CODE = 0;
 /** The status of a whole file, which a ranged request must never get. */
 const FULL_RESPONSE_STATUS = 200;
 
+/** The status the proxy answers a URL it refuses with. */
+const REFUSED_URL_STATUS = 400;
+
 /**
  * A loader class that loads through `Base` (hls.js's `FetchLoader`), sending every request to the
  * stream proxy.
@@ -44,6 +49,8 @@ export function proxyLoaderClass(Base: LoaderClass, options: ProxyLoaderOptions)
 		readonly #inner: Loader<LoaderContext>;
 		/** Puts the real URL back into the context of the request in flight. */
 		#restore: (() => void) | undefined;
+		/** The refusal of a URL, waiting to be reported; aborting cancels it. */
+		#refusal: { cancelled: boolean } | undefined;
 
 		constructor(config: HlsConfig) {
 			this.#inner = new Base(config);
@@ -71,11 +78,16 @@ export function proxyLoaderClass(Base: LoaderClass, options: ProxyLoaderOptions)
 			callbacks: LoaderCallbacks<LoaderContext>
 		): void {
 			const url = context.url;
+			const proxied = options.proxyUrl(url);
+			if (!proxied.ok) {
+				this.#refuse(context, callbacks);
+				return;
+			}
 			const restore = (): void => {
 				context.url = url;
 			};
 			this.#restore = restore;
-			context.url = options.proxyUrl(url);
+			context.url = proxied.value;
 			const isSegment = context.type === LoaderContextType.MEDIA_FRAGMENT;
 			// hls.js asks for a range only when `rangeEnd` is set (and non-zero).
 			const ranged = context.rangeEnd !== undefined && context.rangeEnd > 0;
@@ -116,13 +128,35 @@ export function proxyLoaderClass(Base: LoaderClass, options: ProxyLoaderOptions)
 		}
 
 		abort(): void {
+			this.#cancelRefusal();
 			this.#inner.abort();
 			this.#restore?.();
 		}
 
 		destroy(): void {
+			this.#cancelRefusal();
 			this.#inner.destroy();
 			this.#restore?.();
+		}
+
+		/**
+		 * Reports a URL the proxy would refuse as a load error, after `load` returns, as a request
+		 * that failed would.
+		 */
+		#refuse(context: LoaderContext, callbacks: LoaderCallbacks<LoaderContext>): void {
+			const refusal = { cancelled: false };
+			this.#refusal = refusal;
+			this.#restore = undefined;
+			queueMicrotask(() => {
+				if (refusal.cancelled) return;
+				const error = { code: REFUSED_URL_STATUS, text: 'stream URL refused' };
+				callbacks.onError(error, context, null, this.#inner.stats);
+			});
+		}
+
+		#cancelRefusal(): void {
+			if (this.#refusal !== undefined) this.#refusal.cancelled = true;
+			this.#refusal = undefined;
 		}
 	};
 }

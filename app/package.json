@@ -22,6 +22,7 @@
 		"@playwright/test": "1.65.1",
 		"@stargazing/bridge": "workspace:*",
 		"@stargazing/room-protocol": "workspace:*",
+		"@stargazing/stream-proxy": "workspace:*",
 		"@stargazing/telescope": "workspace:*",
 		"@sveltejs/adapter-static": "4.0.1",
 		"@sveltejs/kit": "3.4.1",

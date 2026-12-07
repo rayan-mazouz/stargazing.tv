@@ -261,6 +261,9 @@ importers:
       '@stargazing/room-protocol':
         specifier: workspace:*
         version: link:../packages/room-protocol
+      '@stargazing/stream-proxy':
+        specifier: workspace:*
+        version: link:../packages/stream-proxy
       '@stargazing/telescope':
         specifier: workspace:*
         version: link:../packages/telescope

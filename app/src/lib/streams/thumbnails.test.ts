@@ -21,3 +21,10 @@ it('finds the thumbnail of a moment, its image through the stream proxy', () => 
 	});
 	expect(thumbnails.at(seconds(25))).toBeUndefined();
 });
+
+it('shows no thumbnail whose image the proxy would refuse', () => {
+	const thumbnails = new SeekThumbnails([
+		{ start: 0, end: 10, imageUrl: 'https://10.0.0.1/sprite-0.jpg', rectangle: undefined }
+	]);
+	expect(thumbnails.at(seconds(5))).toBeUndefined();
+});
