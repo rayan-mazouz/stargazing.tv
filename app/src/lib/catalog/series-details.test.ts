@@ -1,0 +1,161 @@
+/**
+ * Tests of a series' page, on the recorded Cyberpunk: Edgerunners (an anime whose second season
+ * aired in October 2026), and on hand-written variants for the edge cases: specials, unaired and
+ * undated seasons, an unaired series.
+ * @module
+ */
+
+import * as v from 'valibot';
+import { describe, expect, it } from 'vitest';
+import { recordedFixture } from './fixtures/recorded-fixtures.ts';
+import { date, region } from './fixtures/values.ts';
+import { seriesDetails, seriesDetailsSchema } from './series-details.ts';
+
+const fixture = recordedFixture('series-cyberpunk-edgerunners');
+const today = fixture.recordedOn;
+const response = v.parse(seriesDetailsSchema, fixture.body);
+
+function variant(change: Record<string, unknown>): v.InferOutput<typeof seriesDetailsSchema> {
+	const body = typeof fixture.body === 'object' && fixture.body !== null ? fixture.body : {};
+	return v.parse(seriesDetailsSchema, { ...body, ...change });
+}
+
+function season(
+	number: number,
+	airDate: string | null,
+	episodeCount: number
+): Record<string, unknown> {
+	return {
+		air_date: airDate,
+		episode_count: episodeCount,
+		name: number === 0 ? 'Specials' : `Season ${String(number)}`,
+		overview: '',
+		poster_path: null,
+		season_number: number
+	};
+}
+
+describe('seriesDetails', () => {
+	it('maps the recorded series', () => {
+		const result = seriesDetails(response, region('US'), today);
+		if (!result.ok) throw new Error('expected the series');
+		const series = result.value;
+		expect(series).toMatchObject({
+			kind: 'tv',
+			id: 105248,
+			name: 'Cyberpunk: Edgerunners',
+			originalName: undefined,
+			tagline: 'New legends. Same Night City.',
+			logoPath: '/sNhrCQwDbvu6hGm8yKNQAh3njKf.png',
+			firstAirDate: '2022-09-13',
+			lastAirDate: '2026-10-20',
+			status: 'returning',
+			episodeRuntimeMinutes: 31,
+			contentRating: 'TV-MA',
+			rating: { average: 8.5, voteCount: 2186 },
+			creators: [
+				{ id: 3581622, name: 'Rafał Jaki', profilePath: '/tHZVhOPzQzzX0v5UuxI1X1qhNMa.jpg' },
+				{ id: 3581626, name: 'Bartosz Sztybor', profilePath: '/dHgWQMl7DTe26VRXWO5FgZM4bP6.jpg' }
+			],
+			specials: undefined,
+			imdbLink: { site: 'imdb', url: 'https://www.imdb.com/title/tt12590266/' },
+			trailer: { youTubeId: 'JtqIas3bYhg', name: 'Official NSFW Trailer [Subtitled]' },
+			isAnime: true
+		});
+		expect(
+			series.seasons.map((entry) => [entry.seasonNumber, entry.airDate, entry.episodeCount])
+		).toEqual([
+			[1, '2022-09-13', 10],
+			[2, '2026-10-20', 10]
+		]);
+		expect(series.cast).toHaveLength(50);
+		expect(series.cast[0]).toEqual({
+			id: 1243881,
+			name: 'KENN',
+			profilePath: '/y7Gtn1PchXJ1MxmUxU9jtt138EO.jpg',
+			characters: ['David Martinez (voice)'],
+			episodeCount: 10
+		});
+		expect(series.recommendations).toHaveLength(20);
+	});
+
+	it("uses the region's content rating", () => {
+		const result = seriesDetails(response, region('DE'), today);
+		expect(result.ok && result.value.contentRating).toBe('16');
+	});
+
+	it('hides the season and the latest episode that have not aired yet', () => {
+		const result = seriesDetails(response, region('US'), date('2026-10-19'));
+		if (!result.ok) throw new Error('expected the series');
+		expect(result.value.seasons.map((entry) => entry.seasonNumber)).toEqual([1]);
+		expect(result.value.lastAirDate).toBeUndefined();
+		expect(result.value.episodeRuntimeMinutes).toBeUndefined();
+	});
+
+	it('returns aired specials apart, and hides undated and unaired seasons', () => {
+		const result = seriesDetails(
+			variant({
+				seasons: [
+					season(0, '2023-01-01', 3),
+					season(1, '2022-09-13', 10),
+					season(2, '2026-12-25', 8),
+					season(3, null, 8)
+				],
+				last_episode_to_air: null
+			}),
+			region('US'),
+			today
+		);
+		if (!result.ok) throw new Error('expected the series');
+		expect(result.value.seasons.map((entry) => entry.seasonNumber)).toEqual([1]);
+		expect(result.value.specials).toMatchObject({
+			seasonNumber: 0,
+			name: 'Specials',
+			episodeCount: 3
+		});
+	});
+
+	it('hides specials none of which has aired', () => {
+		const result = seriesDetails(
+			variant({ seasons: [season(0, '2027-01-01', 1), season(1, '2022-09-13', 10)] }),
+			region('US'),
+			today
+		);
+		expect(result.ok && result.value.specials).toBeUndefined();
+	});
+
+	it("counts the current season's episodes up to the latest aired one", () => {
+		const result = seriesDetails(
+			variant({
+				seasons: [season(1, '2026-11-20', 12)],
+				last_episode_to_air: {
+					season_number: 1,
+					episode_number: 3,
+					air_date: '2026-12-04',
+					runtime: 24
+				}
+			}),
+			region('US'),
+			today
+		);
+		expect(result.ok && result.value.seasons[0]?.episodeCount).toBe(3);
+	});
+
+	it("shows only TMDB's statuses it knows", () => {
+		const planned = seriesDetails(variant({ status: 'Planned' }), region('US'), today);
+		const odd = seriesDetails(variant({ status: 'constructor' }), region('US'), today);
+		expect(planned.ok && planned.value.status).toBeUndefined();
+		expect(odd.ok && odd.value.status).toBeUndefined();
+	});
+
+	it.each([
+		['whose first episode has not aired', { first_air_date: '2026-12-08' }],
+		['without a first air date', { first_air_date: null }],
+		['for adults', { adult: true }]
+	])('is notFound for a series %s', (_case, change) => {
+		expect(seriesDetails(variant(change), region('US'), today)).toEqual({
+			ok: false,
+			error: { kind: 'notFound' }
+		});
+	});
+});

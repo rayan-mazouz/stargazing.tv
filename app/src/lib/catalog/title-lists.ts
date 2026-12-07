@@ -1,0 +1,93 @@
+/**
+ * The lists of titles the home and browse pages show, as requests to TMDB.
+ *
+ * - **Trending movies and series** come from TMDB's weekly trending lists. Those take no filters,
+ *   so the rules (aired, not adult) are applied to each page, and the cursor loads the next page
+ *   when they empty one: trending titles are mostly out already, so this rarely happens.
+ * - **Everything else** (trending anime, rows by genre, browse with filters and sorts) comes from
+ *   TMDB's discover, which filters on the server: release date up to today (so the client's rule
+ *   seldom drops anything), genre, year, minimum rating and, for anime, the Animation genre with
+ *   the "anime" keyword, which trending can't filter on.
+ * @module
+ */
+
+import { ANIMATION_GENRE_ID, ANIME_KEYWORD_ID } from './anime.ts';
+import type { CalendarDate } from './calendar-date.ts';
+import type { GenreId, TitleKind } from './ids.ts';
+import type { TmdbRequest } from './tmdb-request.ts';
+
+/** How a discover list is sorted, best first. */
+export type DiscoverSort = 'popularity' | 'rating' | 'releaseDate';
+
+/** A list of titles filtered and sorted by TMDB's discover. */
+export interface DiscoverQuery {
+	readonly kind: TitleKind;
+	/** Only anime (see `anime.ts`). */
+	readonly anime?: boolean | undefined;
+	/** Only titles of this genre. */
+	readonly genre?: GenreId | undefined;
+	/** Only titles released (movies) or first aired (series) this year. */
+	readonly year?: number | undefined;
+	/** Only titles rated this or higher, from 0 to 10. */
+	readonly minimumRating?: number | undefined;
+	readonly sort: DiscoverSort;
+}
+
+/**
+ * The votes a title needs to be ranked by its rating, or kept by a minimum rating: without it, a
+ * title rated 10 by two people would top every list.
+ */
+export const MINIMUM_VOTES_FOR_RATING = 100;
+
+/** The request for page `page` of the week's trending titles of `kind`. */
+export function trendingRequest(kind: TitleKind, page: number): TmdbRequest {
+	return { path: `/trending/${kind}/week`, parameters: { page: String(page) } };
+}
+
+const SORT_PARAMETERS: Readonly<Record<TitleKind, Readonly<Record<DiscoverSort, string>>>> = {
+	movie: {
+		popularity: 'popularity.desc',
+		rating: 'vote_average.desc',
+		releaseDate: 'primary_release_date.desc'
+	},
+	tv: {
+		popularity: 'popularity.desc',
+		rating: 'vote_average.desc',
+		releaseDate: 'first_air_date.desc'
+	}
+};
+
+/** The request for page `page` of the discover list `query`, of titles out by `today`. */
+export function discoverRequest(
+	query: DiscoverQuery,
+	today: CalendarDate,
+	page: number
+): TmdbRequest {
+	const parameters: Record<string, string> = {
+		include_adult: 'false',
+		sort_by: SORT_PARAMETERS[query.kind][query.sort],
+		page: String(page)
+	};
+	if (query.kind === 'movie') {
+		parameters['include_video'] = 'false';
+		parameters['primary_release_date.lte'] = today;
+		if (query.year !== undefined) parameters['primary_release_year'] = String(query.year);
+	} else {
+		parameters['include_null_first_air_dates'] = 'false';
+		parameters['first_air_date.lte'] = today;
+		if (query.year !== undefined) parameters['first_air_date_year'] = String(query.year);
+	}
+	const genres = new Set<GenreId>();
+	if (query.anime === true) genres.add(ANIMATION_GENRE_ID);
+	if (query.genre !== undefined) genres.add(query.genre);
+	// A comma joins the genres with AND: an anime of the chosen genre.
+	if (genres.size > 0) parameters['with_genres'] = [...genres].join(',');
+	if (query.anime === true) parameters['with_keywords'] = String(ANIME_KEYWORD_ID);
+	if (query.minimumRating !== undefined) {
+		parameters['vote_average.gte'] = String(query.minimumRating);
+	}
+	if (query.sort === 'rating' || query.minimumRating !== undefined) {
+		parameters['vote_count.gte'] = String(MINIMUM_VOTES_FOR_RATING);
+	}
+	return { path: `/discover/${query.kind}`, parameters };
+}

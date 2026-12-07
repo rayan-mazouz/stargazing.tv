@@ -6,6 +6,7 @@ in the same commit as the code it describes.
 | Page                                               | Area                                                                  |
 | -------------------------------------------------- | --------------------------------------------------------------------- |
 | [Configuration and environments](configuration.md) | The public configuration, the environments, build-time validation     |
+| [The catalog: TMDB](catalog.md)                    | The TMDB client: requests, cache, schemas, the rules, lists           |
 | [Security](security.md)                            | The content security policies, response headers, conventions enforced |
 | [The app shell](shell.md)                          | The frame, error pages, themes, text and artwork                      |
 | [Performance](performance.md)                      | The budgets, how they are measured, the browser target                |
@@ -16,5 +17,5 @@ in the same commit as the code it describes.
 
 The overall picture (the app in its desktop and Android shells, TMDB, telescope and the stream
 proxy, the player, the website and the backend Worker) is in `AGENTS.md`, Architecture.
-Pages for the catalog, streams, the player, the library, backups,
-input, distribution, the backend and watch together come with the milestones that build them.
+Pages for streams, the player, the library, backups, input,
+distribution, the backend and watch together come with the milestones that build them.

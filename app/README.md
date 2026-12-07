@@ -11,7 +11,9 @@ network (the website at `stargazing.tv` is a separate project, `website/`).
 | ------------------------- | ------------------------------------------------------------------------------------ |
 | `src/routes/`             | SvelteKit routes, thin: they compose the modules below                               |
 | `src/lib/configuration/`  | The public configuration's validation, and the content security policy built from it |
-| `src/lib/catalog/`        | TMDB's origins, used by the policy (and, from M3, the catalog client)                |
+| `src/lib/catalog/`        | The TMDB client and its rules ([docs](../docs/architecture/catalog.md))              |
+| `src/lib/result.ts`       | The `Result` type every module with expected failures returns                        |
+| `src/lib/clock.ts`        | The one source of the current time, injected so tests can fix it                     |
 | `src/lib/shell/`          | The app's frame (header, navigation, skip link), the error page, the root stylesheet |
 | `src/lib/platform/`       | The app's side of the shells: Android's Back button, invite links in both shells     |
 | `src/lib/i18n/messages/`  | Paraglide's compiled messages (generated at build time, not committed)               |
@@ -20,7 +22,7 @@ network (the website at `stargazing.tv` is a separate project, `website/`).
 | `messages/en.json`        | The message catalog: every string of the interface                                   |
 | `project.inlang/`         | Paraglide's project settings (its plugin is loaded from `node_modules`, never a CDN) |
 | `static/`                 | Files served as they are: the pre-paint theme script                                 |
-| `scripts/`                | The artwork generators, the messages' compiler and the budget checks                 |
+| `scripts/`                | The artwork generators, the messages' compiler, the budget checks, the TMDB recorder |
 | `android/`                | The Android app's native project (see `docs/architecture/android.md`)                |
 | `capacitor.config.ts`     | Capacitor's configuration of the Android app                                         |
 | `tests/`                  | The end-to-end suite (Playwright)                                                    |
@@ -54,3 +56,10 @@ desktop app's icons (`scripts/desktop-icons.ts`). The output is committed.
 `just android` builds the app, copies it into `android/` (`cap sync`) and installs a debug APK on
 the connected device or emulator. The native project, the stream proxy and the Back button are
 described in `docs/architecture/android.md`.
+
+## TMDB fixtures
+
+The catalog's tests read real TMDB responses recorded in `src/lib/catalog/fixtures/recorded/`
+and never call TMDB. `scripts/record-tmdb-fixtures.ts` (`just record-fixtures`) records them
+again from the live API with the key in `.env`; the output is committed, and the tests' expected
+values are updated by hand with it. See [the catalog](../docs/architecture/catalog.md).

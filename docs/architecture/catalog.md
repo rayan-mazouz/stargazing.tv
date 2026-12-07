@@ -1,0 +1,219 @@
+# The catalog: TMDB
+
+`app/src/lib/catalog/` is the one module that talks to TMDB. Nothing else builds a TMDB URL or
+reads a TMDB response. It turns TMDB's responses into our own immutable domain types, applies the
+rules of what may be shown (nothing unaired, specials apart, anime), and returns every result as
+a value. The rules themselves are in `AGENTS.md`, Data; this page explains how the module works
+and the choices made.
+
+## Using it
+
+The app creates one `CatalogClient` and shares it:
+
+```ts
+const catalog = new CatalogClient({
+	apiKey: PUBLIC_TMDB_API_KEY, // from $app/env/public
+	region: regionFromLocales(navigator.languages),
+	timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+	clock: systemClock
+});
+const result = await catalog.movie(id, { fetch, signal });
+if (!result.ok) return showError(result.error); // a CatalogError
+show(result.value); // a MovieDetails
+```
+
+| Method                                    | Returns                   | TMDB request                                    |
+| ----------------------------------------- | ------------------------- | ----------------------------------------------- |
+| `genres(kind, context)`                   | `readonly Genre[]`        | `/genre/{movie,tv}/list`                        |
+| `trending(kind, context)`                 | `Page<TitleSummary>`      | `/trending/{movie,tv}/week`                     |
+| `discover(query, context)`                | `Page<TitleSummary>`      | `/discover/{movie,tv}` with the query's filters |
+| `search(query, context)`                  | `Page<SearchResult>`      | `/search/multi` (none for a blank query)        |
+| `movie(id, context)`                      | `MovieDetails`            | `/movie/{id}` with everything appended          |
+| `series(id, context)`                     | `SeriesDetails`           | `/tv/{id}` with everything appended             |
+| `season(seriesId, seasonNumber, context)` | `Season`                  | `/tv/{id}/season/{number}`                      |
+| `person(id, context)`                     | `PersonDetails`           | `/person/{id}` with credits and external ids    |
+| `page.next.load(context)`                 | the next `Page` of a list | the next TMDB page of the same list             |
+
+`context` is `{ fetch, signal }`: SvelteKit's `fetch` and the navigation's `AbortSignal` in a
+`load` function, the global `fetch` and the state class's own signal elsewhere. Every method
+returns a `CatalogResult<T>`, `{ ok: true, value } | { ok: false, error }` (the shared `Result`
+of `app/src/lib/result.ts`). When the caller's signal aborts, the method **rejects** with the
+signal's reason (an `AbortError`), as `fetch` does: an aborted call has no result to show, and
+SvelteKit already discards the outcome of a superseded navigation's `load`.
+
+Images are never URLs in the domain types, only validated paths: `imageUrl(path, kind, size)`
+and `imageSourceSet(path, kind)` build the URL and the `srcset` on `https://image.tmdb.org`,
+with TMDB's fixed sizes per kind (`IMAGE_SIZES`).
+
+## Errors
+
+`CatalogError` is a union on `kind`:
+
+| Kind              | When                                                                     | Retry offered |
+| ----------------- | ------------------------------------------------------------------------ | ------------- |
+| `network`         | No response: offline, DNS, TLS, connection reset, CORS                   | yes           |
+| `timeout`         | No complete response within 10 s                                         | yes           |
+| `notFound`        | TMDB has no such resource (`404`), or the rules hide it (unaired, adult) | no            |
+| `invalidResponse` | A body that isn't JSON, or that the response's schema refuses            | no            |
+| `rateLimited`     | `429`, after the retry, or with a `Retry-After` longer than 5 s          | yes           |
+| `upstream`        | Any other error status (with the status)                                 | for `5xx`     |
+
+`canRetry(error)` says whether the interface offers a retry action.
+
+## The request layer
+
+```
+CatalogClient.movie(id)
+  └─ TmdbEndpoint.get(request)          one endpoint per kind of response, typed by its schema
+       ├─ ResponseCache                 fresh entry? return it
+       ├─ SharedRequests                same request in flight? join it
+       └─ load
+            ├─ fetchAttempt             fetch + JSON, 10 s limit, no credentials, no referrer
+            ├─ retryDelay               network, 502, 503, 429? wait, then one more attempt
+            ├─ v.safeParse(schema)      invalid? invalidResponse (not cached)
+            └─ cache the validated response
+  └─ movieDetails(response, region, today)   the rules, on every call
+```
+
+- **URLs** (`tmdb-request.ts`): a request is a path and parameters, built only by the catalog
+  from branded ids and fixed values. The URL adds `api_key` (a query parameter, so no CORS
+  preflight) and `language=en-US`, which no request can override. The cache key is the path and
+  the parameters sorted by name, without the key.
+- **Time limit**: 10 s per attempt (`REQUEST_TIMEOUT_MS`), response and body included.
+- **Retry** (`retry-policy.ts`): once, for a network failure, `502`, `503` and `429`, after 1 s,
+  or after the `Retry-After` header's wait (seconds, or an IMF-fixdate HTTP date). A wait longer
+  than 5 s (`MAXIMUM_RETRY_DELAY_MS`) isn't worth leaving the user on a spinner: the request
+  fails as `rateLimited` and the interface offers a retry. A timeout isn't retried: the
+  connection that just took 10 s would likely take as long again.
+- **Deduplication** (`shared-requests.ts`): two callers asking for the same request share one
+  fetch. Each keeps its own signal: an aborting caller is rejected at once, and the shared fetch
+  is aborted only when every caller has left.
+- **Cache** (`response-cache.ts`): bounded by an entry count, the oldest entry written evicted
+  first, each entry expiring after its time to live. It holds the **validated** responses, which
+  the schemas have already trimmed to the fields the app shows (credits capped, crew reduced to
+  the key jobs), not the raw JSON, so it stays small. Failures are never cached.
+
+### Time to live, by kind
+
+| Endpoint                   | Time to live | Entries | Why                                                                   |
+| -------------------------- | ------------ | ------- | --------------------------------------------------------------------- |
+| Genre lists                | 24 h         | 2       | They change about once a year                                         |
+| Lists (trending, discover) | 15 min       | 100     | Going back and forth reuses them; a session still sees the lists move |
+| Search                     | 10 min       | 50      | Editing a query back to an earlier one                                |
+| Movies and series          | 1 h          | 30 each | They seldom change; the rules run on every call with the current date |
+| Seasons                    | 1 h          | 30      | As above                                                              |
+| People                     | 1 h          | 30      | As above                                                              |
+
+Because the rules run on every call, not when a response is cached, a response cached before
+midnight is judged by the new day's date.
+
+## Validation
+
+Every response is `unknown` until a Valibot schema validates it. TMDB marks missing values in
+several ways (no key, `null`, `""`, an empty date), so `tmdb-fields.ts` defines how fields read:
+
+- **Required fields** (ids, names, a list page's numbers) fail the whole response, as
+  `invalidResponse`.
+- **Optional fields** (text, images, dates, counts) read a missing, `null`, empty or invalid
+  value as absent. One odd field hides one section of a page, never the page.
+- **Lists** (results, cast, seasons, episodes, videos) drop an item that fails its schema
+  instead of failing the response.
+
+Ids are branded (`TmdbId`, `SeasonNumber`, `EpisodeNumber`, `GenreId`), and so are dates
+(`CalendarDate`, `YYYY-MM-DD`), image paths (`ImagePath`, one path segment with an image
+extension), region codes and YouTube ids: a value of these types exists only once its schema
+accepted it.
+
+## The rules
+
+### Nothing unaired
+
+"Today" is the calendar date in the user's time zone, from the injected `Clock`
+(`app/src/lib/clock.ts`), so tests fix it. `aired.ts` holds the rule; every list and page goes
+through it.
+
+- **Lists** (trending, discover, search, recommendations, filmographies): a list item carries
+  neither a status nor regional dates, so a movie is judged by TMDB's own release date (its
+  earliest anywhere) and a series by its first air date. Items without a date are dropped, and
+  so are adult titles.
+- **A movie's page**: TMDB's status must be `Released`, and its release date for the user must
+  be today or earlier. That date is the earliest public release in the user's region (every
+  release type but a premiere: limited and wide theatrical, digital, physical, TV), or TMDB's
+  own date when the region has none. A movie that fails is `notFound`, like a missing one, so a
+  direct link to it shows the not-found page. A list may therefore show a movie out elsewhere
+  whose page says not found in the user's region; this is rare and errs on the side of the rule.
+- **A series' page**: its first episode has aired. **A season**: its first episode (TMDB's
+  `air_date` of the season) has aired; the season of the latest aired episode counts its
+  episodes only up to that one, since TMDB counts announced episodes too. **Episodes**: only
+  those whose air date has come; a season none of whose episodes has aired is `notFound`.
+
+The user's region comes from their languages (`regionFromLocales(navigator.languages)`: `fr-CA`
+is Canada, a bare `de` its likely region, Germany), with the United States as the default,
+matching `language=en-US`.
+
+### Specials
+
+TMDB's season 0 is returned apart, as `SeriesDetails.specials` (when one of its episodes has
+aired), never among `seasons`. The page shows it after the numbered seasons when the "Show
+specials" setting is on.
+
+### Anime
+
+A title is an anime when it has TMDB's Animation genre (16) and its "anime" keyword (210024).
+Title pages read both from the response (`isAnime`); the Anime lists ask discover for both
+(`with_genres=16`, `with_keywords=210024`). Movies and series are separate lists: the Anime page
+can show a row of each.
+
+### Trailer
+
+From the title's videos: on YouTube, of type `Trailer`, in English, official ones first, then
+TMDB's order. The YouTube id must match `^[A-Za-z0-9_-]{11}$`.
+
+### Other choices
+
+- **Content rating**: a movie's from its releases in the user's region (the theatrical release's
+  first), a series' from its ratings there; the United States' when the region has none.
+- **Logo**: the first English logo (TMDB sorts them by votes), else the first without text.
+- **Cast and crew**: the cast in billing order, at most 50. The crew keeps the key jobs only
+  (directing, series composition, writing, music, photography, editing, producing), each person
+  once with all their key jobs, sorted by their highest job, then by episodes worked on, at most 30. A movie's directors and a series' creators come apart.
+- **External links**: IMDb for titles and people, and a person's Instagram, X, Facebook and
+  TikTok. TMDB gives ids, not URLs: each id is checked against its site's pattern and the URL
+  is built on the site's fixed `https:` origin. YouTube channel ids aren't linked: TMDB's field
+  mixes forms that don't map to one URL.
+- **Recommendations**: the first page TMDB appends to a title, through the rules.
+
+## Lists and cursors
+
+`list-cursor.ts` hides TMDB's page numbers. A list's first call returns a `Page`: its items and a
+`next` cursor (`ListCursor`), opaque, whose `load(context)` returns the next `Page`. The rules
+can empty a TMDB page; the cursor then loads the next TMDB page in its place, at most three more
+(`MAXIMUM_EXTRA_PAGE_LOADS`), and returns an empty page with a cursor if they are all empty, so
+one call stays bounded while the list can still continue. An item a later page repeats (TMDB's
+rankings move between requests) is dropped, so every item's key is unique in a list, as keyed
+`{#each}` blocks require. Lists end at TMDB's page 500, its last.
+
+Trending movies and series come from TMDB's weekly trending lists, which take no filters: the
+rules apply to each page, and drop a few announced titles. Everything else (the Anime lists,
+rows by genre, browse with its filters and sorts) comes from discover, which filters on TMDB's
+side: release or first air date up to today, genre, year, minimum rating, anime. Sorting by
+rating, or a minimum rating, also requires 100 votes (`MINIMUM_VOTES_FOR_RATING`), so a title
+two people rated 10 doesn't top the list. A discover list keeps the date it started on for all
+its pages.
+
+## Tests and fixtures
+
+Tests never call TMDB. `app/scripts/record-tmdb-fixtures.ts` (`just record-fixtures`, a private
+recipe) records one real response per kind of request, built with the client's own request
+functions, into `app/src/lib/catalog/fixtures/recorded/`, each with its request and the day it
+was recorded, which the tests use as "today". The recorded titles cover the main cases: an anime
+movie released in many countries (Spirited Away), an anime series with a recent second season
+(Cyberpunk: Edgerunners) and its first season, a director with credits in front of and behind
+the camera, unaired and undated titles (Denis Villeneuve), trending lists with unreleased titles,
+a search mixing movies, series and people. Edge cases (missing dates, unaired episodes,
+specials, missing images, adult titles, malformed ids and links) are hand-written in the tests.
+
+`fixtures/fake-fetch.ts` serves the fixtures by request and records every URL; timing (the time
+limit, the retry's wait, cache expiry) runs on Vitest's fake timers. Expected values are read
+from the fixtures by hand, never computed by the code under test. Re-recording changes the
+fixtures, and the expected values with them.
