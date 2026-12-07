@@ -30,10 +30,10 @@ Paraglide's compiled messages (`scripts/generate-messages.ts` in each, with the 
 and the restrictions listed in [Security](security.md)), the convention checks below and
 `pnpm audit`, then Android lint. `just check` runs `svelte-check` over the app and the website
 (which also covers their TypeScript) and `tsc` over the packages and the scripts. `just test`
-runs the Vitest projects of the app and the website, `unit` (`*.test.ts`, in Node) and
-`component` (`*.svelte.test.ts`, in Chromium through Playwright), then the root
-`vitest.config.ts` (the packages' tests, telescope's offline from recorded fixtures, and the
-scripts'), then the Android app's JVM unit tests. `just full` adds the production builds of both,
+runs the unit tests (Vitest, in Node) of the app and the website (`src/**/*.test.ts`), then the
+root `vitest.config.ts` (the packages' tests, telescope's offline from recorded fixtures, and the
+scripts'), then the Android app's JVM unit tests. There are no component tests: the end-to-end
+suites check the interface. `just full` adds the production builds of both,
 their end-to-end suites, the budgets ([Performance](performance.md)) and the Android release APK.
 The Android steps need the Android SDK and JDK 21; without an SDK they are skipped with a
 message, except in CI, where that is an error ([The Android app](android.md)).
@@ -68,16 +68,21 @@ with axe in the light and the dark theme.
 
 `.github/workflows/ci.yml`, on every pull request and every push to `main`:
 
-1. **`just full`**, then a check that formatting was committed (`git diff --exit-code`).
-2. **Deploy**, after a push to `main` passes: `just deploy` (the website) with the `CLOUDFLARE_API_TOKEN`
-   secret and the `CLOUDFLARE_ACCOUNT_ID` variable, in the `production` environment, one deploy
-   at a time.
+1. **`just lint`**, a check that formatting was committed (`git diff --exit-code`), **`just
+check`** and **`just test`**, with JDK 21 for the Android steps (the runner has the Android
+   SDK).
+2. **Deploy**, after a push to `main` passes: `just deploy` (the website) with the
+   `CLOUDFLARE_API_TOKEN` secret and the `CLOUDFLARE_ACCOUNT_ID` variable, in the `production`
+   environment, one deploy at a time.
+
+`just full` (the end-to-end suites, the budgets, the packages) joins CI in M11; until then it
+runs locally, and in Daily maintenance.
 
 On `main`, CI also runs when Daily maintenance dispatches it after pushing there (pushes made with
 a workflow's token start no workflow); a dispatched run deploys like a push. Every action is
-pinned to a commit SHA, and checkouts don't keep the job's token. The shared setup (pnpm, Node, `just`, the
-dependencies and Playwright's Chromium, cached by version) is the composite action
-`.github/actions/setup`.
+pinned to a commit SHA, and checkouts don't keep the job's token. The shared setup (pnpm, Node,
+`just`, the dependencies, and when asked Playwright's Chromium and JDK 21) is the composite
+action `.github/actions/setup`.
 
 ## Daily maintenance
 

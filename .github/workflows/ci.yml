@@ -1,7 +1,8 @@
-# Runs `just full` on every pull request and every push to main, and deploys the website to
-# production after a push to main passes. Nothing reaches main or production without it. Daily
-# maintenance dispatches it on main after pushing there, since pushes made with a workflow's token
-# start no workflow.
+# Runs `just lint`, `just check` and `just test` on every pull request and every push to main,
+# and deploys the website to production after a push to main passes. Nothing reaches main or
+# production without them. Daily maintenance dispatches it on main after pushing there, since
+# pushes made with a workflow's token start no workflow. The end-to-end suites, the budgets and
+# the packages join CI in milestone M11.
 name: CI
 
 on:
@@ -18,8 +19,8 @@ permissions:
   contents: read
 
 jobs:
-  full:
-    name: just full
+  checks:
+    name: Lint, check and test
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -28,32 +29,20 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          browsers: 'true'
           android: 'true'
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: gradle
-          cache-dependency-path: |
-            app/android/**/*.gradle
-            app/android/gradle/wrapper/gradle-wrapper.properties
-      - run: just full
+      - run: just lint
         env:
           CI: 'true'
       - name: Formatting was committed
         run: git diff --exit-code
-      - name: Keep the Android APK
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: android-apk-unsigned
-          path: app/android/app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          retention-days: 14
+      - run: just check
+      - run: just test
+        env:
+          CI: 'true'
 
   deploy:
     name: Deploy to production
-    needs: full
+    needs: checks
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
