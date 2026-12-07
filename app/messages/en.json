@@ -120,6 +120,7 @@
 	"storage_unavailable": "This device has no storage for the app. Your settings last until you close it.",
 	"storage_full": "The device's storage is full. Free some space; the next change will be saved again.",
 	"storage_failing": "The device's storage refused the last change. The next change will try again.",
+	"storage_unread": "Your saved settings couldn't be read just now. Try again, or reset them; until then, changes last until you close the app.",
 	"storage_unreadable": "Your saved settings couldn't be read. Reset them to save your settings again.",
 	"storage_other_version": "Your saved settings are from another version of the app (format {found}; this version reads format {expected}). Reset them to save your settings again.",
 	"storage_reset": "Reset settings",

@@ -2,13 +2,16 @@
  * The settings as the interface sees them: a state class read from the library database when the
  * app starts, saving every change. Storage failures never stop the app: the settings then live in
  * memory, and {@link SettingsState.storage} tells the shell which notice to show (AGENTS.md,
- * Library). Settings stored by another version of the app aren't overwritten until the user
- * resets them, so a backup can still be restored over them.
+ * Library). Stored settings that couldn't be read are never overwritten: nothing is written until
+ * they are read again ({@link SettingsState.readAgain}) or the user resets them, so a passing
+ * storage failure, or settings stored by another version of the app, never lose the user's
+ * settings.
  * @module
  */
 
 import { createContext } from 'svelte';
 import type { ContentFilters } from '#lib/catalog/content-rules.ts';
+import type { Result } from '#lib/result.ts';
 import { LibraryDatabase, type SettingsRecordKey, type StorageError } from './library-database.ts';
 import {
 	DEFAULT_DEVICE_SETTINGS,
@@ -32,8 +35,16 @@ export type SettingsStorage =
 	| { readonly kind: 'unavailable' }
 	/** The last write failed; the next change tries again. */
 	| { readonly kind: 'failing'; readonly error: StorageError }
-	/** The stored settings can't be read; nothing is saved until the user resets them. */
+	/** Storage failed reading the settings; nothing is saved until they are read again or reset. */
+	| { readonly kind: 'unread' }
+	/** The stored settings are invalid; nothing is saved until the user resets them. */
 	| { readonly kind: 'unreadable'; readonly error: StoredDataError };
+
+/** The storage the settings are kept in: the library database, or a fake one in tests. */
+export interface SettingsStore {
+	readSettings(key: SettingsRecordKey): Promise<Result<unknown, StorageError>>;
+	writeSettings(key: SettingsRecordKey, record: unknown): Promise<Result<undefined, StorageError>>;
+}
 
 /** What reading one stored record gave. */
 type Loaded<Value> =
@@ -42,7 +53,7 @@ type Loaded<Value> =
 	| { readonly kind: 'unreadable'; readonly error: StoredDataError };
 
 async function load<Value>(
-	database: LibraryDatabase,
+	database: SettingsStore,
 	key: SettingsRecordKey,
 	format: RecordFormat<Value>,
 	defaults: Value
@@ -56,6 +67,20 @@ async function load<Value>(
 		: { kind: 'unreadable', error: record.error };
 }
 
+/** What reading both stored records gave. */
+interface StoredRecords {
+	readonly settings: Loaded<Settings>;
+	readonly device: Loaded<DeviceSettings>;
+}
+
+async function readRecords(database: SettingsStore): Promise<StoredRecords> {
+	const [settings, device] = await Promise.all([
+		load(database, 'settings', SETTINGS_FORMAT, DEFAULT_SETTINGS),
+		load(database, 'device', DEVICE_SETTINGS_FORMAT, DEFAULT_DEVICE_SETTINGS)
+	]);
+	return { settings, device };
+}
+
 /** The app's settings. Create one with {@link SettingsState.open} and share it by context. */
 export class SettingsState {
 	showAdult = $state(DEFAULT_SETTINGS.showAdult);
@@ -65,34 +90,30 @@ export class SettingsState {
 	visualEffectsReducedByWatch = $state(DEFAULT_DEVICE_SETTINGS.visualEffectsReducedByWatch);
 	storage: SettingsStorage = $state({ kind: 'saving' });
 
-	readonly #database: LibraryDatabase | undefined;
+	readonly #database: SettingsStore | undefined;
 	/** Writes run one after another, so the last change is always the one stored. */
 	#writes: Promise<void> = Promise.resolve();
 
-	private constructor(database: LibraryDatabase | undefined) {
+	private constructor(database: SettingsStore | undefined) {
 		this.#database = database;
 	}
 
-	/** The settings stored on the device, or the defaults when there are none or no storage. */
-	static async open(): Promise<SettingsState> {
-		const opened = await LibraryDatabase.open();
+	/**
+	 * The settings stored on the device, or the defaults when there are none or no storage.
+	 *
+	 * @param openStore Opens the storage: the library database, or a fake one in tests.
+	 */
+	static async open(
+		openStore: () => Promise<Result<SettingsStore, StorageError>> = () => LibraryDatabase.open()
+	): Promise<SettingsState> {
+		const opened = await openStore();
 		if (!opened.ok) {
 			const state = new SettingsState(undefined);
 			state.storage = { kind: 'unavailable' };
 			return state;
 		}
 		const state = new SettingsState(opened.value);
-		const [settings, device] = await Promise.all([
-			load(opened.value, 'settings', SETTINGS_FORMAT, DEFAULT_SETTINGS),
-			load(opened.value, 'device', DEVICE_SETTINGS_FORMAT, DEFAULT_DEVICE_SETTINGS)
-		]);
-		if (settings.kind === 'value') state.#apply(settings.value);
-		if (device.kind === 'value') state.#applyDevice(device.value);
-		if (settings.kind === 'unreadable') state.storage = settings;
-		else if (device.kind === 'unreadable') state.storage = device;
-		else if (settings.kind === 'storageError' || device.kind === 'storageError') {
-			state.storage = { kind: 'failing', error: { kind: 'failed' } };
-		}
+		state.#receive(await readRecords(opened.value));
 		return state;
 	}
 
@@ -118,14 +139,40 @@ export class SettingsState {
 	}
 
 	/**
+	 * Reads the stored settings again after storage failed reading them, and saves again once it
+	 * succeeds. Changes made meanwhile give way to the stored settings.
+	 */
+	async readAgain(): Promise<void> {
+		const database = this.#database;
+		const storage = this.storage;
+		if (database === undefined || storage.kind !== 'unread') return;
+		const records = await readRecords(database);
+		// A reset meanwhile has replaced the stored settings: they are no longer what was read.
+		if (this.storage === storage) this.#receive(records);
+	}
+
+	/**
 	 * Puts every setting back to its default and saves them, replacing settings that couldn't be
 	 * read.
 	 */
 	reset(): void {
 		this.#apply(DEFAULT_SETTINGS);
 		this.#applyDevice(DEFAULT_DEVICE_SETTINGS);
-		if (this.storage.kind === 'unreadable') this.storage = { kind: 'saving' };
+		if (this.storage.kind === 'unread' || this.storage.kind === 'unreadable') {
+			this.storage = { kind: 'saving' };
+		}
 		this.#save();
+	}
+
+	/** Applies each stored record read; any record not read stops saving. */
+	#receive({ settings, device }: StoredRecords): void {
+		if (settings.kind === 'value') this.#apply(settings.value);
+		if (device.kind === 'value') this.#applyDevice(device.value);
+		if (settings.kind === 'unreadable') this.storage = settings;
+		else if (device.kind === 'unreadable') this.storage = device;
+		else if (settings.kind === 'storageError' || device.kind === 'storageError') {
+			this.storage = { kind: 'unread' };
+		} else this.storage = { kind: 'saving' };
 	}
 
 	#settings(): Settings {
@@ -143,9 +190,14 @@ export class SettingsState {
 		this.visualEffectsReducedByWatch = device.visualEffectsReducedByWatch;
 	}
 
+	/** Whether the stored settings may be overwritten: only once they were read. */
+	#mayWrite(): boolean {
+		return this.storage.kind !== 'unread' && this.storage.kind !== 'unreadable';
+	}
+
 	#save(): void {
 		const database = this.#database;
-		if (database === undefined || this.storage.kind === 'unreadable') return;
+		if (database === undefined || !this.#mayWrite()) return;
 		const settings = storedRecord(SETTINGS_FORMAT, this.#settings());
 		const device = storedRecord(DEVICE_SETTINGS_FORMAT, {
 			visualEffectsReducedByWatch: this.visualEffectsReducedByWatch
@@ -153,7 +205,7 @@ export class SettingsState {
 		this.#writes = this.#writes.then(async () => {
 			const written = await database.writeSettings('settings', settings);
 			const deviceWritten = written.ok ? await database.writeSettings('device', device) : written;
-			if (this.storage.kind === 'unreadable') return;
+			if (!this.#mayWrite()) return;
 			this.storage = deviceWritten.ok
 				? { kind: 'saving' }
 				: { kind: 'failing', error: deviceWritten.error };

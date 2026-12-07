@@ -1,7 +1,8 @@
 <!--
 @component
 The notice that settings aren't being saved (AGENTS.md, Library): no storage on this device, the
-last write failed, or the stored settings couldn't be read, with the action that clears them. It
+last write failed, or the stored settings couldn't be read, with the actions that read them again
+(after a storage failure) or reset them. It
 sits under the header, in a live region, so it is announced when it appears.
 -->
 <script lang="ts">
@@ -20,6 +21,8 @@ sits under the header, in a live region, so it is announced when it appears.
 				return m.storage_unavailable();
 			case 'failing':
 				return storage.error.kind === 'full' ? m.storage_full() : m.storage_failing();
+			case 'unread':
+				return m.storage_unread();
 			case 'unreadable':
 				return storage.error.kind === 'unsupportedVersion'
 					? m.storage_other_version({
@@ -43,17 +46,29 @@ sits under the header, in a live region, so it is announced when it appears.
 			{description}
 			class="mx-4 mt-3 sm:mx-8"
 		>
-			{#if settings.storage.kind === 'unreadable'}
-				<Button
-					variant="default"
-					size="md"
-					class="mt-2"
-					onclick={() => {
-						settings.reset();
-					}}
-				>
-					{m.storage_reset()}
-				</Button>
+			{#if settings.storage.kind === 'unread' || settings.storage.kind === 'unreadable'}
+				<div class="mt-2 flex flex-wrap gap-2">
+					{#if settings.storage.kind === 'unread'}
+						<Button
+							variant="default"
+							size="md"
+							onclick={() => {
+								void settings.readAgain();
+							}}
+						>
+							{m.action_retry()}
+						</Button>
+					{/if}
+					<Button
+						variant="default"
+						size="md"
+						onclick={() => {
+							settings.reset();
+						}}
+					>
+						{m.storage_reset()}
+					</Button>
+				</div>
 			{/if}
 		</Alert>
 	{/if}

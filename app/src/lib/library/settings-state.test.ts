@@ -1,0 +1,154 @@
+/**
+ * Tests of the settings state's storage rule: stored settings that couldn't be read are never
+ * overwritten, until they are read again or the user resets them.
+ * @module
+ */
+
+import { describe, expect, it } from 'vitest';
+import { failure, success, type Result } from '#lib/result.ts';
+import type { SettingsRecordKey, StorageError } from './library-database.ts';
+import { SettingsState, type SettingsStore } from './settings-state.svelte.ts';
+
+const STORED_SETTINGS = {
+	format: 'stargazing.settings',
+	version: 0,
+	value: { showAdult: true, showSoftcore: false, showSpecials: false, visualEffects: 'full' }
+};
+
+const STORED_DEVICE = {
+	format: 'stargazing.device-settings',
+	version: 0,
+	value: { visualEffectsReducedByWatch: false }
+};
+
+/** A store holding `records`, whose reads fail while `failReads` is set; it records writes. */
+class FakeStore implements SettingsStore {
+	failReads = false;
+	readonly records = new Map<SettingsRecordKey, unknown>();
+	readonly writes: SettingsRecordKey[] = [];
+
+	constructor(records: Readonly<Partial<Record<SettingsRecordKey, unknown>>>) {
+		for (const key of ['settings', 'device'] as const) {
+			if (records[key] !== undefined) this.records.set(key, records[key]);
+		}
+	}
+
+	readSettings(key: SettingsRecordKey): Promise<Result<unknown, StorageError>> {
+		return Promise.resolve(
+			this.failReads ? failure({ kind: 'failed' }) : success(this.records.get(key))
+		);
+	}
+
+	writeSettings(key: SettingsRecordKey, record: unknown): Promise<Result<undefined, StorageError>> {
+		this.writes.push(key);
+		this.records.set(key, record);
+		return Promise.resolve(success(undefined));
+	}
+}
+
+async function openWith(store: FakeStore): Promise<SettingsState> {
+	return SettingsState.open(() => Promise.resolve(success(store)));
+}
+
+/** Lets the state's queued writes run. */
+async function settle(): Promise<void> {
+	await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+describe('SettingsState', () => {
+	it('reads the stored settings and saves changes', async () => {
+		const store = new FakeStore({ settings: STORED_SETTINGS, device: STORED_DEVICE });
+		const settings = await openWith(store);
+		expect(settings.storage).toEqual({ kind: 'saving' });
+		expect(settings.showAdult).toBe(true);
+		expect(settings.visualEffects).toBe('full');
+
+		settings.update({ showSpecials: true });
+		await settle();
+		expect(store.writes).toEqual(['settings', 'device']);
+		expect(store.records.get('settings')).toEqual({
+			...STORED_SETTINGS,
+			value: { ...STORED_SETTINGS.value, showSpecials: true }
+		});
+	});
+
+	it('writes nothing after a failed read, the frame-rate watch included', async () => {
+		const store = new FakeStore({ settings: STORED_SETTINGS, device: STORED_DEVICE });
+		store.failReads = true;
+		const settings = await openWith(store);
+		expect(settings.storage).toEqual({ kind: 'unread' });
+
+		settings.update({ showAdult: false });
+		settings.rememberReducedVisualEffects();
+		await settle();
+		expect(store.writes).toEqual([]);
+		expect(store.records.get('settings')).toEqual(STORED_SETTINGS);
+		// The changes still apply for the session.
+		expect(settings.showAdult).toBe(false);
+		expect(settings.visualEffectsReducedByWatch).toBe(true);
+	});
+
+	it('keeps writing nothing while reading again fails', async () => {
+		const store = new FakeStore({ settings: STORED_SETTINGS });
+		store.failReads = true;
+		const settings = await openWith(store);
+
+		await settings.readAgain();
+		settings.update({ showAdult: false });
+		await settle();
+		expect(settings.storage).toEqual({ kind: 'unread' });
+		expect(store.writes).toEqual([]);
+	});
+
+	it('applies the stored settings, then saves again, once reading again succeeds', async () => {
+		const store = new FakeStore({ settings: STORED_SETTINGS, device: STORED_DEVICE });
+		store.failReads = true;
+		const settings = await openWith(store);
+		settings.update({ showAdult: false });
+
+		store.failReads = false;
+		await settings.readAgain();
+		expect(settings.storage).toEqual({ kind: 'saving' });
+		expect(settings.showAdult).toBe(true);
+
+		settings.update({ showSpecials: true });
+		await settle();
+		expect(store.writes).toEqual(['settings', 'device']);
+	});
+
+	it('saves the defaults once the user resets the settings after a failed read', async () => {
+		const store = new FakeStore({ settings: STORED_SETTINGS });
+		store.failReads = true;
+		const settings = await openWith(store);
+
+		settings.reset();
+		await settle();
+		expect(settings.storage).toEqual({ kind: 'saving' });
+		expect(store.records.get('settings')).toEqual({
+			format: 'stargazing.settings',
+			version: 0,
+			value: {
+				showAdult: false,
+				showSoftcore: true,
+				showSpecials: true,
+				visualEffects: 'automatic'
+			}
+		});
+	});
+
+	it('writes nothing over settings of another version until the user resets them', async () => {
+		const otherVersion = { ...STORED_SETTINGS, version: 1 };
+		const store = new FakeStore({ settings: otherVersion });
+		const settings = await openWith(store);
+		expect(settings.storage).toEqual({
+			kind: 'unreadable',
+			error: { kind: 'unsupportedVersion', found: 1, expected: 0 }
+		});
+
+		settings.update({ showAdult: true });
+		settings.rememberReducedVisualEffects();
+		await settle();
+		expect(store.writes).toEqual([]);
+		expect(store.records.get('settings')).toEqual(otherVersion);
+	});
+});
