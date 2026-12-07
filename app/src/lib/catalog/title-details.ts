@@ -1,6 +1,6 @@
 /**
  * What the page of any title shows, movie or series: the fields {@link MovieDetails} and
- * {@link SeriesDetails} share, and their union, {@link TitleDetails}.
+ * {@link SeriesDetails} share, their union, {@link TitleDetails}, and its summary for lists.
  * @module
  */
 
@@ -44,3 +44,23 @@ export interface TitleDetailsBase {
 
 /** A title's page: a movie's or a series'. */
 export type TitleDetails = MovieDetails | SeriesDetails;
+
+/**
+ * `details` as lists show the title, or `undefined` without a release date (only a room's title
+ * can lack one).
+ */
+export function titleSummaryOf(details: TitleDetails): TitleSummary | undefined {
+	const releaseDate = details.kind === 'movie' ? details.releaseDate : details.firstAirDate;
+	if (releaseDate === undefined) return undefined;
+	return {
+		kind: details.kind,
+		id: details.id,
+		name: details.name,
+		overview: details.overview,
+		posterPath: details.posterPath,
+		backdropPath: details.backdropPath,
+		releaseDate,
+		rating: details.rating,
+		genreIds: details.genres.map((genre) => genre.id)
+	};
+}
