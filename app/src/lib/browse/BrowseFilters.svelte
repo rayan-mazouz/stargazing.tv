@@ -1,11 +1,12 @@
 <!--
 @component
 The filters and sort of a browse page: movies or series (on the Anime page), genre, year, minimum
-rating, and sort. Each is the browser's own select, which every input (a remote included) can
-use; a change goes into the page's URL, which loads the new list and keeps it on going back.
+rating, and sort. Each is a `horizon-design` select, whose list every input (a remote and a
+controller included) opens and moves through. A change goes into the page's URL, which loads the
+new list and keeps it on going back.
 -->
 <script lang="ts">
-	import { NativeSelect, SegmentGroup } from 'horizon-design';
+	import { SegmentGroup, Select } from 'horizon-design';
 	import type { Genre } from '#lib/catalog/genres.ts';
 	import type { DiscoverSort } from '#lib/catalog/title-lists.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
@@ -32,19 +33,47 @@ use; a change goes into the page's URL, which loads the new list and keeps it on
 		onchange: (filters: BrowseFilters) => void;
 	} = $props();
 
+	/** The value of each filter's "any" option, which no genre id, year or rating can take. */
+	const ANY = 'any';
+
 	const SORT_LABELS: Readonly<Record<DiscoverSort, () => string>> = {
 		popularity: m.browse_sort_popularity,
 		rating: m.browse_sort_rating,
 		releaseDate: m.browse_sort_release_date
 	};
 
-	const years = $derived(
-		Array.from({ length: currentYear - FIRST_YEAR + 1 }, (_, index) => currentYear - index)
-	);
+	const genreItems = $derived([
+		{ value: ANY, label: m.browse_any_genre() },
+		...genres.map((genre) => ({ value: String(genre.id), label: genre.name }))
+	]);
 
-	/** `text` as a number, or `undefined` for the "any" option's empty value. */
-	function numberOf(text: string): number | undefined {
-		return text === '' ? undefined : Number(text);
+	const yearItems = $derived([
+		{ value: ANY, label: m.browse_any_year() },
+		...Array.from({ length: currentYear - FIRST_YEAR + 1 }, (_, index) => {
+			const year = String(currentYear - index);
+			return { value: year, label: year };
+		})
+	]);
+
+	const ratingItems = [
+		{ value: ANY, label: m.browse_any_rating() },
+		...MINIMUM_RATINGS.map((rating) => ({
+			value: String(rating),
+			label: m.browse_rating_at_least({ rating: String(rating) })
+		}))
+	];
+
+	const sortItems = BROWSE_SORTS.map((sort) => ({ value: sort, label: SORT_LABELS[sort]() }));
+
+	/** The value of an optional number filter's select. */
+	function valueOf(number: number | undefined): string[] {
+		return [number === undefined ? ANY : String(number)];
+	}
+
+	/** The number a select chose, or `undefined` for its "any" option. */
+	function chosenNumber(value: readonly string[]): number | undefined {
+		const chosen = value[0];
+		return chosen === undefined || chosen === ANY ? undefined : Number(chosen);
 	}
 </script>
 
@@ -52,6 +81,7 @@ use; a change goes into the page's URL, which loads the new list and keeps it on
 	{#if category === 'anime'}
 		<SegmentGroup
 			aria-label={m.browse_kind_label()}
+			orientation="horizontal"
 			size="lg"
 			value={filters.kind}
 			items={[
@@ -65,67 +95,46 @@ use; a change goes into the page's URL, which loads the new list and keeps it on
 			}}
 		/>
 	{/if}
-	<label class="flex flex-col gap-1 text-sm text-muted">
-		{m.browse_genre()}
-		<NativeSelect
-			size="lg"
-			value={filters.genre === undefined ? '' : String(filters.genre)}
-			onchange={(event: Event & { currentTarget: HTMLSelectElement }) => {
-				const genre = genres.find((entry) => String(entry.id) === event.currentTarget.value);
-				onchange({ ...filters, genre: genre?.id });
-			}}
-		>
-			<option value="">{m.browse_any_genre()}</option>
-			{#each genres as genre (genre.id)}
-				<option value={String(genre.id)}>{genre.name}</option>
-			{/each}
-		</NativeSelect>
-	</label>
-	<label class="flex flex-col gap-1 text-sm text-muted">
-		{m.browse_year()}
-		<NativeSelect
-			size="lg"
-			value={filters.year === undefined ? '' : String(filters.year)}
-			onchange={(event: Event & { currentTarget: HTMLSelectElement }) => {
-				onchange({ ...filters, year: numberOf(event.currentTarget.value) });
-			}}
-		>
-			<option value="">{m.browse_any_year()}</option>
-			{#each years as year (year)}
-				<option value={String(year)}>{year}</option>
-			{/each}
-		</NativeSelect>
-	</label>
-	<label class="flex flex-col gap-1 text-sm text-muted">
-		{m.browse_rating()}
-		<NativeSelect
-			size="lg"
-			value={filters.minimumRating === undefined ? '' : String(filters.minimumRating)}
-			onchange={(event: Event & { currentTarget: HTMLSelectElement }) => {
-				onchange({ ...filters, minimumRating: numberOf(event.currentTarget.value) });
-			}}
-		>
-			<option value="">{m.browse_any_rating()}</option>
-			{#each MINIMUM_RATINGS as rating (rating)}
-				<option value={String(rating)}>
-					{m.browse_rating_at_least({ rating: String(rating) })}
-				</option>
-			{/each}
-		</NativeSelect>
-	</label>
-	<label class="flex flex-col gap-1 text-sm text-muted">
-		{m.browse_sort()}
-		<NativeSelect
-			size="lg"
-			value={filters.sort}
-			onchange={(event: Event & { currentTarget: HTMLSelectElement }) => {
-				const sort = BROWSE_SORTS.find((entry) => entry === event.currentTarget.value);
-				if (sort !== undefined) onchange({ ...filters, sort });
-			}}
-		>
-			{#each BROWSE_SORTS as sort (sort)}
-				<option value={sort}>{SORT_LABELS[sort]()}</option>
-			{/each}
-		</NativeSelect>
-	</label>
+	<Select
+		class="w-full sm:w-48"
+		size="lg"
+		label={m.browse_genre()}
+		items={genreItems}
+		value={valueOf(filters.genre)}
+		onValueChange={(details) => {
+			const genre = genres.find((entry) => String(entry.id) === details.value[0]);
+			onchange({ ...filters, genre: genre?.id });
+		}}
+	/>
+	<Select
+		class="w-full sm:w-48"
+		size="lg"
+		label={m.browse_year()}
+		items={yearItems}
+		value={valueOf(filters.year)}
+		onValueChange={(details) => {
+			onchange({ ...filters, year: chosenNumber(details.value) });
+		}}
+	/>
+	<Select
+		class="w-full sm:w-48"
+		size="lg"
+		label={m.browse_rating()}
+		items={ratingItems}
+		value={valueOf(filters.minimumRating)}
+		onValueChange={(details) => {
+			onchange({ ...filters, minimumRating: chosenNumber(details.value) });
+		}}
+	/>
+	<Select
+		class="w-full sm:w-48"
+		size="lg"
+		label={m.browse_sort()}
+		items={sortItems}
+		value={[filters.sort]}
+		onValueChange={(details) => {
+			const sort = BROWSE_SORTS.find((entry) => entry === details.value[0]);
+			if (sort !== undefined) onchange({ ...filters, sort });
+		}}
+	/>
 </div>

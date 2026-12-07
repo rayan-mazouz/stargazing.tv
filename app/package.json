@@ -11,6 +11,7 @@
 	],
 	"devDependencies": {
 		"@axe-core/playwright": "4.14.1",
+		"@bbc/tv-lrud-spatial": "0.0.18",
 		"@capacitor/android": "9.1.0",
 		"@capacitor/app": "9.0.2",
 		"@capacitor/cli": "9.1.0",

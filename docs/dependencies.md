@@ -24,6 +24,7 @@ the rest. The app and the website use the same versions.
 | `@inlang/plugin-message-format`            | Paraglide's JSON message format, loaded from `node_modules` so no build fetches code from a CDN             |
 | `valibot`                                  | Schemas: configuration, room codes, telescope's replies, TMDB's responses, stored data (and later messages) |
 | `idb`                                      | IndexedDB through promises, for the library (settings so far)                                               |
+| `@bbc/tv-lrud-spatial`                     | Spatial navigation for remotes and controllers, on real DOM focus. Pinned exactly (still 0.0.x)             |
 
 ## The Android app
 

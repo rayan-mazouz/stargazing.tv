@@ -1,7 +1,8 @@
 <!--
 @component
 A row of people under its heading, scrolling sideways: a title's cast. The list is short (the
-catalog keeps at most 50), so it renders whole.
+catalog keeps at most 50), so it renders whole. Entering the row with the arrows focuses the
+person last focused in it (see `spatial-navigation`).
 -->
 <script lang="ts">
 	import type { ImagePath } from '#lib/catalog/images.ts';
@@ -27,11 +28,12 @@ catalog keeps at most 50), so it renders whole.
 <section aria-labelledby={headingId} class="flex flex-col gap-3">
 	<h2 id={headingId} class="px-4 text-xl font-semibold sm:px-8">{heading}</h2>
 	<ul
-		class="relative flex snap-x scroll-px-4 [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain px-4 pt-1 pb-3 sm:scroll-px-8 sm:gap-4 sm:px-8"
+		class="relative flex scroll-px-4 [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain px-4 pt-1 pb-3 sm:scroll-px-8 sm:gap-4 sm:px-8 pointer-coarse:snap-x"
 	>
 		{#each people as person (person.id)}
 			<li class="w-28 shrink-0 snap-start lg:w-36">
 				<PersonCard
+					elementId={`${headingId}-${String(person.id)}`}
 					id={person.id}
 					name={person.name}
 					profilePath={person.profilePath}

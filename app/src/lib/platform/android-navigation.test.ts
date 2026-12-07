@@ -7,22 +7,17 @@ import { describe, expect, it } from 'vitest';
 import { backAction, inviteLinkCode } from './android-navigation.ts';
 
 describe('backAction', () => {
-	it('closes an open layer first, wherever the user is', () => {
-		expect(backAction({ layerOpen: true, atHome: true, canGoBack: false })).toBe('closeLayer');
-		expect(backAction({ layerOpen: true, atHome: false, canGoBack: true })).toBe('closeLayer');
-	});
-
 	it('leaves the app from the home page', () => {
-		expect(backAction({ layerOpen: false, atHome: true, canGoBack: true })).toBe('exit');
-		expect(backAction({ layerOpen: false, atHome: true, canGoBack: false })).toBe('exit');
+		expect(backAction({ atHome: true, canGoBack: true })).toBe('exit');
+		expect(backAction({ atHome: true, canGoBack: false })).toBe('exit');
 	});
 
 	it('goes back in history elsewhere', () => {
-		expect(backAction({ layerOpen: false, atHome: false, canGoBack: true })).toBe('historyBack');
+		expect(backAction({ atHome: false, canGoBack: true })).toBe('historyBack');
 	});
 
 	it('goes home from a page opened with no history', () => {
-		expect(backAction({ layerOpen: false, atHome: false, canGoBack: false })).toBe('goHome');
+		expect(backAction({ atHome: false, canGoBack: false })).toBe('goHome');
 	});
 });
 

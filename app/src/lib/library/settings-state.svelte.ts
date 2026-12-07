@@ -17,6 +17,7 @@ import {
 	DEFAULT_DEVICE_SETTINGS,
 	DEFAULT_SETTINGS,
 	DEVICE_SETTINGS_FORMAT,
+	MAXIMUM_SCREEN_BORDER,
 	SETTINGS_FORMAT,
 	type DeviceSettings,
 	type Settings
@@ -88,6 +89,8 @@ export class SettingsState {
 	showSpecials = $state(DEFAULT_SETTINGS.showSpecials);
 	visualEffects = $state(DEFAULT_SETTINGS.visualEffects);
 	visualEffectsReducedByWatch = $state(DEFAULT_DEVICE_SETTINGS.visualEffectsReducedByWatch);
+	screenBorder = $state(DEFAULT_DEVICE_SETTINGS.screenBorder);
+	screenBorderChecked = $state(DEFAULT_DEVICE_SETTINGS.screenBorderChecked);
 	storage: SettingsStorage = $state({ kind: 'saving' });
 
 	readonly #database: SettingsStore | undefined;
@@ -135,6 +138,19 @@ export class SettingsState {
 	/** Remembers on this device that its frame rate needs reduced visual effects. */
 	rememberReducedVisualEffects(): void {
 		this.visualEffectsReducedByWatch = true;
+		this.#save();
+	}
+
+	/** Sets the screen border, in whole percents from 0 to {@link MAXIMUM_SCREEN_BORDER}. */
+	setScreenBorder(percent: number): void {
+		this.screenBorder = Math.min(MAXIMUM_SCREEN_BORDER, Math.max(0, Math.round(percent)));
+		this.#save();
+	}
+
+	/** Remembers that the first start's screen-border check is done. */
+	checkScreenBorder(): void {
+		if (this.screenBorderChecked) return;
+		this.screenBorderChecked = true;
 		this.#save();
 	}
 
@@ -188,6 +204,16 @@ export class SettingsState {
 
 	#applyDevice(device: DeviceSettings): void {
 		this.visualEffectsReducedByWatch = device.visualEffectsReducedByWatch;
+		this.screenBorder = device.screenBorder;
+		this.screenBorderChecked = device.screenBorderChecked;
+	}
+
+	#deviceSettings(): DeviceSettings {
+		return {
+			visualEffectsReducedByWatch: this.visualEffectsReducedByWatch,
+			screenBorder: this.screenBorder,
+			screenBorderChecked: this.screenBorderChecked
+		};
 	}
 
 	/** Whether the stored settings may be overwritten: only once they were read. */
@@ -199,9 +225,7 @@ export class SettingsState {
 		const database = this.#database;
 		if (database === undefined || !this.#mayWrite()) return;
 		const settings = storedRecord(SETTINGS_FORMAT, this.#settings());
-		const device = storedRecord(DEVICE_SETTINGS_FORMAT, {
-			visualEffectsReducedByWatch: this.visualEffectsReducedByWatch
-		});
+		const device = storedRecord(DEVICE_SETTINGS_FORMAT, this.#deviceSettings());
 		this.#writes = this.#writes.then(async () => {
 			const written = await database.writeSettings('settings', settings);
 			const deviceWritten = written.ok ? await database.writeSettings('device', device) : written;

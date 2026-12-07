@@ -4,7 +4,8 @@ Draws the open title preview above the page: the backdrop, the name, the facts l
 and the start of the synopsis, with a link to the title page. It is placed from the card's box (see
 `preview-placement`): over the card for the pointer, which can move onto it, and beside the card
 for focus, which it never hides. The preview repeats what the title page shows: it is hidden from
-assistive technology and out of the Tab order, and closes on Escape, or when the page scrolls.
+assistive technology and out of the Tab order and of spatial navigation, and closes on Back (see
+`title-preview`), or when the page scrolls.
 -->
 <script lang="ts">
 	import { buttonVariants } from 'horizon-design';
@@ -39,9 +40,6 @@ assistive technology and out of the Tab order, and closes on Escape, or when the
 	bind:innerWidth={viewportWidth}
 	bind:innerHeight={viewportHeight}
 	onresize={preview.close}
-	onkeydown={(event: KeyboardEvent) => {
-		if (event.key === 'Escape' && preview.current !== undefined) preview.close();
-	}}
 />
 <svelte:document onscrollcapture={preview.close} />
 

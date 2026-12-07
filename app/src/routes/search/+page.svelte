@@ -1,7 +1,8 @@
 <!--
 @component
 The search page: a field whose results (movies, series and people) follow what is typed, after a
-short pause; the query lives in the page's URL. Titles and people are listed apart, and more
+short pause, or at once on the keyboard's search key (a TV's on-screen keyboard included); the
+query lives in the page's URL. Titles and people are listed apart, and more
 results load as the user reaches the end; going back to the page shows every page loaded, scrolled
 where the user was (see `list-place`).
 -->
@@ -28,7 +29,9 @@ where the user was (see `list-place`).
 		SEARCH_DEBOUNCE_MS,
 		SEARCH_DEPENDENCY
 	} from '#lib/search/search-query.ts';
+	import { FOCUS_GROUP } from '#lib/input/spatial-navigation.ts';
 	import { catalogErrorMessage } from '#lib/shell/catalog-error-message.ts';
+	import { blocksDown } from '#lib/title/list-focus.ts';
 	import ListStatus from '#lib/title/ListStatus.svelte';
 	import { ListPlace } from '#lib/title/list-place.svelte.ts';
 	import { PagedList } from '#lib/title/paged-list.svelte.ts';
@@ -36,6 +39,8 @@ where the user was (see `list-place`).
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
+
+	const resultsId = $props.id();
 
 	/** The query this page last put in its URL, which a later `data.query` may be the result of. */
 	let sent: string | undefined;
@@ -81,13 +86,18 @@ where the user was (see `list-place`).
 		typed = text;
 		clearTimeout(pending);
 		pending = setTimeout(() => {
-			const search = querySearch(text);
-			sent = readQuery(new URLSearchParams(search));
-			void goto(search === '' ? resolve('/search') : resolve(`/search?${search}`), {
-				replace: true,
-				reset: false
-			});
+			pending = undefined;
+			search(text);
 		}, SEARCH_DEBOUNCE_MS);
+	}
+
+	function search(text: string): void {
+		const query = querySearch(text);
+		sent = readQuery(new URLSearchParams(query));
+		void goto(query === '' ? resolve('/search') : resolve(`/search?${query}`), {
+			replace: true,
+			reset: false
+		});
 	}
 </script>
 
@@ -102,6 +112,11 @@ where the user was (see `list-place`).
 		class="max-w-2xl"
 		onsubmit={(event) => {
 			event.preventDefault();
+			// The search key searches at once, unless the field's query is the one shown.
+			if (pending === undefined) return;
+			clearTimeout(pending);
+			pending = undefined;
+			search(typed);
 		}}
 	>
 		<Input
@@ -145,10 +160,11 @@ where the user was (see `list-place`).
 		{#if people.length > 0}
 			<section class="flex flex-col gap-3" aria-labelledby="people-heading">
 				<h2 id="people-heading" class="text-xl font-semibold">{m.search_people()}</h2>
-				<ul class="flex snap-x [scrollbar-width:none] gap-4 overflow-x-auto pb-2">
+				<ul class="flex [scrollbar-width:none] gap-4 overflow-x-auto pb-2 pointer-coarse:snap-x">
 					{#each people as person (person.id)}
 						<li class="w-28 shrink-0 snap-start lg:w-36">
 							<PersonCard
+								elementId={`${resultsId}-person-${String(person.id)}`}
 								id={person.id}
 								name={person.name}
 								profilePath={person.profilePath}
@@ -165,11 +181,18 @@ where the user was (see `list-place`).
 			{/if}
 			<ul
 				aria-labelledby="titles-heading"
-				class="grid grid-cols-[repeat(auto-fill,minmax(min(9rem,40vw),1fr))] gap-x-4 gap-y-6 lg:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] 2xl:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]"
+				data-block-exit={blocksDown(results) ? 'down' : undefined}
+				class="{FOCUS_GROUP} grid grid-cols-[repeat(auto-fill,minmax(min(9rem,40vw),1fr))] gap-x-4 gap-y-6 lg:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] 2xl:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]"
 				{@attach results.attach}
 			>
 				{#each titles as title (`${title.kind}:${String(title.id)}`)}
-					<li><TitleCard {title} sizes={SIZES} /></li>
+					<li>
+						<TitleCard
+							elementId={`${resultsId}-${title.kind}-${String(title.id)}`}
+							{title}
+							sizes={SIZES}
+						/>
+					</li>
 				{/each}
 				<ListStatus list={results} skeletons={6} nearness={{ margin: '800px 0px' }} />
 			</ul>

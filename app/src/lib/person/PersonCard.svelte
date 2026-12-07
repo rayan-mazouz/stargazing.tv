@@ -1,7 +1,8 @@
 <!--
 @component
 A person in a list (a title's cast, search results): their photo, name and what they did on the
-title (or what they are known for), linking to their page.
+title (or what they are known for), linking to their page. Its element id, unique in the page,
+lets its row remember it as the card last focused (see `spatial-navigation`).
 -->
 <script lang="ts">
 	import UserIcon from '~icons/mingcute/user-3-line';
@@ -11,11 +12,14 @@ title (or what they are known for), linking to their page.
 	import { personHref } from '#lib/title/title-links.ts';
 
 	let {
+		elementId,
 		id,
 		name,
 		profilePath,
 		role
 	}: {
+		/** The card's element id. */
+		elementId: string;
 		id: TmdbId;
 		name: string;
 		profilePath: ImagePath | undefined;
@@ -24,7 +28,11 @@ title (or what they are known for), linking to their page.
 	} = $props();
 </script>
 
-<a href={personHref(id)} class="group relative block rounded-lg focus-visible:outline-offset-4">
+<a
+	id={elementId}
+	href={personHref(id)}
+	class="group relative block rounded-lg focus-visible:outline-offset-4"
+>
 	<span
 		class="relative block aspect-2/3 overflow-hidden rounded-lg bg-surface ring-1 ring-border transition-transform duration-(--duration-base) ease-standard group-hover:scale-[1.04] group-focus-visible:scale-[1.04] effects-reduced:transition-none"
 	>

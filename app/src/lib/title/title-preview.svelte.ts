@@ -3,7 +3,8 @@
  * moment (AGENTS.md, What the interface shows): which title, where its card is, and the title's
  * details, loaded when the preview opens (and cached by the catalog for its page). One preview
  * shows at a time, drawn by `TitlePreviewLayer` above everything, so the rows' scrolling never
- * clips it. It is a convenience: everything it shows is on the title page.
+ * clips it. The menu action opens the focused card's preview at once, and Back closes it. It is a
+ * convenience: everything it shows is on the title page.
  * @module
  */
 
@@ -39,6 +40,8 @@ export class TitlePreview {
 	details: TitleDetails | undefined = $state.raw();
 
 	readonly #catalog: CatalogClient;
+	/** The card focus rests on, whose preview the menu action opens at once. */
+	#focusedCard: { readonly title: TitleSummary; readonly card: HTMLElement } | undefined;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#loading: AbortController | undefined;
 
@@ -49,6 +52,7 @@ export class TitlePreview {
 	/** Opens the preview of `title` after a moment, unless the card is left before. */
 	schedule(title: TitleSummary, card: HTMLElement, cause: PreviewCause): void {
 		this.#clearTimer();
+		if (cause === 'focus') this.#focusedCard = { title, card };
 		if (this.current?.title === title) return;
 		this.#timer = setTimeout(
 			() => {
@@ -61,6 +65,7 @@ export class TitlePreview {
 	/** The pointer or focus left the card or the preview: closes it after a moment. */
 	leave(): void {
 		this.#clearTimer();
+		this.#focusedCard = undefined;
 		if (this.current === undefined) return;
 		this.#timer = setTimeout(() => {
 			this.close();
@@ -72,7 +77,28 @@ export class TitlePreview {
 		this.#clearTimer();
 	}
 
-	/** Closes the preview at once: the page scrolled, changed, or Escape was pressed. */
+	/**
+	 * The menu action: opens the preview of the card focus rests on at once, or closes it if it is
+	 * open; whether there was such a card.
+	 */
+	readonly openFocused = (): boolean => {
+		const focused = this.#focusedCard;
+		if (focused === undefined) return false;
+		if (document.activeElement !== focused.card) return false;
+		this.#clearTimer();
+		if (this.current?.title === focused.title) this.close();
+		else this.#open(focused.title, focused.card, 'focus');
+		return true;
+	};
+
+	/** The Back action: closes the preview; whether it was open. */
+	readonly dismiss = (): boolean => {
+		if (this.current === undefined) return false;
+		this.close();
+		return true;
+	};
+
+	/** Closes the preview at once: the page scrolled or changed. */
 	close = (): void => {
 		this.#clearTimer();
 		this.#loading?.abort();

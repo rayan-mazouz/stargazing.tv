@@ -3,6 +3,8 @@
  * styles. Every colour, size and motion in the app comes from these tokens. It adds the app's
  * visual-effects layer: `glass`, the translucent, blurred surface over artwork, and the
  * `effects-reduced:` variant, both following `data-effects` on `<html>` (see `lib/effects/`).
+ * It also sets the screen border's insets, the room kept around a focused element, and the TV
+ * layout (see `lib/input/`).
  */
 @import 'tailwindcss';
 @import 'horizon-design/horizon-design.css';
@@ -18,5 +20,42 @@
 	:where([data-effects='reduced']) & {
 		background-color: var(--surface);
 		backdrop-filter: none;
+	}
+}
+
+@layer base {
+	/* The screen border: how far the interface keeps from each edge of the screen, in percent of
+	   that edge's screen size. `--screen-border` comes from the settings (see `screen-border`);
+	   the frame, its sticky and fixed bars, and every screen over the app keep within it. */
+	:root {
+		--screen-border: 0;
+		--screen-border-x: calc(var(--screen-border) * 1vw);
+		--screen-border-y: calc(var(--screen-border) * 1vh);
+	}
+
+	/* Scrolling to an element keeps it clear of the screen border, the sticky header and, on
+	   narrow screens, the bottom navigation. */
+	html {
+		scroll-padding: calc(var(--spacing) * 16 + var(--screen-border-y)) var(--screen-border-x)
+			var(--screen-border-y);
+
+		@media (width < 48rem) {
+			scroll-padding-bottom: calc(var(--spacing) * 16 + var(--screen-border-y));
+		}
+	}
+
+	/* A focused element scrolls into view with room around it, so its neighbours show too: the
+	   next row's heading, a part of the next card. */
+	:where(a[href], button, input, select, textarea, [tabindex]) {
+		scroll-margin: min(4rem, 12vh) 4rem;
+	}
+
+	/* The TV layout, for screens with no pointing device (a TV and its remote): the interface
+	   grows with the screen's width, as wide as a 48rem layout, so its text reads from three
+	   metres on a 1080p screen whatever the device's pixel ratio. */
+	@media (any-pointer: none) {
+		html {
+			font-size: max(100%, 100vw / 48);
+		}
 	}
 }

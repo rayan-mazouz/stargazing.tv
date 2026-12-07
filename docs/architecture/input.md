@@ -1,0 +1,127 @@
+# Input, focus and the TV layout
+
+The app is used alone with each input: touch, mouse, keyboard, a TV's remote (D-pad) and a
+game controller. Nothing checks the device: the layout follows the screen and the input in use.
+The code is in `app/src/lib/input/`; the screen border is in `app/src/lib/shell/`.
+
+## Actions
+
+Every key and controller button becomes one of ten actions (`actions.ts`): `up`, `down`, `left`,
+`right`, `select`, `back`, `playPause`, `seekForward`, `seekBackward`, `menu`. Keys are matched
+by `KeyboardEvent.key` only; a key pressed with a modifier is left to the browser.
+
+| Action                        | Keys                                | Controller (standard mapping) |
+| ----------------------------- | ----------------------------------- | ----------------------------- |
+| directions                    | arrows                              | D-pad, left stick past 0.5    |
+| `select`                      | Enter                               | A                             |
+| `back`                        | Escape, `GoBack`, `BrowserBack`     | B, View                       |
+| `playPause`                   | `MediaPlayPause`                    | X                             |
+| `seekBackward`, `seekForward` | `MediaRewind`, `MediaFastForward`   | LB, RB                        |
+| `menu`                        | `ContextMenu` (a remote's Menu key) | Y, Menu                       |
+
+The player's letter shortcuts and `MediaTrackNext` arrive with the player (M5).
+
+`InputController` (`input-controller.ts`, created by the root layout, shared by context) listens
+to `keydown` in the capture phase, before any component. An action goes to the handlers the app
+registers with `handle(action, handler)` (the latest first: the title preview, the screen-border
+setup), then to its default:
+
+- **Directions** move focus spatially, unless the focused control uses that arrow itself
+  (`focused-control.ts`): a text field moves its caret until it reaches an end, a slider or a
+  segmented control changes along its orientation (focus leaves across it), a menu or a list
+  moves among its items. A select field (`horizon-design`'s `Select`) keeps no arrow (its value
+  would change unseen): focus moves, and `select` opens its list. The app has no native
+  `<select>`: a controller couldn't open one (`showPicker` needs a user activation the Gamepad
+  API doesn't give, and arrives only with Chromium 121).
+- **`select`** is left to the browser for keys (Enter activates links and buttons, and submits
+  a search, and lists choose their highlighted item), except on switches and radio buttons,
+  which only toggle on Space natively; a controller's A clicks the focused element, sends a list
+  the Enter it chooses on, and gives a text field focus anew and a click, as a tap would, to
+  open the on-screen keyboard (on Android, the key the controller also sends still reaches the
+  field).
+- **`back`** closes the open `horizon-design` dialog, menu or list (Escape reaches it by itself;
+  other Backs send it the Escape it closes on), then lets a handler close its layer, then goes
+  back in history. Escape in a search field with text clears it instead. On Android, the system's
+  Back arrives from the shell as a `back` key press (`systemBack`), and when nothing takes it the
+  shell's rules replace going back in history (`goBackWith`: leave the app from the home page;
+  see [the Android app](android.md)).
+
+When nothing has focus (after a navigation, or the skip link's jump), the first direction or
+`select` focuses the first element of the page's content on screen.
+
+## Controllers
+
+The Gamepad API module (`gamepad-loop.ts`) is loaded on demand, when the first controller
+connects. It reads controllers with the standard mapping on each animation frame, only while one
+is connected and the page is visible. `gamepad-reader.ts` turns each reading into actions: one per
+press; directions and seeks held down repeat after 400 ms, every 160 ms at first, each interval
+15 % shorter than the one before, down to 50 ms. The stick presses past 0.5 and lets go below
+0.35, so a stick resting near the threshold doesn't press again and again.
+
+On Android, a controller's D-pad and buttons also reach the page as keys (and B as the system's
+Back). `press-deduplication.ts` makes each press one action: a key action and a controller
+action that are the same and arrive within 150 ms, in either order, are one press, and the
+system's key repeats are dropped while the controller holds that direction (it repeats it
+itself). The copy does what the original did: its key is cancelled when the app acted on the
+original, and left to the browser and the control when it didn't. A controller sends the arrows a slider or a menu reads to them as key events; a native
+radio button, which only moves on a real key, is moved by the controller itself.
+
+## Spatial navigation
+
+`@bbc/tv-lrud-spatial` finds the next element in a direction; `spatial-navigation.ts` is the only
+module that imports it. It moves real DOM focus, and components configure it with attributes:
+
+- `nav`, `section` and the `FOCUS_GROUP` class (`lrud-container`) make a group. A direction
+  prefers the group's own elements, and entering a group focuses the element last focused in it
+  (its `data-focus`, an element id), else its first. Title rows name their first card, so down
+  from one row lands on the next row's cards, and up from the cards reaches the row's "See all".
+  Cards therefore carry element ids unique in the page.
+- `data-block-exit` keeps focus in a group in some directions: a grid whose next page is coming
+  keeps `down` (`title/list-focus.ts`), and the hero's actions keep `left` and `right`.
+- `WHOLE_AREA` measures a group by its whole box: a slider, whose thumb alone is small.
+- `NOT_NAVIGABLE` (`lrud-ignore`) takes an element out: the skip link, which Tab still reaches.
+- The library counts links, buttons, inputs and elements with a `tabindex`.
+
+A group of radio buttons is entered at its checked one. While a modal dialog is open, navigation
+stays in it; the trailer's frame is never entered, so focus stays in our document. The element
+focused scrolls into view by the least, keeping room around it: every focusable element has a
+`scroll-margin`, and the page's `scroll-padding` clears the sticky header, the bottom navigation
+and the screen border. Elements of the sticky header (`data-always-in-view`) never scroll the
+page. Rows snap to their cards for touch only (`pointer-coarse:`): snapping would fight the
+focus's scrolling.
+
+## Focus is never lost
+
+`focus-keeper.ts` remembers the focused element and where it was. When it leaves the page
+(replaced by a list's update, a button hidden once pressed) and nothing took focus within
+100 ms (time for a closing dialog to give focus back itself), the nearest element takes it.
+Navigations are left alone: SvelteKit puts focus at the start of the new page. Going back, the
+root layout's `snapshot` gives focus to the element nearest where it was when the user left,
+once the page's lists and scroll position are back (`title/list-place.svelte.ts`).
+
+## The TV layout
+
+The layout reacts to the screen and the input, never to the device. On a screen with no pointing
+device at all (`@media (any-pointer: none)`: a TV and its remote), the root font size grows with
+the screen's width (`max(100%, 100vw / 48)`), so the interface is laid out as 48 rem wide: on a
+1080p TV, whatever its WebView's pixel ratio, body text is about 32 device pixels, readable from
+three metres. Breakpoints are unaffected (media queries use the initial font size). Focus styles
+are `horizon-design`'s, on `:focus-visible`.
+
+Text entry uses the system's on-screen keyboard: Android TV has one, opened by selecting the
+field, and its search key submits the search at once. A keyboard of our own would duplicate the
+system's and break with its languages and voice input, so there is none.
+
+## Screen border
+
+TVs may crop the picture's edges. The "Screen border" setting (a device setting, 0 to 10 % of
+each edge, default 0) sets `--screen-border` on `<html>`; `app.css` derives `--screen-border-x`
+(percent of the width) and `--screen-border-y` (of the height), which the frame's padding, the
+sticky header, the bottom navigation, the dialogs and the page's scroll padding use.
+
+The setup (`ScreenBorderSetup.svelte`) draws a frame along the border, with a slider to widen it,
+and opens from Settings ("Set up screen border"). On the first start, the session's first input
+decides (`screen-border-check.ts`): a direction or `select` from a controller, or from keys on a
+device with no pointing device, shows the setup before anything else, and that press (and its
+copy from the other source, on Android) does nothing more. Any first input ends the check for good (`screenBorderChecked`), but only when the
+settings are saved: otherwise the check would come back at every start.

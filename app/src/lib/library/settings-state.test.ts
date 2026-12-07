@@ -18,7 +18,7 @@ const STORED_SETTINGS = {
 const STORED_DEVICE = {
 	format: 'stargazing.device-settings',
 	version: 0,
-	value: { visualEffectsReducedByWatch: false }
+	value: { visualEffectsReducedByWatch: false, screenBorder: 3, screenBorderChecked: true }
 };
 
 /** A store holding `records`, whose reads fail while `failReads` is set; it records writes. */
@@ -150,5 +150,42 @@ describe('SettingsState', () => {
 		await settle();
 		expect(store.writes).toEqual([]);
 		expect(store.records.get('settings')).toEqual(otherVersion);
+	});
+
+	it('keeps the screen border on the device, in whole percents from 0 to 10', async () => {
+		const store = new FakeStore({ settings: STORED_SETTINGS, device: STORED_DEVICE });
+		const settings = await openWith(store);
+		expect(settings.screenBorder).toBe(3);
+		expect(settings.screenBorderChecked).toBe(true);
+
+		settings.setScreenBorder(4.6);
+		expect(settings.screenBorder).toBe(5);
+		settings.setScreenBorder(12);
+		expect(settings.screenBorder).toBe(10);
+		settings.setScreenBorder(-1);
+		expect(settings.screenBorder).toBe(0);
+		settings.setScreenBorder(7);
+		await settle();
+		expect(store.records.get('device')).toEqual({
+			...STORED_DEVICE,
+			value: { ...STORED_DEVICE.value, screenBorder: 7 }
+		});
+		expect(store.records.get('settings')).toEqual(STORED_SETTINGS);
+	});
+
+	it('remembers once that the screen-border check is done', async () => {
+		const store = new FakeStore({});
+		const settings = await openWith(store);
+		expect(settings.screenBorderChecked).toBe(false);
+
+		settings.checkScreenBorder();
+		settings.checkScreenBorder();
+		await settle();
+		expect(store.writes).toEqual(['settings', 'device']);
+		expect(store.records.get('device')).toEqual({
+			format: 'stargazing.device-settings',
+			version: 0,
+			value: { visualEffectsReducedByWatch: false, screenBorder: 0, screenBorderChecked: true }
+		});
 	});
 });

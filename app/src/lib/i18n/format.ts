@@ -17,6 +17,7 @@ const ratingFormat = new Intl.NumberFormat(LOCALES, {
 	maximumFractionDigits: 1
 });
 const countFormat = new Intl.NumberFormat(LOCALES, { notation: 'compact' });
+const percentFormat = new Intl.NumberFormat(LOCALES, { style: 'percent' });
 const hoursFormat = new Intl.NumberFormat(LOCALES, {
 	style: 'unit',
 	unit: 'hour',
@@ -31,6 +32,11 @@ const minutesFormat = new Intl.NumberFormat(LOCALES, {
 /** The day `date` names, at midnight UTC. */
 function dayOf(date: CalendarDate): Date {
 	return new Date(`${date}T00:00:00Z`);
+}
+
+/** `percent` (from 0 to 100) as a percentage, such as "4%" or "4 %". */
+export function formatPercent(percent: number): string {
+	return percentFormat.format(percent / 100);
 }
 
 /** The year of `date`, such as "2001". */

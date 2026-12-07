@@ -1,0 +1,150 @@
+/**
+ * Spatial navigation: where focus goes for each direction, through `@bbc/tv-lrud-spatial`, which
+ * nothing else imports. It moves real DOM focus to the nearest focusable element that way, and
+ * is configured by HTML attributes, which components set:
+ *
+ * - `nav`, `section` and the {@link FOCUS_GROUP} class make a group: a direction prefers the
+ *   group's own elements, and entering a group focuses the element last focused in it, named by
+ *   its `data-focus` attribute (the id of that element; a group can name its first one), or else
+ *   its first element. So a row of cards remembers the card the user left.
+ * - `data-block-exit="down"` (directions, space-separated) on a group keeps focus in it that way,
+ *   as a list still loading its next page does.
+ * - The {@link NOT_NAVIGABLE} class takes an element, and what it holds, out of navigation.
+ * - {@link WHOLE_AREA} on a group measures it by its whole box, whose element it focuses: a
+ *   slider, whose thumb alone is small and wherever its value puts it.
+ * - `data-always-in-view` marks a sticky bar (the header), whose elements are never scrolled to:
+ *   the page would scroll for nothing.
+ *
+ * The library counts links, buttons, inputs and elements with a `tabindex` as focusable.
+ *
+ * A group of radio buttons is entered at its checked one, as Tab enters it. While a modal dialog
+ * is open, navigation stays in it. When nothing has focus, a direction
+ * focuses the first element of the page on screen. The element focused is scrolled into view
+ * with room around it, from the `scroll-margin` the stylesheet gives every focusable element.
+ * @module
+ */
+
+import { getNextFocus } from '@bbc/tv-lrud-spatial';
+import type { Direction } from './actions.ts';
+
+/** The class that groups elements (see the module). */
+export const FOCUS_GROUP = 'lrud-container';
+
+/** The class that takes an element out of navigation (see the module). */
+export const NOT_NAVIGABLE = 'lrud-ignore';
+
+const WHOLE_AREA_ATTRIBUTE = 'data-lrud-consider-container-distance';
+
+/** The attributes of a group measured by its whole box (see the module), with {@link FOCUS_GROUP}. */
+export const WHOLE_AREA = { [WHOLE_AREA_ATTRIBUTE]: '' } as const;
+
+/** The library's types take the directions as key codes, which it maps to directions. */
+const DIRECTION_CODES: Readonly<Record<Direction, number>> = {
+	left: 37,
+	up: 38,
+	right: 39,
+	down: 40
+};
+
+/** Every element that may take focus, as the library sees them. */
+const FOCUSABLE = 'a[href], button, input, textarea, [tabindex]';
+
+/** An open modal dialog: horizon-design's (Ark UI marks an open one), or one of ours. */
+const OPEN_MODAL = '[aria-modal="true"]:not([data-state="closed"])';
+
+/**
+ * Whether `element` is one spatial navigation moves to, rather than a container focused by
+ * script.
+ */
+export function isNavigable(element: Element): boolean {
+	return element instanceof HTMLElement && element.tabIndex >= 0 && element.matches(FOCUSABLE);
+}
+
+/** The element navigation stays in: the topmost open modal dialog, or the whole page. */
+export function navigationScope(): HTMLElement {
+	const modals = [...document.querySelectorAll<HTMLElement>(OPEN_MODAL)].filter(isShown);
+	return modals.at(-1) ?? document.body;
+}
+
+/** The element focus moves to from `from` in `direction`, within `scope`, if there is one. */
+export function nextFocus(
+	from: Element,
+	direction: Direction,
+	scope: HTMLElement
+): HTMLElement | undefined {
+	// Leaving a group measured by its whole box starts from that box: from its element, the library
+	// would find the group itself, which it doesn't focus.
+	const origin = from.closest(`[${WHOLE_AREA_ATTRIBUTE}]`) ?? from;
+	const next = getNextFocus(origin, DIRECTION_CODES[direction], scope) ?? undefined;
+	return next === undefined ? undefined : (checkedRadioFor(next, from) ?? next);
+}
+
+/** The checked radio button of `next`'s group, when focus enters that group from `from`. */
+function checkedRadioFor(next: HTMLElement, from: Element): HTMLInputElement | undefined {
+	if (!isRadio(next) || next.checked || (isRadio(from) && sameGroup(from, next))) return undefined;
+	return [...document.querySelectorAll('input[type="radio"]')]
+		.filter(isRadio)
+		.find((radio) => radio.checked && sameGroup(radio, next));
+}
+
+function isRadio(element: Element): element is HTMLInputElement {
+	return element instanceof HTMLInputElement && element.type === 'radio';
+}
+
+/** Whether two radio buttons are of one group: one name, one form. */
+export function sameGroup(first: HTMLInputElement, second: HTMLInputElement): boolean {
+	return first.name === second.name && first.form === second.form;
+}
+
+/** The elements of `scope` that can take focus now: shown, enabled, and navigable. */
+export function focusables(scope: HTMLElement): HTMLElement[] {
+	return [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+		(element) =>
+			element.tabIndex >= 0 &&
+			!element.matches(':disabled') &&
+			element.closest(`.${NOT_NAVIGABLE}, [inert]`) === null &&
+			isShown(element)
+	);
+}
+
+/**
+ * Where focus starts in `scope` when nothing has it: the first element of the page's content on
+ * screen, else its first element (which then scrolls into view), else the scope's first element
+ * on screen, else its first.
+ */
+export function startElement(scope: HTMLElement): HTMLElement | undefined {
+	const candidates = focusables(scope);
+	const content = document.getElementById('content');
+	const inContent = candidates.filter((element) => content?.contains(element) === true);
+	return inContent.find(isOnScreen) ?? inContent[0] ?? candidates.find(isOnScreen) ?? candidates[0];
+}
+
+/**
+ * Focuses `element` for a key, a remote or a controller, with the focus style, and scrolls it
+ * into view with room around it.
+ */
+export function moveFocus(element: HTMLElement): void {
+	element.focus({ preventScroll: true, focusVisible: true });
+	revealFocused(element);
+}
+
+/** Scrolls `element` into view, by the least, keeping its `scroll-margin` around it in view. */
+export function revealFocused(element: Element): void {
+	if (element.closest('[data-always-in-view]') !== null) return;
+	const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+	element.scrollIntoView({
+		block: 'nearest',
+		inline: 'nearest',
+		behavior: smooth ? 'smooth' : 'instant'
+	});
+}
+
+function isOnScreen(element: Element): boolean {
+	const box = element.getBoundingClientRect();
+	return box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth;
+}
+
+function isShown(element: Element): boolean {
+	const box = element.getBoundingClientRect();
+	return box.width > 0 || box.height > 0;
+}
