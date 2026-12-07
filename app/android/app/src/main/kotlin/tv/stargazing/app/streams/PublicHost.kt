@@ -21,24 +21,32 @@ const val MAX_URL_LENGTH = 8_192
 internal val URL_CHARACTERS = Regex("(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[0-9A-Fa-f]{2})*")
 
 /** How a URL the proxy accepts starts, in any case: an `https:` URL with an authority. */
-private const val URL_PREFIX = "https://"
+internal const val URL_PREFIX = "https://"
 
 /** A URL's authority: a host and an optional port, without credentials. */
-private val AUTHORITY = Regex("([^:]*)(?::([0-9]{1,5}))?")
+internal val AUTHORITY = Regex("([^:]*)(?::([0-9]{1,5}))?")
 
-private const val MAX_PORT = 65_535
-private const val MAX_HOST_LENGTH = 253
-private val LABEL = Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+/** The highest port; the lowest is 1. */
+internal const val MAX_PORT = 65_535
+
+/** The longest host, without its optional final dot. */
+internal const val MAX_HOST_LENGTH = 253
+
+/** The fewest labels a host has. */
+internal const val MIN_LABELS = 2
+
+/** A label of a domain name: letters, digits and inner hyphens. */
+internal val LABEL = Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 /**
  * The last label of a domain name, which starts with a letter: a host whose last label is numeric
  * is an IPv4 address in some notation (`127.1`, `0x7f.1`), and `java.net.URI` reads no host at
  * all when it starts with a digit.
  */
-private val LAST_LABEL = Regex("[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
+internal val LAST_LABEL = Regex("[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 /** Last labels that name the device itself. */
-private val LOCAL_NAMES = setOf("localhost")
+internal val LOCAL_NAMES = setOf("localhost")
 
 /**
  * Whether [host] is a public domain name: at least two dotted labels of letters, digits and
@@ -49,7 +57,7 @@ fun isPublicDomainName(host: String): Boolean {
     val name = host.lowercase().removeSuffix(".")
     if (name.isEmpty() || name.length > MAX_HOST_LENGTH) return false
     val labels = name.split('.')
-    if (labels.size < 2 || !labels.all(LABEL::matches)) return false
+    if (labels.size < MIN_LABELS || !labels.all(LABEL::matches)) return false
     return LAST_LABEL.matches(labels.last()) && labels.last() !in LOCAL_NAMES
 }
 

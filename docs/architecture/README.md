@@ -15,6 +15,7 @@ in the same commit as the code it describes.
 | [The website](website.md)                          | The static website: pages, languages, the release manifest, invites   |
 | [The Android app](android.md)                      | Capacitor, the stream proxy, navigation, Back, the WebView check      |
 | [The desktop app](desktop.md)                      | Electron, the `app` scheme, the stream proxy, security, deep links    |
+| [The stream proxy's rules](stream-proxy.md)        | The rules both proxies share, and how each is held to them            |
 
 The overall picture (the app in its desktop and Android shells, TMDB, telescope and the stream
 proxy, the player, the website and the backend Worker) is in `AGENTS.md`, Architecture.

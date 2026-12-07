@@ -17,7 +17,7 @@ app/
         webview/                WebView client, navigation rules, range adapter, version check,
                                 the locked WebView plugin
       res/                      artwork and colours (generated), strings, themes, XML configs
-    app/src/test/               JVM unit tests (every rule of the proxy and the navigation)
+    app/src/test/               JVM unit tests (every rule of the proxy, the shared cases, the navigation)
     app/src/androidTest/        instrumented tests (the proxy inside a real WebView)
   src/lib/platform/
     android-shell.ts            Back button and invite links, on the app's side
@@ -82,7 +82,9 @@ To run the instrumented tests or try the app on an emulator, create one with the
 
 Stream hosts serve files only to requests carrying the `Origin` and `Referer` telescope declares
 (`PLAYBACK_HEADERS`), which a page can't set. The proxy fetches them natively, on the app's own
-origin, with those headers, so the content security policy names no stream host.
+origin, with those headers, so the content security policy names no stream host. Its rules are
+the desktop proxy's: the JVM tests hold every constant to `packages/stream-proxy/rules.json` and
+run every shared conformance case against it; see [the stream proxy's rules](stream-proxy.md).
 
 ```
 page (hls.js)  GET https://localhost/stream?url=<https URL>  [Range]

@@ -29,7 +29,16 @@ const val MAX_REDIRECTS = 5
  * The statuses that redirect to their Location. Any other `3xx` (`300`, `304`) isn't one the page
  * can use: it gets `502`, as the WebView can't relay it.
  */
-private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
+internal val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
+
+/** The encoding asked of hosts: the body as stored. A body encoded otherwise gets `502`. */
+internal const val ENCODING = "identity"
+
+/** The status of a host that can't be reached, or answers what the page can't use. */
+internal const val BAD_GATEWAY = 502
+
+/** The status of a host whose status doesn't arrive in time. */
+internal const val GATEWAY_TIMEOUT = 504
 
 /**
  * How long a host may take to answer each request (each redirect's included) with its status, in
@@ -100,15 +109,15 @@ class StreamProxy(
             val (connection, status) =
                 when (val answer = connect(url, request.headers)) {
                     is HostAnswer.Status -> answer.connection to answer.status
-                    HostAnswer.Unreachable -> return emptyResponse(502)
-                    HostAnswer.TimedOut -> return emptyResponse(504)
+                    HostAnswer.Unreachable -> return emptyResponse(BAD_GATEWAY)
+                    HostAnswer.TimedOut -> return emptyResponse(GATEWAY_TIMEOUT)
                 }
-            if (status !in REDIRECT_STATUSES) return relay(connection, status, ranged = "Range" in request.headers)
+            if (status !in REDIRECT_STATUSES) return relay(connection, status, ranged = RANGE_HEADER in request.headers)
             val location = connection.getHeaderField("Location")
             connection.disconnect()
-            url = location?.let { resolveRedirect(url, it) } ?: return emptyResponse(502)
+            url = location?.let { resolveRedirect(url, it) } ?: return emptyResponse(BAD_GATEWAY)
         }
-        return emptyResponse(502)
+        return emptyResponse(BAD_GATEWAY)
     }
 
     /**
@@ -138,7 +147,7 @@ class StreamProxy(
             connection.connectTimeout = responseTimeoutMs
             connection.readTimeout = bodyIdleTimeoutMs
             connection.requestMethod = "GET"
-            connection.setRequestProperty("Accept-Encoding", "identity")
+            connection.setRequestProperty("Accept-Encoding", ENCODING)
             headers.forEach(connection::setRequestProperty)
             val status = connection.responseCode
             // A deadline that already ran has disconnected, or is disconnecting, the connection.
@@ -159,10 +168,10 @@ class StreamProxy(
      */
     private fun relay(connection: HttpURLConnection, status: Int, ranged: Boolean): ProxyResponse {
         val encoding = connection.contentEncoding
-        val compressed = encoding != null && !encoding.equals("identity", ignoreCase = true)
-        if (status !in RELAYED_STATUSES || compressed || (ranged && status == 200)) {
+        val compressed = encoding != null && !encoding.equals(ENCODING, ignoreCase = true)
+        if (RELAYED_STATUSES.none { status in it } || compressed || (ranged && status == 200)) {
             connection.disconnect()
-            return emptyResponse(502)
+            return emptyResponse(BAD_GATEWAY)
         }
         val body =
             try {
@@ -170,7 +179,7 @@ class StreamProxy(
                     ?: ByteArrayInputStream(ByteArray(0))
             } catch (error: IOException) {
                 connection.disconnect()
-                return emptyResponse(502)
+                return emptyResponse(BAD_GATEWAY)
             }
         val contentType = parseContentType(connection.getHeaderField("Content-Type"))
         return ProxyResponse(
@@ -188,14 +197,14 @@ class StreamProxy(
  * The statuses the WebView can relay (`WebResourceResponse` refuses the others, redirects
  * included, which the proxy follows itself).
  */
-private val RELAYED_STATUSES = (200..299) + (400..599)
+internal val RELAYED_STATUSES = listOf(200..299, 400..599)
 
 /** An answer with [status] and no body, for refusals and failures. */
 fun emptyResponse(status: Int): ProxyResponse =
     ProxyResponse(status, reasonPhrase(status), null, null, emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
 /** A reference that names its scheme, so is resolved against nothing. */
-private val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
+internal val SCHEME = Regex("[A-Za-z][A-Za-z0-9+.-]*:.*")
 
 /**
  * The target of a redirect to [location] from [from], if it passes the proxy's URL rules: a
@@ -206,7 +215,7 @@ internal fun resolveRedirect(from: URI, location: String): URI? {
     if (reference.isEmpty() || !URL_CHARACTERS.matches(reference)) return null
     val target =
         when {
-            SCHEME.containsMatchIn(reference) -> reference
+            SCHEME.matches(reference) -> reference
             // URI.resolve drops the last path segment here, which RFC 3986 (5.2.2) keeps.
             reference.startsWith('?') -> from.toString().substringBefore('?') + reference
             else ->
@@ -219,8 +228,11 @@ internal fun resolveRedirect(from: URI, location: String): URI? {
     return parsePublicHttpsUrl(target)
 }
 
-private val MEDIA_TYPE = Regex("[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+")
-private val CHARSET = Regex("[a-z0-9!#$%&'+.^_`|~-]+", RegexOption.IGNORE_CASE)
+/** A media type, lowercased: `video/mp2t`. */
+internal val MEDIA_TYPE = Regex("[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+")
+
+/** The value of a `charset` parameter. */
+internal val CHARSET = Regex("[A-Za-z0-9!#$%&'+.^_`|~-]+")
 
 /** The media type and charset of a Content-Type value, or `null` when it isn't valid. */
 internal fun parseContentType(value: String?): Pair<String, String?>? {
@@ -237,10 +249,11 @@ internal fun parseContentType(value: String?): Pair<String, String?>? {
     return mediaType to charset
 }
 
-private val RELAYED_HEADERS =
+/** The headers passed through besides Content-Type, each with its valid values. */
+internal val RELAYED_HEADERS =
     mapOf(
-        "Content-Length" to Regex("\\d{1,18}"),
-        "Content-Range" to Regex("bytes (?:\\d{1,18}-\\d{1,18}|\\*)/(?:\\d{1,18}|\\*)"),
+        "Content-Length" to Regex("[0-9]{1,18}"),
+        "Content-Range" to Regex("bytes (?:[0-9]{1,18}-[0-9]{1,18}|\\*)/(?:[0-9]{1,18}|\\*)"),
         "Accept-Ranges" to Regex("bytes|none"),
     )
 

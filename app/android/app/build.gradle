@@ -35,7 +35,11 @@ android {
             // The repository's files the tests hold the Kotlin code to (RepositoryJson.kt).
             def repository = rootProject.file('../..')
             systemProperty 'stargazing.repository', repository.absolutePath
-            inputs.files(new File(repository, 'packages/telescope/src/playback-headers.json'))
+            inputs.files(
+                new File(repository, 'packages/telescope/src/playback-headers.json'),
+                new File(repository, 'packages/stream-proxy/rules.json'),
+                new File(repository, 'packages/stream-proxy/conformance.json'),
+            )
         }
     }
     lint {
