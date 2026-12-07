@@ -6,6 +6,9 @@
 	"exports": {
 		".": "./src/index.ts"
 	},
+	"dependencies": {
+		"valibot": "1.6.0"
+	},
 	"devDependencies": {
 		"@types/node": "26.6.11",
 		"typescript": "6.0.3",

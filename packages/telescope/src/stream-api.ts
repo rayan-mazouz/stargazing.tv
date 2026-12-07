@@ -6,12 +6,13 @@
  * @module
  */
 import { parseCaptions, type Caption } from './captions.ts';
+import * as v from 'valibot';
 import { CRUSH_WASM_BASE64 } from './crush-wasm.ts';
-import { isNonEmptyString, isRecord, toHttpsUrl } from './guards.ts';
 import { getJson, readBody } from './http.ts';
 import type { Media } from './media.ts';
 import { providerFailure, type ProviderFailure, type ProviderResult } from './provider-failure.ts';
 import { failure, success, type Result } from './result.ts';
+import { HttpsUrlSchema, OptionalHttpsUrlSchema } from './schemas.ts';
 
 /** Origin of the stream API. */
 export const STREAM_API_URL = 'https://api2.wing.st';
@@ -29,8 +30,33 @@ export interface Provider {
 	readonly siteStatus: string;
 }
 
-/** Provider names go into a URL path, so they're limited to plain words. */
-const PROVIDER_NAME_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
+/** The provider list: `{ servers: [{ name: "Light", status: "ok", 4k: true }, …] }`. */
+const ServerListSchema = v.object({ servers: v.array(v.unknown()) });
+
+/** One entry of the provider list. Names go into a URL path, so they're limited to plain words. */
+const ServerSchema = v.object({
+	name: v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{1,32}$/)),
+	status: v.string(),
+	'4k': v.optional(v.unknown())
+});
+
+/** A decrypted `POST /g` reply: its `data` holds a `stream` list or an `error`. */
+const ProviderReplySchema = v.object({
+	status: v.optional(v.unknown()),
+	data: v.object({
+		stream: v.optional(v.unknown()),
+		error: v.optional(v.unknown())
+	})
+});
+
+/** The first entry of a reply's `stream` list. */
+const ReplyStreamSchema = v.object({
+	type: v.literal('hls'),
+	playlist: HttpsUrlSchema,
+	captions: v.optional(v.unknown()),
+	thumbnails: OptionalHttpsUrlSchema,
+	chapters: OptionalHttpsUrlSchema
+});
 
 /**
  * Layout of the encrypted exchange, worked out by observing the site's client
@@ -63,17 +89,15 @@ export async function fetchProviders(
 ): Promise<Result<readonly Provider[]>> {
 	const reply = await getJson(`${STREAM_API_URL}/servers`, signal);
 	if (!reply.ok) return reply;
-	const servers = isRecord(reply.value) ? reply.value['servers'] : undefined;
-	if (!Array.isArray(servers))
-		return failure('invalidResponse', 'provider list has no servers array');
+	const list = v.safeParse(ServerListSchema, reply.value);
+	if (!list.success) return failure('invalidResponse', 'provider list has no servers array');
 
 	const providers: Provider[] = [];
-	for (const server of servers) {
-		if (!isRecord(server)) continue;
-		const { name, status } = server;
-		if (typeof name !== 'string' || !PROVIDER_NAME_PATTERN.test(name) || typeof status !== 'string')
-			continue;
-		providers.push({ name, supports4k: server['4k'] === true, siteStatus: status });
+	for (const entry of list.output.servers) {
+		const server = v.safeParse(ServerSchema, entry);
+		if (!server.success) continue;
+		const { name, status } = server.output;
+		providers.push({ name, supports4k: server.output['4k'] === true, siteStatus: status });
 	}
 	if (providers.length === 0) return failure('invalidResponse', 'provider list names no provider');
 	return success(providers);
@@ -134,26 +158,28 @@ export async function requestProviderReply(
  * reports, "outdated" when the reply has an unknown shape.
  */
 export function parseProviderReply(reply: unknown): ProviderResult<ProviderReply> {
-	const data = isRecord(reply) ? reply['data'] : undefined;
-	if (!isRecord(reply) || !isRecord(data)) return unexpectedReply(reply);
+	const parsed = v.safeParse(ProviderReplySchema, reply);
+	if (!parsed.success) return unexpectedReply(reply);
+	const { status, data } = parsed.output;
 
-	const streams = data['stream'];
-	const stream: unknown = Array.isArray(streams) ? streams[0] : undefined;
-	if (isRecord(stream)) {
-		const playlistUrl = toHttpsUrl(stream['playlist']);
-		if (stream['type'] !== 'hls' || playlistUrl === undefined) return unexpectedReply(reply);
+	const streams = data.stream;
+	const first: unknown = Array.isArray(streams) ? streams[0] : undefined;
+	if (typeof first === 'object' && first !== null) {
+		const stream = v.safeParse(ReplyStreamSchema, first);
+		if (!stream.success) return unexpectedReply(reply);
 		return {
 			ok: true,
 			value: {
-				playlistUrl,
-				captions: parseCaptions(stream['captions']),
-				thumbnailsUrl: toHttpsUrl(stream['thumbnails']),
-				chaptersUrl: toHttpsUrl(stream['chapters'])
+				playlistUrl: stream.output.playlist,
+				captions: parseCaptions(stream.output.captions),
+				thumbnailsUrl: stream.output.thumbnails,
+				chaptersUrl: stream.output.chapters
 			}
 		};
 	}
-	const error = isNonEmptyString(data['error']) ? data['error'].slice(0, 200) : undefined;
-	if (reply['status'] === 404) return providerFailure('notFound', error ?? 'Not Found');
+	const error =
+		typeof data.error === 'string' && data.error.length > 0 ? data.error.slice(0, 200) : undefined;
+	if (status === 404) return providerFailure('notFound', error ?? 'Not Found');
 	if (error !== undefined) return providerFailure('failed', error);
 	return unexpectedReply(reply);
 }

@@ -5,7 +5,8 @@
  *
  * @module
  */
-import { isRecord, toHttpsUrl } from './guards.ts';
+import * as v from 'valibot';
+import { HttpsUrlSchema } from './schemas.ts';
 import type { SubtitleFormat } from './subtitles.ts';
 
 /**
@@ -34,6 +35,13 @@ export interface Caption {
 	/** True for captions for the deaf and hard of hearing ("SDH" or "CC" in the file name). */
 	readonly hearingImpaired: boolean;
 }
+
+/** One entry of a reply's `captions`. */
+const CaptionEntrySchema = v.object({
+	url: HttpsUrlSchema,
+	type: v.picklist(['vtt', 'srt']),
+	language: v.optional(v.unknown())
+});
 
 /** A language code as providers give them: ISO 639-1, maybe with a region ("pt-br"). */
 const LANGUAGE_CODE_PATTERN = /^([a-z]{2})(?:[-_][a-z0-9]{2,8})*$/i;
@@ -108,16 +116,15 @@ const LANGUAGE_CODES_BY_NAME: ReadonlyMap<string, string> = new Map([
 export function parseCaptions(entries: unknown): readonly Caption[] {
 	if (!Array.isArray(entries)) return [];
 	const captions: Caption[] = [];
-	for (const entry of entries) {
-		if (!isRecord(entry)) continue;
-		const url = toHttpsUrl(entry['url']);
-		const format = entry['type'];
-		if (url === undefined || (format !== 'vtt' && format !== 'srt')) continue;
+	for (const value of entries) {
+		const entry = v.safeParse(CaptionEntrySchema, value);
+		if (!entry.success) continue;
+		const { url, type: format, language } = entry.output;
 		const label = fileNameWithoutExtension(url) || 'captions';
 		const words = label.toLowerCase().split(/[^a-z]+/);
 		captions.push({
 			url,
-			language: languageFromCode(entry['language']) ?? languageFromWords(words),
+			language: languageFromCode(language) ?? languageFromWords(words),
 			label,
 			format,
 			hearingImpaired: words.some((word) => HEARING_IMPAIRED_WORDS.has(word))

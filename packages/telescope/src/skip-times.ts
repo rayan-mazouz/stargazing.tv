@@ -4,10 +4,11 @@
  *
  * @module
  */
-import { isRecord } from './guards.ts';
+import * as v from 'valibot';
 import { getJson } from './http.ts';
 import { assertValidMedia, type Media } from './media.ts';
 import { failure, success, type Result } from './result.ts';
+import { describeIssues } from './schemas.ts';
 
 const SKIP_TIMES_API_URL = 'https://api.theintrodb.org/v2/media';
 
@@ -72,43 +73,46 @@ export async function getSkipTimes(
 	return parseSkipTimes(reply.value);
 }
 
+const MillisecondsSchema = v.pipe(v.number(), v.finite(), v.minValue(0));
+
+/**
+ * One of TheIntroDB's segments, `{ start_ms, end_ms }`, mapped to seconds. Either may be `null`:
+ * a missing start means the part starts at the beginning, a missing end that it runs to the end.
+ */
+const TimeRangeSchema = v.pipe(
+	v.object({ start_ms: v.nullish(MillisecondsSchema), end_ms: v.nullish(MillisecondsSchema) }),
+	v.transform(({ start_ms: start, end_ms: end }): TimeRange => ({
+		start: (start ?? 0) / 1000,
+		end: end === null || end === undefined ? undefined : end / 1000
+	})),
+	v.check(
+		(range) => range.end === undefined || range.end >= range.start,
+		'a part ends before it starts'
+	)
+);
+
+/** A list of segments, which TheIntroDB may leave out or send as `null`. */
+const TimeRangesSchema = v.nullish(v.array(TimeRangeSchema), []);
+
+/** TheIntroDB's reply; it calls the outro `credits`. */
+const SkipTimesReplySchema = v.object({
+	intro: TimeRangesSchema,
+	recap: TimeRangesSchema,
+	credits: TimeRangesSchema,
+	preview: TimeRangesSchema
+});
+
 /**
  * Validates TheIntroDB's reply, whose `intro`, `recap`, `credits` and
  * `preview` lists (each optional) hold `{ start_ms, end_ms }` in milliseconds,
  * either of which may be `null`, and maps it to `SkipTimes` in seconds.
  */
 export function parseSkipTimes(reply: unknown): Result<SkipTimes> {
-	if (!isRecord(reply)) return failure('invalidResponse', 'skip times reply is not an object');
-	const intro = parseTimeRanges(reply['intro']);
-	const recap = parseTimeRanges(reply['recap']);
-	const outro = parseTimeRanges(reply['credits']);
-	const preview = parseTimeRanges(reply['preview']);
-	if (intro === undefined || recap === undefined || outro === undefined || preview === undefined) {
-		return failure(
-			'invalidResponse',
-			`skip times have an unexpected shape: ${JSON.stringify(reply).slice(0, 200)}`
-		);
+	const parsed = v.safeParse(SkipTimesReplySchema, reply);
+	if (!parsed.success) {
+		const reason = describeIssues(parsed.issues);
+		return failure('invalidResponse', `skip times have an unexpected shape: ${reason}`);
 	}
-	return success({ intro, recap, outro, preview });
-}
-
-/** Maps a list of TheIntroDB segments, or returns `undefined` when one is malformed. */
-function parseTimeRanges(value: unknown): TimeRange[] | undefined {
-	if (value === undefined || value === null) return [];
-	if (!Array.isArray(value)) return undefined;
-	const ranges: TimeRange[] = [];
-	for (const segment of value) {
-		if (!isRecord(segment)) return undefined;
-		// A missing start means the part starts at the beginning.
-		const start = segment['start_ms'] ?? 0;
-		const end = segment['end_ms'] ?? undefined;
-		if (!isMilliseconds(start) || (end !== undefined && (!isMilliseconds(end) || end < start)))
-			return undefined;
-		ranges.push({ start: start / 1000, end: end === undefined ? undefined : end / 1000 });
-	}
-	return ranges;
-}
-
-function isMilliseconds(value: unknown): value is number {
-	return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+	const { intro, recap, credits, preview } = parsed.output;
+	return success({ intro, recap, outro: credits, preview });
 }

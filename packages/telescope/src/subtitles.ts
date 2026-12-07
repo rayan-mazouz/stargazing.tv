@@ -3,12 +3,26 @@
  *
  * @module
  */
-import { isNonEmptyString, isRecord, toHttpsUrl } from './guards.ts';
+import * as v from 'valibot';
 import { getJson } from './http.ts';
 import { assertValidMedia, type Media } from './media.ts';
 import { failure, success, type Result } from './result.ts';
+import { describeIssues, HttpsUrlSchema } from './schemas.ts';
 
 const SUBTITLES_API_URL = 'https://subs2.wing.st/subtitles';
+
+/** The service's reply. Entries in a format other than SRT or WebVTT are left out later. */
+const SubtitleListSchema = v.object({
+	subtitles: v.array(
+		v.object({
+			url: HttpsUrlSchema,
+			language: v.pipe(v.string(), v.nonEmpty()),
+			display: v.string(),
+			type: v.unknown(),
+			source: v.string()
+		})
+	)
+});
 
 /** Subtitle formats the list may hold; entries in any other format are left out. */
 export type SubtitleFormat = 'srt' | 'vtt';
@@ -69,26 +83,13 @@ export async function getSubtitles(
  * type, source }] }`, and maps it to `Subtitle`s.
  */
 export function parseSubtitles(reply: unknown): Result<readonly Subtitle[]> {
-	const entries = isRecord(reply) ? reply['subtitles'] : undefined;
-	if (!Array.isArray(entries))
-		return failure('invalidResponse', 'subtitle list has no subtitles array');
-
+	const parsed = v.safeParse(SubtitleListSchema, reply);
+	if (!parsed.success) {
+		const reason = describeIssues(parsed.issues);
+		return failure('invalidResponse', `subtitle list has an unexpected shape: ${reason}`);
+	}
 	const subtitles: Subtitle[] = [];
-	for (const entry of entries) {
-		if (!isRecord(entry)) return failure('invalidResponse', 'subtitle entry is not an object');
-		const { language, display, type, source } = entry;
-		const url = toHttpsUrl(entry['url']);
-		if (
-			url === undefined ||
-			!isNonEmptyString(language) ||
-			typeof display !== 'string' ||
-			typeof source !== 'string'
-		) {
-			return failure(
-				'invalidResponse',
-				`subtitle entry has an unexpected shape: ${JSON.stringify(entry).slice(0, 200)}`
-			);
-		}
+	for (const { url, language, display, type, source } of parsed.output.subtitles) {
 		if (type !== 'srt' && type !== 'vtt') continue;
 		subtitles.push({ url, language, name: display, format: type, source });
 	}

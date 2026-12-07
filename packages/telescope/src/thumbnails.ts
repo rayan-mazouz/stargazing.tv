@@ -6,7 +6,7 @@
  *
  * @module
  */
-import { toHttpsUrl } from './guards.ts';
+import { toHttpsUrl } from './schemas.ts';
 import { describeUrl } from './http.ts';
 import { failure, success, type Result } from './result.ts';
 import { getStreamHostText, type StreamHostOptions } from './stream-hosts.ts';

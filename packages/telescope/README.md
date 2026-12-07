@@ -1,6 +1,6 @@
 # telescope
 
-Looks up HLS streams (with the captions, seek-preview thumbnails and chapters their providers serve), subtitles and skip times (intro, recap, outro, preview) of movies and episodes by TMDB id, using the same services as cinejoy.pk. TypeScript, no runtime dependencies, runs in Chromium 111+ (Electron, Android WebView), bundlers such as Vite, and Node.
+Looks up HLS streams (with the captions, seek-preview thumbnails and chapters their providers serve), subtitles and skip times (intro, recap, outro, preview) of movies and episodes by TMDB id, using the same services as cinejoy.pk. TypeScript, with Valibot as its only runtime dependency (every reply is validated by a schema), runs in Chromium 111+ (Electron, Android WebView), bundlers such as Vite, and Node.
 
 It lives in the stargazing.tv repository as the workspace package `@stargazing/telescope` (`packages/telescope/`); its earlier history is in its archived repository. The app's streams module (`app/src/lib/streams/`) is the only code that imports it, and the app bundles its TypeScript sources directly: there is no build step and nothing is published. The architecture page [Streams](../../docs/architecture/streams.md) explains how the app uses it.
 

@@ -285,6 +285,10 @@ importers:
         version: 3.1.0(svelte@5.60.2(@typescript-eslint/types@8.74.0))(vitest@5.1.2)
 
   packages/telescope:
+    dependencies:
+      valibot:
+        specifier: 1.6.0
+        version: 1.6.0(typescript@6.0.3)
     devDependencies:
       '@types/node':
         specifier: 26.6.11

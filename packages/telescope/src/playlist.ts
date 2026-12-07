@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { toHttpsUrl } from './guards.ts';
+import { toHttpsUrl } from './schemas.ts';
 import { providerFailure, type ProviderResult } from './provider-failure.ts';
 
 /** One quality level of a stream (an `#EXT-X-STREAM-INF` entry). */
