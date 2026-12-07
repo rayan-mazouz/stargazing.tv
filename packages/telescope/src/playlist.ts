@@ -8,22 +8,33 @@
 import { toHttpsUrl } from './schemas.ts';
 import { providerFailure, type ProviderResult } from './provider-failure.ts';
 
-/** One quality level of a stream (an `#EXT-X-STREAM-INF` entry). */
+/**
+ * One quality level of a stream (an `#EXT-X-STREAM-INF` entry, or a media playlist alone).
+ *
+ * When the playlist declares `CODECS` (Light), every field is as declared. When it doesn't
+ * (Nebula, Polaris), `codecs`, `width`, `height`, `frameRate` and `hdr` are read from the media
+ * itself once probed (see `probeVariant`): the lookup probes the best variant; `codecs` stays
+ * `undefined` on the others until then, and their `width` and `height` are the playlist's
+ * (Nebula declares a nominal 1920×1080 for pictures from 1920×802 to 2592×1080).
+ */
 export interface Variant {
 	/** Media playlist of this quality. */
 	readonly url: string;
+	/** Picture width in pixels. */
 	readonly width: number | undefined;
+	/** Picture height in pixels; see `nominalHeight` to rank or name a quality. */
 	readonly height: number | undefined;
 	/** Peak bits per second, as declared by the playlist. */
 	readonly bandwidth: number | undefined;
 	/**
-	 * RFC 6381 codecs, e.g. "hvc1.2.4.L153.B0,mp4a.40.2" (HEVC and AAC), for
-	 * `MediaSource.isTypeSupported`. `undefined` when the playlist doesn't
-	 * declare them (Nebula, Polaris).
+	 * RFC 6381 codecs of everything the variant plays, its separate audio included, e.g.
+	 * "hvc1.2.4.L153.B0,mp4a.40.2" (HEVC and AAC), for `MediaSource.isTypeSupported`.
+	 * `undefined` when neither declared nor probed yet.
 	 */
 	readonly codecs: string | undefined;
-	/** True for HDR video (`VIDEO-RANGE` PQ or HLG). */
+	/** True for HDR video (`VIDEO-RANGE` PQ or HLG, or a PQ or HLG transfer function). */
 	readonly hdr: boolean;
+	/** Frames per second, when declared or carried by the video's timing. */
 	readonly frameRate: number | undefined;
 	/** `GROUP-ID` of the audio renditions this variant plays with, when its audio is separate. */
 	readonly audioGroup: string | undefined;
@@ -37,16 +48,24 @@ export interface Variant {
 export interface AudioRendition {
 	/** Media playlist of this track. */
 	readonly url: string;
-	/** Name to show, e.g. "ENGLISH 5.1" or a commentary's title. */
+	/**
+	 * The provider's name for it, e.g. "English (5.1)" or a commentary's title. Not a channel
+	 * count: the stereo tracks of Light and Nebula are named "5.1" too.
+	 */
 	readonly name: string;
-	/** RFC 5646 language tag, e.g. "en". */
+	/** Language as declared: an RFC 5646 tag ("en") or an ISO 639-2 code (Nebula's "kor"). */
 	readonly language: string | undefined;
 	/** The variants whose `audioGroup` equals this play with it. */
 	readonly group: string;
 	/** True for the track a player picks by default. */
 	readonly isDefault: boolean;
-	/** Channel count as declared (`CHANNELS`, e.g. "2" or "6"). */
-	readonly channels: string | undefined;
+	/**
+	 * Channel count: from the media once probed (see `probeAudioRendition`), otherwise as
+	 * declared (`CHANNELS`), `undefined` when neither says.
+	 */
+	readonly channels: number | undefined;
+	/** RFC 6381 codec, e.g. "mp4a.40.2", once probed; playlists declare it only on the variants. */
+	readonly codec: string | undefined;
 }
 
 /** How a stream's segments are encrypted (`#EXT-X-KEY`). No provider encrypts today. */
@@ -71,6 +90,8 @@ export interface MediaPlaylist {
 	/** Total duration in seconds (the sum of `#EXTINF`). */
 	readonly duration: number;
 	readonly firstSegmentUrl: string;
+	/** The init segment to put before fMP4 fragments (`#EXT-X-MAP`), when there is one. */
+	readonly initSegmentUrl: string | undefined;
 	/** True when segments are byte ranges of larger files (`#EXT-X-BYTERANGE`). */
 	readonly byteRangeSegments: boolean;
 	readonly encryption: Encryption | undefined;
@@ -113,7 +134,9 @@ export function parseMasterPlaylist(
 				language: attributes.get('LANGUAGE'),
 				group: attributes.get('GROUP-ID') ?? '',
 				isDefault: attributes.get('DEFAULT') === 'YES',
-				channels: attributes.get('CHANNELS')
+				// "2", "6", or "16/JOC" (Dolby Atmos): the count comes first.
+				channels: toPositiveNumber(attributes.get('CHANNELS')?.split('/')[0]),
+				codec: undefined
 			});
 		}
 	}
@@ -141,7 +164,9 @@ export function parseMediaPlaylist(
 
 	let duration = 0;
 	let encryption: Encryption | undefined;
+	let initSegmentUri: string | undefined;
 	for (const line of lines) {
+		if (line.startsWith('#EXT-X-MAP:')) initSegmentUri ??= parseAttributes(line).get('URI');
 		if (line.startsWith('#EXTINF:')) {
 			duration += Number.parseFloat(line.slice('#EXTINF:'.length)) || 0;
 		}
@@ -153,11 +178,15 @@ export function parseMediaPlaylist(
 	}
 	const firstSegmentUrl = resolveUrl(firstSegment, playlistUrl);
 	if (!firstSegmentUrl.ok) return firstSegmentUrl;
+	const initSegmentUrl =
+		initSegmentUri === undefined ? undefined : resolveUrl(initSegmentUri, playlistUrl);
+	if (initSegmentUrl?.ok === false) return initSegmentUrl;
 	return {
 		ok: true,
 		value: {
 			duration,
 			firstSegmentUrl: firstSegmentUrl.value,
+			initSegmentUrl: initSegmentUrl?.value,
 			byteRangeSegments: lines.some(
 				(line) =>
 					line.startsWith('#EXT-X-BYTERANGE:') ||
@@ -185,11 +214,25 @@ export function unknownVariant(url: string): Variant {
 	};
 }
 
-/** Orders variants best first: higher resolution, then higher bandwidth. Unknown values rank last. */
+/**
+ * Orders variants best first: higher `nominalHeight`, then higher bandwidth. Unknown values
+ * rank last.
+ */
 export function compareVariants(first: Variant, second: Variant): number {
 	return (
-		(second.height ?? 0) - (first.height ?? 0) || (second.bandwidth ?? 0) - (first.bandwidth ?? 0)
+		(nominalHeight(second) ?? 0) - (nominalHeight(first) ?? 0) ||
+		(second.bandwidth ?? 0) - (first.bandwidth ?? 0)
 	);
+}
+
+/**
+ * A variant's quality as the height of a 16:9 picture: its height, or what its width gives at
+ * 16:9 when larger. A letterboxed 1920×802 and a pillarboxed 1440×1080 are both 1080; a
+ * 2592×1080 is 1458, above a 1920×1080. `undefined` when the size is unknown.
+ */
+export function nominalHeight(variant: Pick<Variant, 'width' | 'height'>): number | undefined {
+	if (variant.width === undefined && variant.height === undefined) return undefined;
+	return Math.max(variant.height ?? 0, Math.round(((variant.width ?? 0) * 9) / 16));
 }
 
 function parseVariant(attributes: ReadonlyMap<string, string>, url: string): Variant {

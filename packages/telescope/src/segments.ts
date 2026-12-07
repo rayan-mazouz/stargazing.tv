@@ -7,8 +7,13 @@
 import { providerFailure, type ProviderResult } from './provider-failure.ts';
 import { failure, success, type Result } from './result.ts';
 
-/** How many bytes of a segment `detectSegmentFormat` needs. */
-export const SEGMENT_SNIFF_LENGTH = 1024;
+/**
+ * How many bytes of a stream's media the library reads: an fMP4 init segment whole (Nebula's
+ * are 0.8 to 1.8 KiB, Light's about 1 KiB, in December 2026), or the start of an MPEG-TS
+ * segment up to its codecs (Polaris's H.264 parameter set comes about 0.5 KiB in, its first
+ * ADTS header 2.5 to 3.7 KiB in, PNG wrapping included).
+ */
+export const MEDIA_HEAD_LENGTH = 8 * 1024;
 
 /** PNG chunk that Polaris hides its MPEG-TS data in. */
 const WRAPPED_SEGMENT_CHUNK = 'tsDa';
@@ -25,6 +30,8 @@ export type Container = 'mpegTs' | 'fragmentedMp4';
 export interface SegmentFormat {
 	readonly container: Container;
 	readonly wrappedInPng: boolean;
+	/** The start of the data, unwrapped from its PNG when it was wrapped. */
+	readonly data: Uint8Array;
 }
 
 /**
@@ -68,7 +75,8 @@ export function unwrapSegment(bytes: Uint8Array): Result<Uint8Array> {
 }
 
 /**
- * Recognises a segment's format from its first `SEGMENT_SNIFF_LENGTH` bytes.
+ * Recognises a segment's format from its first bytes (an init segment's, or a media
+ * segment's); a few hundred are enough.
  *
  * Fails with "outdated" when the format is unknown.
  */
@@ -79,16 +87,16 @@ export function detectSegmentFormat(head: Uint8Array): ProviderResult<SegmentFor
 		const reason = `segments are PNG images without a ${WRAPPED_SEGMENT_CHUNK} chunk`;
 		return providerFailure('outdated', reason);
 	}
-	return withContainer(head.subarray(chunk.start), true);
+	return withContainer(head.subarray(chunk.start, chunk.start + chunk.length), true);
 }
 
-/** The format of segments whose (unwrapped) data starts with `bytes`. */
-function withContainer(bytes: Uint8Array, wrappedInPng: boolean): ProviderResult<SegmentFormat> {
-	const container = detectContainer(bytes);
+/** The format of segments whose (unwrapped) data starts with `data`. */
+function withContainer(data: Uint8Array, wrappedInPng: boolean): ProviderResult<SegmentFormat> {
+	const container = detectContainer(data);
 	if (container === undefined) {
 		return providerFailure('outdated', 'segments are in an unknown format');
 	}
-	return { ok: true, value: { container, wrappedInPng } };
+	return { ok: true, value: { container, wrappedInPng, data } };
 }
 
 /** The container `bytes` start, or `undefined` when they are neither MPEG-TS nor fMP4. */

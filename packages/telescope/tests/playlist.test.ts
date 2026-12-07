@@ -1,10 +1,18 @@
 /**
  * Tests of HLS playlist parsing on the providers' recorded playlists: variants, separate audio,
- * durations, encryption, byte ranges, and the playlists it refuses as outdated.
+ * durations, init segments, encryption, byte ranges, the playlists it refuses as outdated, and
+ * the order of variants.
  * @module
  */
 import { describe, expect, it } from 'vitest';
-import { isMasterPlaylist, parseMasterPlaylist, parseMediaPlaylist } from '../src/playlist.ts';
+import {
+	compareVariants,
+	isMasterPlaylist,
+	nominalHeight,
+	parseMasterPlaylist,
+	parseMediaPlaylist,
+	unknownVariant
+} from '../src/playlist.ts';
 import type { ProviderResult } from '../src/provider-failure.ts';
 import { fixtureText } from './helpers.ts';
 
@@ -51,9 +59,47 @@ describe('parseMasterPlaylist', () => {
 				language: 'en',
 				group: 'audio',
 				isDefault: true,
-				channels: '2'
+				channels: 2,
+				codec: undefined
 			}
 		]);
+	});
+
+	it("reads Nebula's separate audio tracks, whose names aren't channel counts", () => {
+		const master = valueOf(
+			parseMasterPlaylist(fixtureText('nebula-squid-game-master.m3u8'), `${NEBULA}master.m3u8`)
+		);
+		expect(master.variants.map((variant) => variant.audioGroup)).toStrictEqual(['audio', 'audio']);
+		expect(master.audioRenditions).toStrictEqual([
+			{
+				url: `${NEBULA}audio/0/playlist.jpg`,
+				name: 'KOR (5.1)',
+				language: 'kor',
+				group: 'audio',
+				isDefault: false,
+				channels: undefined,
+				codec: undefined
+			},
+			{
+				url: `${NEBULA}audio/1/playlist.jpg`,
+				name: 'English (5.1)',
+				language: 'en',
+				group: 'audio',
+				isDefault: true,
+				channels: undefined,
+				codec: undefined
+			}
+		]);
+	});
+
+	it('reads the channel count that starts CHANNELS', () => {
+		const channelsOf = (value: string): number | undefined => {
+			const text = `#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="A",CHANNELS="${value}",URI="a.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="a"\nv.m3u8\n`;
+			return valueOf(parseMasterPlaylist(text, 'https://host/m.m3u8')).audioRenditions[0]?.channels;
+		};
+		expect(channelsOf('6')).toBe(6);
+		expect(channelsOf('16/JOC')).toBe(16);
+		expect(channelsOf('many')).toBeUndefined();
 	});
 
 	it("reads Nebula's variants, which declare no codecs, and finds no separate audio", () => {
@@ -100,6 +146,7 @@ describe('parseMediaPlaylist', () => {
 		// 28 segments of 4.004 s and 2 of 3.962292 s.
 		expect(media.duration).toBeCloseTo(120.036584, 9);
 		expect(media.firstSegmentUrl).toBe(`${LIGHT}1080p/seg-v0.png`);
+		expect(media.initSegmentUrl).toBe(`${LIGHT}1080p/init.png`);
 		expect(media.encryption).toBeUndefined();
 		expect(media.byteRangeSegments).toBe(false);
 	});
@@ -112,6 +159,7 @@ describe('parseMediaPlaylist', () => {
 			)
 		);
 		expect(media.duration).toBe(120);
+		expect(media.initSegmentUrl).toBeUndefined();
 		expect(media.firstSegmentUrl).toBe(
 			'https://p16-oec-general-useast5.ttcdn-us.com/obj/tos-useast5-i-omjb5zjo8w-tx/7fafad340db845c39b0811c12d90748f'
 		);
@@ -177,11 +225,59 @@ describe('parseMediaPlaylist', () => {
 			'outdated'
 		);
 	});
+
+	it("refuses an init segment that isn't https", () => {
+		expect(
+			statusOf(
+				parseMediaPlaylist(
+					'#EXTM3U\n#EXT-X-MAP:URI="http://host/init.mp4"\n#EXTINF:1,\ns.mp4\n',
+					'https://host/i.m3u8'
+				)
+			)
+		).toBe('outdated');
+	});
 });
 
 describe('isMasterPlaylist', () => {
 	it('tells master playlists from media playlists', () => {
 		expect(isMasterPlaylist(fixtureText('light-master.m3u8'))).toBe(true);
 		expect(isMasterPlaylist(fixtureText('polaris.m3u8'))).toBe(false);
+	});
+});
+
+describe('nominalHeight and compareVariants', () => {
+	const sized = (width: number | undefined, height: number | undefined, bandwidth = 1) => ({
+		...unknownVariant(`https://host/${String(width)}x${String(height)}.m3u8`),
+		width,
+		height,
+		bandwidth
+	});
+
+	it('ranks a picture by the height of the 16:9 frame it fills', () => {
+		expect(nominalHeight(sized(1920, 1080))).toBe(1080);
+		expect(nominalHeight(sized(1920, 802))).toBe(1080);
+		expect(nominalHeight(sized(1440, 1080))).toBe(1080);
+		expect(nominalHeight(sized(2592, 1080))).toBe(1458);
+		expect(nominalHeight(sized(968, 720))).toBe(720);
+		expect(nominalHeight(sized(undefined, undefined))).toBeUndefined();
+	});
+
+	it('orders by nominal height, then bandwidth, unknown sizes last', () => {
+		const variants = [
+			sized(undefined, undefined, 9),
+			sized(1280, 720, 5),
+			sized(1920, 802, 2),
+			sized(1920, 1080, 3),
+			sized(2592, 1080, 1)
+		];
+		expect(
+			[...variants].sort(compareVariants).map((variant) => [variant.width, variant.height])
+		).toStrictEqual([
+			[2592, 1080],
+			[1920, 1080],
+			[1920, 802],
+			[1280, 720],
+			[undefined, undefined]
+		]);
 	});
 });

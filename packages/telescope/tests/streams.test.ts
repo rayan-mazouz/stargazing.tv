@@ -1,7 +1,8 @@
 /**
- * Tests of the stream lookup over the providers' recorded playlists and segments, served by a
- * fake stream host: what each stream is described as, placeholders, every failure status, the
- * order and timing of reports, aborting, and the order of streams.
+ * Tests of the stream lookup over the providers' recorded playlists, init segments and
+ * segments, served by a fake stream host: what each stream is described as (the best variant's
+ * probed codecs and separate audio included), placeholders, every failure status, the order and
+ * timing of reports, aborting, and the order of streams.
  * @module
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -33,6 +34,7 @@ import {
 const INCEPTION: Media = { kind: 'movie', tmdbId: 27205 };
 const LIGHT = 'https://lightspeed.st/hls/inception/';
 const NEBULA = 'https://nebula.bright67.online/hls/inception/';
+const SQUID_GAME = 'https://nebula.bright67.online/hls/squid-game/';
 const POLARIS = 'https://erebus.cursed.st/playlists/movie/27205/1080p.m3u8?token=TOKEN';
 const POLARIS_SEGMENT =
 	'https://p16-oec-general-useast5.ttcdn-us.com/obj/tos-useast5-i-omjb5zjo8w-tx/7fafad340db845c39b0811c12d90748f';
@@ -40,10 +42,15 @@ const POLARIS_SEGMENT =
 const HOSTS = {
 	[`${LIGHT}master.m3u8`]: fixtureText('light-master.m3u8'),
 	[`${LIGHT}2160p/playlist.m3u8`]: fixtureText('light-1080p.m3u8'),
-	[`${LIGHT}2160p/seg-v0.png`]: fixtureBytes('light-segment-head.bin'),
+	[`${LIGHT}2160p/init.png`]: fixtureBytes('light-1080p-init.mp4'),
 	[`${NEBULA}master.m3u8`]: fixtureText('nebula-master.m3u8'),
 	[`${NEBULA}1080p/playlist.jpg`]: fixtureText('nebula-1080p.m3u8'),
-	[`${NEBULA}1080p/playlist_000.jpg`]: fixtureBytes('nebula-segment-head.bin'),
+	[`${NEBULA}1080p/init.mp4`]: fixtureBytes('nebula-init.mp4'),
+	[`${SQUID_GAME}master.m3u8`]: fixtureText('nebula-squid-game-master.m3u8'),
+	[`${SQUID_GAME}1080p/playlist.jpg`]: fixtureText('nebula-squid-game-1080p.m3u8'),
+	[`${SQUID_GAME}1080p/init.mp4`]: fixtureBytes('nebula-squid-game-1080p-init.mp4'),
+	[`${SQUID_GAME}audio/1/playlist.jpg`]: fixtureText('nebula-squid-game-audio.m3u8'),
+	[`${SQUID_GAME}audio/1/init.mp4`]: fixtureBytes('nebula-squid-game-audio-init.mp4'),
 	[POLARIS]: fixtureText('polaris.m3u8'),
 	[POLARIS_SEGMENT]: fixtureBytes('polaris-segment-head.bin')
 };
@@ -108,9 +115,16 @@ describe('stream lookup', () => {
 		expect(stream.url).toBe(`${LIGHT}master.m3u8`);
 		expect(stream.headers).toStrictEqual(PLAYBACK_HEADERS);
 		expect(stream.variants.map((variant) => variant.height)).toStrictEqual([2160, 1080, 720, 360]);
-		expect(stream.audioRenditions.map((rendition) => rendition.url)).toStrictEqual([
-			`${LIGHT}audio-en/playlist.m3u8`
+		// Declared codecs are kept as they are: Light's are right.
+		expect(stream.variants.map((variant) => variant.codecs)).toStrictEqual([
+			'hvc1.2.4.L153.B0,mp4a.40.2',
+			'avc1.640028,mp4a.40.2',
+			'avc1.64001F,mp4a.40.2',
+			'avc1.4D001E,mp4a.40.2'
 		]);
+		expect(
+			stream.audioRenditions.map((rendition) => [rendition.url, rendition.codec])
+		).toStrictEqual([[`${LIGHT}audio-en/playlist.m3u8`, undefined]]);
 		expect(stream.container).toBe('fragmentedMp4');
 		expect(stream.segmentsWrappedInPng).toBe(false);
 		expect(stream.encryption).toBeUndefined();
@@ -118,12 +132,98 @@ describe('stream lookup', () => {
 		expect(stream.duration).toBeCloseTo(120.036584, 9);
 	});
 
-	it("describes Polaris's stream: one media playlist of PNG-wrapped MPEG-TS", async () => {
+	it("describes Nebula's stream: fMP4, the best variant probed from its init segment", async () => {
+		const reports = await lookUp([provider('Nebula')], { Nebula: `${NEBULA}master.m3u8` });
+		const stream = streamOf(reports.get('Nebula'));
+		expect(stream.variants).toStrictEqual([
+			{
+				url: `${NEBULA}1080p/playlist.jpg`,
+				width: 2592,
+				height: 1080,
+				bandwidth: 4692000,
+				codecs: 'avc1.4d4032,mp4a.40.2',
+				hdr: false,
+				frameRate: 23.976,
+				audioGroup: undefined
+			},
+			{
+				url: `${NEBULA}720p/playlist.jpg`,
+				width: 1280,
+				height: 720,
+				bandwidth: 2628000,
+				codecs: undefined,
+				hdr: false,
+				frameRate: undefined,
+				audioGroup: undefined
+			}
+		]);
+		expect(stream.audioRenditions).toStrictEqual([]);
+		expect(stream.container).toBe('fragmentedMp4');
+		expect(stream.segmentsWrappedInPng).toBe(false);
+	});
+
+	it("probes the default audio rendition of Nebula's streams with separate audio", async () => {
+		const reports = await lookUp([provider('Nebula')], { Nebula: `${SQUID_GAME}master.m3u8` });
+		const stream = streamOf(reports.get('Nebula'));
+		expect(
+			stream.variants.map((variant) => [variant.codecs, variant.width, variant.height])
+		).toStrictEqual([
+			['avc1.640028,mp4a.40.2', 1920, 1080],
+			[undefined, 1280, 720]
+		]);
+		expect(
+			stream.audioRenditions.map((rendition) => [
+				rendition.name,
+				rendition.codec,
+				rendition.channels
+			])
+		).toStrictEqual([
+			['KOR (5.1)', undefined, undefined],
+			['English (5.1)', 'mp4a.40.2', 2]
+		]);
+	});
+
+	it('leaves the codecs unknown, the stream still available, when probing fails', async () => {
+		const statusAndCodecs = async (hosts: Parameters<typeof fakeStreamHost>[0], master: string) => {
+			const stream = streamOf(
+				(await lookUp([provider('Nebula')], { Nebula: master }, { ...HOSTS, ...hosts })).get(
+					'Nebula'
+				)
+			);
+			return stream.variants.map((variant) => [variant.codecs, variant.width]);
+		};
+		// The separate audio is refused: the video is known, not every codec.
+		expect(
+			await statusAndCodecs({ [`${SQUID_GAME}audio/1/init.mp4`]: 403 }, `${SQUID_GAME}master.m3u8`)
+		).toStrictEqual([
+			[undefined, 1920],
+			[undefined, 1280]
+		]);
+		// An init segment whose boxes can't be read: the variant stays as declared.
+		const truncated = fixtureBytes('nebula-init.mp4').subarray(0, 700);
+		expect(
+			await statusAndCodecs({ [`${NEBULA}1080p/init.mp4`]: truncated }, `${NEBULA}master.m3u8`)
+		).toStrictEqual([
+			[undefined, 1920],
+			[undefined, 1280]
+		]);
+	});
+
+	it("describes Polaris's stream: one media playlist of PNG-wrapped MPEG-TS, probed", async () => {
 		const stream = streamOf(
 			(await lookUp([provider('Polaris')], { Polaris: POLARIS })).get('Polaris')
 		);
-		expect(stream.variants.map((variant) => [variant.url, variant.height])).toStrictEqual([
-			[POLARIS, undefined]
+		expect(stream.variants).toStrictEqual([
+			{
+				url: POLARIS,
+				width: 1920,
+				height: 1080,
+				bandwidth: undefined,
+				codecs: 'avc1.4d4028,mp4a.40.2',
+				hdr: false,
+				frameRate: 23.976,
+				audioGroup: undefined
+			}
 		]);
 		expect(stream.container).toBe('mpegTs');
 		expect(stream.segmentsWrappedInPng).toBe(true);
@@ -139,17 +239,17 @@ describe('stream lookup', () => {
 		expect(host.requests).toStrictEqual([
 			{ url: `${NEBULA}master.m3u8`, headers: PLAYBACK_HEADERS },
 			{ url: `${NEBULA}1080p/playlist.jpg`, headers: PLAYBACK_HEADERS },
-			{ url: `${NEBULA}1080p/playlist_000.jpg`, headers: PLAYBACK_HEADERS }
+			{ url: `${NEBULA}1080p/init.mp4`, headers: PLAYBACK_HEADERS }
 		]);
 	});
 
 	it("reads only a segment's first bytes, then cancels the rest of the file", async () => {
 		const host = fakeStreamHost(HOSTS);
 		let cancelled = false;
-		// The recorded first 1024 bytes, then a host still sending the rest of the file.
+		// The recorded first 8 KiB, then a host still sending the rest of the file.
 		const wholeFile = new ReadableStream<Uint8Array>({
 			start(controller) {
-				controller.enqueue(fixtureBytes('nebula-segment-head.bin'));
+				controller.enqueue(fixtureBytes('polaris-segment-head.bin'));
 			},
 			pull: () => new Promise<void>(() => undefined),
 			cancel() {
@@ -157,13 +257,11 @@ describe('stream lookup', () => {
 			}
 		});
 		const fetch: typeof host.fetch = (url, init) =>
-			url === `${NEBULA}1080p/playlist_000.jpg`
-				? Promise.resolve(new Response(wholeFile))
-				: host.fetch(url, init);
-		const lookup = createStreamLookup([provider('Nebula')], INCEPTION, { fetch }, () =>
-			Promise.resolve(reply(`${NEBULA}master.m3u8`))
+			url === POLARIS_SEGMENT ? Promise.resolve(new Response(wholeFile)) : host.fetch(url, init);
+		const lookup = createStreamLookup([provider('Polaris')], INCEPTION, { fetch }, () =>
+			Promise.resolve(reply(POLARIS))
 		);
-		for await (const report of lookup) expect(streamOf(report).container).toBe('fragmentedMp4');
+		for await (const report of lookup) expect(streamOf(report).container).toBe('mpegTs');
 		expect(cancelled).toBe(true);
 	});
 
