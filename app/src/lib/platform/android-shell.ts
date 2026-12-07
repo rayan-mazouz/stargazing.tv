@@ -3,7 +3,7 @@
  * remote's Back key reach the app through Capacitor's App plugin (`backButton`) and follow
  * `backAction`: close the open dialog or menu, go back, go home, or leave the app. Invite links
  * that open the app (Android App Links, `appUrlOpen`) open their room page, once validated by
- * `inviteLinkPath`. Capacitor is loaded on demand, and outside the Android app this does nothing.
+ * `inviteLinkCode`. Capacitor is loaded on demand, and outside the Android app this does nothing.
  * @module
  */
 
@@ -11,7 +11,8 @@ import { PUBLIC_WEBSITE_ORIGIN } from '$app/env/public';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
-import { backAction, inviteLinkPath } from './android-navigation.ts';
+import { backAction, inviteLinkCode } from './android-navigation.ts';
+import { openRoomPage } from './open-room-page.ts';
 
 /**
  * The open layers Back closes: horizon-design's dialogs, menus and lists (built on Ark UI, which
@@ -57,9 +58,8 @@ async function connect(): Promise<(() => void) | undefined> {
 			// The shell keeps the link that launched the app until this listener exists, so a cold
 			// start through an invite link arrives here too.
 			App.addListener('appUrlOpen', ({ url }) => {
-				const path = inviteLinkPath(url, PUBLIC_WEBSITE_ORIGIN);
-				// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve() takes only routes that exist, and the room route comes with watch together (M10)
-				if (path !== undefined) void goto(path);
+				const code = inviteLinkCode(url, PUBLIC_WEBSITE_ORIGIN);
+				if (code !== undefined) openRoomPage(code);
 			})
 		]);
 		return () => {

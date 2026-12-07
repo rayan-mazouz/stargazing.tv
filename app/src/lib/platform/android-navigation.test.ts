@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { backAction, inviteLinkPath } from './android-navigation.ts';
+import { backAction, inviteLinkCode } from './android-navigation.ts';
 
 describe('backAction', () => {
 	it('closes an open layer first, wherever the user is', () => {
@@ -26,15 +26,13 @@ describe('backAction', () => {
 	});
 });
 
-describe('inviteLinkPath', () => {
+describe('inviteLinkCode', () => {
 	const website = 'https://stargazing.tv';
 
-	it('opens the room page of an invite link', () => {
-		expect(inviteLinkPath('https://stargazing.tv/together/7KQ2-M9XD', website)).toBe(
-			'/together/7KQ2M9XD'
-		);
-		expect(inviteLinkPath('https://stargazing.tv/together/7kq2m9xd?ref=x#top', website)).toBe(
-			'/together/7KQ2M9XD'
+	it('opens the room of an invite link', () => {
+		expect(inviteLinkCode('https://stargazing.tv/together/7KQ2-M9XD', website)).toBe('7KQ2M9XD');
+		expect(inviteLinkCode('https://stargazing.tv/together/7kq2m9xd?ref=x#top', website)).toBe(
+			'7KQ2M9XD'
 		);
 	});
 
@@ -60,6 +58,6 @@ describe('inviteLinkPath', () => {
 			'stargazing://together/7KQ2M9XD',
 			'javascript:alert(1)'
 		];
-		for (const url of refused) expect(inviteLinkPath(url, website), url).toBeUndefined();
+		for (const url of refused) expect(inviteLinkCode(url, website), url).toBeUndefined();
 	});
 });

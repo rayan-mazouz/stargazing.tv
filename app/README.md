@@ -13,7 +13,7 @@ network (the website at `stargazing.tv` is a separate project, `website/`).
 | `src/lib/configuration/`  | The public configuration's validation, and the content security policy built from it |
 | `src/lib/catalog/`        | TMDB's origins, used by the policy (and, from M3, the catalog client)                |
 | `src/lib/shell/`          | The app's frame (header, navigation, skip link), the error page, the root stylesheet |
-| `src/lib/platform/`       | The app's side of the shells: Android's Back button and invite links                 |
+| `src/lib/platform/`       | The app's side of the shells: Android's Back button, invite links in both shells     |
 | `src/lib/i18n/messages/`  | Paraglide's compiled messages (generated at build time, not committed)               |
 | `src/env.ts`              | The environment variables SvelteKit exposes through `$app/env/public`                |
 | `src/app.html`            | The page template                                                                    |
@@ -31,9 +31,9 @@ Modules are imported through the `#lib/*` alias (`package.json`, `imports`).
 
 ## Running and testing
 
-From the repository's root: `just dev` serves the app at <http://localhost:5173>; `just test`
-runs the unit tests (`*.test.ts`, in Node); `just full` also builds for production and runs the end-to-end suite
-(`tests/*.e2e.ts`) and the budgets.
+From the repository's root: `just dev` runs the app in the desktop shell on Vite's dev server
+(<http://localhost:5173>); `just test` runs the unit tests (`*.test.ts`, in Node); `just full`
+also builds for production and runs the end-to-end suite (`tests/*.e2e.ts`) and the budgets.
 
 ## Writing text
 
@@ -46,8 +46,8 @@ The interface ships in English only, and dates, runtimes and numbers are formatt
 The icon, rendered from `horizon-design`'s font and colour tokens by
 `scripts/generate-artwork.ts` (`just artwork`), is the website's favicon
 (`website/static/favicon.png`): the app, inside its shells, has no browser tab. The same script
-renders the Android launcher icon, TV banner and colours (`scripts/android-artwork.ts`). The
-output is committed.
+renders the Android launcher icon, TV banner and colours (`scripts/android-artwork.ts`) and the
+desktop app's icons (`scripts/desktop-icons.ts`). The output is committed.
 
 ## The Android app
 

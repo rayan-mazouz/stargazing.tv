@@ -42,9 +42,10 @@ files: `capacitor.settings.gradle`, `app/capacitor.build.gradle`, the Cordova mo
 `cap sync` (those, and the web build copied into `assets/public`). All of these are generated
 and ignored by git.
 
-CI (`.github/workflows/ci.yml`) runs `just full` on Linux with the runner's Android SDK and
-JDK 21 (`actions/setup-java`, Gradle's caches kept), and keeps the unsigned APK as the run's
-artifact.
+CI (`.github/workflows/ci.yml`) runs `just lint` and `just test`, Android lint and unit tests
+included, on Linux with the runner's Android SDK and JDK 21 (`actions/setup-java`, Gradle's
+caches kept). The release APK is built by `just full`, locally and in Daily maintenance, and in
+CI from M11.
 
 To run the instrumented tests or try the app on an emulator, create one with the SDK's
 `avdmanager` (for example `system-images;android-36;google_apis;x86_64` for a phone and
@@ -179,9 +180,9 @@ The player (M5) and a room (M10) add their own steps; M4's input module turns Ba
 `back` action every component reacts to.
 
 Invite links reach the app as `appUrlOpen` (Capacitor keeps the one that launched the app until
-the listener exists, so cold starts arrive too). `inviteLinkPath` accepts only
-`<PUBLIC_WEBSITE_ORIGIN>/together/{code}` with a valid room code (`parseRoomCode`) and opens
-`/together/{code}` with the canonical code;
+the listener exists, so cold starts arrive too). `inviteLinkCode` accepts only
+`<PUBLIC_WEBSITE_ORIGIN>/together/{code}` with a valid room code (`parseRoomCode`), and
+`openRoomPage` opens `/together/{code}` with the canonical code, as for the desktop app's links;
 anything else is ignored. The room page itself comes with watch together (M10): until then
 SvelteKit refuses to navigate to a path with no route, and the app stays where it is.
 
