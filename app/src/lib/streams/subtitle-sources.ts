@@ -1,16 +1,13 @@
 /**
  * The subtitle files the player offers: the captions the provider serves with its stream (timed
  * to its cut, so they come first) and the files telescope's subtitle service lists, grouped by
- * language. The list is fetched alongside the stream lookup; a failure leaves only the provider's
- * captions, never blocks playback.
+ * language. The service's list is fetched alongside the stream lookup (`fetch-subtitle-list.ts`);
+ * a failure leaves only the provider's captions, never blocks playback.
  * @module
  */
 
-import { getSubtitles, type Subtitle } from '@stargazing/telescope';
-import { failure, success, type Result } from '#lib/result.ts';
+import type { Subtitle } from '@stargazing/telescope';
 import type { ProviderCaption } from './playable-stream.ts';
-import { telescopeMedia, type StreamMedia } from './stream-media.ts';
-import { streamsErrorOf, type StreamsError } from './streams-error.ts';
 import { SUBTITLE_SERVICE_ORIGIN } from './telescope-origins.ts';
 
 /** A file of the subtitle service. */
@@ -89,15 +86,4 @@ export function groupByLanguage(sources: readonly SubtitleSource[]): readonly Su
 		else group.push(source);
 	}
 	return [...groups].map(([language, grouped]) => ({ language, sources: grouped }));
-}
-
-/** Fetches the subtitle service's list for `media`. */
-export async function fetchListedSubtitles(
-	media: StreamMedia,
-	signal: AbortSignal
-): Promise<Result<readonly ListedSubtitle[], StreamsError>> {
-	const subtitles = await getSubtitles(telescopeMedia(media), { signal });
-	return subtitles.ok
-		? success(listedSubtitlesOf(subtitles.value))
-		: failure(streamsErrorOf(subtitles.error));
 }

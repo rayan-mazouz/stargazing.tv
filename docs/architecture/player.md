@@ -9,7 +9,7 @@ PlayerState (player-state.svelte.ts)          the one interface: state, commands
   │    ├─ streams/stream-lookup.ts            every provider at once, early start, fallback
   │    │    ├─ streams/decoding.ts            which variants this device decodes
   │    │    └─ streams/stream-choice.ts       the early-start rule (pure)
-  │    ├─ streams/skip-times.ts, subtitle-sources.ts   fetched alongside, never blocking
+  │    ├─ streams/fetch-skip-times.ts, fetch-subtitle-list.ts   alongside, never blocking
   │    └─ player/playback-engine.ts           hls.js, through player/proxy-loader.ts
   └─ the root layout's <video>                attached once, outlives the player's page
 ```
@@ -19,7 +19,10 @@ PlayerState (player-state.svelte.ts)          the one interface: state, commands
 `app/src/lib/streams/` is the only code that imports telescope, and turns its results into the
 app's types (`PlayableStream`, `ProviderState`, `SkipSegments`, `SubtitleSource`). Every request
 to a stream host goes through the stream proxy (`fetchThroughStreamProxy`, a same-origin
-`/stream?url=…` in both shells).
+`/stream?url=…` in both shells). Only the modules the player loads on demand import telescope's
+functions (`stream-lookup.ts`, `segments.ts`, `thumbnails.ts`, `fetch-skip-times.ts`,
+`fetch-subtitle-list.ts`); the rest import its types only, so the root layout, which holds the
+player state class, never bundles telescope.
 
 - **Decoding.** Each variant is checked with `MediaSource.isTypeSupported` (every declared codec,
   in fragmented MP4, which hls.js feeds MSE), then `navigator.mediaCapabilities` for the video at

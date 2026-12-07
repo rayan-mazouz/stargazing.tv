@@ -1,15 +1,12 @@
 /**
  * The parts of a movie or episode the player offers to skip (intro, recap, outro), from
- * TheIntroDB through telescope. Fetched alongside the stream lookup; a failure leaves the player
- * without skip times, never without playback.
+ * TheIntroDB through telescope. Fetched alongside the stream lookup (`fetch-skip-times.ts`); a
+ * failure leaves the player without skip times, never without playback.
  * @module
  */
 
-import { getSkipTimes, type SkipTimes, type TimeRange } from '@stargazing/telescope';
-import { failure, success, type Result } from '#lib/result.ts';
+import type { SkipTimes, TimeRange } from '@stargazing/telescope';
 import { seconds, type Seconds } from '#lib/seconds.ts';
-import { telescopeMedia, type StreamMedia } from './stream-media.ts';
-import { streamsErrorOf, type StreamsError } from './streams-error.ts';
 
 /** A part of the video, in seconds from its start. */
 export interface SkipRange {
@@ -47,13 +44,4 @@ export function skipSegmentsOf(times: SkipTimes): SkipSegments {
 		recap: skipRanges(times.recap),
 		outro: skipRanges(times.outro)
 	};
-}
-
-/** Fetches the skip times of `media`; empty lists when nobody submitted any. */
-export async function fetchSkipSegments(
-	media: StreamMedia,
-	signal: AbortSignal
-): Promise<Result<SkipSegments, StreamsError>> {
-	const times = await getSkipTimes(telescopeMedia(media), { signal });
-	return times.ok ? success(skipSegmentsOf(times.value)) : failure(streamsErrorOf(times.error));
 }

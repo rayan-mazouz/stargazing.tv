@@ -13,11 +13,13 @@ import type { Seconds } from '#lib/seconds.ts';
 import { pageMediaSupport } from '#lib/streams/decoding.ts';
 import type { PlayableStream } from '#lib/streams/playable-stream.ts';
 import { ProviderHistory } from '#lib/streams/provider-history.ts';
-import { fetchSkipSegments, type SkipSegments } from '#lib/streams/skip-times.ts';
+import { fetchSkipSegments } from '#lib/streams/fetch-skip-times.ts';
+import { fetchListedSubtitles } from '#lib/streams/fetch-subtitle-list.ts';
+import type { SkipSegments } from '#lib/streams/skip-times.ts';
 import { lookUpStreams, type ProviderState } from '#lib/streams/stream-lookup.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
-import { fetchListedSubtitles, type ListedSubtitle } from '#lib/streams/subtitle-sources.ts';
+import type { ListedSubtitle } from '#lib/streams/subtitle-sources.ts';
 import { startPlaybackEngine, type EngineEvent, type PlaybackEngine } from './playback-engine.ts';
 
 /** What the player reads and drives of its `<video>` element. */
