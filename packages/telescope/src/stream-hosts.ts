@@ -6,17 +6,19 @@
  * @module
  */
 import { describeUrl, getText, readBody } from './http.ts';
+import playbackHeaders from './playback-headers.json' with { type: 'json' };
 import { providerFailure, type ProviderResult } from './provider-failure.ts';
 import type { Result } from './result.ts';
 
 /**
  * Headers every request to a stream host must carry: some hosts (Light's)
  * only serve requests that appear to come from cinejoy.pk, and refuse other
- * origins. A page can't set them; see `StreamHostFetch`.
+ * origins. A page can't set them; see `StreamHostFetch`. They live in
+ * `playback-headers.json`, which Android's stream proxy tests read too.
  */
 export const PLAYBACK_HEADERS: Readonly<{ Origin: string; Referer: string }> = Object.freeze({
-	Origin: 'https://cinejoy.pk',
-	Referer: 'https://cinejoy.pk/'
+	Origin: playbackHeaders.Origin,
+	Referer: playbackHeaders.Referer
 });
 
 /**

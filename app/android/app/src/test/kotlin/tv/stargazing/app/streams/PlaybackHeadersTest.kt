@@ -1,7 +1,7 @@
 /*
- * Unit tests of the playback headers (PlaybackHeaders.kt): exactly Origin and Referer, a bare
- * `https:` origin and an `https:` URL that pass the proxy's own URL rules. Their equality with
- * telescope's is checked on the TypeScript side (app/src/lib/platform/android-playback-headers.test.ts).
+ * Unit tests of the playback headers (PlaybackHeaders.kt): telescope's, read from its
+ * `playback-headers.json`, a bare `https:` origin and an `https:` URL that pass the proxy's own
+ * URL rules.
  */
 package tv.stargazing.app.streams
 
@@ -10,8 +10,9 @@ import org.junit.Test
 
 class PlaybackHeadersTest {
     @Test
-    fun holdsOnlyOriginAndReferer() {
-        assertEquals(listOf("Origin", "Referer"), PLAYBACK_HEADERS.keys.toList())
+    fun holdsTelescopesPlaybackHeaders() {
+        val telescope = jsonStrings(readRepositoryJson("packages/telescope/src/playback-headers.json"))
+        assertEquals(telescope.toList(), PLAYBACK_HEADERS.toList())
     }
 
     @Test

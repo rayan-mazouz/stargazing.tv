@@ -110,8 +110,8 @@ host's status + Content-Type, Content-Length, Content-Range, Accept-Ranges, body
   and inner hyphens, the last starting with a letter (so no IPv4 address in any notation), not
   `localhost` or under it, no IPv6 literal; with an optional port from 1 to 65535.
 - The only headers sent are telescope's playback headers (`streams/PlaybackHeaders.kt`, a copy
-  that the app's unit test `android-playback-headers.test.ts` keeps equal to telescope's, and
-  `PlaybackHeadersTest` checks against the URL rules) and `Range`, if the page sent a single byte
+  that `PlaybackHeadersTest` keeps equal to telescope's `playback-headers.json` and checks
+  against the URL rules) and `Range`, if the page sent a single byte
   range (`bytes=a-b`, `bytes=a-`, `bytes=-n`). Everything else the WebView sends
   (cookies, the user agent, `X-Requested-With`) is dropped. The connection asks for
   `Accept-Encoding: identity`, so the body comes as stored and `Content-Length` stays true.
