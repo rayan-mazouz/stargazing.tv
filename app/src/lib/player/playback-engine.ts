@@ -4,8 +4,9 @@
  * request goes through the stream proxy (`proxy-loader.ts`), and the built-in subtitle, caption
  * and DRM handling is off (subtitles are our own overlay). Adaptive switching is off: the engine
  * starts at the stream's start variant and changes quality only when asked, so it never lowers
- * the quality on its own. A fatal error it can't recover from is reported once, for the player
- * to try another provider. Loaded on demand with the player.
+ * the quality on its own; a level hls.js moves to by itself (after a load error) fails the stream
+ * instead. A fatal error it can't recover from is reported once, for the player to try another
+ * provider. Loaded on demand with the player.
  * @module
  */
 
@@ -62,6 +63,8 @@ function configurationFor(stream: PlayableStream, startPosition: Seconds): Parti
 	return {
 		autoStartLoad: false,
 		startPosition,
+		// hls.js would otherwise turn adaptive switching back on after a load error.
+		preserveManualLevelOnError: true,
 		enableWorker: true,
 		workerPath: hlsWorkerUrl,
 		loader: proxyLoaderClass(FetchLoader, {
@@ -94,6 +97,8 @@ export function startPlaybackEngine(
 ): PlaybackEngine {
 	const hls = new Hls(configurationFor(stream, startPosition));
 	let options: readonly QualityOption[] = [];
+	/** The variant chosen (the start variant, or the user's), the only one hls.js may load. */
+	let chosen: PlayableVariant | undefined;
 	let recoveredMediaError = false;
 	let failed = false;
 
@@ -102,6 +107,18 @@ export function startPlaybackEngine(
 		failed = true;
 		hls.stopLoad();
 		listener({ type: 'failed', reason });
+	};
+	const levelUrlOf = (variant: PlayableVariant | undefined): string | undefined => {
+		const option = options.find((each) => each.variant.url === variant?.url);
+		return option === undefined ? undefined : hls.levels[option.level]?.uri;
+	};
+	const matchLevels = (): void => {
+		const levels = hls.levels.map((level) => ({
+			url: level.uri,
+			height: level.height,
+			bitrate: level.bitrate
+		}));
+		options = qualityOptions(levels, stream.variants);
 	};
 	const currentVariant = (): PlayableVariant | undefined =>
 		options.find((option) => option.level === hls.currentLevel)?.variant;
@@ -114,22 +131,32 @@ export function startPlaybackEngine(
 	};
 
 	hls.on(Events.MANIFEST_PARSED, () => {
-		const levels = hls.levels.map((level) => ({
-			url: level.uri,
-			height: level.height,
-			bitrate: level.bitrate
-		}));
-		options = qualityOptions(levels, stream.variants);
+		matchLevels();
 		const start =
 			options.find((option) => option.variant.url === stream.startVariant.url) ?? options[0];
 		if (start === undefined) {
 			fail('hls.js offers none of the playable variants');
 			return;
 		}
+		chosen = start.variant;
 		// A manual level turns adaptive switching off for good.
 		hls.loadLevel = start.level;
 		hls.startLoad(startPosition);
 		listener({ type: 'qualities', options, current: start.variant });
+	});
+	hls.on(Events.LEVEL_SWITCHING, (_event, data) => {
+		// hls.js moves to another level by itself only after errors: never lower the quality, nor
+		// load a variant this device may not decode.
+		if (data.uri !== levelUrlOf(chosen)) fail(`hls.js switched to level ${String(data.level)}`);
+	});
+	hls.on(Events.LEVELS_UPDATED, () => {
+		// hls.js removed a level (a codec or key error): the menu's indexes move with it.
+		matchLevels();
+		if (levelUrlOf(chosen) === undefined) {
+			fail('hls.js removed the chosen level');
+			return;
+		}
+		listener({ type: 'qualities', options, current: currentVariant() ?? chosen });
 	});
 	hls.on(Events.LEVEL_SWITCHED, () => {
 		listener({ type: 'qualities', options, current: currentVariant() });
@@ -153,8 +180,10 @@ export function startPlaybackEngine(
 	return {
 		setQuality(variant) {
 			const option = options.find((each) => each.variant.url === variant.url);
+			if (option === undefined || failed) return;
+			chosen = option.variant;
 			// Switches now, flushing the buffer; the video keeps its position.
-			if (option !== undefined && !failed) hls.currentLevel = option.level;
+			hls.currentLevel = option.level;
 		},
 		setAudioTrack(id) {
 			if (!failed) hls.audioTrack = id;

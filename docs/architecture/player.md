@@ -56,9 +56,14 @@ hls.js 1.7 (full build: Light's audio is a separate rendition), on Media Source 
 - **Worker**: `hls.worker.js`, emitted as a file of the build and passed as `workerPath`, so it is
   served by `'self'` (no `blob:` worker).
 - **Quality**: `autoStartLoad` off; once the manifest is parsed, the start variant's level is set
-  as a manual level (`loadLevel`), which turns adaptive switching off for good, then loading
-  starts. A manual choice uses `currentLevel` (an immediate switch at the same position).
-  Variants are matched with hls.js's levels by URL, then by resolution and bandwidth.
+  as a manual level (`loadLevel`), then loading starts. A manual choice uses `currentLevel` (an
+  immediate switch at the same position). Variants are matched with hls.js's levels by URL, then
+  by resolution and bandwidth. A manual level isn't enough on its own: after a load error, hls.js
+  turns adaptive switching back on unless `preserveManualLevelOnError` is set, and even then
+  moves to another level by itself. So the engine sets it, and takes any `LEVEL_SWITCHING` to a
+  level other than the chosen one (compared by playlist URL) as the stream failing: the player
+  moves to the next provider rather than play a lower variant, or one this device may not
+  decode. A level hls.js removes (`LEVELS_UPDATED`) re-matches the menu's levels.
 - **Off**: hls.js's subtitle, caption, metadata-cue and DRM handling (subtitles are our overlay).
 - **Errors**: a fatal media error is recovered once (`recoverMediaError`); any other fatal error
   reports `failed`, and the player moves to the next provider at the same position.
