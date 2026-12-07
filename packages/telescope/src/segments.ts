@@ -4,6 +4,7 @@
  *
  * @module
  */
+import type { MediaPlaylist } from './playlist.ts';
 import { providerFailure, type ProviderResult } from './provider-failure.ts';
 import { failure, success, type Result } from './result.ts';
 
@@ -14,6 +15,15 @@ import { failure, success, type Result } from './result.ts';
  * ADTS header 2.5 to 3.7 KiB in, PNG wrapping included).
  */
 export const MEDIA_HEAD_LENGTH = 8 * 1024;
+
+/** Where a stream's first bytes are read: see `mediaHeadOf`. */
+export interface MediaHead {
+	readonly url: string;
+	/** How many bytes to read from the start of the file. */
+	readonly length: number;
+	/** False when they aren't the init segment's: they tell the container, not the tracks. */
+	readonly holdsTracks: boolean;
+}
 
 /** PNG chunk that Polaris hides its MPEG-TS data in. */
 const WRAPPED_SEGMENT_CHUNK = 'tsDa';
@@ -32,6 +42,34 @@ export interface SegmentFormat {
 	readonly wrappedInPng: boolean;
 	/** The start of the data, unwrapped from its PNG when it was wrapped. */
 	readonly data: Uint8Array;
+}
+
+/**
+ * Where to read the first `MEDIA_HEAD_LENGTH` bytes of a stream's media: its init segment, or
+ * its first segment without one.
+ *
+ * An init segment that is a byte range of a larger file is read when the range starts the file
+ * (`@0`, as single-file streams write it), and no further than the range: the bytes are read
+ * from the start without a `Range` (see `StreamHostFetch`), then the rest is cancelled. One
+ * further in would need a `Range` from its offset, which the library never sends, and no
+ * provider serves one: the file's start is read for its container, and the tracks are left
+ * unread.
+ */
+export function mediaHeadOf(
+	playlist: Pick<MediaPlaylist, 'firstSegmentUrl' | 'initSegmentUrl' | 'initSegmentRange'>
+): MediaHead {
+	const { firstSegmentUrl, initSegmentUrl, initSegmentRange: range } = playlist;
+	if (initSegmentUrl === undefined) {
+		return { url: firstSegmentUrl, length: MEDIA_HEAD_LENGTH, holdsTracks: true };
+	}
+	if (range === undefined || range.offset > 0) {
+		return { url: initSegmentUrl, length: MEDIA_HEAD_LENGTH, holdsTracks: range === undefined };
+	}
+	return {
+		url: initSegmentUrl,
+		length: Math.min(range.length, MEDIA_HEAD_LENGTH),
+		holdsTracks: true
+	};
 }
 
 /**

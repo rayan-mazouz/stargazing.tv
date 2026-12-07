@@ -25,8 +25,9 @@ import { providerFailure, type FailureStatus, type ProviderResult } from './prov
 import { failure, success, type Result } from './result.ts';
 import {
 	detectSegmentFormat,
-	MEDIA_HEAD_LENGTH,
+	mediaHeadOf,
 	type Container,
+	type MediaHead,
 	type SegmentFormat
 } from './segments.ts';
 import {
@@ -363,14 +364,15 @@ async function inspectStream(
 	if (!mediaPlaylist.ok) return mediaPlaylist;
 	const media = parseMediaPlaylist(mediaPlaylist.value, best.url);
 	if (!media.ok) return media;
-	const { duration, firstSegmentUrl, initSegmentUrl, encryption, byteRangeSegments } = media.value;
+	const { duration, encryption, byteRangeSegments } = media.value;
 	if (isPlaceholder(duration, runtime)) {
 		const seconds = String(Math.round(duration));
 		return providerFailure('unreleased', `the stream is a ${seconds} s placeholder, not the title`);
 	}
-	const probing = best.codecs === undefined;
+	const mediaHead = mediaHeadOf(media.value);
+	const probing = best.codecs === undefined && mediaHead.holdsTracks;
 	const [head, rendition] = await Promise.all([
-		readMediaHead(fetch, initSegmentUrl ?? firstSegmentUrl, signal),
+		readMediaHead(fetch, mediaHead, signal),
 		probing
 			? probeGroupRendition(master.value.audioRenditions, best.audioGroup, { fetch, signal })
 			: success(undefined)
@@ -403,20 +405,19 @@ async function inspectStream(
 }
 
 /**
- * Fetches the first `MEDIA_HEAD_LENGTH` bytes of a stream's init segment or
- * first segment, and recognises its format (see `fetchFromStreamHost` and
- * `detectSegmentFormat`).
+ * Fetches the first bytes of a stream's init segment or first segment (see `mediaHeadOf`), and
+ * recognises its format (see `fetchFromStreamHost` and `detectSegmentFormat`).
  */
 async function readMediaHead(
 	fetch: StreamHostFetch,
-	url: string,
+	head: MediaHead,
 	signal: AbortSignal
 ): Promise<ProviderResult<SegmentFormat>> {
 	// No `Range`: a host that ignores it answers with the whole file, which a stream proxy must
 	// refuse (a player would take it for the range); `readUpTo` reads the start and cancels.
-	const response = await fetchFromStreamHost(fetch, url, signal);
+	const response = await fetchFromStreamHost(fetch, head.url, signal);
 	if (!response.ok) return response;
-	return detectSegmentFormat(await readUpTo(response.value, MEDIA_HEAD_LENGTH));
+	return detectSegmentFormat(await readUpTo(response.value, head.length));
 }
 
 /**

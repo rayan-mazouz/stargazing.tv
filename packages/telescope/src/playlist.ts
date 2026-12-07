@@ -68,6 +68,14 @@ export interface AudioRendition {
 	readonly codec: string | undefined;
 }
 
+/** Part of a file, as a `BYTERANGE` attribute gives it. */
+export interface ByteRange {
+	/** Where it starts in the file, in bytes. */
+	readonly offset: number;
+	/** How many bytes long it is. */
+	readonly length: number;
+}
+
 /** How a stream's segments are encrypted (`#EXT-X-KEY`). No provider encrypts today. */
 export interface Encryption {
 	/** "AES-128" (whole segments, AES-128-CBC) or "SAMPLE-AES". */
@@ -92,6 +100,8 @@ export interface MediaPlaylist {
 	readonly firstSegmentUrl: string;
 	/** The init segment to put before fMP4 fragments (`#EXT-X-MAP`), when there is one. */
 	readonly initSegmentUrl: string | undefined;
+	/** The part of `initSegmentUrl`'s file that is the init segment, when not the whole file. */
+	readonly initSegmentRange: ByteRange | undefined;
 	/** True when segments are byte ranges of larger files (`#EXT-X-BYTERANGE`). */
 	readonly byteRangeSegments: boolean;
 	readonly encryption: Encryption | undefined;
@@ -150,7 +160,7 @@ export function parseMasterPlaylist(
  * Reads what a media playlist says about its segments.
  *
  * Fails with "outdated" when it lists no segment, uses an encryption method
- * the library doesn't know, or a URL that isn't `https:`.
+ * the library doesn't know, a URL that isn't `https:`, or an invalid `BYTERANGE`.
  */
 export function parseMediaPlaylist(
 	text: string,
@@ -164,9 +174,9 @@ export function parseMediaPlaylist(
 
 	let duration = 0;
 	let encryption: Encryption | undefined;
-	let initSegmentUri: string | undefined;
+	let initSegment: ReadonlyMap<string, string> | undefined;
 	for (const line of lines) {
-		if (line.startsWith('#EXT-X-MAP:')) initSegmentUri ??= parseAttributes(line).get('URI');
+		if (line.startsWith('#EXT-X-MAP:')) initSegment ??= parseAttributes(line);
 		if (line.startsWith('#EXTINF:')) {
 			duration += Number.parseFloat(line.slice('#EXTINF:'.length)) || 0;
 		}
@@ -178,15 +188,19 @@ export function parseMediaPlaylist(
 	}
 	const firstSegmentUrl = resolveUrl(firstSegment, playlistUrl);
 	if (!firstSegmentUrl.ok) return firstSegmentUrl;
+	const initSegmentUri = initSegment?.get('URI');
 	const initSegmentUrl =
 		initSegmentUri === undefined ? undefined : resolveUrl(initSegmentUri, playlistUrl);
 	if (initSegmentUrl?.ok === false) return initSegmentUrl;
+	const initSegmentRange = parseByteRange(initSegment?.get('BYTERANGE'));
+	if (!initSegmentRange.ok) return initSegmentRange;
 	return {
 		ok: true,
 		value: {
 			duration,
 			firstSegmentUrl: firstSegmentUrl.value,
 			initSegmentUrl: initSegmentUrl?.value,
+			initSegmentRange: initSegmentRange.value,
 			byteRangeSegments: lines.some(
 				(line) =>
 					line.startsWith('#EXT-X-BYTERANGE:') ||
@@ -264,6 +278,24 @@ function parseKey(
 	const keyUrl = resolveUrl(attributes.get('URI'), playlistUrl);
 	if (!keyUrl.ok) return keyUrl;
 	return { ok: true, value: { method, keyUrl: keyUrl.value, iv: attributes.get('IV') } };
+}
+
+/**
+ * Reads a `BYTERANGE` attribute, `<length>[@<offset>]` (RFC 8216, 4.3.2.2 and 4.3.2.5); an
+ * `#EXT-X-MAP`'s range without an offset starts the file. `undefined` when there is none.
+ */
+function parseByteRange(value: string | undefined): ProviderResult<ByteRange | undefined> {
+	if (value === undefined) return { ok: true, value: undefined };
+	const [, length, offset] = /^(\d+)(?:@(\d+))?$/.exec(value) ?? [];
+	const range = { offset: Number(offset ?? 0), length: Number(length) };
+	if (
+		!Number.isSafeInteger(range.offset) ||
+		!Number.isSafeInteger(range.length) ||
+		range.length === 0
+	) {
+		return providerFailure('outdated', `playlist has an invalid BYTERANGE: ${value.slice(0, 100)}`);
+	}
+	return { ok: true, value: range };
 }
 
 /** Resolves a playlist's URI; fails with "outdated" when it is missing or isn't `https:`. */

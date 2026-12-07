@@ -165,6 +165,22 @@ describe('parseMediaPlaylist', () => {
 		);
 	});
 
+	it("reads the init segment's byte range, and refuses an invalid one", () => {
+		const rangeOf = (attribute: string) => {
+			const text = `#EXTM3U\n#EXT-X-MAP:URI="main.mp4"${attribute}\n#EXTINF:4,\nmain.mp4\n`;
+			const media = parseMediaPlaylist(text, 'https://host/v/index.m3u8');
+			return media.ok ? media.value.initSegmentRange : media.status;
+		};
+		expect(rangeOf('')).toBeUndefined();
+		// RFC 8216: `<length>[@<offset>]`.
+		expect(rangeOf(',BYTERANGE="720@0"')).toStrictEqual({ offset: 0, length: 720 });
+		expect(rangeOf(',BYTERANGE="720@4096"')).toStrictEqual({ offset: 4096, length: 720 });
+		expect(rangeOf(',BYTERANGE="720"')).toStrictEqual({ offset: 0, length: 720 });
+		for (const invalid of ['"0@0"', '"-1@0"', '"720@"', '"abc"', '""']) {
+			expect(rangeOf(`,BYTERANGE=${invalid}`)).toBe('outdated');
+		}
+	});
+
 	it('reports AES-128 encryption with its key URL and IV, and ignores METHOD=NONE', () => {
 		const text = [
 			'#EXTM3U',

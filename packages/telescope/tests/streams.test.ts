@@ -265,6 +265,28 @@ describe('stream lookup', () => {
 		expect(cancelled).toBe(true);
 	});
 
+	it("reads only the file's start, for its container, when the init segment lies further in", async () => {
+		const playlist = fixtureText('nebula-1080p.m3u8').replace(
+			'#EXT-X-MAP:URI="init.mp4"',
+			'#EXT-X-MAP:URI="init.mp4",BYTERANGE="1535@4096"'
+		);
+		const host = fakeStreamHost({ ...HOSTS, [`${NEBULA}1080p/playlist.jpg`]: playlist });
+		const lookup = createStreamLookup([provider('Nebula')], INCEPTION, { fetch: host.fetch }, () =>
+			Promise.resolve(reply(`${NEBULA}master.m3u8`))
+		);
+		let stream: Stream | undefined;
+		for await (const report of lookup) stream = streamOf(report);
+		expect(stream?.container).toBe('fragmentedMp4');
+		expect(stream?.variants.map((variant) => [variant.codecs, variant.width])).toStrictEqual([
+			[undefined, 1920],
+			[undefined, 1280]
+		]);
+		expect(host.requests.at(-1)).toStrictEqual({
+			url: `${NEBULA}1080p/init.mp4`,
+			headers: PLAYBACK_HEADERS
+		});
+	});
+
 	it("reports Nebula's placeholder video as unreleased", async () => {
 		const hosts = {
 			...HOSTS,

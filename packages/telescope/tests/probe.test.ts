@@ -79,6 +79,55 @@ describe('probeVariant', () => {
 		]);
 	});
 
+	it("reads an init segment given as a byte range from the file's start, up to its end", async () => {
+		// One file, the init segment (1532 bytes) then a segment (cut at 1024 bytes here), from a
+		// host still sending the rest of the file: only the range is read, then the rest cancelled.
+		const file = new Uint8Array([
+			...fixtureBytes('nebula-720p-init.mp4'),
+			...fixtureBytes('nebula-segment-head.bin')
+		]);
+		const playlist = fixtureText('nebula-1080p.m3u8').replace(
+			'#EXT-X-MAP:URI="init.mp4"',
+			'#EXT-X-MAP:URI="init.mp4",BYTERANGE="1532@0"'
+		);
+		const host = fakeStreamHost({ [`${NEBULA}720p/playlist.jpg`]: playlist });
+		let cancelled = false;
+		const wholeFile = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(file);
+			},
+			pull: () => new Promise<void>(() => undefined),
+			cancel() {
+				cancelled = true;
+			}
+		});
+		const fetch: typeof host.fetch = (url, init) =>
+			url === `${NEBULA}720p/init.mp4`
+				? host.fetch(url, init).then(() => new Response(wholeFile))
+				: host.fetch(url, init);
+		const probed = await probeVariant({ audioRenditions: [] }, NEBULA_720P, { fetch });
+		expect(probed.ok && probed.value.codecs).toBe('avc1.4d4020,mp4a.40.2');
+		expect(host.requests[1]).toStrictEqual({
+			url: `${NEBULA}720p/init.mp4`,
+			headers: PLAYBACK_HEADERS
+		});
+		expect(cancelled).toBe(true);
+
+		const further = fakeStreamHost({
+			[`${NEBULA}720p/playlist.jpg`]: playlist.replace('1532@0', '1532@4096'),
+			[`${NEBULA}720p/init.mp4`]: file
+		});
+		const unread = await probeVariant({ audioRenditions: [] }, NEBULA_720P, {
+			fetch: further.fetch
+		});
+		expect(unread.ok || unread.error).toStrictEqual({
+			kind: 'invalidResponse',
+			message:
+				'nebula.bright67.online/hls/inception/720p/init.mp4: its init segment is a byte range further in the file, which is not read'
+		});
+		expect(further.requests).toHaveLength(1);
+	});
+
 	it("adds the codec of the group's default rendition when the audio is separate", async () => {
 		const host = fakeStreamHost(HOSTS);
 		const stream = { audioRenditions: [KOREAN, ENGLISH] };

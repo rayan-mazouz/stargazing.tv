@@ -9,7 +9,7 @@ import { describeUrl } from './http.ts';
 import { readMediaFormat, type MediaFormat, type VideoFormat } from './media-format.ts';
 import { parseMediaPlaylist, type AudioRendition, type Variant } from './playlist.ts';
 import { failure, success, type Result } from './result.ts';
-import { detectSegmentFormat, MEDIA_HEAD_LENGTH } from './segments.ts';
+import { detectSegmentFormat, mediaHeadOf } from './segments.ts';
 import {
 	getStreamHostHead,
 	getStreamHostText,
@@ -29,7 +29,8 @@ import type { Stream } from './streams.ts';
  * probes the best one.
  *
  * Fails like `getThumbnails` when a request fails, and with `invalidResponse` when the media
- * can't be read (malformed, or a codec this library can't describe).
+ * can't be read (malformed, a codec this library can't describe, or an init segment that is a
+ * byte range further in its file: see `mediaHeadOf`).
  *
  * @example
  * const probed = await probeVariant(stream, stream.variants[1], { fetch: proxyFetch, signal });
@@ -122,8 +123,13 @@ async function probeMedia(url: string, options: StreamHostOptions): Promise<Resu
 		? parseMediaPlaylist(text.value, url)
 		: { ok: false as const, reason: 'not an HLS playlist' };
 	if (!playlist.ok) return failure('invalidResponse', `${describeUrl(url)}: ${playlist.reason}`);
-	const headUrl = playlist.value.initSegmentUrl ?? playlist.value.firstSegmentUrl;
-	const head = await getStreamHostHead(headUrl, MEDIA_HEAD_LENGTH, options);
+	const mediaHead = mediaHeadOf(playlist.value);
+	const headUrl = mediaHead.url;
+	if (!mediaHead.holdsTracks) {
+		const reason = 'its init segment is a byte range further in the file, which is not read';
+		return failure('invalidResponse', `${describeUrl(headUrl)}: ${reason}`);
+	}
+	const head = await getStreamHostHead(headUrl, mediaHead.length, options);
 	if (!head.ok) return head;
 	const segment = detectSegmentFormat(head.value);
 	if (!segment.ok) return failure('invalidResponse', `${describeUrl(headUrl)}: ${segment.reason}`);
