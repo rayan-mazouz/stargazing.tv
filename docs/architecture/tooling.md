@@ -76,7 +76,9 @@ check`** and **`just test`**, with JDK 21 for the Android steps (the runner has 
    SDK).
 2. **Deploy**, after a push to `main` passes: `just deploy` (the website) with the
    `CLOUDFLARE_API_TOKEN` secret and the `CLOUDFLARE_ACCOUNT_ID` variable, in the `production`
-   environment, one deploy at a time.
+   environment, one deploy at a time, and only while the run's commit is still the tip of `main`
+   (read from GitHub's API with the job's token): a run that finishes late ends without
+   deploying, so an older commit never replaces a newer one's deploy.
 
 `just full` (the end-to-end suites, the budgets, the packages) joins CI in M11; until then it
 runs locally, and in Daily maintenance.

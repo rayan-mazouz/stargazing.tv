@@ -1,5 +1,6 @@
 # Runs `just lint`, `just check` and `just test` on every pull request and every push to main,
-# and deploys the website to production after a push to main passes. Nothing reaches main or
+# and deploys the website to production after a push to main passes, only if that commit is still
+# the tip of main: a run that finishes late never replaces a newer deploy. Nothing reaches main or
 # production without them. Daily maintenance dispatches it on main after pushing there, since
 # pushes made with a workflow's token start no workflow. The end-to-end suites, the budgets and
 # the packages join CI in milestone M11.
@@ -53,11 +54,29 @@ jobs:
       group: deploy-production
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Runs inside the deploy group, so a newer commit's deploy is either done (and main's tip
+      # is past this one) or still waiting for this one. A newer commit whose checks failed
+      # deploys nothing either: production keeps an older tip until main passes again.
+      - name: Deploy only the tip of main
+        id: tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
+          if [ "$tip" = "$GITHUB_SHA" ]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main moved on to $tip: its own run deploys, not this one"
+            echo 'deploy=false' >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.tip.outputs.deploy == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
-      - run: just deploy
+      - if: steps.tip.outputs.deploy == 'true'
+        uses: ./.github/actions/setup
+      - if: steps.tip.outputs.deploy == 'true'
+        run: just deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
