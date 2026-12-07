@@ -228,6 +228,9 @@ importers:
       '@axe-core/playwright':
         specifier: 4.14.1
         version: 4.14.1(playwright-core@1.65.1)
+      '@bbc/tv-lrud-spatial':
+        specifier: 0.0.18
+        version: 0.0.18
       '@capacitor/android':
         specifier: 9.1.0
         version: 9.1.0(@capacitor/core@9.1.0)
@@ -479,6 +482,9 @@ packages:
   '@babel/runtime@7.29.16':
     resolution: {integrity: sha512-LKBjGopxrQE0aFucNL69OyyyF143MOWUULEOftU3oCgyD35Sy84UUpVnt/sNvTb7ZmCyALSt7om+fojlW35zYQ==}
     engines: {node: '>=6.9.0'}
+
+  '@bbc/tv-lrud-spatial@0.0.18':
+    resolution: {integrity: sha512-vHz3lCGU3IwSIe8ZwXUvviU1HRY03wCVFw9A9EZIEIDfeMNIeSKYzFJm2ODkQB2oNoQ+4kYu50s3dQb7Vuzs3w==}
 
   '@bytecodealliance/jco-node-fs-darwin-arm64@0.3.2':
     resolution: {integrity: sha512-WXQq1tRVUWhbK+ImH0G8Kni2AR0sdokLf/KyXRw5P6n4A9ZbgMHOuPfN/PEsYgw4eosuTAonutK0xILk/hA81A==}
@@ -4625,6 +4631,8 @@ snapshots:
       playwright-core: 1.65.1
 
   '@babel/runtime@7.29.16': {}
+
+  '@bbc/tv-lrud-spatial@0.0.18': {}
 
   '@bytecodealliance/jco-node-fs-darwin-arm64@0.3.2':
     optional: true
