@@ -133,8 +133,8 @@ host's status + Content-Type, Content-Length, Content-Range, Accept-Ranges, body
   first byte, which the page would take for the range. To a range from the first byte (telescope
   asks a segment's first bytes so), a host that ignores ranges sends the whole file, which is
   passed back as a `200`.
-- `504` when a host's status doesn't arrive within 15 s of asking (each redirect's target
-  included): a deadline on one shared daemon thread disconnects the connection, since a
+- `504` when a host's status doesn't arrive within 15 s of asking, for each request (a redirect's
+  target gets 15 s of its own): a deadline on one shared daemon thread disconnects the connection, since a
   connection's own timeouts bound the connection and each read, never the whole wait.
 - The body is streamed: the WebView reads the connection's own stream, and closing it (done or
   cancelled) closes the connection. A body that receives nothing for 30 s fails, and the WebView

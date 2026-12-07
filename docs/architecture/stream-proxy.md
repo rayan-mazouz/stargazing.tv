@@ -73,5 +73,6 @@ constructor's body-less statuses.
   both. The whole file in answer to a range from the first byte is passed back as a `200`: a host
   that ignores ranges answers telescope's check of a segment's first bytes that way, and the page
   sees from the status that it got the whole file.
-- **One deadline for the status.** 15 s from asking to the status, each redirect's target
-  included, then a 504; a body that receives nothing for 30 s fails.
+- **A deadline for each request's status.** Each request to a host, a redirect's target
+  included, has 15 s of its own from asking to its status, then a 504; a redirect chain can take
+  up to 15 s for each of its requests. A body that receives nothing for 30 s fails.
