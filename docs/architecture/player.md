@@ -147,7 +147,11 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   right seek by the seek step without showing the controls, up, down and `select` bring the
   controls with the focus on play. On a control, the arrows move focus; the volume is one of the
   controls (a slider moving by 5 % per arrow), and the arrows never change it directly (`M`
-  mutes). `back` leaves fullscreen, then cinema mode, then goes back (closing the player). The keys no action
+  mutes). The mute button and the slider show at every width, so keyboard, remote and controller
+  always reach them, a narrow window wrapping the controls onto two rows. Only where the main
+  pointer is touch (`pointer: coarse`) do they make room on narrow screens (mute below 640 px,
+  the slider below 768 px): a phone or tablet has its own volume keys. The rule reads the
+  pointer, never the device. `back` leaves fullscreen, then cinema mode, then goes back (closing the player). The keys no action
   uses reach the player's shortcuts (`#lib/input/player-shortcuts.ts`); Space plays and pauses
   only from the picture, since on a control it presses the control.
 - **Seek bar.** Our own `slider`: the buffered range, the intro, recap and credits, and a preview

@@ -2,12 +2,12 @@
 @component
 The player's controls (AGENTS.md, Player), over the picture while they show: at the top, the way
 back to the title with the movie's or episode's name; at the bottom, the seek bar, then play and
-pause, seeking back and forward by the seek step and the volume (on wider screens: a phone seeks
-with double taps and has its own volume keys), the time (pressing it changes what it shows), and
-on the right the next episode, the episode list, subtitles, the playback settings
-(quality, audio, provider, speed, shortcuts), picture-in-picture, cinema mode (on large screens)
-and fullscreen. Hidden, they can't take the focus: focus on one of them moves to the picture as
-they hide, so keyboard and remote never lose it.
+pause, seeking back and forward by the seek step (on wider screens: a phone seeks with double
+taps), the volume (see `player.md`), the time (pressing it changes what it shows), and on the
+right the next episode, the episode list, subtitles, the playback settings (quality, audio,
+provider, speed, shortcuts), picture-in-picture, cinema mode (on large screens) and fullscreen.
+Hidden, they can't take the focus: focus on one of them moves to the picture as they hide, so
+keyboard and remote never lose it.
 -->
 <script lang="ts">
 	import { IconButton, Slider, Tooltip, iconButtonVariants } from 'horizon-design';
@@ -156,7 +156,7 @@ they hide, so keyboard and remote never lose it.
 				label={player.muted ? m.player_unmute() : m.player_mute()}
 				variant="ghost"
 				size="lg"
-				class={[button, 'hidden sm:inline-flex']}
+				class={[button, 'max-sm:pointer-coarse:hidden']}
 				onclick={() => {
 					screen.toggleMute();
 				}}
@@ -166,7 +166,7 @@ they hide, so keyboard and remote never lose it.
 			<Slider
 				label={m.player_volume()}
 				hideLabel
-				class={`${FOCUS_GROUP} hidden w-24 md:flex`}
+				class={`${FOCUS_GROUP} w-20 sm:w-24 max-md:pointer-coarse:hidden`}
 				{...WHOLE_AREA}
 				min={0}
 				max={100}
