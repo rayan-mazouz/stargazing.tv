@@ -89,19 +89,22 @@ export class NowPlaying {
 	/**
 	 * After each navigation: `watch` is the new page's movie or episode (`undefined` on any other
 	 * page). The player opens it, unless it holds it already (back from picture-in-picture);
-	 * leaving the player's page closes the player, unless it plays in picture-in-picture.
+	 * leaving the player's page closes the player, unless it plays in picture-in-picture. An
+	 * episode loading for picture-in-picture keeps loading as the user browses other pages: only
+	 * reaching a player's page, or the player closing, cancels it.
 	 */
 	navigated(watch: WatchItem | undefined): void {
 		this.#onPlayerPage = watch !== undefined;
-		this.#loading?.abort();
 		if (watch === undefined) {
 			if (this.#fullscreen) exitFullscreen();
 			if (this.#player.pictureInPicture) return;
+			this.#cancelLoading();
 			this.#player.close();
 			this.#item = undefined;
 			this.cinema = false;
 			return;
 		}
+		this.#cancelLoading();
 		this.#item = watch;
 		const open = this.#player.media;
 		if (open !== undefined && sameMedia(open, watch.media)) return;
@@ -115,7 +118,7 @@ export class NowPlaying {
 	 * to its page.
 	 */
 	playEpisode(episode: Episode): void {
-		this.#loading?.abort();
+		this.#cancelLoading();
 		if (this.#onPlayerPage) {
 			const href = episodeWatchHref(episode.seriesId, episode.seasonNumber, episode.episodeNumber);
 			void goto(href, { replace: true, reset: false });
@@ -139,6 +142,11 @@ export class NowPlaying {
 	retry(): void {
 		const item = this.#item;
 		if (item !== undefined) this.#open(item, this.#player.position);
+	}
+
+	#cancelLoading(): void {
+		this.#loading?.abort();
+		this.#loading = undefined;
 	}
 
 	#open(item: WatchItem, startPosition: Seconds): void {
