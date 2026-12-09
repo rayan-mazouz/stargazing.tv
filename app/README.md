@@ -23,6 +23,8 @@ network (the website at `stargazing.tv` is a separate project, `website/`).
 | `src/lib/title/`                                                        | Title cards, rows, grids, previews, the title page, seasons and episodes                                                           |
 | `src/lib/home/`, `browse/`, `search/`, `person/`, `settings/`, `about/` | Each page's own parts                                                                                                              |
 | `src/lib/trailers/`                                                     | The trailer dialog and its YouTube player                                                                                          |
+| `src/lib/backend/`                                                      | The typed client of the backend's routes (creating rooms, socket addresses)                                                        |
+| `src/lib/together/`                                                     | Watch together: the room socket, the clock, playback sync, the room's interface ([docs](../docs/architecture/watch-together.md))   |
 | `src/lib/i18n/format.ts`                                                | Dates, runtimes and numbers formatted with `Intl`                                                                                  |
 | `src/params.ts`                                                         | The route parameter matchers                                                                                                       |
 | `src/lib/i18n/messages/`                                                | Paraglide's compiled messages (generated at build time, not committed)                                                             |
