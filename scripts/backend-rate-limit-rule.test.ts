@@ -92,12 +92,13 @@ describe('ensureBackendRateLimitRule', () => {
 			{
 				...EXPECTED_RULE,
 				id: 'ours',
-				// Cloudflare may answer with the keys in another order, and with fields of its own.
+				// Cloudflare may answer with the keys and lists in another order, and with fields of its
+				// own.
 				ratelimit: {
 					mitigation_timeout: 10,
 					requests_per_period: 300,
 					period: 10,
-					characteristics: ['cf.colo.id', 'ip.src'],
+					characteristics: ['ip.src', 'cf.colo.id'],
 					requests_to_origin: false
 				},
 				version: '2',
@@ -118,6 +119,15 @@ describe('ensureBackendRateLimitRule', () => {
 		[
 			'it counts per location only',
 			{ ratelimit: { ...EXPECTED_RULE.ratelimit, characteristics: ['cf.colo.id'] } }
+		],
+		[
+			'it counts per another characteristic too',
+			{
+				ratelimit: {
+					...EXPECTED_RULE.ratelimit,
+					characteristics: ['cf.colo.id', 'ip.src', 'cf.unique_visitor_id']
+				}
+			}
 		],
 		['it was disabled', { enabled: false }],
 		['its action changed', { action: 'log' }],

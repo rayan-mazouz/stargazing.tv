@@ -56,15 +56,16 @@ const rulesetSchema = v.object({ id: v.string(), rules: v.optional(v.array(ruleS
 
 /**
  * Whether `existing` holds `wanted`: every field of every object `wanted` sets is the same (in any
- * key order), arrays item by item; fields Cloudflare adds of its own (`version`, defaults) are
- * ignored.
+ * key order), arrays as sets (a rule's lists, such as a rate limit's characteristics, have no
+ * order Cloudflare keeps); fields Cloudflare adds of its own (`version`, defaults) are ignored.
  */
 export function holds(existing: unknown, wanted: unknown): boolean {
 	if (Array.isArray(wanted)) {
 		return (
 			Array.isArray(existing) &&
 			existing.length === wanted.length &&
-			wanted.every((item, index) => holds(existing[index], item))
+			wanted.every((item) => existing.some((candidate) => holds(candidate, item))) &&
+			existing.every((candidate) => wanted.some((item) => holds(candidate, item)))
 		);
 	}
 	if (wanted !== null && typeof wanted === 'object') {
