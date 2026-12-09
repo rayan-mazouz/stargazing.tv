@@ -296,6 +296,33 @@ describe('RoomPlayback', () => {
 		expect(requests).toEqual([]);
 	});
 
+	it('holds no pause during the switch to a paused room, which opens paused anyway', async () => {
+		const { playback, player, requests, loads, open } = inRoom();
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(movie);
+		playback.receive(
+			revised(2, {
+				media: { kind: 'movie', id: 551 },
+				provider: 'Light',
+				position: 0,
+				playing: false
+			}),
+			false
+		);
+		requests.length = 0;
+		player.pause();
+		expect(playback.localPause).toBe(false);
+		await loads[0]?.finish(success(item(otherMovie)));
+		expect([player.media, player.paused]).toEqual([otherMovie, true]);
+		// Someone presses play: the participant plays along.
+		playback.receive(
+			revised(3, { media: { kind: 'movie', id: 551 }, provider: 'Light', position: 0 }),
+			false
+		);
+		expect(player.paused).toBe(false);
+		expect(requests).toEqual([]);
+	});
+
 	it('ends a local pause on play during the switch, the new media opening playing', async () => {
 		const { playback, player, video, requests, loads, open } = inRoom();
 		playback.receive(revised(1, { provider: 'Light' }), true);

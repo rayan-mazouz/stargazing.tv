@@ -19,8 +19,8 @@
  *   that follows it (made by this participant's seek), the room's position is behind the user's
  *   choice: the drift isn't corrected, and the room's states apply all but their position. While
  *   the connection is down, the commands act here only. While the player switches to the room's
- *   movie or episode, nothing reaches the room: a pause becomes a local pause (the room's then
- *   opens paused), play ends it, and seeks and speeds are dropped.
+ *   movie or episode, nothing reaches the room: a pause becomes a local pause while the room
+ *   plays (the room's then opens paused), play ends it, and seeks and speeds are dropped.
  * - **Buffering** is reported to the room only once playback has waited for data for a second
  *   (a quick seek's wait, or a run of seeks, never is), and its end once it plays again.
  * - **The local pause**: a pause the player didn't command is the participant's own (see
@@ -139,7 +139,8 @@ export class RoomPlayback implements NowPlayingRoom {
 				},
 				pause: () => {
 					if (player.media === undefined) {
-						this.#localPause = true;
+						// A paused room's opens paused anyway: nothing to hold.
+						if (this.#state?.playing === true) this.#localPause = true;
 						return;
 					}
 					player.applyPause();
