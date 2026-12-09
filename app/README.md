@@ -33,7 +33,7 @@ network (the website at `stargazing.tv` is a separate project, `website/`).
 | `messages/en.json`                                                      | The message catalog: every string of the interface                                                                                 |
 | `project.inlang/`                                                       | Paraglide's project settings (its plugin is loaded from `node_modules`, never a CDN)                                               |
 | `static/`                                                               | Files served as they are: the pre-paint theme script                                                                               |
-| `scripts/`                                                              | The artwork generators, the messages' compiler, the budget checks, the TMDB recorder                                               |
+| `scripts/`                                                              | The artwork generators, the messages' compiler, the budget checks, the TMDB recorder, the test media, the APK's smoke test         |
 | `android/`                                                              | The Android app's native project (see `docs/architecture/android.md`)                                                              |
 | `capacitor.config.ts`                                                   | Capacitor's configuration of the Android app                                                                                       |
 | `tests/`                                                                | The end-to-end suite (Playwright) and its fakes of TMDB, telescope's services and the stream hosts                                 |

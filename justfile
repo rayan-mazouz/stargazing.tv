@@ -176,6 +176,12 @@ package-desktop *flags: build-desktop
 windows-smoke:
     node desktop/scripts/windows-smoke.ts
 
+# The release APK on an emulated phone and Android TV, each started from its launcher, after
+# `just android-apk` (app/scripts/android-smoke.ts); CI runs it on pushes to main
+[private]
+android-smoke:
+    node app/scripts/android-smoke.ts
+
 [private]
 budgets:
     node app/scripts/check-bundle-budget.ts
