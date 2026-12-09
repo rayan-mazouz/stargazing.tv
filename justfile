@@ -115,8 +115,8 @@ e2e-desktop: build-desktop
 # docs/architecture/releases.md). On Linux, the Linux
 # and Windows packages, in electron-builder's image (Wine for Windows, rpm), as the current user
 # with a home of its own (Wine refuses a prefix it doesn't own), which keeps Electron's downloads
-# and Wine's prefix between runs; XZ_OPT lets xz use every core. The Windows certificate's
-# variables are passed through by name, so their values never appear in the command.
+# and Wine's prefix between runs; XZ_OPT lets xz use every core. Signed, the Windows certificate
+# comes from signing/, which the mounted checkout holds.
 [private]
 [linux]
 package-desktop *flags: build-desktop
@@ -124,10 +124,16 @@ package-desktop *flags: build-desktop
     mkdir -p "$HOME/.cache/stargazing-packaging"
     docker run --rm --user "$(id -u):$(id -g)" \
         --env HOME=/home/builder --env XZ_OPT=-T0 \
-        --env WIN_CSC_LINK --env WIN_CSC_KEY_PASSWORD \
         --volume "$HOME/.cache/stargazing-packaging:/home/builder" \
         --volume "$PWD:$PWD" --workdir "$PWD" \
         {{ builder_image }} node desktop/scripts/package.ts {{flags}} linux windows
+
+# The macOS release job's signing keychain, holding the certificate from signing/, trusted for
+# code signing, named to the job's next steps as CSC_KEYCHAIN
+[private]
+[macos]
+release-keychain:
+    node scripts/release/macos-keychain.ts
 
 [private]
 [macos]
@@ -172,19 +178,21 @@ android-test: (android-gradle-if-sdk "update" ":app:testDebugUnitTest")
 [private]
 android-apk: build (android-gradle-if-sdk "sync" ":app:assembleRelease")
 
-# The release's APK: signed with the release key, which the four STARGAZING_ANDROID_* variables
-# name, with the app path its updates come from (DOWNLOAD_APP_PATH; see
-# docs/architecture/releases.md), checked with apksigner
+# The release's APK: signed with the release key from signing/, with the app path its updates
+# come from (DOWNLOAD_APP_PATH; see docs/architecture/releases.md), checked with apksigner
 [private]
 android-signed-apk: build
     #!/usr/bin/env bash
     set -euo pipefail
-    for variable in STARGAZING_ANDROID_KEYSTORE STARGAZING_ANDROID_KEYSTORE_PASSWORD STARGAZING_ANDROID_KEY_ALIAS STARGAZING_ANDROID_KEY_PASSWORD DOWNLOAD_APP_PATH; do
-        if [[ -z "${!variable:-}" ]]; then echo "$variable is not set: the release's APK needs it (see docs/architecture/releases.md)" >&2; exit 1; fi
-    done
-    just android-gradle sync :app:assembleRelease
+    if [[ -z "${DOWNLOAD_APP_PATH:-}" ]]; then echo "DOWNLOAD_APP_PATH is not set: the release's APK needs it (see docs/architecture/releases.md)" >&2; exit 1; fi
+    node scripts/release/signing.ts android just android-gradle sync :app:assembleRelease
     build_tools="$(ls -d "{{android_home}}"/build-tools/* | sort -V | tail -n 1)"
     "$build_tools/apksigner" verify app/android/app/build/outputs/apk/release/app-release.apk
+
+# Check signing/ holds every key, certificate and password a release signs with
+[private]
+release-signing-check:
+    node scripts/release/signing.ts check
 
 # Refuse release <version> unless it is greater than every version the bucket names
 [private]

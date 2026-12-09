@@ -3,8 +3,8 @@
 // built-in support. The version comes from app/package.json, the one source of every build's
 // version; the version code is major × 1,000,000 + minor × 1,000 + patch (as
 // packages/releases/src/version.ts derives it). Release builds are minified, and signed with the
-// release key when the four STARGAZING_ANDROID_* variables name it (the release recipe; see
-// docs/architecture/releases.md), unsigned otherwise. The release's build also has the app path
+// release key when the four STARGAZING_ANDROID_* variables name it (the release recipe sets them
+// from signing/; see docs/architecture/releases.md), unsigned otherwise. The release's build also has the app path
 // (DOWNLOAD_APP_PATH, a secret: never printed), the folder of the download bucket its updates
 // come from (BuildConfig.DOWNLOAD_APP_PATH); a build without it has no updates. Android lint fails on any warning; the
 // exceptions, each with its reason, are in lint.xml.

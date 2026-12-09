@@ -6,11 +6,20 @@
  * Run by `just package-desktop`, which picks the platforms the machine can build (on Linux, in
  * electron-builder's Docker image, which has Wine for the Windows packages and rpm). With
  * `--signed` (the release recipe), every package is signed with the project's self-signed
- * certificates, and a missing certificate stops the build before anything is packaged.
+ * certificates: Windows's read from the repository's `signing/` folder
+ * (`@stargazing/releases/signing`), macOS's from the keychain the release sets up
+ * (`CSC_KEYCHAIN`); a missing one stops the build before anything is packaged.
  * @module
  */
 
 import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import {
+	maskInGitHubActions,
+	readSigning,
+	signingPasswords,
+	signingVariables
+} from '@stargazing/releases/signing';
 import { Arch, Platform, build } from 'electron-builder';
 import { configuration, signedConfiguration } from '../electron-builder.config.ts';
 
@@ -25,12 +34,8 @@ function isPlatformName(name: string): name is keyof typeof PLATFORMS {
 	return Object.hasOwn(PLATFORMS, name);
 }
 
-/** The variables each platform's signing needs (see `docs/architecture/releases.md`). */
-const SIGNING_VARIABLES: Readonly<Record<keyof typeof PLATFORMS, readonly string[]>> = {
-	linux: [],
-	windows: ['WIN_CSC_LINK', 'WIN_CSC_KEY_PASSWORD'],
-	mac: ['CSC_KEYCHAIN']
-};
+/** The repository's signing folder (`signing/README.md`). */
+const SIGNING_FOLDER = fileURLToPath(new URL('../../signing', import.meta.url));
 
 const commandLine = process.argv.slice(2);
 const signed = commandLine.includes('--signed');
@@ -39,12 +44,16 @@ if (names.length === 0 || !names.every(isPlatformName)) {
 	throw new Error(`usage: package.ts [--signed] <${Object.keys(PLATFORMS).join('|')}>...`);
 }
 if (signed) {
-	const missing = names.flatMap((name) =>
-		SIGNING_VARIABLES[name].filter((variable) => (process.env[variable] ?? '') === '')
-	);
-	if (missing.length > 0) {
+	if (names.includes('windows')) {
+		const signing = readSigning(SIGNING_FOLDER);
+		if (!signing.ok) throw new Error(`Signed Windows packages need signing/: ${signing.error}`);
+		maskInGitHubActions(signingPasswords(signing.value, 'windows'));
+		// electron-builder reads its Windows certificate from these.
+		Object.assign(process.env, signingVariables(signing.value, 'windows', SIGNING_FOLDER));
+	}
+	if (names.includes('mac') && (process.env['CSC_KEYCHAIN'] ?? '') === '') {
 		throw new Error(
-			`Signed packages need ${missing.join(', ')} (see docs/architecture/releases.md)`
+			'Signed macOS packages need CSC_KEYCHAIN, the keychain holding the certificate (see docs/architecture/releases.md)'
 		);
 	}
 	// A release's packages update themselves: the bundle must hold the app path.

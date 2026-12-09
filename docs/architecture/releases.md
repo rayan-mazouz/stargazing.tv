@@ -85,15 +85,15 @@ dashes}.json`, holding `{ "format": "stargazing-invite", "version": 0, "appPath"
 `.github/workflows/release.yml`, from a tag `v<version>` (the owner) or called by Daily
 maintenance (with the update test). Every step is a `just` recipe:
 
-| Job               | Runner         | What it does                                                                                                                        |
-| ----------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Check the version | Linux          | The version is `major.minor.patch`, the commit a full hash; a tag must be on `main`; every secret must be set; `just release-check` |
-| Linux and Windows | Linux          | `just release-version`, `just package-desktop --signed` (Windows signed with osslsigncode in Wine's image)                          |
-| macOS             | macOS          | A keychain of its own holding the certificate, trusted for code signing; `just package-desktop --signed`                            |
-| Android           | Linux          | `just android-signed-apk`: release key from secrets, checked with `apksigner`                                                       |
-| Update test       | Linux, Windows | Automatic releases only (below)                                                                                                     |
-| Publish           | Linux          | `just release <version> <folder>`, then `just release-delete-older <version> <kept>`, one at a time (`release-publish`)             |
-| Tag               | Linux          | Tags the commit `v<version>` once `release.json` names it (git only, the one job with write access)                                 |
+| Job               | Runner         | What it does                                                                                                                                                      |
+| ----------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Check the version | Linux          | The version is `major.minor.patch`, the commit a full hash; a tag must be on `main`; every secret must be set; `just release-signing-check`; `just release-check` |
+| Linux and Windows | Linux          | `just release-version`, `just package-desktop --signed` (Windows signed with osslsigncode in Wine's image, the certificate from `signing/`)                       |
+| macOS             | macOS          | `just release-keychain` (a keychain of its own holding the certificate from `signing/`, trusted for code signing); `just package-desktop --signed`                |
+| Android           | Linux          | `just android-signed-apk`: release key from `signing/`, checked with `apksigner`                                                                                  |
+| Update test       | Linux, Windows | Automatic releases only (below)                                                                                                                                   |
+| Publish           | Linux          | `just release <version> <folder>`, then `just release-delete-older <version> <kept>`, one at a time (`release-publish`)                                           |
+| Tag               | Linux          | Tags the commit `v<version>` once `release.json` names it (git only, the one job with write access)                                                               |
 
 `just release` (`scripts/release/release.ts publish`) checks the version again, measures every
 package (size, SHA-256, SHA-512), writes the manifest and the feeds (`release-files.ts`), then
@@ -142,21 +142,23 @@ the secret's exact value in the logs of the jobs it is given to.
 
 ## Keys and certificates
 
-None is ever in the repository, printed or logged; each is kept in two places, a GitHub secret
-and the owner's own copy. Losing the Android key means every Android user must uninstall and
-reinstall; losing the macOS certificate breaks macOS updates (Squirrel.Mac requires every version
-signed with the same certificate).
+The Android release key, the Windows and macOS certificates and their passwords are committed in
+`signing/` of this private repository, by the owner's decision: anyone with read access to the
+repository can sign builds as stargazing.tv. The release reads them from the checkout
+(`signing/README.md`) and masks every password in its logs (`::add-mask::`) before any tool
+gets it; none is ever printed. Losing the Android key means every Android user must uninstall
+and reinstall; losing the macOS certificate breaks macOS updates (Squirrel.Mac requires every
+version signed with the same certificate). The passwords are in `signing/passwords.json`
+(`packages/releases/src/signing.ts`: format `stargazing-signing`, version 0, the keystore's and
+key's passwords and alias, and each certificate's file and password).
 
-**Android release key** (a keystore with one key):
+**Android release key** (a keystore with one key; its SHA-256 fingerprint is in
+`assetlinks.json`):
 
 ```sh
-keytool -genkeypair -v -keystore stargazing-release.keystore -alias stargazing \
+keytool -genkeypair -v -keystore signing/stargazing-release.keystore -alias stargazing \
   -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=stargazing.tv"
-gh secret set ANDROID_KEYSTORE_BASE64 < <(base64 -w0 stargazing-release.keystore)
-gh secret set ANDROID_KEYSTORE_PASSWORD     # the keystore's password
-gh secret set ANDROID_KEY_ALIAS --body stargazing
-gh secret set ANDROID_KEY_PASSWORD          # the key's password
-keytool -list -v -keystore stargazing-release.keystore -alias stargazing   # SHA-256 fingerprint, for assetlinks.json
+keytool -list -v -keystore signing/stargazing-release.keystore -alias stargazing   # SHA-256 fingerprint
 ```
 
 **Windows code signing certificate** (self-signed; Windows doesn't trust it, so updates are
@@ -165,9 +167,7 @@ checked by checksum, `verifyUpdateCodeSignature: false`):
 ```sh
 openssl req -x509 -newkey rsa:4096 -sha256 -days 36500 -nodes -keyout windows.key -out windows.crt \
   -subj "/CN=stargazing.tv" -addext "extendedKeyUsage=codeSigning" -addext "keyUsage=critical,digitalSignature"
-openssl pkcs12 -export -inkey windows.key -in windows.crt -out windows.p12 -passout pass:<password>
-gh secret set WINDOWS_CERTIFICATE_BASE64 < <(base64 -w0 windows.p12)
-gh secret set WINDOWS_CERTIFICATE_PASSWORD  # <password>
+openssl pkcs12 -export -inkey windows.key -in windows.crt -out signing/windows.p12 -passout pass:<password>
 ```
 
 **macOS code signing certificate** (self-signed, common name `stargazing.tv`, which
@@ -178,10 +178,11 @@ gh secret set WINDOWS_CERTIFICATE_PASSWORD  # <password>
 openssl req -x509 -newkey rsa:4096 -sha256 -days 36500 -nodes -keyout macos.key -out macos.crt \
   -subj "/CN=stargazing.tv" -addext "extendedKeyUsage=critical,codeSigning" \
   -addext "keyUsage=critical,digitalSignature" -addext "basicConstraints=critical,CA:FALSE"
-openssl pkcs12 -export -legacy -inkey macos.key -in macos.crt -out macos.p12 -passout pass:<password>
-gh secret set MACOS_CERTIFICATE_BASE64 < <(base64 -w0 macos.p12)
-gh secret set MACOS_CERTIFICATE_PASSWORD    # <password>
+openssl pkcs12 -export -legacy -inkey macos.key -in macos.crt -out signing/macos.p12 -passout pass:<password>
 ```
+
+The `.p12` files hold each certificate and its key, so `.key` and `.crt` files aren't kept.
+Each password goes into `signing/passwords.json`.
 
 **The app path and the invite code**:
 
@@ -197,8 +198,9 @@ installed app on its version. The invite code can change at any time.
 releases, Account › Workers R2 Storage › Edit (uploads, listings, deletions) and Zone › Cache
 Purge on `stargazing.tv` (the feeds' purge), besides what the deploy needs.
 
-The release workflow's first job checks every one of these secrets is set, naming those missing,
-before anything is built; `package.ts --signed` and `just android-signed-apk` check their own.
+The release workflow's first job checks these secrets are set, naming those missing, and that
+`signing/` holds every key, certificate and password (`just release-signing-check`), before
+anything is built; `package.ts --signed` and `just android-signed-apk` check their own.
 
 ## Updates in the apps
 

@@ -3,7 +3,7 @@
 # workflow for an automatic release (with the update test first). It refuses a version not greater
 # than every version the bucket names (release.json's and each feed's), builds every package with
 # the version stamped in (Linux and Windows on Linux, macOS on macOS, the APK on Linux), signed
-# with the project's keys, then publishes: the new version's files, then the feeds and
+# with the project's keys (committed in signing/, by the owner's decision), then publishes: the new version's files, then the feeds and
 # release.json (all under the secret app path), then the edge cache purged; then, in the same job
 # so no other release runs meanwhile, deletes the files of every release but this one, the one it
 # replaced and any a feed named before it. The website needs no deploy: its download page reads the release in the visitor's
@@ -11,7 +11,7 @@
 # it is, the release is tagged `v<version>` (if the owner's tag isn't already there) and the
 # workflow's `published` output names the version, even if a later step fails. The caller grants
 # `contents: write`, which only the tag job uses. Secrets reach only the steps that use them, and
-# are never printed. Values from inputs and other jobs reach scripts only through `env:`, and the
+# are never printed; neither are the signing passwords, masked before use. Values from inputs and other jobs reach scripts only through `env:`, and the
 # version is checked as major.minor.patch before any use.
 name: Release
 
@@ -40,22 +40,6 @@ on:
       CLOUDFLARE_API_TOKEN:
         required: true
       DOWNLOAD_APP_PATH:
-        required: true
-      ANDROID_KEYSTORE_BASE64:
-        required: true
-      ANDROID_KEYSTORE_PASSWORD:
-        required: true
-      ANDROID_KEY_ALIAS:
-        required: true
-      ANDROID_KEY_PASSWORD:
-        required: true
-      WINDOWS_CERTIFICATE_BASE64:
-        required: true
-      WINDOWS_CERTIFICATE_PASSWORD:
-        required: true
-      MACOS_CERTIFICATE_BASE64:
-        required: true
-      MACOS_CERTIFICATE_PASSWORD:
         required: true
 
 permissions:
@@ -109,30 +93,22 @@ jobs:
             echo "::error::$GITHUB_REF_NAME is not on main: only a commit of main is released by hand."
             exit 1
           fi
-      - name: Every signing secret is set
+      - name: Every secret is set
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
         run: |
           missing=''
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD \
-            WINDOWS_CERTIFICATE_BASE64 WINDOWS_CERTIFICATE_PASSWORD MACOS_CERTIFICATE_BASE64 MACOS_CERTIFICATE_PASSWORD \
-            CLOUDFLARE_API_TOKEN DOWNLOAD_APP_PATH; do
+          for name in CLOUDFLARE_API_TOKEN DOWNLOAD_APP_PATH; do
             if [ -z "${!name}" ]; then missing="$missing $name"; fi
           done
           if [ -n "$missing" ]; then
-            echo "::error::Missing secrets:$missing (see docs/architecture/releases.md, Keys and certificates)"
+            echo "::error::Missing secrets:$missing (see docs/architecture/releases.md)"
             exit 1
           fi
       - uses: ./.github/actions/setup
+      # The keys and certificates are committed in signing/ (docs/architecture/releases.md).
+      - run: just release-signing-check
       - run: just release-check "$VERSION"
         env:
           VERSION: ${{ steps.release.outputs.version }}
@@ -154,11 +130,10 @@ jobs:
       - run: just release-version "$VERSION"
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+      # Signs the Windows packages with the certificate from signing/.
       - run: just package-desktop --signed
         env:
           DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
-          WIN_CSC_LINK: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-linux-windows
@@ -183,26 +158,9 @@ jobs:
       - run: just release-version "$VERSION"
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-      # A keychain of the job's own holding the self-signed certificate, trusted for code signing
+      # A keychain of the job's own holding the certificate from signing/, trusted for code signing
       # (codesign, and electron-builder's search for an identity, accept only a trusted one).
-      - name: Set up the signing keychain
-        env:
-          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-        run: |
-          keychain="$RUNNER_TEMP/signing.keychain-db"
-          keychain_password="$(openssl rand -hex 24)"
-          printf '%s' "$MACOS_CERTIFICATE_BASE64" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
-          security create-keychain -p "$keychain_password" "$keychain"
-          security set-keychain-settings -lut 21600 "$keychain"
-          security unlock-keychain -p "$keychain_password" "$keychain"
-          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
-          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-          security find-certificate -c stargazing.tv -p "$keychain" > "$RUNNER_TEMP/certificate.pem"
-          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/certificate.pem"
-          rm "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/certificate.pem"
-          echo "CSC_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+      - run: just release-keychain
       - run: just package-desktop --signed
         env:
           DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
@@ -233,17 +191,10 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
       - name: Build the signed APK
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          STARGAZING_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          STARGAZING_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          STARGAZING_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
           VERSION: ${{ needs.prepare.outputs.version }}
           CI: 'true'
         run: |
-          export STARGAZING_ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$STARGAZING_ANDROID_KEYSTORE"
-          trap 'rm -f "$STARGAZING_ANDROID_KEYSTORE"' EXIT
           just android-signed-apk
           mkdir -p packages
           cp app/android/app/build/outputs/apk/release/app-release.apk "packages/stargazing-$VERSION.apk"

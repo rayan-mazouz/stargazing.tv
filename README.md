@@ -147,8 +147,8 @@ hand, the dashboard-only settings among them.
    example), the deploy stops and names it: delete it in the dashboard (DNS → Records), then run
    the workflow again.
 
-9. **Releases.** Create the Android release key, the Windows and macOS certificates, the app
-   path and the invite code, and store each as its secret, as
+9. **Releases.** Create the Android release key and the Windows and macOS certificates in
+   `signing/`, with their passwords, and the app path and the invite code as secrets, as
    [Releases and updates](docs/architecture/releases.md#keys-and-certificates) describes; run the
    **Invite code** workflow, which points the code at the downloads (until a release exists, the
    download page says the first release is coming to whoever types it); then publish the first
