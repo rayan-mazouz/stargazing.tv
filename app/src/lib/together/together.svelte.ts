@@ -78,8 +78,8 @@ export class Together {
 	}
 
 	/**
-	 * Creates a room and joins it; whether it was created. What the player plays, if anything,
-	 * becomes the room's.
+	 * Creates a room and joins it; whether the user ended in it (not when another join or a leave
+	 * came meanwhile). What the player plays, if anything, becomes the room's.
 	 */
 	async start(): Promise<boolean> {
 		if (this.#busy) return false;
@@ -99,7 +99,7 @@ export class Together {
 				return false;
 			}
 			await this.join(created.value);
-			return true;
+			return this.#room?.code === created.value;
 		} finally {
 			if (this.#creation === controller) {
 				this.#creation = undefined;

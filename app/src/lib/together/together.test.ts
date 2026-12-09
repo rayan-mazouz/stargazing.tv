@@ -1,13 +1,13 @@
 /**
  * Tests of watch together as the app holds it: of two joins at once, or a join and a leave, only
- * the latest ends in a room, and a superseded one never opens its socket; what shows the room is
- * told when it goes away.
+ * the latest ends in a room, and a superseded one never opens its socket (a start overtaken so
+ * says it ended in no room of its own); what shows the room is told when it goes away.
  * @module
  */
 
 import { displayNameSchema, roomCodeSchema } from '@stargazing/room-protocol';
 import * as v from 'valibot';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeServices } from '#lib/player/fixtures/fake-player.ts';
 import { PlayerState } from '#lib/player/player-state.svelte.ts';
 import { playable } from '#lib/streams/fixtures/streams.ts';
@@ -45,6 +45,10 @@ function together() {
 	return { together: instance, opened, roomEnds };
 }
 
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
+
 describe('Together', () => {
 	it('ends in the room of the latest of two joins at once, the other never connected', async () => {
 		const { together: instance, opened } = together();
@@ -55,6 +59,24 @@ describe('Together', () => {
 		expect(instance.room?.code).toBe(SECOND);
 		expect(opened).toEqual(['/v0/rooms/ABCD1234/socket']);
 		expect([instance.entering, instance.roomOpen]).toEqual([false, true]);
+	});
+
+	it('says a start overtaken by a join ended in no room of its own', async () => {
+		const { together: instance, opened } = together();
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(() => Promise.resolve(Response.json({ code: '7KQ2M9XD' }, { status: 201 })))
+		);
+		const join = instance.join.bind(instance);
+		// The created room's join, and the user's join of another while the room loads.
+		vi.spyOn(instance, 'join').mockImplementationOnce(async (code) => {
+			const entering = join(code);
+			const overtaking = join(SECOND);
+			await Promise.all([entering, overtaking]);
+		});
+		expect(await instance.start()).toBe(false);
+		expect(instance.room?.code).toBe(SECOND);
+		expect(opened).toEqual(['/v0/rooms/ABCD1234/socket']);
 	});
 
 	it('ends in no room when the user leaves while the room loads', async () => {
