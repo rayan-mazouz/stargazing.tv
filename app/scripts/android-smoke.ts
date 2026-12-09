@@ -98,11 +98,13 @@ const BOOT_TIMEOUT = 900_000;
 const HOME_TIMEOUT = 180_000;
 
 /**
- * The emulated device's memory, in MiB, and its data partition's size, in MiB: room for the
- * system and the app, within CI's runner (7.6 GB of memory, 14 GB of free disk).
+ * The emulated device's memory, in MiB (the least the API 36 images take: the emulator raises
+ * less to it), and its data partition's size, in MiB: room for the system and the app, within
+ * CI's runner (7.6 GB of memory, 14 GB of free disk). The device profiles' 6 GiB partition would
+ * need 7.4 GB free, which the emulator checks before it starts (1.2 times the size).
  */
-const DEVICE_MEMORY = 2048;
-const DATA_PARTITION = 4096;
+const DEVICE_MEMORY = 2560;
+const DATA_PARTITION = 3072;
 
 /** Runs `command` and returns its output; throws with its output when it fails. */
 function run(
@@ -286,11 +288,25 @@ function createAvd(device: Device, avdFolder: string): string {
 }
 
 /**
+ * Sets the data partition of the AVD in `avdFolder` to {@link DATA_PARTITION}: the emulator's
+ * `-partition-size` doesn't change the free disk it asks for, the AVD's own setting does.
+ */
+function sizeDataPartition(avdFolder: string, avd: string): void {
+	const config = join(avdFolder, `${avd}.avd`, 'config.ini');
+	const lines = readFileSync(config, 'utf8')
+		.split('\n')
+		.filter((line) => !line.startsWith('disk.dataPartition.size'));
+	const size = `disk.dataPartition.size = ${String(DATA_PARTITION)}M`;
+	writeFileSync(config, [...lines.filter((line) => line !== ''), size, ''].join('\n'));
+}
+
+/**
  * Boots `device` from a new AVD in `avdFolder`; returns the emulator's process. When it doesn't
  * boot, it is stopped, and the end of its output printed.
  */
 async function boot(device: Device, avdFolder: string): Promise<ChildProcess> {
 	const avd = createAvd(device, avdFolder);
+	sizeDataPartition(avdFolder, avd);
 	const environment = { ...process.env, ANDROID_AVD_HOME: avdFolder };
 	// The emulator registers with the running adb server, which must be up first.
 	run(tool('platform-tools/adb'), ['start-server']);
@@ -300,8 +316,7 @@ async function boot(device: Device, avdFolder: string): Promise<ChildProcess> {
 		[
 			...['-avd', avd, '-port', String(device.port), '-no-window', '-no-audio'],
 			...['-no-boot-anim', '-no-snapshot', '-no-metrics', '-gpu', 'swiftshader_indirect'],
-			...['-accel', 'on', '-memory', String(DEVICE_MEMORY)],
-			...['-partition-size', String(DATA_PARTITION)]
+			...['-accel', 'on', '-memory', String(DEVICE_MEMORY)]
 		],
 		{ env: environment, stdio: ['ignore', log, log] }
 	);

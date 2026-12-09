@@ -93,15 +93,16 @@ The packages are started too, from outside, since nothing can drive a packaged a
   origin (its IndexedDB appears in the data folder), asks TMDB for the home page and no host
   outside the app's services (through a local proxy that refuses everything), and refuses the
   remote debugging switches, exiting before it opens anything.
-- **The APK** (`just android-smoke`, `app/scripts/android-smoke.ts`), on an emulated phone and
-  an emulated Android TV, scripted with the SDK's own tools: each AVD made in a temporary folder,
-  booted headless with KVM (CI's job opens `/dev/kvm` to the runner's user with a udev rule), one
-  at a time, with 2 GiB of memory, its network off, the APK installed (a release's, signed with the release key;
-  otherwise the unsigned one of `just android-apk`, signed with a key made for the run) and
-  started from the device's launcher entry (`LAUNCHER`, `LEANBACK_LAUNCHER`); it passes when the
-  WebView's accessibility tree shows the home page and no crash was reported. Each emulator's
-  output, and the device's log when the app fails, are kept in `app/android/build/smoke-logs/`,
-  the artifact `android-smoke-logs` when the job fails.
+- **The APK** (`just android-smoke`, `app/scripts/android-smoke.ts`), on an emulated phone and an
+  emulated Android TV, scripted with the SDK's own tools: each AVD made in a temporary folder,
+  booted headless with KVM (CI's job opens `/dev/kvm` to the runner's user with a udev rule), one at
+  a time, with 2.5 GiB of memory and a 3 GiB data partition (the device profiles' 6 GiB one needs
+  more disk than the runner has free), its network off, the APK installed (a release's, signed with
+  the release key; otherwise the unsigned one of `just android-apk`, signed with a key made for the
+  run) and started from the device's launcher entry (`LAUNCHER`, `LEANBACK_LAUNCHER`); it passes
+  when the WebView's accessibility tree shows the home page and no crash was reported. Each
+  emulator's output, and the device's log when the app fails, are kept in
+  `app/android/build/smoke-logs/`, the artifact `android-smoke-logs` when the job fails.
 - **The update test**, before every automatic release: the published build of x64 Linux and
   Windows updating itself to the new one ([Releases and updates](releases.md#the-update-test)).
   `desktop/scripts/check-packages.ts` checks after every packaging that each package is named as
@@ -198,7 +199,7 @@ which leaves no log at all. The run's resources, measured there since:
   setup first removes the toolchains the runner image preinstalls and nothing here uses (.NET,
   GHC, Swift, Boost, CodeQL and the Android NDKs: the app has no native code), as GitHub advises
   (actions/runner-images#2840): about 20 GB more, in 40 seconds. `full` asks for it, and
-  `free-disk` for the release's Linux packages.
+  `free-disk` for the release's Linux packages and the APK smoke tests (the emulators).
 - **Evidence**: from the setup on, memory, swap and free disk are logged every 10 seconds; the
   `Resources` step closing each `just full` job (`.github/actions/report-resources`, even when it
   fails) prints the peaks and any process the kernel killed for memory, and keeps the log as the

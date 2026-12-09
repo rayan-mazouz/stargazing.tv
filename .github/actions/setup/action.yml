@@ -20,7 +20,7 @@ inputs:
     description: Whether to cache Electron's downloads and allow its sandbox, for `just full`
     default: 'false'
   free-disk:
-    description: Whether to remove the preinstalled toolchains the project never uses, on Linux, for electron-builder's image and the packages
+    description: Whether to remove the preinstalled toolchains the project never uses, on Linux, for electron-builder's image and the packages, or the emulators
     default: 'false'
   full:
     description: Whether the job runs `just full`, which needs everything above, and its resources logged

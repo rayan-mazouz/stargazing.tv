@@ -98,9 +98,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The system images and the emulated devices' data take more disk than the runner has left
+      # once its preinstalled toolchains are there (4 GB).
       - uses: ./.github/actions/setup
         with:
           android: 'true'
+          free-disk: 'true'
       - name: Let the emulator use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
