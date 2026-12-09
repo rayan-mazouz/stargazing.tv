@@ -16,7 +16,8 @@
  * - **The provider**: everyone plays the room's. The first stream of a movie or episode sets it.
  *   A participant whose stream of the room's provider fails moves to another on its own, and is
  *   told that sync may be off; it tries the room's again only once the room picks another
- *   provider, or the user picks one, never on each new state.
+ *   provider, or the user picks one, never on each new state. When the room's provider hadn't
+ *   answered yet as the first stream started, it moves to it once it answers.
  * @module
  */
 
@@ -241,6 +242,18 @@ export class RoomPlayback implements NowPlayingRoom {
 		this.#ownProvider = player.applyProvider(provider) ? undefined : player.stream?.provider;
 	}
 
+	/**
+	 * A provider answered: when the room's wasn't playable here as the stream started, it may be
+	 * now (one that failed here stays aside).
+	 */
+	#followLateProvider(): void {
+		const state = this.#state;
+		const { player } = this.#context;
+		if (state === undefined || this.#ownProvider === undefined || this.#localPause) return;
+		if (player.status !== 'playing' || !this.#isRoomMedia()) return;
+		this.#applyProvider(state.provider);
+	}
+
 	/** Corrects the drift against where the room says playback should be now. */
 	#correct(): void {
 		const state = this.#state;
@@ -281,6 +294,9 @@ export class RoomPlayback implements NowPlayingRoom {
 				return;
 			case 'bufferingChanged':
 				this.#context.reportStatus(event.buffering, player.stream?.provider);
+				return;
+			case 'providersChanged':
+				this.#followLateProvider();
 				return;
 			case 'opened':
 				this.#nudging = false;

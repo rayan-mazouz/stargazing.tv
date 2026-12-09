@@ -81,7 +81,10 @@ of the device's time never moves the estimate.
   doesn't wait for it (its status shows it loading).
 - **The provider.** The first stream of a movie or episode sets the room's provider
   (`firstProvider`, ignored once the room has one). A participant whose stream of the room's
-  provider fails falls back to another on its own, and is told that sync may be off.
+  provider fails falls back to another on its own, and is told that sync may be off; it tries the
+  room's again only when the room picks another provider or the user picks one, never on each
+  new state. A participant whose first stream started before the room's provider answered moves
+  to it as soon as it does.
 - **The local pause.** A pause the player didn't command (the system's) is the participant's own:
   never a request; the room plays on; states arriving meanwhile are recorded, a new movie or
   episode loads paused, nothing resumes playback. "Catch up", or play, applies the room's latest

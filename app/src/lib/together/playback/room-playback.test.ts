@@ -99,7 +99,8 @@ function inRoom(options: { roomTime?: number } = {}) {
 		statuses,
 		clock,
 		open,
-		engines: fake.engines
+		engines: fake.engines,
+		changeProviders: fake.changeProviders
 	};
 }
 
@@ -202,6 +203,28 @@ describe('RoomPlayback', () => {
 		]);
 		expect(playback.ownProvider).toBeUndefined();
 		expect(requests).toEqual([{ kind: 'provider', provider: 'Light' }]);
+	});
+
+	it("moves to the room's provider once it answers, when it hadn't as the stream started", async () => {
+		const { playback, player, open, engines, changeProviders, video } = inRoom();
+		const light = playable('Light', 2160);
+		changeProviders([
+			{ name: 'Light', status: 'playable', stream: light },
+			{ name: 'Nebula', status: 'pending' }
+		]);
+		playback.receive(revised(1, { provider: 'Nebula' }), true);
+		await open(movie);
+		expect([player.stream?.provider, playback.ownProvider]).toEqual(['Light', 'Light']);
+		video.playTo(100);
+		changeProviders([
+			{ name: 'Light', status: 'playable', stream: light },
+			{ name: 'Nebula', status: 'playable', stream: playable('Nebula', 1080) }
+		]);
+		expect(engines.map((engine) => [engine.provider, engine.position])).toEqual([
+			['Light', 100],
+			['Nebula', 100]
+		]);
+		expect(playback.ownProvider).toBeUndefined();
 	});
 
 	it("turns the user's commands into requests, applied at once", async () => {

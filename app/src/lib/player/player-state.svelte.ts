@@ -101,7 +101,9 @@ export type PlayerEvent =
 	/** The picture-in-picture window closed, or the user asked to go back to the app. */
 	| { readonly type: 'leftPictureInPicture' }
 	/** Waiting for data started or ended (see `buffering`). */
-	| { readonly type: 'bufferingChanged'; readonly buffering: boolean };
+	| { readonly type: 'bufferingChanged'; readonly buffering: boolean }
+	/** A provider answered, or the variants of one were checked (see `providers`). */
+	| { readonly type: 'providersChanged' };
 
 /** Loads the app's services, with telescope and hls.js, on first use. */
 async function loadPlayerServices(): Promise<PlayerServices> {
@@ -564,6 +566,7 @@ export class PlayerState {
 			if (session !== this.#session) return;
 			this.#providers = source.value.providers;
 			this.#followVariants(session);
+			this.#emit({ type: 'providersChanged' });
 		});
 		await this.#playNext(session, startPosition, 'first');
 	}
