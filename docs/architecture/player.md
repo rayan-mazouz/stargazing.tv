@@ -44,8 +44,9 @@ player state class, never bundles telescope.
   names each by the usual resolution nearest its nominal height (`qualityHeight`: 1458 is
   "1440p", a 1916×800 "1080p"), with its bitrate when two share a name.
 - **Early start** (`decideStream`). The best playable stream so far starts once no pending
-  provider could beat it, by nominal height: a provider whose site claims 4K could offer 2160p,
-  any other 1080p (a wider 1080p, such as Nebula's 2592×1080, doesn't hold a 1920×1080 back),
+  provider could beat it, by quality (`qualityHeight`, the snapped height the menu names it by):
+  a provider whose site claims 4K could offer 2160p, any other 1080p (a wider 1080p, such as
+  Nebula's 2592×1080, doesn't hold a 1920×1080 back, and a letterboxed 1916×800 is a 1080p too),
   and a stream of unknown size (Polaris, when its media can't be read) can be beaten by anyone. A provider whose last two
   lookups failed (`ProviderHistory`, kept for the session) doesn't hold the start back.
 - **Fallback.** When a stream fails to play, the player asks the same lookup for the best stream

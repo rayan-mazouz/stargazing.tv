@@ -11,23 +11,8 @@
 
 import { formatLanguage } from '#lib/i18n/format.ts';
 import { m } from '#lib/i18n/messages/messages.js';
-import type { PlayableVariant } from '#lib/streams/playable-stream.ts';
+import { qualityHeight, type PlayableVariant } from '#lib/streams/playable-stream.ts';
 import type { AudioTrack } from './playback-engine.ts';
-
-/** The usual resolutions, by picture height, which a quality's name rounds to. */
-const USUAL_HEIGHTS: readonly number[] = [4320, 2160, 1440, 1080, 720, 576, 480, 360, 240, 144];
-
-/**
- * The height a quality is named by: the usual resolution nearest its nominal height (the higher
- * on a tie), or `undefined` when its size is unknown.
- */
-export function qualityHeight(variant: Pick<PlayableVariant, 'nominalHeight'>): number | undefined {
-	const nominal = variant.nominalHeight;
-	if (nominal === undefined) return undefined;
-	return USUAL_HEIGHTS.reduce((nearest, height) =>
-		Math.abs(height - nominal) < Math.abs(nearest - nominal) ? height : nearest
-	);
-}
 
 /** The name of `variant` among the qualities `all` of its stream. */
 export function qualityLabel(variant: PlayableVariant, all: readonly PlayableVariant[]): string {

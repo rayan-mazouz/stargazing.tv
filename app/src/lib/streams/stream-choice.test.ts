@@ -30,6 +30,16 @@ describe('decideStream', () => {
 		});
 	});
 
+	it('starts a letterboxed 1080p at once when only providers without 4K are pending', () => {
+		// A probed 1916×800: a nominal height of 1078, a "1080p" all the same.
+		const nebula = playable('Nebula', 800, { width: 1916, nominalHeight: 1078 });
+		expect(decideStream([nebula], [pending('Polaris', false)], none)).toEqual({
+			kind: 'start',
+			stream: nebula
+		});
+		expect(decideStream([nebula], [pending('Light', true)], none)).toEqual({ kind: 'wait' });
+	});
+
 	it('waits for a provider that could offer a higher resolution', () => {
 		expect(decideStream([playable('Nebula', 1080)], [pending('Light', true)], none)).toEqual({
 			kind: 'wait'

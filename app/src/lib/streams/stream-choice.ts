@@ -7,14 +7,15 @@
  * @module
  */
 
-import { comparePlayableStreams, type PlayableStream } from './playable-stream.ts';
+import { comparePlayableStreams, qualityHeight, type PlayableStream } from './playable-stream.ts';
 
-/** The tallest picture (as a nominal height) a provider whose site says it has 4K can offer. */
+/** The tallest quality (as a `qualityHeight`) a provider whose site says it has 4K can offer. */
 const HEIGHT_WITH_4K = 2160;
 
 /**
- * The tallest picture any other provider offers, as its "1080p": a wider 1080p (Nebula's 2592×1080,
- * a nominal 1458) is no reason to hold back a 1920×1080 stream.
+ * The tallest quality any other provider offers, as its "1080p": a wider 1080p (Nebula's 2592×1080,
+ * a nominal 1458) is no reason to hold back a 1920×1080 stream, nor a letterboxed one (1916×800, a
+ * nominal 1078).
  */
 const HEIGHT_WITHOUT_4K = 1080;
 
@@ -33,9 +34,12 @@ export type StreamDecision =
 	| { readonly kind: 'wait' }
 	| { readonly kind: 'exhausted' };
 
-/** Whether `provider` could still answer with a stream better than `best`. */
+/**
+ * Whether `provider` could still answer with a stream better than `best`, by quality: the snapped
+ * height the quality menu names it by, since a picture's exact size varies with its framing.
+ */
 function couldBeat(provider: PendingProvider, best: PlayableStream): boolean {
-	const height = best.startVariant.nominalHeight;
+	const height = qualityHeight(best.startVariant);
 	if (height === undefined) return true;
 	return (provider.supports4k ? HEIGHT_WITH_4K : HEIGHT_WITHOUT_4K) > height;
 }

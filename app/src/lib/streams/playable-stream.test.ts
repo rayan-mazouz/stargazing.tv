@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { playable, telescopeStream, telescopeVariant } from './fixtures/streams.ts';
-import { comparePlayableStreams, playableStream } from './playable-stream.ts';
+import { comparePlayableStreams, playableStream, qualityHeight } from './playable-stream.ts';
 
 describe('playableStream', () => {
 	const stream = telescopeStream('Light', [
@@ -55,5 +55,18 @@ describe('comparePlayableStreams', () => {
 			'Nebula',
 			'Polaris'
 		]);
+	});
+});
+
+describe('qualityHeight', () => {
+	it('snaps a nominal height to the nearest usual resolution', () => {
+		expect(qualityHeight({ nominalHeight: 1080 })).toBe(1080);
+		// A letterboxed 1916×800 (nominal 1078), a 2592×1080 (1458), a 1280×536 (720).
+		expect(qualityHeight({ nominalHeight: 1078 })).toBe(1080);
+		expect(qualityHeight({ nominalHeight: 1458 })).toBe(1440);
+		expect(qualityHeight({ nominalHeight: 720 })).toBe(720);
+		expect(qualityHeight({ nominalHeight: 3000 })).toBe(2160);
+		expect(qualityHeight({ nominalHeight: 100 })).toBe(144);
+		expect(qualityHeight({ nominalHeight: undefined })).toBeUndefined();
 	});
 });

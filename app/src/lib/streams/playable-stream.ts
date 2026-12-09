@@ -60,6 +60,21 @@ export interface PlayableStream {
 	readonly thumbnailsUrl: string | undefined;
 }
 
+/** The usual resolutions, by picture height, which a quality's name rounds to. */
+const USUAL_HEIGHTS: readonly number[] = [4320, 2160, 1440, 1080, 720, 576, 480, 360, 240, 144];
+
+/**
+ * The height a quality is named by: the usual resolution nearest its nominal height (the higher
+ * on a tie), or `undefined` when its size is unknown.
+ */
+export function qualityHeight(variant: Pick<PlayableVariant, 'nominalHeight'>): number | undefined {
+	const nominal = variant.nominalHeight;
+	if (nominal === undefined) return undefined;
+	return USUAL_HEIGHTS.reduce((nearest, height) =>
+		Math.abs(height - nominal) < Math.abs(nearest - nominal) ? height : nearest
+	);
+}
+
 /** `variant` as a playable variant. */
 function playableVariant(variant: Variant): PlayableVariant {
 	const { url, width, height, bandwidth, hdr, frameRate } = variant;

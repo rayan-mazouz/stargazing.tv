@@ -57,9 +57,13 @@ export function playableVariant(height: number | undefined): PlayableVariant {
 	};
 }
 
-/** A playable stream of `provider` that starts at `height`. */
-export function playable(provider: string, height: number | undefined): PlayableStream {
-	const variant = playableVariant(height);
+/** A playable stream of `provider` that starts at `height`, 16:9 unless `overrides` say otherwise. */
+export function playable(
+	provider: string,
+	height: number | undefined,
+	overrides: Partial<PlayableVariant> = {}
+): PlayableStream {
+	const variant = { ...playableVariant(height), ...overrides };
 	return {
 		provider,
 		playlistUrl: `https://${provider.toLowerCase()}.example.com/master.m3u8`,
