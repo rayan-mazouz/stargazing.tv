@@ -6,7 +6,7 @@
  *   node scripts/release/release.ts set-version <version>              make it every build's version (app/package.json)
  *   node scripts/release/release.ts stage <version> <folder> <target>  lay out the release in <target> as the bucket will hold it
  *   node scripts/release/release.ts publish <version> <folder>         upload the release whose packages are in <folder>
- *   node scripts/release/release.ts delete-older                       delete every release's files but the published one's
+ *   node scripts/release/release.ts delete-older                       delete every release's files but the published one's and the one before
  *
  * Every release file lives under the app path (`DOWNLOAD_APP_PATH`, a secret: never printed,
  * `packages/releases/src/app-path.ts`). `stage` measures every package (size, SHA-256, SHA-512)
@@ -14,7 +14,7 @@
  * folder). `publish` checks the version again, stages the release, and uploads in the order that
  * keeps the bucket consistent: the new version's files, then the feeds and `release.json` (so no
  * document names a file that isn't there yet), then purges those documents from the edge cache.
- * `delete-older` runs once the website lists the new release. Every step but `set-version` needs
+ * `delete-older` runs right after. Every step but `set-version` needs
  * `DOWNLOAD_APP_PATH`; `publish` and `delete-older` also need `CLOUDFLARE_API_TOKEN` and
  * `CLOUDFLARE_ACCOUNT_ID`.
  * @module
@@ -37,7 +37,7 @@ import { DESKTOP_FEED_FILE_NAMES, desktopFeedText } from '@stargazing/releases/d
 import { latestPublishedRelease } from '@stargazing/releases/published-release';
 import { RELEASE_MANIFEST_FILE_NAME } from '@stargazing/releases/release-manifest';
 import { parseAppPath, releaseBaseUrl, type AppPath } from '@stargazing/releases/app-path';
-import { parseVersion, type Version } from '@stargazing/releases/version';
+import { compareVersions, parseVersion, type Version } from '@stargazing/releases/version';
 import { requiredEnvironment } from '../cloudflare-api.ts';
 import { productionVariable } from '../production-configuration.ts';
 import { deleteObject, listKeys, purgeFromEdgeCache, putObject } from './bucket.ts';
@@ -216,23 +216,38 @@ async function publish(candidate: string, packagesFolder: string): Promise<void>
 }
 
 /**
- * Deletes the files of every release in the app path's folder but the published one: the release
- * it replaced, and any a failed release left. The feeds and the manifest stay.
+ * Deletes the files of every release in the app path's folder but the published one and the one
+ * before it (the greatest version below it): the releases before those, and any a failed release
+ * left. The one before stays until the next release, for a download page opened before this
+ * release and an update already under way. The feeds and the manifest stay.
  */
 async function deleteOlderReleases(): Promise<void> {
 	const published = await publishedVersion();
 	if (published === undefined) throw new Error('no release is published: nothing is deleted');
 	const path = appPath();
 	const keys = await listKeys(`${path}/`);
-	const older = keys.filter((key) => {
+	const versionOf = (key: string): Version | undefined => {
 		const [folder, file] = key.slice(path.length + 1).split('/');
-		return file !== undefined && folder !== published && parseVersion(folder ?? '') !== undefined;
+		return file === undefined ? undefined : parseVersion(folder ?? '');
+	};
+	const before = keys
+		.map(versionOf)
+		.filter(
+			(version): version is Version =>
+				version !== undefined && compareVersions(version, published) < 0
+		);
+	const previous = before.sort(compareVersions).at(-1);
+	const older = keys.filter((key) => {
+		const version = versionOf(key);
+		return version !== undefined && version !== published && version !== previous;
 	});
 	for (const key of older) {
 		step(`Deleting ${key.slice(path.length + 1)}`);
 		await deleteObject(key);
 	}
-	step(`Deleted ${String(older.length)} files; ${published} stays`);
+	step(
+		`Deleted ${String(older.length)} files; ${published}${previous === undefined ? '' : ` and ${previous}`} stay`
+	);
 }
 
 const [command, version, folder, target] = process.argv.slice(2);

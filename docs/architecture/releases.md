@@ -20,8 +20,8 @@ maintenance releases the published version with its patch bumped, and tags it af
 
 ## The bucket: unlisted downloads
 
-The R2 bucket `stargazing-downloads`, served at `https://download.stargazing.tv`, holds only the
-latest release, under the **app path**: a long random folder name (`DOWNLOAD_APP_PATH`, a CI
+The R2 bucket `stargazing-downloads`, served at `https://download.stargazing.tv`, holds the
+latest release and the one before it, under the **app path**: a long random folder name (`DOWNLOAD_APP_PATH`, a CI
 secret, never printed or committed; `packages/releases/src/app-path.ts`). Nothing at a guessable
 address lists the downloads:
 
@@ -33,23 +33,26 @@ address lists the downloads:
   latest-linux.yml              electron-updater: the x64 .deb and .rpm
   latest-linux-arm64.yml        electron-updater: the arm64 .deb and .rpm
   android.json                  the Android feed
-  {version}/                    the release's ten packages, named from its version
+  {version}/                    a release's ten packages, named from its version (this one's and the one before)
 /invite/{SHA-256 of the normalized invite code}.json   the invite pointer: names the app path
 ```
 
 - **Installed apps** have the app path built in by the release's build (desktop: `download.json`
   in the bundle; Android: `BuildConfig.DOWNLOAD_APP_PATH`). A build without it (development, the
   tests, `just full`) has no updates.
-- **The website** finds it through the invite pointer of the current invite code (`INVITE_CODE`,
-  a CI secret): `invite/{hex SHA-256 of the code, upper case, without spaces or dashes}.json`,
-  holding `{ "format": "stargazing-invite", "version": 0, "appPath": "…" }`
-  (`packages/releases/src/invite-pointer.ts`). `just invite-code` (workflow **Invite code**, run
-  by hand after changing the secret) writes the current code's pointer, deletes every other one
-  and redeploys the website, so an earlier code stops working.
+- **The website's download page** finds it, in the visitor's browser, through the invite pointer
+  of the code the visitor types: `invite/{hex SHA-256 of the code, upper case, without spaces or
+dashes}.json`, holding `{ "format": "stargazing-invite", "version": 0, "appPath": "…" }`
+  (`packages/releases/src/invite-pointer.ts`; see
+  [the website](website.md#the-download-page-unlisted-behind-an-invite-code)). The current code
+  is a CI secret, `INVITE_CODE`; `just invite-code` (workflow **Invite code**, run by hand after
+  changing the secret) writes its pointer, deletes every other one and purges them from the edge
+  cache, so an earlier code stops working at once. The website's build reads nothing from the
+  bucket, so neither a new code nor a release needs a deploy.
 - **Caching**: a Cache Rule keeps the feeds at Cloudflare's edge for 5 minutes; each release
   purges them. Packages are stored `immutable`, documents `no-cache`. The release recipe and the
-  website's build read `release.json` with a query string of their own, so they never get a
-  cached copy.
+  download page read `release.json` (and the page, the pointer) with a query string of their
+  own, so they never get a cached copy.
 
 ## Formats
 
@@ -79,19 +82,19 @@ maintenance (with the update test). Every step is a `just` recipe:
 | Android               | Linux          | `just android-signed-apk`: release key from secrets, checked with `apksigner`                              |
 | Update test           | Linux, Windows | Automatic releases only (below)                                                                            |
 | Publish               | Linux          | `just release <version> <folder>`, one at a time (`release-publish`)                                       |
-| Deploy the website    | Linux          | `just deploy` from the tip of `main`, in CI's `deploy-production` group                                    |
-| Delete older releases | Linux          | `just release-delete-older`, only once the deploy succeeded                                                |
+| Delete older releases | Linux          | `just release-delete-older`, once the publish succeeded                                                    |
 
 `just release` (`scripts/release/release.ts publish`) checks the version again, measures every
 package (size, SHA-256, SHA-512), writes the manifest and the feeds (`release-files.ts`), then
 uploads in the order that keeps the bucket consistent: the new version's files, then the feeds
 and `release.json` last (no document ever names a file that isn't there yet), then purges the
-documents from the edge cache. The website deploy then lists the new release; only once it has
-succeeded does `release-delete-older` delete every version folder but the published one (the
-previous release, and anything a failed release left). If the deploy fails, the previous files
-stay, so the live website keeps working, and the run fails. A failure before `release.json` is
-uploaded leaves the published release as it was; running the release again uploads everything
-again.
+documents from the edge cache. The download page lists the new release from then on, with no
+deploy. `release-delete-older` then deletes every version folder but the published one and the
+one before it (the greatest version below it), which stays until the next release: a download
+page opened before the release, or an update already under way, may still fetch its files. The
+releases before it, and anything a failed release left, are deleted. A failure before
+`release.json` is uploaded leaves the published release as it was; running the release again
+uploads everything again.
 
 Uploads, listings and deletions use Cloudflare's API directly (`scripts/release/bucket.ts`), not
 `wrangler r2 object`, whose log would print the keys, and so the app path.
@@ -205,7 +208,7 @@ recognizes a refresh a hotfix already shipped) and `release-plan.ts` decides:
 
 Versions only increase: each is the published one plus a patch, and the recipe refuses anything
 else. The tag is pushed only after the release succeeded, so a failed release is simply retried.
-The website is always deployed from the tip of `main`.
+The website is deployed only by CI, from the tip of `main`; a release doesn't deploy it.
 
 ## The update test
 
