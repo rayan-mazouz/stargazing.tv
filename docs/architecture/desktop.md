@@ -116,8 +116,9 @@ sandboxed frame (AGENTS.md, Trailers). `trailers.ts`:
   open. The app's own origin is never in the list, so the library is never touched.
 - The request filter above doesn't apply to the frame's own requests: it cancels only requests
   to the `app` scheme.
-- The trailer test (AGENTS.md, Privacy: nothing left once the dialog closes) comes with the
-  packaged app's end-to-end suite, in M11.
+- The trailer test (AGENTS.md, Privacy: nothing left once the dialog closes),
+  `desktop/tests/trailers.e2e.ts`: a fake player stores a cookie and a value; once the dialog
+  closes, the session holds no cookie, and the player opened again finds neither.
 
 ## The window and its security
 
@@ -140,7 +141,8 @@ sandboxed frame (AGENTS.md, Trailers). `trailers.ts`:
 - **Fuses**, flipped in every package (`electron-builder.config.ts`): `runAsNode`,
   `NODE_OPTIONS` and the inspector arguments off; ASAR integrity validation and loading the app
   only from the ASAR on; cookie encryption on; no `file://` privileges. With the inspector off,
-  Playwright can't drive a package: the smoke test launches the same build unpackaged (`dist/`).
+  Playwright can't drive a package: the end-to-end suite launches the shell unpackaged
+  (`dist-e2e/`, with the app's end-to-end build; see [Tooling](tooling.md#end-to-end-tests)).
 - **Window state** (`window-state.ts`): size, position and maximized state in
   `window-state.json` (format `stargazing-window-state`, version 0), validated on reading, written
   atomically on close; kept only if the title bar is on a current display.
