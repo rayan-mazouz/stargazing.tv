@@ -12,7 +12,7 @@ import type {
 	Platform,
 	ReleaseBuild,
 	ReleaseManifest
-} from '#lib/releases/release-manifest.ts';
+} from '@stargazing/releases/release-manifest';
 
 /** Every platform, in the order the pages list them. */
 export const PLATFORMS: readonly Platform[] = ['windows', 'macos', 'linux', 'android'];

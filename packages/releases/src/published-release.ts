@@ -1,18 +1,16 @@
 /**
- * Reads the latest release's manifest from the download bucket
- * (`{PUBLIC_DOWNLOAD_ORIGIN}/release.json`), when the website is built for a deploy. "No release
- * yet" is decided only by the bucket answering 404 for the manifest; any other failure (another
- * status, a redirect, a network error, a body too large, invalid JSON, an invalid manifest) is an
- * error, so a build never deploys stale or missing downloads by mistake.
+ * Reads the latest release's manifest from the download bucket (`{base}/release.json`, where the
+ * base is the app path's folder, `app-path.ts`): for the website's build, and for the release
+ * recipe and Daily maintenance, which compare versions with it. "No release yet" is decided only by the bucket answering 404 for the manifest; any other
+ * failure (another status, a redirect, a network error, a body too large, invalid JSON, an
+ * invalid manifest) is an error, so a build never deploys stale or missing downloads, and a
+ * release never misjudges what is published.
  *
- * The download domain caches the manifest at the edge (see `scripts/download-cache-rule.ts`), so
- * each read carries a query string of its own: the cache key includes it, and a key the cache has
- * never seen is read from the bucket itself. A build right after a release thus never lists the
- * release before it.
+ * The manifest is cached at Cloudflare's edge for a few minutes (and purged by each release): a
+ * query string of its own makes every read miss the cache, so it always gets the bucket's copy.
  * @module
  */
 
-import type { DownloadOrigin } from '#lib/configuration/website-configuration.ts';
 import {
 	parseReleaseManifest,
 	RELEASE_MANIFEST_FILE_NAME,
@@ -34,19 +32,18 @@ export type PublishedReleaseResult =
 	| { readonly ok: false; readonly error: string };
 
 /**
- * The manifest of the release in the bucket at `origin`, `undefined` when the bucket has none
- * yet, or the error that stops the build.
+ * The manifest of the release in the folder at `base`, `undefined` when there is none yet, or
+ * the error that stops the build or the release.
  */
 export async function latestPublishedRelease(
-	origin: DownloadOrigin,
+	base: string,
 	fetchFunction: Fetch = fetch
 ): Promise<PublishedReleaseResult> {
-	const url = new URL(`/${RELEASE_MANIFEST_FILE_NAME}`, origin).href;
-	const freshUrl = `${url}?${new URLSearchParams({ build: crypto.randomUUID() }).toString()}`;
+	const url = `${base}/${RELEASE_MANIFEST_FILE_NAME}`;
 	let text: string;
 	try {
 		// The bucket serves its files directly: a redirect would lead somewhere it doesn't own.
-		const response = await fetchFunction(freshUrl, {
+		const response = await fetchFunction(`${url}?fresh=${crypto.randomUUID()}`, {
 			redirect: 'error',
 			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
 		});

@@ -4,18 +4,16 @@
  * @module
  */
 
-import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { downloadOriginSchema } from '#lib/configuration/website-configuration.ts';
-import releaseFixture from '../../../tests/fixtures/release.json';
+import releaseFixture from './fixtures/release.json' with { type: 'json' };
 import { latestPublishedRelease, type Fetch } from './published-release.ts';
 
-const origin = v.parse(downloadOriginSchema, 'https://download.stargazing.tv');
-const MANIFEST_URL = 'https://download.stargazing.tv/release.json';
+const base = 'https://download.stargazing.tv/0123456789abcdef0123456789abcdef';
+const MANIFEST_URL = 'https://download.stargazing.tv/0123456789abcdef0123456789abcdef/release.json';
 
-/** The manifest's address with a query string: each read adds its own. */
-function isManifestUrl(url: string): boolean {
-	return url.startsWith(`${MANIFEST_URL}?`);
+/** The manifest's address without its query string, which differs every time. */
+function withoutQuery(url: string): string {
+	return url.split('?')[0] ?? url;
 }
 
 /** A fake `fetch` answering the manifest's address with `status` and `body`. */
@@ -26,7 +24,7 @@ function fakeFetch(
 	const requests: { url: string; init: RequestInit }[] = [];
 	const fetch: Fetch = (url, init) => {
 		requests.push({ url, init });
-		if (!isManifestUrl(url)) return Promise.reject(new TypeError('fetch failed'));
+		if (withoutQuery(url) !== MANIFEST_URL) return Promise.reject(new TypeError('fetch failed'));
 		return Promise.resolve(new Response(body, { status }));
 	};
 	return { fetch, requests };
@@ -35,7 +33,7 @@ function fakeFetch(
 describe('latestPublishedRelease', () => {
 	it("reads the bucket's manifest, refusing redirects", async () => {
 		const { fetch, requests } = fakeFetch(200, JSON.stringify(releaseFixture));
-		expect(await latestPublishedRelease(origin, fetch)).toEqual({
+		expect(await latestPublishedRelease(base, fetch)).toEqual({
 			ok: true,
 			value: releaseFixture
 		});
@@ -43,19 +41,18 @@ describe('latestPublishedRelease', () => {
 		expect(requests[0]?.init.redirect).toBe('error');
 	});
 
-	it('reads past the edge cache, with a query string no other read has used', async () => {
+	it('asks with a query string of its own each time, so it never reads a cached copy', async () => {
 		const { fetch, requests } = fakeFetch(200, JSON.stringify(releaseFixture));
-		await latestPublishedRelease(origin, fetch);
-		await latestPublishedRelease(origin, fetch);
-		const [first, second] = requests.map(({ url }) => new URL(url));
-		expect(`${first?.origin ?? ''}${first?.pathname ?? ''}`).toBe(MANIFEST_URL);
-		expect(first?.searchParams.get('build')).toMatch(/^[0-9a-f-]{36}$/);
-		expect(second?.searchParams.get('build')).not.toBe(first?.searchParams.get('build'));
+		await latestPublishedRelease(base, fetch);
+		await latestPublishedRelease(base, fetch);
+		const queries = requests.map((request) => new URL(request.url).searchParams.get('fresh'));
+		expect(queries[0]).toMatch(/^[0-9a-f-]{36}$/);
+		expect(queries[1]).not.toBe(queries[0]);
 	});
 
 	it('says there is no release when the bucket has no manifest', async () => {
 		const { fetch } = fakeFetch(404, '<Error><Code>NoSuchKey</Code></Error>');
-		expect(await latestPublishedRelease(origin, fetch)).toEqual({ ok: true, value: undefined });
+		expect(await latestPublishedRelease(base, fetch)).toEqual({ ok: true, value: undefined });
 	});
 
 	it.each([
@@ -68,12 +65,12 @@ describe('latestPublishedRelease', () => {
 		['a manifest of another version', 200, JSON.stringify({ ...releaseFixture, version: 1 })]
 	])('fails on %s', async (_case, status, body) => {
 		const { fetch } = fakeFetch(status, body);
-		expect((await latestPublishedRelease(origin, fetch)).ok).toBe(false);
+		expect((await latestPublishedRelease(base, fetch)).ok).toBe(false);
 	});
 
 	it('fails when the bucket cannot be reached', async () => {
 		const fetch: Fetch = () => Promise.reject(new TypeError('fetch failed'));
-		expect(await latestPublishedRelease(origin, fetch)).toEqual({
+		expect(await latestPublishedRelease(base, fetch)).toEqual({
 			ok: false,
 			error: `${MANIFEST_URL}: fetch failed`
 		});

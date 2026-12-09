@@ -10,7 +10,7 @@ platform's main build, its installer) is the page's primary action.
 	import DownloadIcon from '~icons/mingcute/download-2-line';
 	import type { DownloadOrigin } from '#lib/configuration/website-configuration.ts';
 	import { downloadUrl } from '#lib/releases/download-url.ts';
-	import type { ReleaseBuild } from '#lib/releases/release-manifest.ts';
+	import type { ReleaseBuild } from '@stargazing/releases/release-manifest';
 	import { buildLabel, formatSize } from './release-builds.ts';
 
 	let {

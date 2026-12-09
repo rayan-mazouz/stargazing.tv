@@ -7,7 +7,7 @@ A platform's logo, decorative (the platform's name is always written next to it)
 	import AppleIcon from '~icons/mingcute/apple-fill';
 	import LinuxIcon from '~icons/mingcute/linux-fill';
 	import WindowsIcon from '~icons/mingcute/windows-fill';
-	import type { Platform } from '#lib/releases/release-manifest.ts';
+	import type { Platform } from '@stargazing/releases/release-manifest';
 
 	let { platform, class: className = '' }: { platform: Platform; class?: string } = $props();
 

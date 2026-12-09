@@ -7,7 +7,7 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { downloadOriginSchema } from '#lib/configuration/website-configuration.ts';
-import { parseReleaseManifest, type ReleaseManifest } from './release-manifest.ts';
+import { parseReleaseManifest, type ReleaseManifest } from '@stargazing/releases/release-manifest';
 import releaseFixture from '../../../tests/fixtures/release.json';
 import { redirectsFile } from './redirects.ts';
 

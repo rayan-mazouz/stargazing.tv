@@ -21,6 +21,7 @@
 		"@inlang/plugin-message-format": "4.6.2",
 		"@playwright/test": "1.65.1",
 		"@stargazing/bridge": "workspace:*",
+		"@stargazing/releases": "workspace:*",
 		"@stargazing/room-protocol": "workspace:*",
 		"@stargazing/stream-proxy": "workspace:*",
 		"@stargazing/telescope": "workspace:*",

@@ -9,7 +9,7 @@ release is coming, and still shows each platform's requirements and install step
 	import type { DownloadOrigin } from '#lib/configuration/website-configuration.ts';
 	import NightSky from '#lib/frame/NightSky.svelte';
 	import { m } from '#lib/i18n/messages/messages.js';
-	import type { ReleaseManifest } from '#lib/releases/release-manifest.ts';
+	import type { ReleaseManifest } from '@stargazing/releases/release-manifest';
 	import PlatformSection from './PlatformSection.svelte';
 	import { PLATFORMS } from './release-builds.ts';
 	import SuggestedDownloads from './SuggestedDownloads.svelte';

@@ -6,7 +6,7 @@ warning about an app from outside its store (Windows SmartScreen, macOS Gatekeep
 -->
 <script lang="ts">
 	import { m } from '#lib/i18n/messages/messages.js';
-	import type { Platform } from '#lib/releases/release-manifest.ts';
+	import type { Platform } from '@stargazing/releases/release-manifest';
 
 	let { platform }: { platform: Platform } = $props();
 

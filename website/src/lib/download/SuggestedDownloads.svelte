@@ -9,7 +9,7 @@ height either way, so the page doesn't shift when the guess arrives.
 <script lang="ts">
 	import type { DownloadOrigin } from '#lib/configuration/website-configuration.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
-	import type { ReleaseManifest } from '#lib/releases/release-manifest.ts';
+	import type { ReleaseManifest } from '@stargazing/releases/release-manifest';
 	import { VisitorPlatform } from '#lib/releases/visitor-platform.svelte.ts';
 	import BuildLinks from './BuildLinks.svelte';
 	import PlatformIcon from './PlatformIcon.svelte';

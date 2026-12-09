@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { parseReleaseManifest, type ReleaseManifest } from '#lib/releases/release-manifest.ts';
+import { parseReleaseManifest, type ReleaseManifest } from '@stargazing/releases/release-manifest';
 import releaseFixture from '../../../tests/fixtures/release.json';
 import { buildLabel, buildsFor, formatSize, PLATFORMS } from './release-builds.ts';
 

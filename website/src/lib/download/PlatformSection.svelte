@@ -6,7 +6,7 @@ One platform on the download page: its name and logo, what it needs, its builds'
 <script lang="ts">
 	import type { DownloadOrigin } from '#lib/configuration/website-configuration.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
-	import type { Platform, ReleaseManifest } from '#lib/releases/release-manifest.ts';
+	import type { Platform, ReleaseManifest } from '@stargazing/releases/release-manifest';
 	import BuildLinks from './BuildLinks.svelte';
 	import InstallSteps from './InstallSteps.svelte';
 	import PlatformIcon from './PlatformIcon.svelte';

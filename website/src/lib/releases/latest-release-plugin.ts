@@ -1,12 +1,12 @@
 /**
  * A Vite plugin that gives the website the latest release, read and validated when the website
  * is built: the virtual module `virtual:latest-release` exports `latestRelease`, the release
- * manifest (see `release-manifest.ts`), or `undefined` before the first release. The pages
+ * manifest (`@stargazing/releases/release-manifest`), or `undefined` before the first release. The pages
  * import it like any module, so the release is part of the built pages and scripts: nothing is
  * fetched when someone visits. The client build also gets `_redirects`, the short links and
  * invite rules generated from the same release (see `redirects.ts`).
  *
- * The manifest comes from the download bucket (`published-release.ts`), or, for tests and the
+ * The manifest comes from the download bucket (`@stargazing/releases/published-release`), or, for tests and the
  * development server, from a file (`RELEASE_MANIFEST`; see `vite.config.ts`). A manifest that
  * can't be read or isn't valid stops the build: a download page must never list a build that
  * isn't there.
@@ -16,9 +16,9 @@
 import { readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
 import type { DownloadOrigin } from '#lib/configuration/website-configuration.ts';
-import { latestPublishedRelease } from './published-release.ts';
+import { latestPublishedRelease } from '@stargazing/releases/published-release';
 import { redirectsFile } from './redirects.ts';
-import { parseReleaseManifest, type ReleaseManifest } from './release-manifest.ts';
+import { parseReleaseManifest, type ReleaseManifest } from '@stargazing/releases/release-manifest';
 
 /** The virtual module's name, as the pages import it. */
 const MODULE_ID = 'virtual:latest-release';
@@ -49,7 +49,7 @@ function readReleaseManifest(path: string): ReleaseManifest {
 /**
  * The latest release from `source`, or `undefined` before the first.
  *
- * @throws {Error} When it can't be read or validated (see `published-release.ts`).
+ * @throws {Error} When it can't be read or validated (see `@stargazing/releases/published-release`).
  */
 async function latestRelease(source: LatestReleaseSource): Promise<ReleaseManifest | undefined> {
 	switch (source.from) {

@@ -76,9 +76,9 @@ doesn't shift when the guess arrives.
 
 ### The release manifest
 
-The release recipe (M9) uploads `release.json`, the release's manifest, with each release's
-builds. Its format, version 0, is defined and validated in
-`website/src/lib/releases/release-manifest.ts`:
+The release recipe uploads `release.json`, the release's manifest, with each release's builds
+([Releases and updates](releases.md)). Its format, version 0, is defined and validated in
+`packages/releases/src/release-manifest.ts`, shared with the release recipe:
 
 ```json
 {
@@ -125,28 +125,13 @@ can only point at the bucket's own files.
 **How the website gets it.** At build time, never when someone visits: the Vite plugin
 `src/lib/releases/latest-release-plugin.ts` serves it to the pages as the module
 `virtual:latest-release` (`latestRelease`, or `undefined` before the first release). For a deploy,
-it reads `{PUBLIC_DOWNLOAD_ORIGIN}/release.json` from the R2 bucket, which holds the latest
-release (`src/lib/releases/published-release.ts`), and validates it in full. The download domain
-caches `release.json` at the edge (see [Tooling](tooling.md#deploy)), so the build asks for it
-with a query string of its own (`?build=` and a random UUID): Cloudflare's cache key includes the
-query string, so the answer always comes from the bucket, never from a copy cached before the
-latest release. A 404, and only a
+it reads `{PUBLIC_DOWNLOAD_ORIGIN}/release.json` from the R2 bucket, which holds only the latest
+release (`packages/releases/src/published-release.ts`, with a query string of its own so the
+edge cache never answers), and validates it in full. A 404, and only a
 404, means no release yet: the download page then says the first release is coming. Anything
 else (another status, a redirect, a network error, an invalid manifest) fails the build, so a
-deploy never ships stale or missing downloads. CI deploys on every merge to `main`, and the
-release recipe redeploys the website once the release is in the bucket, so the download page
-always lists the current release. The recipe's order keeps every live link working:
-
-1. Upload the new version's files under `/{release}/`.
-2. Upload `release.json` and the update feeds, which name only files already there.
-3. Purge `release.json` and the feeds from the edge cache.
-4. Redeploy the website, in CI's `deploy-production` concurrency group: deploys run one at a
-   time, so one that read the older manifest is either done before this one starts, or waits and
-   then reads the new one.
-5. Only once that deploy has succeeded, delete every other version's files. Until then the live
-   download page and the short links (`/apk`, `/android`, `/windows`) still point at them. If the
-   deploy fails, or GitHub cancels it for a newer deploy waiting in the group, they stay and the
-   release run fails; the next release deletes them.
+deploy never ships stale or missing downloads. Since CI deploys on every merge to `main` and the
+release recipe deploys after publishing, the download page always lists the current release.
 
 Every other build reads a manifest file instead, named by `RELEASE_MANIFEST`: `just build` (the
 build `just full` tests) and `just website` use the tests' fixture,
@@ -212,5 +197,5 @@ horizon-design's token values while prerendering (`src/hooks.server.ts`).
 ## Not yet
 
 - **`/.well-known/assetlinks.json`** (Android App Links for `/together/*`) needs the Android
-  release key's certificate fingerprint, which comes with the release signing in M9.
+  release key's certificate fingerprint, which the owner gives once the key exists.
 - **Screenshots** of the app, once it has screens worth showing.

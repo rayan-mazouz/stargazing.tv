@@ -19,7 +19,7 @@ is the room's.
 	import { localizedPath } from '#lib/frame/links.ts';
 	import NightSky from '#lib/frame/NightSky.svelte';
 	import { m } from '#lib/i18n/messages/messages.js';
-	import type { ReleaseManifest } from '#lib/releases/release-manifest.ts';
+	import type { ReleaseManifest } from '@stargazing/releases/release-manifest';
 	import { VisitorPlatform } from '#lib/releases/visitor-platform.svelte.ts';
 
 	let {

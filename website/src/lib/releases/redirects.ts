@@ -15,7 +15,7 @@
 
 import type { DownloadOrigin } from '#lib/configuration/website-configuration.ts';
 import { downloadUrl } from './download-url.ts';
-import type { Platform, ReleaseManifest } from './release-manifest.ts';
+import type { Platform, ReleaseManifest } from '@stargazing/releases/release-manifest';
 
 /** The download page, which every short link opens before the first release. */
 const DOWNLOAD_PAGE = '/download';
