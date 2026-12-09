@@ -29,11 +29,17 @@ export class FakeVideo extends EventTarget implements PlayerVideo {
 		start: (index: number): number => this.ranges[index]?.[0] ?? 0,
 		end: (index: number): number => this.ranges[index]?.[1] ?? 0
 	};
+	/**
+	 * While set, the `play` and `pause` events wait for {@link FakeVideo.flushEvents}, as an
+	 * element's do: `paused` changes at once, its event comes in a later task.
+	 */
+	deferEvents = false;
+	readonly #deferred: Event[] = [];
 
 	play(): Promise<void> {
 		if (this.paused) {
 			this.paused = false;
-			this.dispatchEvent(new Event('play'));
+			this.#dispatch(new Event('play'));
 		}
 		return Promise.resolve();
 	}
@@ -45,7 +51,17 @@ export class FakeVideo extends EventTarget implements PlayerVideo {
 	/** The system pauses the video, as Android does when it takes the audio focus. */
 	systemPause(): void {
 		this.paused = true;
-		this.dispatchEvent(new Event('pause'));
+		this.#dispatch(new Event('pause'));
+	}
+
+	/** Dispatches the events deferred (see {@link FakeVideo.deferEvents}). */
+	flushEvents(): void {
+		for (const event of this.#deferred.splice(0)) this.dispatchEvent(event);
+	}
+
+	#dispatch(event: Event): void {
+		if (this.deferEvents) this.#deferred.push(event);
+		else this.dispatchEvent(event);
 	}
 
 	/**

@@ -232,7 +232,7 @@ export class RoomPlayback implements NowPlayingRoom {
 		if (speed !== undefined && player.speed !== speed) player.applySpeed(speed);
 		if (state.playing && player.paused) player.applyPlay();
 		if (!state.playing && !player.paused) player.applyPause();
-		this.#correct();
+		this.#correct(true);
 	}
 
 	/**
@@ -263,15 +263,19 @@ export class RoomPlayback implements NowPlayingRoom {
 		this.#applyProvider(state.provider);
 	}
 
-	/** Corrects the drift against where the room says playback should be now. */
-	#correct(): void {
+	/**
+	 * Corrects the drift against where the room says playback should be now. `applied`: the room's
+	 * playing or paused was just applied, so the element's events saying so may still be on their
+	 * way; a paused room's position is reached now, since no `timeupdate` comes while paused.
+	 */
+	#correct(applied = false): void {
 		const state = this.#state;
 		const { player } = this.#context;
 		const roomTime = this.#context.roomTime();
 		if (state === undefined || roomTime === undefined || this.#localPause) return;
 		if (player.status !== 'playing' || player.buffering) return;
 		// A pause of the user's own on its way to the room, or the room's play not applied yet.
-		if (player.paused === state.playing) return;
+		if (!applied && player.paused === state.playing) return;
 		const expected = expectedPosition(state, roomTime);
 		if (!state.playing) {
 			if (Math.abs(player.position - expected) >= DRIFT_TOLERANCE) player.applySeek(expected);

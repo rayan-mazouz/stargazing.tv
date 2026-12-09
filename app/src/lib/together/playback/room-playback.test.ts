@@ -228,6 +228,17 @@ describe('RoomPlayback', () => {
 		expect(playback.ownProvider).toBeUndefined();
 	});
 
+	it("moves to a paused room's position at once, the element's pause event still on its way", async () => {
+		const { playback, player, video, open } = inRoom();
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(movie);
+		video.deferEvents = true;
+		playback.receive(revised(2, { provider: 'Light', playing: false, position: 104 }), false);
+		expect([video.paused, player.position]).toEqual([true, 104]);
+		video.flushEvents();
+		expect([player.paused, player.position]).toEqual([true, 104]);
+	});
+
 	it("turns the user's commands into requests, applied at once", async () => {
 		const { playback, player, requests, open } = inRoom();
 		playback.receive(revised(1, { provider: 'Light' }), true);
