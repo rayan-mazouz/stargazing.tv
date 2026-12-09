@@ -277,19 +277,15 @@ Worker whatever its method or upgrade: the apps' CORS preflights and the room so
 
 A route needs a proxied DNS record for its host, which Wrangler doesn't create. Ours is the
 placeholder Cloudflare documents for hosts without an origin, `AAAA 100::`, proxied: a request
-outside the route goes nowhere past Cloudflare, which answers with its own error page (`522`)
-and nothing of ours.
+outside the route goes nowhere past Cloudflare and gets Cloudflare's own error page, nothing of
+ours.
 
 `just deploy` (CI, on every merge to `main`, `scripts/deploy-backend.ts`) deploys the Worker with
-its route, then keeps the host as it should be (`scripts/backend-domain.ts`): it removes a
-Workers custom domain of ours left on the host (Wrangler never removes one, and it would keep
-running the Worker on every path), waits for that domain's own DNS record to go (the host then
-resolves nowhere for a few seconds, once), and creates or rewrites our record, found by its fixed
-comment. A custom domain of another Worker, or another record at that name, stops the deploy,
-untouched. It then keeps the zone's rate limiting rule in place, and deploys the website. A dry
+its route, then keeps the host as it should be (`scripts/backend-domain.ts`): it creates or
+rewrites our record, found by its fixed comment. A Workers custom domain on the host (which would
+run a Worker on every path), or another record at that name, stops the deploy, untouched. It then keeps the zone's rate limiting rule in place, and deploys the website. A dry
 run (`node scripts/deploy-backend.ts --dry-run`) reads and reports what it would change, and
-writes nothing. The CI token's "Workers Scripts › Edit" (the Worker, and removing a custom
-domain), "Workers Routes › Edit" (its route), "DNS › Edit" (its record) and "Zone WAF › Edit"
+writes nothing. The CI token's "Workers Scripts › Edit" (the Worker), "Workers Routes › Edit" (its route), "DNS › Edit" (its record) and "Zone WAF › Edit"
 (the rule) permissions cover it (README, Setting up Cloudflare and CI from scratch).
 
 ## Tests

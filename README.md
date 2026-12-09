@@ -115,8 +115,7 @@ hand, the dashboard-only settings among them.
      and deletes older releases from it, and the Invite code workflow writes its pointers.
    - Zone › Cache Purge: each release purges its feeds, its manifest and its files from the edge
      cache, and the Invite code workflow its pointers.
-   - Account › Workers Scripts › Edit: the backend Worker and its Durable Objects, and removing a
-     Workers custom domain left on the backend's host (`scripts/backend-domain.ts`).
+   - Account › Workers Scripts › Edit: the backend Worker and its Durable Objects.
    - Zone › Workers Routes › Edit: the backend Worker's route, `api.stargazing.tv/v0/*`.
    - Zone › DNS › Edit: the website's, the bucket's and the backend's DNS records (the backend's
      is the proxied placeholder `AAAA 100::` its route needs; the deploy only ever writes that
