@@ -125,6 +125,11 @@ unavailable. Rooms already open keep working until they end; no socket is refuse
 Steps (no dashboard change): set `env.production.vars.ROOM_CREATION` to `"off"` in
 `backend/wrangler.jsonc`, merge to `main`; CI deploys it. Set it back to `"on"` the same way.
 
+Nothing warns before the free allowances run out: Cloudflare has no usage notification for the
+free plan's daily Worker and Durable Object allowances (its notifications are for paid usage).
+Running out is handled where it happens instead (see Capacity), and Cloudflare's analytics for
+the Worker show whether usage is running away, which the kill switch then stops.
+
 ## Limits per network
 
 Creating rooms and opening room sockets count per network through Cloudflare's rate limiting
