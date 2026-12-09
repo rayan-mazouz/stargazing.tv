@@ -4,9 +4,9 @@
 # (the runner has the Android SDK), and for the desktop suite and packages, Electron's downloads
 # cached and, on Linux, its sandbox allowed. A job that runs `just full` asks for all of it, and
 # for the room it needs on Linux: the runner of a private repository guarantees only 14 GB of free
-# disk, less than `just full` writes, so the toolchains the project never uses are removed first.
-# Its memory, swap and disk are logged from then on, for `.github/actions/report-resources`
-# (docs/architecture/tooling.md, CI).
+# disk, about what `just full` writes, so the toolchains the project never uses are removed
+# first. Its memory, swap and disk are logged from then on, for `.github/actions/report-resources`
+# (docs/architecture/tooling.md, The runner).
 name: Set up
 description: Install the toolchain and the workspace's dependencies
 inputs:
@@ -28,6 +28,15 @@ inputs:
 runs:
   using: composite
   steps:
+    # The toolchains the runner image preinstalls that nothing here uses (.NET, Haskell, Swift,
+    # Boost, CodeQL, the Android NDKs: the app has no native code), as GitHub's maintainers advise
+    # for a job that writes close to the guaranteed free disk (actions/runner-images#2840).
+    - if: (inputs.free-disk == 'true' || inputs.full == 'true') && runner.os == 'Linux'
+      run: |
+        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
+          /usr/local/share/boost /opt/hostedtoolcache/CodeQL ${ANDROID_HOME:+"$ANDROID_HOME/ndk"}
+        df -h /
+      shell: bash
     # One line every 10 seconds: memory and swap used, memory available, and the disk's free
     # space, in MiB, then the three processes holding the most memory. It runs until the job ends.
     - if: inputs.full == 'true' && runner.os == 'Linux'
@@ -43,16 +52,6 @@ runs:
           done' >> "$log" 2>&1 &
         free -m
         swapon --show
-        df -h /
-      shell: bash
-    # The toolchains the runner image preinstalls that nothing here uses (.NET, Haskell, Swift,
-    # Boost, CodeQL, the Android NDKs: the app has no native code), as GitHub's maintainers advise
-    # for a job that needs more than the guaranteed free disk (actions/runner-images#2840).
-    - if: (inputs.free-disk == 'true' || inputs.full == 'true') && runner.os == 'Linux'
-      run: |
-        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
-          /usr/local/share/boost /opt/hostedtoolcache/CodeQL ${ANDROID_HOME:+"$ANDROID_HOME/ndk"}
-        df -h /
       shell: bash
     - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
