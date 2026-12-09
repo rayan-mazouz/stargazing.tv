@@ -52,7 +52,7 @@ when it changed, when playback last saved it, and whether the user removed its t
   stays watched until the user marks it unwatched, a rewatch included: stopped partway, a rewatch
   resumes and is in "continue watching" again, with its new position. Marking by hand covers one
   episode, a season (from the season's list) or a whole series (its seasons are loaded
-  first); either way it sets the position back to 0 and keeps the entry, so a merge
+  first, four at a time, until one fails or the page goes away); either way it sets the position back to 0 and keeps the entry, so a merge
   carries it.
 - **Started**: past 10 s, watched or not. A started video resumes 5 s before its position, shows
   its progress bar, and is in "continue watching".

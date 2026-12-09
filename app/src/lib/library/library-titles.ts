@@ -4,7 +4,7 @@
  * content filters hide drops out of the lists. A list loads {@link LIBRARY_PAGE_SIZE} titles at a
  * time, as catalog lists do. For a series, "continue watching" also says which episode plays:
  * its place's, or the aired episode after it once it is watched, which needs its season.
- * Marking a whole series needs its episodes, season by season.
+ * Marking a whole series needs its episodes, a few seasons at a time.
  * @module
  */
 
@@ -152,29 +152,41 @@ export function mayHaveEpisodeAfter(series: SeriesDetails, after: EpisodeReferen
 	return series.seasons.some((each) => each.seasonNumber > after.season);
 }
 
-/** Every aired episode of `series` the user sees (the specials when shown), to mark them all. */
+/** How many seasons marking a whole series loads at once. */
+export const SEASONS_LOADED_AT_ONCE = 4;
+
+/**
+ * Every aired episode of `series` the user sees (the specials when shown), to mark them all: its
+ * seasons load {@link SEASONS_LOADED_AT_ONCE} at a time, so a long series never sends every
+ * request at once, and none is sent once `context`'s signal aborts.
+ */
 export async function seriesEpisodes(
-	catalog: LibraryCatalog,
+	catalog: Pick<LibraryCatalog, 'season'>,
 	series: SeriesDetails,
 	context: CatalogContext
 ): Promise<CatalogResult<readonly StreamMedia[]>> {
 	const seasons =
 		series.specials === undefined ? series.seasons : [...series.seasons, series.specials];
-	const results = await Promise.all(
-		seasons.map((season) => catalog.season(series.id, season.seasonNumber, context))
-	);
 	const episodes: StreamMedia[] = [];
-	for (const result of results) {
-		// A season the catalog no longer shows has nothing to mark.
-		if (!result.ok && result.error.kind === 'notFound') continue;
-		if (!result.ok) return failure(result.error);
-		for (const episode of result.value.episodes) {
-			episodes.push({
-				kind: 'episode',
-				seriesId: series.id,
-				season: episode.seasonNumber,
-				episode: episode.episodeNumber
-			});
+	for (let start = 0; start < seasons.length; start += SEASONS_LOADED_AT_ONCE) {
+		if (context.signal.aborted) return failure({ kind: 'aborted' });
+		const results = await Promise.all(
+			seasons
+				.slice(start, start + SEASONS_LOADED_AT_ONCE)
+				.map((season) => catalog.season(series.id, season.seasonNumber, context))
+		);
+		for (const result of results) {
+			// A season the catalog no longer shows has nothing to mark.
+			if (!result.ok && result.error.kind === 'notFound') continue;
+			if (!result.ok) return failure(result.error);
+			for (const episode of result.value.episodes) {
+				episodes.push({
+					kind: 'episode',
+					seriesId: series.id,
+					season: episode.seasonNumber,
+					episode: episode.episodeNumber
+				});
+			}
 		}
 	}
 	return success(episodes);
