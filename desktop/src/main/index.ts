@@ -2,8 +2,8 @@
  * The main process's entry point. Before the app is ready: the privileged `app` scheme, the
  * single-instance lock and the deep link listeners. Once ready: the page's session locked down
  * (permissions, navigation), the trailer player's referrer and clean-up, the `app` scheme's
- * handler (the bundled app and the stream proxy) and the window. A second launch, or a `stargazing://` link, focuses the running window and
- * hands it the link.
+ * handler (the bundled app and the stream proxy), the downloads' writer and the window. A second
+ * launch, or a `stargazing://` link, focuses the running window and hands it the link.
  * @module
  */
 
@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CHANNELS, BRIDGE_VERSION } from '@stargazing/bridge/contract';
 import type { DeepLink, DeepLinkMessage } from '@stargazing/bridge/deep-link';
-import { app, ipcMain, net, protocol, session, shell, type BrowserWindow } from 'electron';
+import { app, dialog, ipcMain, net, protocol, session, shell, type BrowserWindow } from 'electron';
 import { setApplicationMenu } from './application-menu.ts';
 import { headerPolicy, policyFromIndexHtml } from './content-security-policy.ts';
 import { createAppProtocolHandler } from './app-protocol.ts';
@@ -23,6 +23,7 @@ import {
 	parseDeepLink
 } from './deep-links.ts';
 import { developmentServerOrigin } from './development.ts';
+import { DownloadFiles } from './download-files.ts';
 import { filterAppRequests } from './request-filter.ts';
 import { createStreamFetch, streamRequestOptions } from './stream-host.ts';
 import { logError, logWarning } from './log.ts';
@@ -125,8 +126,18 @@ function serveDevelopmentStreamProxy(origin: string): void {
 	);
 }
 
+/** Shows the system's save dialog over the window: the path chosen, or `undefined`. */
+async function askWhereToSave(defaultPath: string): Promise<string | undefined> {
+	const options = { defaultPath, properties: ['createDirectory' as const] };
+	const result =
+		mainWindow === undefined
+			? await dialog.showSaveDialog(options)
+			: await dialog.showSaveDialog(mainWindow, options);
+	return result.canceled || result.filePath === '' ? undefined : result.filePath;
+}
+
 /** Creates the window, and receives its page's messages. */
-function openMainWindow(): void {
+function openMainWindow(downloads: DownloadFiles): void {
 	const window = createMainWindow({
 		preloadPath: join(import.meta.dirname, '../preload/index.cjs'),
 		dataFolder: app.getPath('userData'),
@@ -138,7 +149,12 @@ function openMainWindow(): void {
 		deepLinksReady: () => {
 			deepLinks.pageReady();
 		},
-		clearTrailerData: forgetTrailer
+		clearTrailerData: forgetTrailer,
+		chooseDownloadTarget: (message) => downloads.choose(message.baseName),
+		openDownloadFile: (message) => downloads.openFile(message.target, message.extension),
+		writeDownloadFile: (message) => downloads.write(message.target, message.offset, message.bytes),
+		finishDownloadFile: (message) => downloads.finish(message.target, message.subtitles),
+		discardDownloadFile: (message) => downloads.discard(message.target)
 	});
 	contents.on('did-start-navigation', (details) => {
 		if (details.isMainFrame && !details.isSameDocument) deepLinks.pageGone();
@@ -153,7 +169,7 @@ function openMainWindow(): void {
 }
 
 /** Everything that runs once Electron is ready. */
-function start(): void {
+async function start(): Promise<void> {
 	setApplicationMenu(process.platform);
 	lockPermissions(session.defaultSession);
 	sendWebsiteReferrer(session.defaultSession);
@@ -166,7 +182,12 @@ function start(): void {
 	});
 	if (developmentOrigin === undefined) serveBundledApp();
 	else serveDevelopmentStreamProxy(developmentOrigin);
-	openMainWindow();
+	const downloads = await DownloadFiles.open({
+		dataFolder: app.getPath('userData'),
+		downloadsFolder: app.getPath('downloads'),
+		askWhereToSave
+	});
+	openMainWindow(downloads);
 }
 
 /** Registers `stargazing://` links with Windows, which reads them from the registry. */

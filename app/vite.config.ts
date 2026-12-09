@@ -1,8 +1,8 @@
 /**
  * The app's build: SvelteKit as a single-page app (`adapter-static` with an `index.html`
  * fallback), Tailwind, Paraglide's compiled messages, Mingcute icons, the content security
- * policy built from the public configuration, the app's version, the browser target, and the unit
- * tests (Vitest, in Node).
+ * policy built from the public configuration, the app's version, the browser target, the
+ * downloads worker's format, and the unit tests (Vitest, in Node).
  * @module
  */
 
@@ -48,6 +48,8 @@ export default defineConfig(({ mode }) => {
 			Icons({ compiler: 'svelte' })
 		],
 		build: { target: BROWSER_TARGET, cssTarget: BROWSER_TARGET },
+		// The downloads worker is a module worker (Chromium 80 and later), bundled as ES modules.
+		worker: { format: 'es' },
 		test: {
 			expect: { requireAssertions: true },
 			environment: 'node',

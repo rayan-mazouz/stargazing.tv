@@ -5,17 +5,17 @@ build (`app/build`), serves it from its own `app://stargazing/` origin, proxies 
 natively, and exposes a small typed bridge to the app (`packages/bridge/`). How it works and why:
 [docs/architecture/desktop.md](../docs/architecture/desktop.md).
 
-| Path                         | What it holds                                                                    |
-| ---------------------------- | -------------------------------------------------------------------------------- |
-| `src/main/`                  | The main process: window, `app` scheme, stream proxy, navigation, deep links     |
-| `src/preload/index.ts`       | The preload: exposes the bridge (`window.stargazingDesktop`) via `contextBridge` |
-| `scripts/bundle.ts`          | Bundles the main process (ES module) and the preload (CommonJS) with Vite        |
-| `scripts/build.ts`           | The unpackaged app in `dist/`: the bundles and a copy of `app/build`             |
-| `scripts/dev.ts`             | `just dev`: Vite's dev server and Electron on it                                 |
-| `scripts/package.ts`         | Packages `dist/` with electron-builder                                           |
-| `electron-builder.config.ts` | The packages of each platform, the fuses, the `stargazing://` scheme             |
-| `build-resources/`           | The app icons, rendered by `app/scripts/desktop-icons.ts` (`just artwork`)       |
-| `tests/smoke.e2e.ts`         | The smoke test, driving the built app with Playwright                            |
+| Path                         | What it holds                                                                                      |
+| ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| `src/main/`                  | The main process: window, `app` scheme, stream proxy, navigation, deep links, the downloads' files |
+| `src/preload/index.ts`       | The preload: exposes the bridge (`window.stargazingDesktop`) via `contextBridge`                   |
+| `scripts/bundle.ts`          | Bundles the main process (ES module) and the preload (CommonJS) with Vite                          |
+| `scripts/build.ts`           | The unpackaged app in `dist/`: the bundles and a copy of `app/build`                               |
+| `scripts/dev.ts`             | `just dev`: Vite's dev server and Electron on it                                                   |
+| `scripts/package.ts`         | Packages `dist/` with electron-builder                                                             |
+| `electron-builder.config.ts` | The packages of each platform, the fuses, the `stargazing://` scheme                               |
+| `build-resources/`           | The app icons, rendered by `app/scripts/desktop-icons.ts` (`just artwork`)                         |
+| `tests/smoke.e2e.ts`         | The smoke test, driving the built app with Playwright                                              |
 
 ## Running and testing
 

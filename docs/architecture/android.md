@@ -2,26 +2,32 @@
 
 One Android package, `tv.stargazing.app`, for phones, tablets and Android TV, Android 8.0
 (API 26) and later. It is a [Capacitor](https://capacitorjs.com) shell around the app's static
-build, plus a little Kotlin of our own: the stream proxy, the navigation rules and the WebView
-version check. The rules it follows are in `AGENTS.md` (Android, Streams, Security).
+build, plus a little Kotlin of our own: the stream proxy, the navigation rules, the WebView
+version check and the writing of downloads. The rules it follows are in `AGENTS.md` (Android, Streams, Security).
 
 ```
 app/
   capacitor.config.ts           package name, app name, web build folder, https://localhost
   android/                      the native project (Gradle)
     app/src/main/
-      AndroidManifest.xml       launchers, TV banner, features, App Links, one permission
+      AndroidManifest.xml       launchers, TV banner, features, App Links, permissions
       kotlin/tv/stargazing/app/
         MainActivity.kt         Capacitor's activity, the WebView check, our WebView client
+        ShellPlugin.kt          our plugin, `Shell`: the trailer player's data, downloads
+        downloads/              download names and ids, the MediaStore and folder writers
         streams/                the stream proxy: request rules, host rules, fetching
+        trailers/               the trailer player's requests and data
         webview/                WebView client, navigation rules, range adapter, version check,
                                 the locked WebView plugin
       res/                      artwork and colours (generated), strings, themes, XML configs
-    app/src/test/               JVM unit tests (every rule of the proxy, the shared cases, the navigation)
+    app/src/test/               JVM unit tests (every rule of the proxy, the shared cases, the
+                                navigation, download names, ids and the folder writer)
     app/src/androidTest/        instrumented tests (the proxy inside a real WebView)
   src/lib/platform/
     android-shell.ts            Back button and invite links, on the app's side
     android-navigation.ts       their rules, pure and unit-tested
+    android-plugin.ts           our plugin, as the app calls it
+    android-download-files.ts   downloads through it
   scripts/android-artwork.ts    launcher icon, TV banner and colours, from horizon-design
 ```
 
@@ -70,8 +76,9 @@ To run the instrumented tests or try the app on an emulator, create one with the
   library leaves the device only in the backups the user makes.
 - **Manifest.** `LAUNCHER` and `LEANBACK_LAUNCHER` entries, the TV banner, `touchscreen` and
   `leanback` both `required="false"` (one APK for every device), `supportsPictureInPicture`, no
-  locked orientation, `singleTask` so links reach the running app. The only permission is
-  `INTERNET`; the others arrive with their features (M7 downloads, M8 backups, M9 updates).
+  locked orientation, `singleTask` so links reach the running app. The permissions are
+  `INTERNET` and, on Android 9 and earlier only (`maxSdkVersion="28"`), `WRITE_EXTERNAL_STORAGE`
+  for downloads (see Downloads); the others arrive with their features (M8 backups, M9 updates).
   AndroidX adds its own signature-level `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, which no
   other app can hold and the user never sees.
 - **App Links.** An `autoVerify` intent filter for `https://stargazing.tv/together/*`. Android
@@ -211,6 +218,57 @@ storage. The dialog renders the frame only after the clearing on open settled. T
 clears at start too, in case the app quit with the dialog open. The trailer test (AGENTS.md,
 Privacy: nothing left once the dialog closes) comes with the end-to-end suites, in M11.
 
+## Downloads
+
+The app's download engine makes the file (AGENTS.md, Downloads); the shell only writes it, into
+`Download/stargazing.tv/` and nowhere else, through four methods of our plugin (`ShellPlugin.kt`),
+called by `app/src/lib/platform/android-download-files.ts`:
+
+| Method            | Arguments                                  | Answer     |
+| ----------------- | ------------------------------------------ | ---------- |
+| `openDownload`    | `name` (a base name), `extension`, `file?` | `{ file }` |
+| `writeDownload`   | `file`, `offset`, `data` (base64)          | `{}`       |
+| `finishDownload`  | `file`, `subtitles?` (`language`, `text`)  | `{ name }` |
+| `discardDownload` | `file`                                     | `{}`       |
+
+A failure rejects with one `code` the app reads (`DOWNLOAD_FILE_ERRORS`: `missing`, `shorter`,
+`full`, `denied`, `failed`, from `downloads/DownloadFileError.kt`), never with what the system
+said; an invalid argument is `failed`. Every argument is checked again: the base name by the same
+rules as the app's and the desktop's (`downloads/DownloadNames.kt`, held to the cases of
+`download-names.test.ts`), the extension `mp4` or `ts`, the offset a non-negative safe integer,
+the chunk standard padded base64 of at most 2 MiB (its size checked before decoding), the
+subtitles' language `^[a-z]{2,3}$` and their text at most 8 Mi characters.
+
+- **Android 10 and later** (`downloads/MediaStoreDownloadWriter.kt`): a `MediaStore.Downloads`
+  item with `RELATIVE_PATH` `Download/stargazing.tv/`, `IS_PENDING` 1 while it is written (other
+  apps don't see it, and its file isn't under its final name), 0 once whole; no permission. The
+  app's `file` is the row id. An id counts only when it is a plain decimal whose row we can see
+  (our own items, pending included), still pending, in that folder: anything else is `missing`
+  and never touched. MediaStore numbers a name that is taken; `finishDownload` answers the name
+  the item has once published, and names the subtitles after it (`<stem>.<language>.srt`, an item
+  of their own, published first).
+- **Android 9 and earlier** (`downloads/FolderDownloadWriter.kt`): plain files, with the storage
+  permission, asked for by `openDownload` only when it isn't granted (a refusal is `denied`; two
+  calls waiting share one request). A download is written to `<stem>.<extension>.partial`,
+  created new (numbered "Name (2)" when a partial file of that name exists, so two downloads never
+  share one); that name is the app's `file`, and it must parse back to a valid name and resolve
+  directly inside the folder, not through a link (`downloads/DownloadFileIds.kt`). Once whole, it
+  takes the first free name among "Name", "Name (2)", … "Name (99)" for the video and its
+  subtitles together, never replacing a file; the subtitles go through their own `.partial` file;
+  the media scanner is told of both, so they show in other apps.
+- **Writing a chunk** cuts the file at its offset first (a file shorter than the offset is
+  `shorter`: the download starts over), so a resumed download never keeps bytes the app doesn't
+  count. `openDownload` keeps the `file` it is given when it is ours and of the same extension (a
+  download resuming), and otherwise deletes it if it is ours and starts a new one.
+- **Subtitles** that can't be written leave the video without them; they never fail the download.
+- **Base64 over the plugin call**: Capacitor's plugin calls carry JSON, with no binary path, so
+  the app sends about 1 MiB of bytes per call as base64, encoded in its downloads worker.
+  Capacitor runs plugin methods on its own thread, never the main one, so writes never hold up
+  the interface.
+- MediaStore deletes a pending item about a week after it was marked pending, so
+  `openDownload` marks a resumed item pending again; one that was deleted anyway is `missing`, and
+  the download starts over.
+
 ## Back and invite links
 
 Capacitor's App plugin turns the system's Back (the gesture, the button, a remote's Back key, and
@@ -285,7 +343,7 @@ Since the minimum is Android 8.0, which has adaptive icons, there are no legacy 
   removed: the app uses neither.
 - **The proxy in a `WebViewClient`, not a plugin method:** the WebView must see the stream on the
   app's own origin, which only request interception gives. Our Capacitor plugin (`Shell`) holds
-  the methods the page calls: clearing the trailer player's data so far.
+  the methods the page calls: clearing the trailer player's data, and writing downloads.
 - **The trailer's referrer by request interception:** a WebView can't change the headers of a
   frame's requests, so the app makes the player's requests itself, as narrowly as the proxy.
 - **The playback headers in the shell, not in the URL:** the page can't choose what the proxy

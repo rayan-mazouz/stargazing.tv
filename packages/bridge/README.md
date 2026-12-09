@@ -5,10 +5,12 @@ as `window.stargazingDesktop`, and the IPC messages between the preload and the 
 The main process, the preload and the app all import it, so none of them can drift from the
 others. It is TypeScript source, bundled by Vite into each of them (no build of its own).
 
-| Module             | What it holds                                                                         |
-| ------------------ | ------------------------------------------------------------------------------------- |
-| `src/contract.ts`  | The bridge's version (0), its global's name, its shape and schema, the IPC channels   |
-| `src/deep-link.ts` | Deep links (a room code from `@stargazing/room-protocol`) and their messages' schemas |
+| Module                  | What it holds                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------- |
+| `src/contract.ts`       | The bridge's version (0), its global's name, its shape and schema, the IPC channels   |
+| `src/deep-link.ts`      | Deep links (a room code from `@stargazing/room-protocol`) and their messages' schemas |
+| `src/downloads.ts`      | The download messages: choosing where to save, writing, naming and deleting a file    |
+| `src/download-names.ts` | The rules of downloaded files' names, which the Android shell follows too             |
 
 Import a module by its path: `@stargazing/bridge/contract`, `@stargazing/bridge/deep-link`.
 

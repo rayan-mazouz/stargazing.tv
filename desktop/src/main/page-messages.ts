@@ -1,16 +1,30 @@
 /**
  * The IPC messages the page sends the main process, received and checked here: each must come
  * from the main frame of our window, showing our page, and match its schema. Anything else is
- * dropped and logged. The page sends two messages: it is ready for deep links, and, waiting for
- * the answer, clear the trailer player's data.
+ * dropped and logged. The page says it is ready for deep links, and asks, waiting for the
+ * answer, to clear the trailer player's data and to write its downloads (a refused download
+ * message is answered as failed).
  * @module
  */
 
-import { CHANNELS } from '@stargazing/bridge/contract';
 import { deepLinksReadyMessageSchema } from '@stargazing/bridge/deep-link';
+import {
+	chooseDownloadTargetMessageSchema,
+	discardDownloadFileMessageSchema,
+	finishDownloadFileMessageSchema,
+	openDownloadFileMessageSchema,
+	writeDownloadFileMessageSchema,
+	type ChooseDownloadTargetMessage,
+	type DiscardDownloadFileMessage,
+	type DownloadAnswer,
+	type FinishDownloadFileMessage,
+	type OpenDownloadFileMessage,
+	type WriteDownloadFileMessage
+} from '@stargazing/bridge/downloads';
 import { clearTrailerDataMessageSchema } from '@stargazing/bridge/trailers';
 import type { IpcMain, IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron';
 import * as v from 'valibot';
+import { BRIDGE_VERSION, CHANNELS } from '@stargazing/bridge/contract';
 import { logWarning } from './log.ts';
 import { isPageUrl } from './page-origin.ts';
 
@@ -54,7 +68,20 @@ export interface PageMessageHandlers {
 	readonly deepLinksReady: () => void;
 	/** Clear the trailer player's data; the page waits until it settles. Never rejects. */
 	readonly clearTrailerData: () => Promise<void>;
+	/** Each download message, answered (`download-files.ts`). Never rejects. */
+	readonly chooseDownloadTarget: (message: ChooseDownloadTargetMessage) => Promise<DownloadAnswer>;
+	readonly openDownloadFile: (message: OpenDownloadFileMessage) => Promise<DownloadAnswer>;
+	readonly writeDownloadFile: (message: WriteDownloadFileMessage) => Promise<DownloadAnswer>;
+	readonly finishDownloadFile: (message: FinishDownloadFileMessage) => Promise<DownloadAnswer>;
+	readonly discardDownloadFile: (message: DiscardDownloadFileMessage) => Promise<DownloadAnswer>;
 }
+
+/** The answer to a download message that was refused. */
+const REFUSED: DownloadAnswer = {
+	type: 'downloadFailed',
+	version: BRIDGE_VERSION,
+	error: 'failed'
+};
 
 /** Where a message must come from: the main frame of the web contents `contentsId`, showing `pageOrigin`. */
 interface ExpectedSender {
@@ -63,26 +90,26 @@ interface ExpectedSender {
 }
 
 /**
- * Whether the message `event` brought on `channel` comes from `expected` and `schema` accepts it.
- * Logs why when it doesn't.
+ * The message `event` brought on `channel`, when it comes from `expected` and `schema` accepts
+ * it; `undefined` (and why, logged) otherwise.
  */
-function isAccepted(
+function accepted<Message>(
 	channel: string,
-	schema: v.GenericSchema,
+	schema: v.GenericSchema<unknown, Message>,
 	expected: ExpectedSender,
 	event: IpcMainEvent | IpcMainInvokeEvent,
 	message: unknown
-): boolean {
+): Message | undefined {
 	if (!isTrustedSender(senderOf(event), expected.contentsId, expected.pageOrigin)) {
 		logWarning(`dropped a message on ${channel} from an unknown sender`);
-		return false;
+		return undefined;
 	}
 	const result = v.safeParse(schema, message);
 	if (!result.success) {
 		logWarning(`dropped an invalid message on ${channel}: ${result.issues[0].message}`);
-		return false;
+		return undefined;
 	}
-	return true;
+	return result.output;
 }
 
 /**
@@ -97,19 +124,74 @@ export function receivePageMessages(
 ): () => void {
 	const expected: ExpectedSender = { contentsId: contents.id, pageOrigin };
 	const onDeepLinksReady = (event: IpcMainEvent, message: unknown): void => {
-		if (isAccepted(CHANNELS.deepLinksReady, deepLinksReadyMessageSchema, expected, event, message))
-			handlers.deepLinksReady();
+		const ready = accepted(
+			CHANNELS.deepLinksReady,
+			deepLinksReadyMessageSchema,
+			expected,
+			event,
+			message
+		);
+		if (ready !== undefined) handlers.deepLinksReady();
 	};
 	ipc.on(CHANNELS.deepLinksReady, onDeepLinksReady);
 	// A refused message is answered too (with nothing), so the page never waits forever.
 	ipc.handle(CHANNELS.clearTrailerData, async (event, message: unknown) => {
-		if (
-			isAccepted(CHANNELS.clearTrailerData, clearTrailerDataMessageSchema, expected, event, message)
-		)
-			await handlers.clearTrailerData();
+		const clear = accepted(
+			CHANNELS.clearTrailerData,
+			clearTrailerDataMessageSchema,
+			expected,
+			event,
+			message
+		);
+		if (clear !== undefined) await handlers.clearTrailerData();
 	});
+	/** Answers the download messages on `channel` with `handler`, a refused one as failed. */
+	function handleDownloads<Message>(
+		channel: string,
+		schema: v.GenericSchema<unknown, Message>,
+		handler: (message: Message) => Promise<DownloadAnswer>
+	): void {
+		ipc.handle(channel, (event, message: unknown) => {
+			const valid = accepted(channel, schema, expected, event, message);
+			return valid === undefined ? Promise.resolve(REFUSED) : handler(valid);
+		});
+	}
+	handleDownloads(
+		CHANNELS.chooseDownloadTarget,
+		chooseDownloadTargetMessageSchema,
+		handlers.chooseDownloadTarget
+	);
+	handleDownloads(
+		CHANNELS.openDownloadFile,
+		openDownloadFileMessageSchema,
+		handlers.openDownloadFile
+	);
+	handleDownloads(
+		CHANNELS.writeDownloadFile,
+		writeDownloadFileMessageSchema,
+		handlers.writeDownloadFile
+	);
+	handleDownloads(
+		CHANNELS.finishDownloadFile,
+		finishDownloadFileMessageSchema,
+		handlers.finishDownloadFile
+	);
+	handleDownloads(
+		CHANNELS.discardDownloadFile,
+		discardDownloadFileMessageSchema,
+		handlers.discardDownloadFile
+	);
 	return () => {
 		ipc.off(CHANNELS.deepLinksReady, onDeepLinksReady);
-		ipc.removeHandler(CHANNELS.clearTrailerData);
+		for (const channel of [
+			CHANNELS.clearTrailerData,
+			CHANNELS.chooseDownloadTarget,
+			CHANNELS.openDownloadFile,
+			CHANNELS.writeDownloadFile,
+			CHANNELS.finishDownloadFile,
+			CHANNELS.discardDownloadFile
+		]) {
+			ipc.removeHandler(channel);
+		}
 	};
 }

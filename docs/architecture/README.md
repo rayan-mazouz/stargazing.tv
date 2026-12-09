@@ -18,6 +18,7 @@ in the same commit as the code it describes.
 | [The stream proxy's rules](stream-proxy.md)        | The rules both proxies share, and how each is held to them             |
 | [Streams and the player](player.md)                | Stream lookup and choice, the playback engine, the player and its page |
 | [The library](library.md)                          | Watch progress, the watchlist, continue watching, storage, the merge   |
+| [Downloads](downloads.md)                          | The engine in its worker, muxing, resuming, the shells' writers        |
 
 The overall picture (the app in its desktop and Android shells, TMDB, telescope and the stream
 proxy, the player, the website and the backend Worker) is in `AGENTS.md`, Architecture.

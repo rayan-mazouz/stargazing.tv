@@ -4,7 +4,7 @@ A series' seasons and episodes: a link to each aired season (the specials last, 
 the chosen season's episodes (none when the series' page found no season to open on), with a
 button marking the whole season watched or unwatched. Each episode shows its still, number,
 name, air date, runtime, rating and synopsis, whether it is watched or how far the user got, a
-Play (or Resume) button, and a toggle marking it watched. Choosing another season keeps the
+Play (or Resume) button, its Download, and a toggle marking it watched. Choosing another season keeps the
 scroll position and the focus, so the list changes in place.
 -->
 <script lang="ts">
@@ -15,12 +15,14 @@ scroll position and the focus, so the list changes in place.
 	import type { Season } from '#lib/catalog/season.ts';
 	import type { SeriesDetails } from '#lib/catalog/series-details.ts';
 	import TmdbImage from '#lib/catalog/TmdbImage.svelte';
+	import DownloadButton from '#lib/downloads/DownloadButton.svelte';
 	import { formatDate, formatPercent, formatRating, formatRuntime } from '#lib/i18n/format.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getLibrary } from '#lib/library/library-state.svelte.ts';
 	import { progressFraction } from '#lib/library/watch-progress.ts';
 	import type { StreamMedia } from '#lib/streams/stream-media.ts';
 	import { episodeWatchHref } from '#lib/player/watch-links.ts';
+	import { seconds } from '#lib/seconds.ts';
 	import { seasonHref } from './title-links.ts';
 
 	let { series, season }: { series: SeriesDetails; season: Season | undefined } = $props();
@@ -162,6 +164,23 @@ scroll position and the focus, so the list changes in place.
 								{progress === undefined ? m.action_play() : m.action_resume()}
 							</a>
 							{#if media !== undefined}
+								{@const runtime = episode.runtimeMinutes ?? series.episodeRuntimeMinutes}
+								<DownloadButton
+									item={{
+										media,
+										title: { kind: 'tv', id: series.id, name: series.name },
+										year: undefined,
+										episodeName: episode.name,
+										posterPath: series.posterPath,
+										runtime: runtime === undefined ? undefined : seconds(runtime * 60)
+									}}
+									label={m.action_download_episode({
+										number: String(episode.episodeNumber),
+										name: episode.name
+									})}
+									variant="tint"
+									compact
+								/>
 								<IconToggle
 									label={m.episode_watched_toggle({ number: String(episode.episodeNumber) })}
 									size="lg"

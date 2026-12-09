@@ -5,7 +5,7 @@
  * @module
  */
 
-import { nominalHeight, type Stream, type Variant } from '@stargazing/telescope';
+import { groupRendition, nominalHeight, type Stream, type Variant } from '@stargazing/telescope';
 import { seconds, type Seconds } from '#lib/seconds.ts';
 
 /** A quality of a stream that this device decodes. */
@@ -25,6 +25,11 @@ export interface PlayableVariant {
 	readonly bandwidth: number | undefined;
 	readonly hdr: boolean;
 	readonly frameRate: number | undefined;
+	/**
+	 * The media playlist of the audio it plays by default, when its audio is separate (Light's
+	 * always, Nebula's on a few titles); `undefined` when the audio is in its own segments.
+	 */
+	readonly audioPlaylistUrl: string | undefined;
 }
 
 /** A caption file the provider serves with its stream, timed to its cut. */
@@ -75,10 +80,19 @@ export function qualityHeight(variant: Pick<PlayableVariant, 'nominalHeight'>): 
 	);
 }
 
-/** `variant` as a playable variant. */
-function playableVariant(variant: Variant): PlayableVariant {
+/** `variant` of `stream` as a playable variant. */
+function playableVariant(stream: Stream, variant: Variant): PlayableVariant {
 	const { url, width, height, bandwidth, hdr, frameRate } = variant;
-	return { url, width, height, nominalHeight: nominalHeight(variant), bandwidth, hdr, frameRate };
+	return {
+		url,
+		width,
+		height,
+		nominalHeight: nominalHeight(variant),
+		bandwidth,
+		hdr,
+		frameRate,
+		audioPlaylistUrl: groupRendition(stream.audioRenditions, variant.audioGroup)?.url
+	};
 }
 
 /**
@@ -101,7 +115,9 @@ export function playableStream(
 	stream: Stream,
 	decodable: readonly Variant[]
 ): PlayableStream | undefined {
-	const variants = decodable.map(playableVariant).toSorted(compareVariants);
+	const variants = decodable
+		.map((variant) => playableVariant(stream, variant))
+		.toSorted(compareVariants);
 	const [best] = variants;
 	if (best === undefined) return undefined;
 	return {

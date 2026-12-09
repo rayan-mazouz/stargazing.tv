@@ -8,6 +8,8 @@
 
 import * as v from 'valibot';
 import type { DeepLink } from './deep-link.ts';
+import type { DownloadSubtitles } from './downloads.ts';
+import type { VideoExtension } from './download-names.ts';
 
 /**
  * The bridge's protocol version. Every message carries it, and every reader refuses any other
@@ -27,7 +29,17 @@ export const CHANNELS = {
 	/**
 	 * Preload to main, answered: clear the trailer player's data ({@link ClearTrailerDataMessage}).
 	 */
-	clearTrailerData: 'trailers:clear'
+	clearTrailerData: 'trailers:clear',
+	/** Preload to main, answered: where to save a download ({@link ChooseDownloadTargetMessage}). */
+	chooseDownloadTarget: 'downloads:choose',
+	/** Preload to main, answered: get a download's file ready ({@link OpenDownloadFileMessage}). */
+	openDownloadFile: 'downloads:open',
+	/** Preload to main, answered: write a chunk of a download ({@link WriteDownloadFileMessage}). */
+	writeDownloadFile: 'downloads:write',
+	/** Preload to main, answered: name a whole download ({@link FinishDownloadFileMessage}). */
+	finishDownloadFile: 'downloads:finish',
+	/** Preload to main, answered: delete a partial download ({@link DiscardDownloadFileMessage}). */
+	discardDownloadFile: 'downloads:discard'
 } as const;
 
 /** Validates a message's `version` against {@link BRIDGE_VERSION}, naming both on a mismatch. */
@@ -45,7 +57,12 @@ export const bridgeVersionSchema = v.literal(
 export const desktopBridgeSchema = v.object({
 	version: bridgeVersionSchema,
 	listenToDeepLinks: v.function(),
-	clearTrailerData: v.function()
+	clearTrailerData: v.function(),
+	chooseDownloadTarget: v.function(),
+	openDownloadFile: v.function(),
+	writeDownloadFile: v.function(),
+	finishDownloadFile: v.function(),
+	discardDownloadFile: v.function()
 });
 
 /** The bridge as the preload defines it. */
@@ -64,4 +81,25 @@ export interface DesktopBridge {
 	 * page has nothing to do about a failure (the shell logs it, and clears again later).
 	 */
 	readonly clearTrailerData: () => Promise<void>;
+	/**
+	 * Asks the user where to save a download named `baseName` ({@link ChooseDownloadTargetMessage}),
+	 * with the system's save dialog. Each download function answers a `DownloadAnswer`
+	 * (`downloads.ts`), which the app validates; none rejects.
+	 */
+	readonly chooseDownloadTarget: (baseName: string) => Promise<unknown>;
+	/** Gets the file of `target` ready ({@link OpenDownloadFileMessage}). */
+	readonly openDownloadFile: (target: string, extension: VideoExtension) => Promise<unknown>;
+	/** Writes `bytes` at `offset` of the file of `target` ({@link WriteDownloadFileMessage}). */
+	readonly writeDownloadFile: (
+		target: string,
+		offset: number,
+		bytes: Uint8Array<ArrayBuffer>
+	) => Promise<unknown>;
+	/** Names the whole file of `target`, with its subtitles ({@link FinishDownloadFileMessage}). */
+	readonly finishDownloadFile: (
+		target: string,
+		subtitles: DownloadSubtitles | undefined
+	) => Promise<unknown>;
+	/** Deletes the partial file of `target` ({@link DiscardDownloadFileMessage}). */
+	readonly discardDownloadFile: (target: string) => Promise<unknown>;
 }
