@@ -96,12 +96,15 @@ the fake stream host's. The fakes, in `app/tests/`, are shared by both suites:
 - The stream hosts (`services/stream-host.ts`): HLS streams of every shape the providers serve
   (master playlists with HEVC and HDR variants declared, MPEG-TS and fragmented MP4, playlists
   without codecs, PNG-wrapped segments, a placeholder, a host whose files expire after the
-  lookup), refusing any request without the playback headers. Their media is made at the
-  suite's start by ffmpeg (`services/media.ts`, a few seconds, kept in
-  `node_modules/.cache/end-to-end-media/`): an 8-second clip, looped without re-encoding into a
-  stream longer than any fixture's runtime. The app's suite reaches the host through a route that
-  plays the stream proxy, the desktop suite through a real HTTPS server on the loopback
-  interface.
+  lookup), refusing any request without the playback headers. Their media is one committed
+  8-second clip (`tests/fixtures/media/`, about 75 KB: one MPEG-TS segment, and one fragmented
+  MP4 segment with its init segment), served as every segment of a stream with its timestamps
+  moved to that segment's place (`services/media.ts`), so a stream is continuous and as long as
+  its playlist says (longer than any fixture's runtime) without any file of that length. The
+  tests never need ffmpeg; `just test-media` remakes the clip with it
+  (`scripts/generate-test-media.ts`) when a case needs other media. The app's suite reaches the
+  host through a route that plays the stream proxy, the desktop suite through a real HTTPS
+  server on the loopback interface.
 
 **The end-to-end build** (`just build-e2e`, `vite build --mode e2e` into `app/build-e2e` and
 `app/.svelte-kit-e2e`) is the production build with the local configuration and one difference:
@@ -136,9 +139,9 @@ full` passed: `just package-desktop` on an Apple silicon runner, both architectu
 On `main`, CI also runs when Daily maintenance dispatches it after pushing there (pushes made with
 a workflow's token start no workflow); a dispatched run deploys like a push, and builds no macOS
 package. Every action is pinned to a commit SHA, and checkouts don't keep the job's token. The
-shared setup (pnpm, Node, `just`, the dependencies, and when asked Playwright's Chromium with
-ffmpeg, JDK 21, and for the desktop suite and packages Electron's downloads cached and, on Linux,
-its sandbox allowed) is the composite action `.github/actions/setup`.
+shared setup (pnpm, Node, `just`, the dependencies, and when asked Playwright's Chromium, JDK 21,
+and for the desktop suite and packages Electron's downloads cached and, on Linux, its sandbox
+allowed) is the composite action `.github/actions/setup`.
 
 ### CI minutes
 
@@ -154,8 +157,8 @@ macOS minute counts as ten and a Windows minute as two. Measured or estimated pe
 | The weekly update, and CI it dispatches | Linux  | ~78     | 78     |
 
 `just full`'s minutes, measured on a 16-core machine and scaled to the runner's 4 cores: setup
-3 (dependencies, Chromium, ffmpeg, JDK), lint 4.5, check 1.5, test 2, the builds and the app's
-and website's suites 3, the budgets 2, the desktop suite 1, the desktop packages 14 (pulling
+3 (dependencies, Chromium, JDK), lint 4.5, check 1.5, test 2, the builds and the app's and
+website's suites 3, the budgets 2, the desktop suite 1, the desktop packages 14 (pulling
 electron-builder's image, then the Linux and Windows packages of both architectures, their
 check and the packaged app's smoke test), the APK 3.
 

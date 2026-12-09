@@ -104,7 +104,6 @@ build:
 build-e2e:
     pnpm --dir app exec vite build --mode e2e
 
-# The app's suite needs ffmpeg, which makes the fake stream host's media
 [private]
 e2e: build-e2e
     pnpm --dir app exec playwright test
@@ -268,6 +267,11 @@ android-gradle-if-sdk capacitor *tasks:
         exit 0
     fi
     just android-gradle {{capacitor}} {{tasks}}
+
+# Make the end-to-end suites' fake stream media with ffmpeg (the output is committed)
+[private]
+test-media:
+    node app/scripts/generate-test-media.ts
 
 # Record the catalog's test fixtures from TMDB's live API (the output is committed)
 [private]

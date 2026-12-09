@@ -1,8 +1,7 @@
 /**
  * The desktop shell's end-to-end suite: the suite's app (`dist-e2e/`, from `scripts/build.ts`
  * with `--end-to-end`) launched in Electron through Playwright, with the app suite's fakes
- * (`tests/electron-app.ts`). The global setup makes the fake stream host's media. Run through
- * `just full`, after the build.
+ * (`tests/electron-app.ts`). Run through `just full`, after the build.
  * @module
  */
 
@@ -13,7 +12,6 @@ export default defineConfig({
 	testMatch: '**/*.e2e.ts',
 	// The packaged app's smoke test runs after packaging (`playwright.packaged.config.ts`).
 	testIgnore: 'packaged/**',
-	globalSetup: '../app/tests/global-setup.ts',
 	// Each test launches its own instance of the app; the single-instance test launches two.
 	workers: 1,
 	// A cold start of Electron (its first launch reads the whole app) took up to 33 s on a machine
