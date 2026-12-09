@@ -56,5 +56,5 @@ export async function shellDownloadFiles(): Promise<DownloadFiles | undefined> {
 	const desktop = desktopShell(globalThis);
 	if (desktop !== undefined) return desktop.downloadFiles;
 	const plugin = await androidShellPlugin();
-	return plugin === undefined ? undefined : androidDownloadFiles(plugin);
+	return plugin === undefined ? undefined : androidDownloadFiles(plugin.shell);
 }

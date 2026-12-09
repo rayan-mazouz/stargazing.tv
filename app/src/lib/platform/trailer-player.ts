@@ -21,5 +21,5 @@ export async function clearTrailerPlayer(): Promise<void> {
 		return;
 	}
 	const plugin = await androidShellPlugin();
-	await plugin?.clearTrailerData().catch(() => undefined);
+	await plugin?.shell.clearTrailerData().catch(() => undefined);
 }

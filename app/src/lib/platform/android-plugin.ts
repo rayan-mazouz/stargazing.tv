@@ -37,19 +37,28 @@ export interface AndroidShellPlugin {
 	readonly discardDownload: (options: { readonly file: string }) => Promise<unknown>;
 }
 
-let plugin: Promise<AndroidShellPlugin | undefined> | undefined;
+/**
+ * The plugin, wrapped: Capacitor's plugin is a proxy that answers every property, `then`
+ * included, with a native call, so a promise resolved with it would call `Shell.then()`, which
+ * fails. It never settles a promise on its own.
+ */
+export interface LoadedShellPlugin {
+	readonly shell: AndroidShellPlugin;
+}
+
+let plugin: Promise<LoadedShellPlugin | undefined> | undefined;
 
 /** The plugin in the Android app, or `undefined` anywhere else (or if Capacitor can't load). */
-export function androidShellPlugin(): Promise<AndroidShellPlugin | undefined> {
+export function androidShellPlugin(): Promise<LoadedShellPlugin | undefined> {
 	plugin ??= loadPlugin();
 	return plugin;
 }
 
-async function loadPlugin(): Promise<AndroidShellPlugin | undefined> {
+async function loadPlugin(): Promise<LoadedShellPlugin | undefined> {
 	try {
 		const { Capacitor, registerPlugin } = await import('@capacitor/core');
 		if (Capacitor.getPlatform() !== 'android') return undefined;
-		return registerPlugin<AndroidShellPlugin>('Shell');
+		return { shell: registerPlugin<AndroidShellPlugin>('Shell') };
 	} catch {
 		return undefined;
 	}
