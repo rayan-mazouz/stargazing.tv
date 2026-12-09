@@ -88,7 +88,8 @@ The packages are started too, from outside, since nothing can drive a packaged a
 - **The packaged desktop app** (`desktop/tests/packaged/`, `playwright.packaged.config.ts`): the
   x64 Linux build after every packaging on Linux, and the app the Windows installer installed
   (`just windows-smoke`, `desktop/scripts/windows-smoke.ts`: a silent per-user install, its
-  Start menu shortcut, then a silent uninstall that leaves neither). It runs the app on its
+  Start menu shortcut, then a silent uninstall through the command its entry in the registry's
+  list of installed programs gives, which leaves neither, nor that entry). It runs the app on its
   origin (its IndexedDB appears in the data folder), asks TMDB for the home page and no host
   outside the app's services (through a local proxy that refuses everything), and refuses the
   remote debugging switches, exiting before it opens anything.
