@@ -55,7 +55,7 @@ deploy: generate
 
 # Publish release <version> from its packages in <folder> to the download bucket (CI runs it from a version tag)
 release version folder:
-    node scripts/release/release.ts publish {{version}} {{folder}}
+    node scripts/release/release.ts publish {{quote(version)}} {{quote(folder)}}
 
 # Run the website's development server (local environment)
 [private]
@@ -186,25 +186,25 @@ android-signed-apk: build
     build_tools="$(ls -d "{{android_home}}"/build-tools/* | sort -V | tail -n 1)"
     "$build_tools/apksigner" verify app/android/app/build/outputs/apk/release/app-release.apk
 
-# Refuse release <version> unless it is greater than the published one
+# Refuse release <version> unless it is greater than every version the bucket names
 [private]
 release-check version:
-    node scripts/release/release.ts check {{version}}
+    node scripts/release/release.ts check {{quote(version)}}
 
 # Make <version> every build's version (app/package.json), before building a release
 [private]
 release-version version:
-    node scripts/release/release.ts set-version {{version}}
+    node scripts/release/release.ts set-version {{quote(version)}}
 
 # Delete every release's files but <version>'s and the one before it, if the bucket still publishes <version>
 [private]
 release-delete-older version:
-    node scripts/release/release.ts delete-older "{{version}}"
+    node scripts/release/release.ts delete-older {{quote(version)}}
 
 # Lay out release <version>, whose packages are in <folder>, in <target> as the bucket will hold it
 [private]
 release-stage version folder target:
-    node scripts/release/release.ts stage {{version}} {{folder}} {{target}}
+    node scripts/release/release.ts stage {{quote(version)}} {{quote(folder)}} {{quote(target)}}
 
 # Point the invite code (INVITE_CODE) at the downloads, and retire every other code
 [private]

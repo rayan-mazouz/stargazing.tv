@@ -11,7 +11,8 @@
 # it is, the release is tagged `v<version>` (if the owner's tag isn't already there) and the
 # workflow's `published` output names the version, even if a later step fails. The caller grants
 # `contents: write`, which only the tag job uses. Secrets reach only the steps that use them, and
-# are never printed.
+# are never printed. Values from inputs and other jobs reach scripts only through `env:`, and the
+# version is checked as major.minor.patch before any use.
 name: Release
 
 on:
@@ -77,12 +78,24 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           if [ "$EVENT" = push ]; then
-            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-            echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            version="${GITHUB_REF_NAME#v}"
+            ref="$GITHUB_SHA"
           else
-            echo "version=$INPUT_VERSION" >> "$GITHUB_OUTPUT"
-            echo "ref=$INPUT_REF" >> "$GITHUB_OUTPUT"
+            version="$INPUT_VERSION"
+            ref="$INPUT_REF"
           fi
+          # Each part from 0 to 999, without leading zeros (packages/releases/src/version.ts).
+          part='(0|[1-9][0-9]{0,2})'
+          if ! [[ "$version" =~ ^$part\.$part\.$part$ ]]; then
+            echo '::error::The version is not major.minor.patch, each part from 0 to 999.'
+            exit 1
+          fi
+          if ! [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+            echo '::error::The commit to release is not a full commit hash.'
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.release.outputs.ref }}
@@ -120,8 +133,9 @@ jobs:
             exit 1
           fi
       - uses: ./.github/actions/setup
-      - run: just release-check "${{ steps.release.outputs.version }}"
+      - run: just release-check "$VERSION"
         env:
+          VERSION: ${{ steps.release.outputs.version }}
           DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
 
   desktop-linux:
@@ -137,7 +151,9 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           desktop: 'true'
-      - run: just release-version "${{ needs.prepare.outputs.version }}"
+      - run: just release-version "$VERSION"
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
       - run: just package-desktop --signed
         env:
           DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
@@ -164,7 +180,9 @@ jobs:
           ref: ${{ needs.prepare.outputs.ref }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: just release-version "${{ needs.prepare.outputs.version }}"
+      - run: just release-version "$VERSION"
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
       # A keychain of the job's own holding the self-signed certificate, trusted for code signing
       # (codesign, and electron-builder's search for an identity, accept only a trusted one).
       - name: Set up the signing keychain
@@ -210,7 +228,9 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           android: 'true'
-      - run: just release-version "${{ needs.prepare.outputs.version }}"
+      - run: just release-version "$VERSION"
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
       - name: Build the signed APK
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -258,8 +278,9 @@ jobs:
           merge-multiple: true
       - name: Install the test's tools
         run: sudo apt-get install --yes --no-install-recommends libnss3-tools xvfb
-      - run: node scripts/release/update-test.ts "${{ needs.prepare.outputs.version }}" packages
+      - run: node scripts/release/update-test.ts "$VERSION" packages
         env:
+          VERSION: ${{ needs.prepare.outputs.version }}
           DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
 
   update-test-windows:
@@ -279,9 +300,10 @@ jobs:
           pattern: packages-*
           path: packages
           merge-multiple: true
-      - run: node scripts/release/update-test.ts "${{ needs.prepare.outputs.version }}" packages
+      - run: node scripts/release/update-test.ts "$VERSION" packages
         shell: bash
         env:
+          VERSION: ${{ needs.prepare.outputs.version }}
           DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
 
   publish:
@@ -316,8 +338,9 @@ jobs:
           path: packages
           merge-multiple: true
       - id: publish
-        run: just release "${{ needs.prepare.outputs.version }}" packages
+        run: just release "$VERSION" packages
         env:
+          VERSION: ${{ needs.prepare.outputs.version }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
@@ -325,8 +348,9 @@ jobs:
       # It deletes nothing if the bucket no longer publishes this version.
       - name: Delete older releases' files
         if: ${{ !cancelled() && steps.publish.outputs.published == needs.prepare.outputs.version }}
-        run: just release-delete-older "${{ needs.prepare.outputs.version }}"
+        run: just release-delete-older "$VERSION"
         env:
+          VERSION: ${{ needs.prepare.outputs.version }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
