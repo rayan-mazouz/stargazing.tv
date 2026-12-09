@@ -4,7 +4,8 @@ The offer to restore a backup an earlier install left (AGENTS.md, Backups): on a
 empty library, on Android without a folder picker, the newest backup found in
 Documents/stargazing.tv. Restore checks again that the library was read and is still empty, reads
 the backup, validates it in full and merges it into the library (a merge, which refuses a library
-that couldn't be read, so nothing saved is ever overwritten); Not now, or closing, declines. Either way the offer isn't made again.
+that couldn't be read, so nothing saved is ever overwritten); a failure is shown in the dialog.
+Not now, or closing, declines; either way the offer isn't made again.
 Loaded on demand by the root layout once an offer is made, then kept mounted so it closes as any
 dialog does.
 -->
@@ -60,6 +61,10 @@ dialog does.
 				});
 				return;
 			}
+		} catch {
+			// A bug: the library is left as restoring left it, and the dialog says so.
+			failure = m.backups_restore_failed();
+			return;
 		} finally {
 			restoring = false;
 		}

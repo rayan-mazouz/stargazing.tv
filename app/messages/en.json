@@ -412,6 +412,7 @@
 	"backups_restore_replace_anyway": "Replace anyway",
 	"backups_restoring": "Restoring…",
 	"backups_restored": "The backup is restored.",
+	"backups_restore_failed": "The backup couldn't be restored. Something went wrong.",
 	"backups_restore_library_unread": "Your saved library couldn't be read: replace it with the backup, or clear it first.",
 	"backups_restore_settings_unread": "Your saved settings couldn't be read: reset them first.",
 	"backups_reading": "Reading the backup…",

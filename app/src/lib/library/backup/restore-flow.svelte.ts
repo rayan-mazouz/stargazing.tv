@@ -1,8 +1,8 @@
 /**
  * A restore as the user goes through it (AGENTS.md, Backups): the chosen backup read and validated
  * in full, what it holds shown, then merge or replace; a replace first backs up the current library
- * when a folder is set up, and if that fails, the user may replace anyway. The dialog shows each
- * step.
+ * when a folder is set up, and if that fails, the user may replace anyway. A restore that fails
+ * unexpectedly says so. The dialog shows each step.
  * @module
  */
 
@@ -16,6 +16,9 @@ import {
 	type RestoreReadError
 } from './backup-restore.ts';
 
+/** Why a restore failed: a {@link RestoreError}, or `failed` when it broke unexpectedly. */
+export type RestoreFlowError = RestoreError | { readonly kind: 'failed' };
+
 /** Where a restore stands. */
 export type RestoreStep =
 	| { readonly kind: 'closed' }
@@ -23,7 +26,7 @@ export type RestoreStep =
 	| { readonly kind: 'unreadable'; readonly error: RestoreReadError }
 	| { readonly kind: 'ready'; readonly backup: Backup }
 	| { readonly kind: 'restoring'; readonly backup: Backup }
-	| { readonly kind: 'failed'; readonly backup: Backup; readonly error: RestoreError };
+	| { readonly kind: 'failed'; readonly backup: Backup; readonly error: RestoreFlowError };
 
 /** What a restore needs, beyond the library it changes. */
 export interface RestoreFlowContext extends RestoreContext {
@@ -67,9 +70,7 @@ export class RestoreFlow {
 		if (step.kind !== 'ready' && step.kind !== 'failed') return;
 		const { backup } = step;
 		this.step = { kind: 'restoring', backup };
-		// Unless the restore ends, the dialog goes back to where it was, so it never sticks on
-		// "Restoring…" and the user may try again.
-		let next: RestoreStep = step;
+		let next: RestoreStep;
 		try {
 			const restored = await restoreBackup(
 				{ backup, mode, backUpFirst: backUpFirst && this.#context.canBackUpFirst() },
@@ -77,10 +78,11 @@ export class RestoreFlow {
 			);
 			next = restored.ok ? { kind: 'closed' } : { kind: 'failed', backup, error: restored.error };
 		} catch {
-			// A bug: the library is left as restoring left it, and the dialog lets the user try again.
-		} finally {
-			this.step = next;
+			// A bug: the library is left as restoring left it, and the dialog says the restore
+			// failed rather than sticking on "Restoring…".
+			next = { kind: 'failed', backup, error: { kind: 'failed' } };
 		}
+		this.step = next;
 		if (next.kind === 'closed') this.#context.restored();
 	}
 

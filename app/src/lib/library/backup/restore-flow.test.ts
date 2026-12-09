@@ -1,7 +1,7 @@
 /**
  * Tests of a restore as the user goes through it: a replace with a backup folder set up backs up
  * the current library first, so a folder that can't be used makes it fail visibly, and the user
- * may replace anyway.
+ * may replace anyway; a restore that throws ends in a failure the dialog shows.
  * @module
  */
 
@@ -82,14 +82,16 @@ describe('RestoreFlow', () => {
 		expect(restored).toEqual(['restored']);
 	});
 
-	it('goes back to where it was when restoring throws, never sticking on restoring', async () => {
+	it('says the restore failed when it throws, never sticking on restoring', async () => {
 		const { flow, library, restored } = await flowWith(
 			() => Promise.reject(new Error('a bug')),
 			true
 		);
 		await flow.restore('replace');
-		expect(flow.step).toEqual({ kind: 'ready', backup: BACKUP });
+		expect(flow.step).toEqual({ kind: 'failed', backup: BACKUP, error: { kind: 'failed' } });
 		expect(library.watchlist).toEqual([]);
 		expect(restored).toEqual([]);
+		flow.close();
+		expect(flow.step).toEqual({ kind: 'closed' });
 	});
 });
