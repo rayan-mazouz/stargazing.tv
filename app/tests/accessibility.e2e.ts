@@ -5,16 +5,14 @@
  * CSS pixels at least, on a phone and on a TV; with a remote, the arrows move a visible focus
  * through the home page into a title, and going back puts it back on the card it left; Back
  * closes a confirmation and hands focus back to what opened it; clearing the library is
- * announced; with a keyboard, Tab reaches the header's controls with a visible focus. TMDB answers
- * from its recorded fixtures and every other service is refused: the player's page is checked by
- * the playback suite, which fakes the stream services.
+ * announced; with a keyboard, Tab reaches the header's controls with a visible focus. The player
+ * is checked by `player-accessibility.e2e.ts`, which fakes the stream services.
  * @module
  */
 
-import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { expect, test } from './page-health.ts';
-import { routeTmdbFixtures } from './tmdb-fixtures.ts';
+import { expect, test } from './app-test.ts';
+import { expectNoAxeViolations } from './axe.ts';
 
 /** Every page of the app, with the text of its main heading. */
 const PAGES = [
@@ -38,30 +36,10 @@ const PAGES = [
 /** The smallest size of a target, in CSS pixels, either way. */
 const MINIMUM_TARGET = 48;
 
-/** Answers TMDB from its fixtures, and refuses every other service a page could call. */
-async function offline(page: Page): Promise<void> {
-	await page
-		.context()
-		.route(/^https:\/\/(?!api\.themoviedb\.org|image\.tmdb\.org)/, (route) =>
-			route.abort('blockedbyclient')
-		);
-	await routeTmdbFixtures(page.context());
-}
-
 /** Waits for the page's heading, and for every list on it to have loaded what it shows. */
 async function settle(page: Page, heading: string): Promise<void> {
 	await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(new RegExp(heading));
 	await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
-}
-
-async function expectNoAxeViolations(page: Page): Promise<void> {
-	const results = await new AxeBuilder({ page }).analyze();
-	expect(
-		results.violations.map((violation) => ({
-			id: violation.id,
-			nodes: violation.nodes.map((node) => node.target.join(' '))
-		}))
-	).toEqual([]);
 }
 
 /**
@@ -105,10 +83,6 @@ async function smallTargets(page: Page): Promise<string[]> {
 		return small;
 	}, MINIMUM_TARGET);
 }
-
-test.beforeEach(async ({ page }) => {
-	await offline(page);
-});
 
 for (const colorScheme of ['light', 'dark'] as const) {
 	test.describe(`${colorScheme} theme`, () => {
