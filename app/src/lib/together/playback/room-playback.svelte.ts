@@ -257,8 +257,8 @@ export class RoomPlayback implements NowPlayingRoom {
 			return;
 		}
 		const self = this.#context.self();
-		if (this.#awaitedSeeks === 0 || revised.change !== 'seek' || self === undefined) return;
-		if (revised.changedBy === self) this.#awaitedSeeks--;
+		if (this.#awaitedSeeks === 0 || self === undefined || !('changedBy' in revised)) return;
+		if (revised.change === 'seek' && revised.changedBy === self) this.#awaitedSeeks--;
 	}
 
 	/** Whether a seek of the user's is ahead of the room's state: its position isn't the room's. */

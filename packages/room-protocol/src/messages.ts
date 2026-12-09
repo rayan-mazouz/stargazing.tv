@@ -143,20 +143,29 @@ export type RoomParticipant = v.InferOutput<typeof participantSchema>;
 /** Validates the participants, at most {@link MAX_PARTICIPANTS}. */
 const participantsSchema = v.pipe(v.array(participantSchema), v.maxLength(MAX_PARTICIPANTS));
 
-/** Validates a room state as messages carry it: with its revision and what made it. */
-export const revisedStateSchema = v.strictObject({
-	/** Increases with every new state; a participant applies only states newer than its own. */
-	revision: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
-	/** The participant whose request made it, absent for the room's first state. */
-	changedBy: v.optional(participantIdSchema),
-	/** The kind of request that made it, absent for the room's first state. */
-	change: v.optional(v.picklist(ROOM_CHANGE_KINDS)),
-	/** The number of the request that made it, as its participant sent it. */
-	requestNumber: v.optional(requestNumberSchema),
-	state: roomStateSchema
-});
+/** Increases with every new state; a participant applies only states newer than its own. */
+const revisionSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 
-/** A room state with its revision and what made it. */
+/**
+ * Validates a room state as messages carry it, with its revision: either the room's first state,
+ * which no request made, or a state a request made, with all of what made it. A state carrying
+ * only part of it is refused.
+ */
+export const revisedStateSchema = v.union([
+	v.strictObject({ revision: revisionSchema, state: roomStateSchema }),
+	v.strictObject({
+		revision: revisionSchema,
+		/** The participant whose request made it. */
+		changedBy: participantIdSchema,
+		/** The kind of that request. */
+		change: v.picklist(ROOM_CHANGE_KINDS),
+		/** The number of that request, as its participant sent it. */
+		requestNumber: requestNumberSchema,
+		state: roomStateSchema
+	})
+]);
+
+/** A room state with its revision, and what made it unless it is the room's first. */
 export type RevisedState = v.InferOutput<typeof revisedStateSchema>;
 
 /** Validates a message from the room, except `error` (see {@link readRoomMessage}). */

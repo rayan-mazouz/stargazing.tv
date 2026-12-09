@@ -306,7 +306,8 @@ describe('RoomPlayback', () => {
 				{
 					...revised(2, { provider: 'Light', position: 100.4, at: 10_400 }),
 					changedBy: OTHER,
-					change: 'speed'
+					change: 'speed',
+					requestNumber: 0
 				},
 				false
 			);
@@ -318,7 +319,8 @@ describe('RoomPlayback', () => {
 				{
 					...revised(3, { provider: 'Light', position: 500, at: 10_450 }),
 					changedBy: SELF,
-					change: 'seek'
+					change: 'seek',
+					requestNumber: 0
 				},
 				false
 			);
@@ -346,7 +348,8 @@ describe('RoomPlayback', () => {
 				{
 					...revised(2, { provider: 'Light', playing: false, position: 100 }),
 					changedBy: SELF,
-					change: 'pause'
+					change: 'pause',
+					requestNumber: 0
 				},
 				false
 			);
@@ -360,7 +363,8 @@ describe('RoomPlayback', () => {
 				{
 					...revised(3, { provider: 'Light', playing: false, position: 300 }),
 					changedBy: SELF,
-					change: 'seek'
+					change: 'seek',
+					requestNumber: 1
 				},
 				false
 			);
@@ -369,7 +373,8 @@ describe('RoomPlayback', () => {
 				{
 					...revised(4, { provider: 'Light', playing: false, position: 42 }),
 					changedBy: OTHER,
-					change: 'seek'
+					change: 'seek',
+					requestNumber: 0
 				},
 				false
 			);

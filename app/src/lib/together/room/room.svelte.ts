@@ -13,6 +13,7 @@ import {
 	type ParticipantId,
 	type RevisedState,
 	type RoomChange,
+	type RoomChangeKind,
 	type RoomCode,
 	type RoomParticipant
 } from '@stargazing/room-protocol';
@@ -331,17 +332,16 @@ export class Room {
 
 	/** Forgets the requests a state made by this participant answers: its own and every earlier one. */
 	#answered(revised: RevisedState): void {
-		const { changedBy, requestNumber } = revised;
-		if (changedBy === undefined || changedBy !== this.#self || requestNumber === undefined) return;
+		if (!('changedBy' in revised) || revised.changedBy !== this.#self) return;
+		const { requestNumber } = revised;
 		this.#unanswered = this.#unanswered.filter((request) => request.requestNumber > requestNumber);
 	}
 
 	/** Says what another participant changed. */
 	#noticeChange(revised: RevisedState): void {
-		const { changedBy, change } = revised;
-		if (changedBy === undefined || change === undefined || changedBy === this.#self) return;
-		const name = this.#nameOf(changedBy);
-		const text = changeNotice(change, name, revised, this.playback.state);
+		if (!('changedBy' in revised) || revised.changedBy === this.#self) return;
+		const name = this.#nameOf(revised.changedBy);
+		const text = changeNotice(revised.change, name, revised, this.playback.state);
 		if (text !== undefined) this.#announce(text);
 	}
 
@@ -366,7 +366,7 @@ export class Room {
 
 /** The notice of `change`, made by `name`, from `previous` to `revised`'s state. */
 function changeNotice(
-	change: NonNullable<RevisedState['change']>,
+	change: RoomChangeKind,
 	name: string,
 	revised: RevisedState,
 	previous: RevisedState['state'] | undefined

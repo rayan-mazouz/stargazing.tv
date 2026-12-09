@@ -189,6 +189,22 @@ describe('readRoomMessage', () => {
 		expect(readRoomMessage(KEEP_ALIVE_REPLY)).toEqual({ kind: 'keepAlive' });
 	});
 
+	it("refuses a state with only part of what made it, read as the room's first or a request's", () => {
+		const made = { changedBy: PARTICIPANT, change: 'pause', requestNumber: 2 } as const;
+		for (const key of ['changedBy', 'change', 'requestNumber'] as const) {
+			const partial = Object.fromEntries(Object.entries(made).filter(([name]) => name !== key));
+			expect(fromRoom({ type: 'state', revised: { revision: 4, ...partial, state } }), key).toBe(
+				'invalid'
+			);
+			expect(
+				fromRoom({ type: 'state', revised: { revision: 4, [key]: made[key], state } }),
+				key
+			).toBe('invalid');
+		}
+		expect(fromRoom({ type: 'state', revised: { revision: 4, ...made, state } })).toBe('state');
+		expect(fromRoom({ type: 'state', revised: { revision: 0, state } })).toBe('state');
+	});
+
 	it('refuses more participants than a room holds', () => {
 		const participant = { id: PARTICIPANT, displayName: 'A', buffering: false };
 		expect(fromRoom({ type: 'participants', participants: Array(9).fill(participant) })).toBe(

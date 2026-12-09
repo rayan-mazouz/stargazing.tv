@@ -2,17 +2,18 @@
  * Tests of the Room Durable Object over real sockets: joining and what it refuses (a room that
  * doesn't exist, another protocol version, a full room, a bad rejoin token), requests ordered with
  * revisions, clock replies, statuses, rejoining and being replaced, leaving, the keep-alive kept
- * outside the protocol, limits (invalid messages, flooding, size), hibernation and waking, the
- * alarm (presence, the empty-room end, the 24-hour end, everything deleted), and storage failing
- * (the day's allowance spent, or anything else): refusals the app can read, an end that is done
- * again until everything is deleted, and a lost alarm restored.
+ * outside the protocol, limits (invalid messages, flooding, size), hibernation and waking (a state
+ * stored half-filled ends the room), the alarm (presence, the empty-room end, the 24-hour end,
+ * everything deleted), and storage failing (the day's allowance spent, or anything else): refusals
+ * the app can read, an end that is done again until everything is deleted, and a lost alarm
+ * restored.
  * @module
  */
 
 import { MAX_PARTICIPANTS, ROOM_ERROR_CLOSE_CODES } from '@stargazing/room-protocol';
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LIFE_KEY } from '../src/rooms/room-records.ts';
+import { LIFE_KEY, STATE_KEY } from '../src/rooms/room-records.ts';
 import { createRoom, RoomSocket, roomStub } from './backend-client.ts';
 
 /** Vitest's matchers, typed as what they match. */
@@ -173,19 +174,18 @@ describe('requests', () => {
 		sam.socket.send({ type: 'request', requestNumber: 5, change: { kind: 'pause', position: 30 } });
 		const played = await alex.socket.next('state');
 		const paused = await alex.socket.next('state');
-		expect([
-			played.revised.revision,
-			played.revised.change,
-			played.revised.requestNumber,
-			played.revised.state.playing
-		]).toEqual([2, 'play', 4, true]);
-		expect([
-			paused.revised.revision,
-			paused.revised.changedBy,
-			paused.revised.requestNumber,
-			paused.revised.state.playing,
-			paused.revised.state.position
-		]).toEqual([3, sam.welcome.participantId, 5, false, 30]);
+		expect(played.revised).toMatchObject({
+			revision: 2,
+			change: 'play',
+			requestNumber: 4,
+			state: { playing: true }
+		});
+		expect(paused.revised).toMatchObject({
+			revision: 3,
+			changedBy: sam.welcome.participantId,
+			requestNumber: 5,
+			state: { playing: false, position: 30 }
+		});
 	});
 
 	it('sends nothing for a request that changes nothing', async () => {
@@ -208,12 +208,8 @@ describe('requests', () => {
 		socket.send({ type: 'request', requestNumber: 2, change: { kind: 'speed', speed: 1.5 } });
 		const first = await socket.next('state');
 		const second = await socket.next('state');
-		expect([first.revised.revision, first.revised.requestNumber]).toEqual([1, 0]);
-		expect([second.revised.revision, second.revised.change, second.revised.requestNumber]).toEqual([
-			2,
-			'speed',
-			2
-		]);
+		expect(first.revised).toMatchObject({ revision: 1, requestNumber: 0 });
+		expect(second.revised).toMatchObject({ revision: 2, change: 'speed', requestNumber: 2 });
 	});
 
 	it('refuses a request without its number as invalid', async () => {
@@ -391,11 +387,11 @@ describe('hibernation', () => {
 		await evictDurableObject(roomStub(code));
 		sam.socket.send({ type: 'request', requestNumber: 0, change: { kind: 'play' } });
 		const { revised } = await alex.socket.next('state');
-		expect([revised.revision, revised.changedBy, revised.state.position]).toEqual([
-			2,
-			sam.welcome.participantId,
-			42
-		]);
+		expect(revised).toMatchObject({
+			revision: 2,
+			changedBy: sam.welcome.participantId,
+			state: { position: 42 }
+		});
 		sam.socket.send({ type: 'status', buffering: true });
 		const { participants } = await alex.socket.next('participants');
 		expect(
@@ -404,6 +400,21 @@ describe('hibernation', () => {
 			['Alex', false],
 			['Sam', true]
 		]);
+	});
+
+	it('ends a room whose stored state carries only part of what made it, on waking', async () => {
+		const code = await createRoom(address());
+		const { welcome } = await RoomSocket.join(code, address());
+		const stub = roomStub(code);
+		await runInDurableObject(stub, async (_room, state) => {
+			const revised: unknown = await state.storage.get(STATE_KEY);
+			if (typeof revised !== 'object' || revised === null) throw new Error('no state stored');
+			await state.storage.put(STATE_KEY, { ...revised, changedBy: welcome.participantId });
+		});
+		await evictDurableObject(stub);
+		const late = await RoomSocket.open(code, address());
+		expect(await late.refusal()).toEqual({ code: 'roomNotFound', closeCode: 4000 });
+		expect((await stored(code)).size).toBe(0);
 	});
 });
 
