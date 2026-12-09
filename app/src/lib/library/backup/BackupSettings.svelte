@@ -31,7 +31,7 @@ are announced. The section's id, `backups`, is where the failing-backups banner 
 		library,
 		settings,
 		backUpNow: () => backups.backUpNow(),
-		canBackUpFirst: () => section.writable,
+		canBackUpFirst: () => section.hasFolder,
 		restored: () => {
 			status = m.backups_restored();
 			void section.refresh();

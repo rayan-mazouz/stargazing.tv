@@ -64,6 +64,27 @@ export function isWritable(description: FolderDescription): boolean {
 	}
 }
 
+/**
+ * Whether a backup folder is set up, usable or not: unless it is known that there is none. A replace
+ * then backs up the current library first, and a folder that can't be written makes that backup
+ * fail where the user sees it, rather than skipping it.
+ */
+export function isFolderSetUp(folder: FolderState): boolean {
+	switch (folder.kind) {
+		case 'unsupported':
+			return false;
+		case 'described':
+			return folder.description.kind !== 'none';
+		case 'loading':
+		case 'failed':
+			return true;
+		default: {
+			const unknownKind: never = folder;
+			return unknownKind;
+		}
+	}
+}
+
 /** The Backups section's state. */
 export class BackupSection {
 	folder: FolderState = $state({ kind: 'loading' });
@@ -73,6 +94,8 @@ export class BackupSection {
 	/** The listed backups read so far, by name. */
 	readonly summaries = new SvelteMap<string, SummaryState>();
 
+	/** Whether a backup folder is set up (see {@link isFolderSetUp}). */
+	readonly hasFolder: boolean = $derived(isFolderSetUp(this.folder));
 	/** Whether backups can be written into the folder as it is. */
 	readonly writable: boolean = $derived(
 		this.folder.kind === 'described' && isWritable(this.folder.description)
