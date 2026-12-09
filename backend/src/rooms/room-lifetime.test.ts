@@ -1,12 +1,18 @@
 /**
  * Tests of a room's life: the sockets the presence check closes, what the alarm does with an empty
- * room, a full one, one whose sockets were lost, and one past its 24 hours, and when a room is
- * over.
+ * room, a full one, one whose sockets were lost, and one past its 24 hours, when a room is over,
+ * and when the alarm runs next.
  * @module
  */
 
 import { describe, expect, it } from 'vitest';
-import { lifeAtAlarm, newRoomLife, roomIsOver, socketExpiry } from './room-lifetime.ts';
+import {
+	lifeAtAlarm,
+	newRoomLife,
+	nextAlarmAt,
+	roomIsOver,
+	socketExpiry
+} from './room-lifetime.ts';
 
 const HOUR = 3_600_000;
 
@@ -77,5 +83,20 @@ describe('roomIsOver', () => {
 		expect(roomIsOver(life, 0, 59_999)).toBe(false);
 		expect(roomIsOver(life, 1, 60_000)).toBe(false);
 		expect(roomIsOver({ ...life, occupied: true }, 0, HOUR)).toBe(false);
+	});
+});
+
+describe('nextAlarmAt', () => {
+	const life = newRoomLife(0);
+
+	it('runs in five minutes with participants, in one without', () => {
+		expect(nextAlarmAt(life, 1, HOUR)).toBe(HOUR + 300_000);
+		expect(nextAlarmAt(life, 8, HOUR)).toBe(HOUR + 300_000);
+		expect(nextAlarmAt(life, 0, HOUR)).toBe(HOUR + 60_000);
+	});
+
+	it("never runs past the room's end", () => {
+		expect(nextAlarmAt(life, 1, 24 * HOUR - 120_000)).toBe(24 * HOUR);
+		expect(nextAlarmAt(life, 0, 24 * HOUR - 30_000)).toBe(24 * HOUR);
 	});
 });

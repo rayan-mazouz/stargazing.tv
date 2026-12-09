@@ -8,9 +8,10 @@
  * Only created rooms exist: a socket to any other code is told `roomNotFound` without anything
  * being written. A participant joins with its display name and the protocol version (or comes
  * back with its rejoin token), then sends requests the room applies in arrival order, sending
- * each new state, with the next revision, to everyone. The alarm, every minute, checks presence
- * and ends the room once it has been empty for a minute or has lived 24 hours; ending closes every
- * socket and deletes everything stored. Nothing about a room is ever logged.
+ * each new state, with the next revision, to everyone. The alarm, every five minutes while
+ * participants are connected and every minute while nobody is, checks presence and ends the room
+ * once it has been empty for a minute or has lived 24 hours; ending closes every socket and
+ * deletes everything stored. Nothing about a room is ever logged.
  *
  * Storage can fail, the day's free allowance spent above all (`capacity.ts`): a join or a request
  * that can't be stored is refused (`capacityExhausted`, which the app shows as unavailable until
@@ -47,9 +48,10 @@ import { isCapacityExhausted } from './capacity.ts';
 import { fullBudget, spendMessage, type MessageBudget } from './message-budget.ts';
 import { applyChange } from './room-changes.ts';
 import {
-	ALARM_INTERVAL_MS,
+	EMPTY_ALARM_INTERVAL_MS,
 	lifeAtAlarm,
 	newRoomLife,
+	nextAlarmAt,
 	roomIsOver,
 	socketExpiry,
 	type RoomLife
@@ -115,7 +117,7 @@ export class Room extends DurableObject<Env> {
 		const life = newRoomLife(now);
 		const revised: RevisedState = { revision: 0, state: initialRoomState(now) };
 		// First: should the records fail, the alarm finds no room and deletes whatever was written.
-		await this.ctx.storage.setAlarm(now + ALARM_INTERVAL_MS);
+		await this.ctx.storage.setAlarm(nextAlarmAt(life, 0, now));
 		await this.ctx.storage.put({ [LIFE_KEY]: life, [STATE_KEY]: revised });
 		this.#life = life;
 		this.#revised = revised;
@@ -190,15 +192,17 @@ export class Room extends DurableObject<Env> {
 	}
 
 	/**
-	 * Every minute: the next alarm first, then presence and the room's end. A room with no life
-	 * left (an end whose deletion failed, records that failed as it was created) is deleted again.
-	 * When even the next alarm can't be scheduled, the alarm fails, and the runtime retries it.
+	 * Every five minutes while participants are connected, every minute while nobody is (see
+	 * `nextAlarmAt`): presence, then the next alarm, written before anything else, then the room's
+	 * end. A room with no life left (an end whose deletion failed, records that failed as it was
+	 * created) is deleted again, a minute later should that fail too. When even the next alarm
+	 * can't be scheduled, the alarm fails, and the runtime retries it.
 	 */
 	override async alarm(): Promise<void> {
 		const life = this.#life;
 		const now = Date.now();
-		await this.ctx.storage.setAlarm(now + ALARM_INTERVAL_MS);
 		if (life === undefined) {
+			await this.ctx.storage.setAlarm(now + EMPTY_ALARM_INTERVAL_MS);
 			await this.#deleteEverything();
 			return;
 		}
@@ -224,6 +228,10 @@ export class Room extends DurableObject<Env> {
 		}
 		const connected = this.#joinedSockets();
 		const next = lifeAtAlarm(life, connected.length, now);
+		// Ending, it is the retry of a deletion that fails.
+		await this.ctx.storage.setAlarm(
+			next.end ? now + EMPTY_ALARM_INTERVAL_MS : nextAlarmAt(life, connected.length, now)
+		);
 		if (next.end) {
 			await this.#end();
 			return;
@@ -421,10 +429,15 @@ export class Room extends DurableObject<Env> {
 		const remaining = this.#joinedSockets().filter((other) => other !== socket);
 		if (readAttachment(socket)?.participant !== undefined) this.#broadcastParticipants(remaining);
 		if (remaining.length > 0 || !life.occupied) return;
-		// Kept in memory whatever storage does: the alarm ends the room from it.
-		const emptyLife: RoomLife = { ...life, occupied: false, lastConnectedAt: Date.now() };
+		// Kept in memory whatever storage does: the alarm ends the room from it. The alarm comes
+		// sooner now that nobody is connected, so the room ends a minute after this.
+		const now = Date.now();
+		const emptyLife: RoomLife = { ...life, occupied: false, lastConnectedAt: now };
 		this.#life = emptyLife;
-		await this.#tolerate('storing the life', () => this.ctx.storage.put(LIFE_KEY, emptyLife));
+		await this.#tolerate('storing the life', async () => {
+			await this.ctx.storage.setAlarm(nextAlarmAt(emptyLife, 0, now));
+			await this.ctx.storage.put(LIFE_KEY, emptyLife);
+		});
 	}
 
 	/** Forgets the participants who last joined longest ago, beyond those the room remembers. */

@@ -69,6 +69,24 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
+/** How far ahead the room's alarm is, in milliseconds. */
+async function alarmIn(code: string): Promise<number> {
+	const alarm = await runInDurableObject(roomStub(code), (_room, state) =>
+		state.storage.getAlarm()
+	);
+	if (alarm === null) throw new Error('no alarm');
+	return alarm - Date.now();
+}
+
+/** Waits until `condition` holds, as the room handles a close on its own time; fails after 2 s. */
+async function waitFor(condition: () => Promise<boolean>): Promise<void> {
+	const deadline = Date.now() + 2000;
+	while (!(await condition())) {
+		if (Date.now() > deadline) throw new Error('the condition never held');
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	}
+}
+
 /** Everything the room stores. */
 async function stored(code: string): Promise<Map<string, unknown>> {
 	return runInDurableObject(roomStub(code), (_room, state) => state.storage.list());
@@ -379,16 +397,31 @@ describe('hibernation', () => {
 });
 
 describe('the alarm', () => {
-	it("runs every minute from the room's creation", async () => {
+	it('runs every minute while nobody is in the room, every five while someone is', async () => {
 		const code = await createRoom(address());
-		const alarm = await runInDurableObject(roomStub(code), (_room, state) =>
-			state.storage.getAlarm()
-		);
-		expect(alarm).toBeGreaterThan(Date.now());
-		expect(alarm).toBeLessThanOrEqual(Date.now() + 60_000);
+		expect(await alarmIn(code)).toBeGreaterThan(0);
+		expect(await alarmIn(code)).toBeLessThanOrEqual(60_000);
+		const { socket } = await RoomSocket.join(code, address());
+		await runDurableObjectAlarm(roomStub(code));
+		expect(await alarmIn(code)).toBeGreaterThan(240_000);
+		expect(await alarmIn(code)).toBeLessThanOrEqual(300_000);
+		socket.close();
+		await socket.closed;
+		await waitFor(async () => (await alarmIn(code)) <= 60_000);
 	});
 
-	it('frees the place of a participant whose keep-alives stopped', async () => {
+	it("runs at the room's end when it comes sooner", async () => {
+		const code = await createRoom(address());
+		await RoomSocket.join(code, address());
+		const endsAt = Date.now() + 120_000;
+		await rewriteLife(code, { endsAt });
+		await runDurableObjectAlarm(roomStub(code));
+		expect(
+			await runInDurableObject(roomStub(code), (_room, state) => state.storage.getAlarm())
+		).toBe(endsAt);
+	});
+
+	it('frees the place of a participant whose keep-alives stopped, at its next alarm', async () => {
 		const code = await createRoom(address());
 		const alex = await RoomSocket.join(code, address(), 'Alex');
 		await ageSockets(code, 91_000);

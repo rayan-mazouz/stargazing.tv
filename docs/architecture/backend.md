@@ -105,12 +105,16 @@ Hibernation API: an idle room is evicted from memory and costs no duration.
   budget of 30 messages at once, then 3 a second (`message-budget.ts`; the keep-alive never
   reaches it); 10 invalid messages close the socket. The keep-alive string is outside the
   protocol on both sides and never counted as invalid.
-- **The alarm**, every minute from the room's creation to its end: closes sockets that never
-  joined (30 s) and participants without keep-alives (90 s); ends the room 24 hours after its
-  creation, or once nobody has been connected for 60 seconds (the last departure writes the time;
-  a creator who never connects counts from the creation; sockets lost without a close event, as on
-  a runtime restart, are noticed by the alarm, which then starts the minute). Ending tells every
-  socket `roomEnded`, closes it, and deletes the alarm and everything stored.
+- **The alarm** runs from the room's creation to its end: every five minutes while participants
+  are connected, every minute while nobody is (`nextAlarmAt`), and never past the room's end. It
+  closes sockets that never joined (30 s) and participants without keep-alives (90 s), so a
+  participant gone without a close leaves the list up to five minutes after that (a closed socket
+  leaves it at once); it ends the room 24 hours after its creation, or once nobody has been
+  connected for 60 seconds (the last departure writes the time and brings the alarm a minute
+  ahead; a creator who never connects counts from the creation; sockets lost without a close
+  event, as on a runtime restart, are noticed by the alarm, which then starts the minute). Ending
+  tells every socket `roomEnded`, closes it, and deletes the alarm and everything stored. Alarms
+  are most of a quiet room's cost, hence the five minutes while the room is in use.
 
 ## The kill switch
 
@@ -164,18 +168,21 @@ Estimate for one room-hour: 4 participants, each joining once and reconnecting o
 changes, a burst of 5 clock samples at each join and one every 3 minutes after, a few buffering
 statuses, and a keep-alive every 20 s (counted as incoming messages, to be safe).
 
-| Allowance (free, per day)            | Per room-hour                                                                                          | Room-hours a day |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------ | ---------------- |
-| Worker requests: 100,000             | 1 creation + 1 preflight + 8 socket openings ≈ 10                                                      | ≈ 10,000         |
-| Durable Object requests: 100,000     | 8 socket openings + 1 creation + 60 alarms + (720 keep-alives + ≈ 250 other messages) ÷ 20 ≈ 117       | **≈ 850**        |
-| Durable Object duration: 13,000 GB-s | ≈ 400 wakes × ≈ 10 ms of handlers × 0.125 GB ≈ 0.5 GB-s (idle time awaiting hibernation is not billed) | ≈ 26,000         |
-| SQLite rows written: 100,000         | 60 alarms (`setAlarm` is a row) + ≈ 30 states + ≈ 10 joins and departures ≈ 100                        | ≈ 1,000          |
-| SQLite rows read: 5,000,000          | ≈ 400 wakes × ≈ 6 rows (life, state, known participants) ≈ 2,400                                       | ≈ 2,000          |
-| Stored data: 5 GB                    | A few kilobytes per room, deleted at its end                                                           | —                |
+| Allowance (free, per day)            | Per room-hour                                                                                           | Room-hours a day |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------- | ---------------- |
+| Worker requests: 100,000             | 1 creation + 1 preflight + 8 socket openings ≈ 10                                                       | ≈ 10,000         |
+| Durable Object requests: 100,000     | 8 socket openings + 1 creation + 12 alarms + (720 keep-alives + ≈ 250 other messages) ÷ 20 ≈ 70         | **≈ 1,400**      |
+| Durable Object duration: 13,000 GB-s | ≈ 350 wakes × ≈ 10 ms of handlers × 0.125 GB ≈ 0.45 GB-s (idle time awaiting hibernation is not billed) | ≈ 29,000         |
+| SQLite rows written: 100,000         | 12 alarms (`setAlarm` is a row) + ≈ 30 states + ≈ 12 joins, departures and their alarms ≈ 55            | ≈ 1,800          |
+| SQLite rows read: 5,000,000          | ≈ 350 wakes × ≈ 6 rows (life, state, known participants) ≈ 2,100                                        | ≈ 2,400          |
+| Stored data: 5 GB                    | A few kilobytes per room, deleted at its end                                                            | —                |
 
-Durable Object requests run out first, at roughly 850 room-hours a day, followed closely by rows
-written; the minute alarm is about half of each. Each route's CPU time stays far under the 10 ms
-limit: no route does more than parse a small JSON message and read or write a few rows.
+Durable Object requests run out first, at roughly 1,400 room-hours a day, then rows written, at
+about 1,800. The alarm, every five minutes while the room is in use, is about a sixth of the
+first and a fifth of the second; at every minute it would be half of each, and the room-hours a
+day about 850. An empty room's minute alarms last a minute or two, so they don't count. Each
+route's CPU time stays far under the 10 ms limit: no route does more than parse a small JSON
+message and read or write a few rows.
 
 ## Privacy
 
