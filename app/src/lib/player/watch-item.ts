@@ -40,9 +40,13 @@ export interface WatchItem {
 	readonly overview?: string | undefined;
 	readonly backdropPath?: ImagePath | undefined;
 	readonly posterPath?: ImagePath | undefined;
-	/** The aired episodes of the episode's season (none for a movie): the player's episode list. */
+	/**
+	 * The episodes of the episode's season the user could open on their own, and the episode
+	 * itself (none for a movie): the player's episode list. A room's episode may be one they
+	 * couldn't: it shows, the room's other ones they couldn't don't.
+	 */
 	readonly seasonEpisodes: readonly Episode[];
-	/** The episode after this one, when one has aired. */
+	/** The episode after this one that the user could open on their own, if any. */
 	readonly next?: Episode | undefined;
 }
 
@@ -67,27 +71,31 @@ export function movieWatchItem(movie: MovieDetails): WatchItem {
 
 /**
  * The season whose first episode may follow the last one of `season`: the next numbered season
- * that has aired. `undefined` after the specials, which never lead to a numbered season.
+ * the user could open on their own (a room's series lists the unaired ones too). `undefined`
+ * after the specials, which never lead to a numbered season.
  */
 export function seasonAfter(series: SeriesDetails, season: SeasonNumber): SeasonNumber | undefined {
 	if (season === 0) return undefined;
-	return series.seasons.find((each) => each.seasonNumber > season)?.seasonNumber;
+	return series.seasons.find((each) => each.seasonNumber > season && each.browsable)?.seasonNumber;
 }
 
-/** `season` as the next-episode rule takes it: every episode the catalog gives has aired. */
-function seasonEpisodes(season: Season): SeasonEpisodes {
+/**
+ * `season` as the next-episode rule takes it: an episode counts as aired when the user could open
+ * it on their own (in a room's season, some can't be), which a series they couldn't open forbids.
+ */
+function seasonEpisodes(series: SeriesDetails, season: Season): SeasonEpisodes {
 	return {
 		seasonNumber: season.seasonNumber,
 		episodes: season.episodes.map((episode) => ({
 			episodeNumber: episode.episodeNumber,
-			aired: true
+			aired: series.browsable && episode.browsable
 		}))
 	};
 }
 
 /**
  * The watch item of episode `episodeNumber` of `season` of `series`, or `undefined` when the
- * season has no such aired episode. `following` is the season {@link seasonAfter} names, when
+ * season has no such episode (a season the user browses has only aired ones). `following` is the season {@link seasonAfter} names, when
  * it was loaded, for the next episode after the season's last.
  */
 export function episodeWatchItem(
@@ -101,7 +109,7 @@ export function episodeWatchItem(
 	const seasons = following === undefined ? [season] : [season, following];
 	const next = nextEpisode(
 		{ season: season.seasonNumber, episode: episodeNumber },
-		seasons.map(seasonEpisodes)
+		seasons.map((each) => seasonEpisodes(series, each))
 	);
 	return {
 		media: {
@@ -117,7 +125,10 @@ export function episodeWatchItem(
 		overview: episode.overview ?? series.overview,
 		backdropPath: series.backdropPath,
 		posterPath: series.posterPath,
-		seasonEpisodes: season.episodes,
+		// Choosing another episode loads it as the user browses, even in a room.
+		seasonEpisodes: season.episodes.filter(
+			(each) => each === episode || (series.browsable && each.browsable)
+		),
 		next:
 			next === undefined
 				? undefined

@@ -181,6 +181,18 @@ describe('seriesDetails', () => {
 		expect(result.ok && result.value.specials).toBeUndefined();
 	});
 
+	it("tells which of a room's seasons show to the user browsing on their own", () => {
+		const result = seriesDetails(
+			variant({ seasons: [season(1, '2022-09-13', 10), season(2, '2027-01-01', 8)] }),
+			rules,
+			'room'
+		);
+		expect(result.ok && result.value.seasons.map((entry) => entry.browsable)).toEqual([
+			true,
+			false
+		]);
+	});
+
 	it("shows a room's series whole, whatever its dates, flags and settings", () => {
 		const result = seriesDetails(
 			variant({
@@ -195,9 +207,11 @@ describe('seriesDetails', () => {
 		if (!result.ok) throw new Error('expected the series');
 		expect(result.value.firstAirDate).toBe('2027-01-01');
 		expect(result.value.browsable).toBe(false);
-		expect(result.value.seasons.map((entry) => [entry.seasonNumber, entry.airDate])).toEqual([
-			[1, '2027-01-01'],
-			[2, undefined]
+		expect(
+			result.value.seasons.map((entry) => [entry.seasonNumber, entry.airDate, entry.browsable])
+		).toEqual([
+			[1, '2027-01-01', false],
+			[2, undefined, false]
 		]);
 		expect(result.value.specials?.seasonNumber).toBe(0);
 	});

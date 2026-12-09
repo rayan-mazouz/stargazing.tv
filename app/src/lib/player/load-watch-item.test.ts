@@ -22,7 +22,12 @@ const seasonNumber = (value: number) => v.parse(seasonNumberSchema, value);
 const episodeNumber = (value: number) => v.parse(episodeNumberSchema, value);
 
 function seasonSummary(number: number): SeasonSummary {
-	return { seasonNumber: seasonNumber(number), name: `Season ${String(number)}`, episodeCount: 2 };
+	return {
+		seasonNumber: seasonNumber(number),
+		name: `Season ${String(number)}`,
+		episodeCount: 2,
+		browsable: true
+	};
 }
 
 const series: SeriesDetails = {
