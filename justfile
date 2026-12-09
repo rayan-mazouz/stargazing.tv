@@ -115,9 +115,14 @@ e2e: build-e2e
 build-desktop: build
     node desktop/scripts/build.ts
 
-# The desktop smoke test, on a virtual display when there is no real one
+# The desktop suite's app, in desktop/dist-e2e: the shell with the app's end-to-end build
 [private]
-e2e-desktop: build-desktop
+build-desktop-e2e: build-e2e
+    node desktop/scripts/build.ts --end-to-end
+
+# The desktop suite, on a virtual display when there is no real one
+[private]
+e2e-desktop: build-desktop-e2e
     if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then cd desktop && pnpm exec playwright test; else cd desktop && xvfb-run --auto-servernum pnpm exec playwright test; fi
 
 # The desktop packages this machine can make, in desktop/release; `--signed` (the release) signs

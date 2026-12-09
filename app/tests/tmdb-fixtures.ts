@@ -129,8 +129,11 @@ async function answerImage(route: Route): Promise<void> {
 	});
 }
 
-/** Answers every request `context` makes to TMDB from the recorded fixtures. */
-export async function routeTmdbFixtures(context: BrowserContext): Promise<void> {
+/**
+ * Answers every request `context` makes to TMDB from the recorded fixtures: a browser context, or
+ * a page (Electron's windows, whose context doesn't route).
+ */
+export async function routeTmdbFixtures(context: Pick<BrowserContext, 'route'>): Promise<void> {
 	await context.route('https://api.themoviedb.org/**', answerApi);
 	await context.route('https://image.tmdb.org/**', answerImage);
 }

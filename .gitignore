@@ -12,6 +12,7 @@ app/src/lib/i18n/messages/
 app/project.inlang/cache/
 website/build/
 desktop/dist/
+desktop/dist-e2e/
 desktop/release/
 website/.svelte-kit/
 website/src/lib/i18n/messages/
