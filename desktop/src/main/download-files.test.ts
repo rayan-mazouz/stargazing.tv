@@ -1,7 +1,8 @@
 /**
  * Tests of the download writer over a temporary folder: the save dialog's choice, writing at
  * offsets (cutting what follows, refusing to leave a gap), changing extension, two downloads under
- * one name, finishing under a free name with the subtitles beside it, discarding, targets kept across launches, and the targets the page can't use.
+ * one name, finishing under a free name with the subtitles beside it, never over a file,
+ * discarding, targets kept across launches, and the targets the page can't use.
  * @module
  */
 
@@ -9,7 +10,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DownloadFiles, DOWNLOAD_TARGETS_FILE } from './download-files.ts';
+import { DownloadFiles, DOWNLOAD_TARGETS_FILE, moveWithoutReplacing } from './download-files.ts';
 
 let root: string;
 let data: string;
@@ -135,6 +136,23 @@ describe('DownloadFiles', () => {
 		expect([...(await readFile(join(downloads, 'Movie (2).mp4')))]).toStrictEqual([1, 1]);
 	});
 
+	it('moves past a video name taken while its subtitles name is free', async () => {
+		const files = await writer();
+		const target = await chosen(files, join(downloads, 'Movie'));
+		await files.openFile(target, 'ts');
+		await files.write(target, 0, bytes(1));
+		// The name is taken after the download opened its file: finishing must not replace it.
+		await writeFile(join(downloads, 'Movie.ts'), 'mine');
+		const answer = await files.finish(target, { language: 'fr', text: '1\r\n' });
+		expect(answer).toStrictEqual({ type: 'downloadDone', version: 0, value: 'Movie (2).ts' });
+		expect(await readFile(join(downloads, 'Movie.ts'), 'utf8')).toBe('mine');
+		expect((await readdir(downloads)).toSorted()).toStrictEqual([
+			'Movie (2).fr.srt',
+			'Movie (2).ts',
+			'Movie.ts'
+		]);
+	});
+
 	it('finishes under a free name, never overwriting, with the subtitles beside it', async () => {
 		await writeFile(join(downloads, 'Movie.mp4'), 'mine');
 		await writeFile(join(downloads, 'Movie (2).en.srt'), 'mine too');
@@ -184,5 +202,26 @@ describe('DownloadFiles', () => {
 		expect((await files.write(unknown, 0, bytes(1))).type).toBe('downloadFailed');
 		expect((await files.finish(unknown, undefined)).type).toBe('downloadFailed');
 		expect(await readdir(downloads)).toStrictEqual([]);
+	});
+});
+
+describe('moveWithoutReplacing', () => {
+	it('names the file, leaving nothing under its old name', async () => {
+		await writeFile(join(downloads, 'a.partial'), 'new');
+		expect(await moveWithoutReplacing(join(downloads, 'a.partial'), join(downloads, 'a'))).toBe(
+			true
+		);
+		expect(await readdir(downloads)).toStrictEqual(['a']);
+		expect(await readFile(join(downloads, 'a'), 'utf8')).toBe('new');
+	});
+
+	it('leaves both files as they are when the name is taken', async () => {
+		await writeFile(join(downloads, 'a.partial'), 'new');
+		await writeFile(join(downloads, 'a'), 'mine');
+		expect(await moveWithoutReplacing(join(downloads, 'a.partial'), join(downloads, 'a'))).toBe(
+			false
+		);
+		expect(await readFile(join(downloads, 'a'), 'utf8')).toBe('mine');
+		expect(await readFile(join(downloads, 'a.partial'), 'utf8')).toBe('new');
 	});
 });

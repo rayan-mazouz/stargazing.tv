@@ -13,7 +13,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, open, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { link, lstat, open, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { BRIDGE_VERSION } from '@stargazing/bridge/contract';
 import type { VideoExtension } from '@stargazing/bridge/download-names';
@@ -40,6 +40,17 @@ export const MAXIMUM_TARGETS = 200;
 
 /** How many numbered names ("Name (2)" to "Name (99)") are tried when a name is taken. */
 const MAXIMUM_COPY_NUMBER = 99;
+
+/**
+ * The errors of `link` on a file system without hard links (FAT and exFAT drives answer `EPERM`),
+ * where a file is named by `rename` instead.
+ */
+const HARD_LINKS_UNSUPPORTED: ReadonlySet<unknown> = new Set([
+	'EPERM',
+	'ENOTSUP',
+	'EOPNOTSUPP',
+	'ENOSYS'
+]);
 
 /** The extensions the dialog's name may end with, which the download's own replaces. */
 const TYPED_EXTENSION = /\.(?:mp4|ts|m4v|mkv)$/i;
@@ -134,6 +145,29 @@ async function deleteIfThere(path: string): Promise<void> {
 	} catch (error) {
 		if (codeOf(error) !== 'ENOENT') throw error;
 	}
+}
+
+/**
+ * Gives the file at `from` the name `to`, unless something has that name already: answers whether
+ * it did. A hard link fails when the name is taken, so no file is ever replaced, even one that
+ * appears at that moment; without hard links (FAT and exFAT drives), the name is checked, then
+ * the file renamed, the narrowest window Node offers.
+ */
+export async function moveWithoutReplacing(from: string, to: string): Promise<boolean> {
+	try {
+		await link(from, to);
+	} catch (error) {
+		if (codeOf(error) === 'EEXIST') return false;
+		if (!HARD_LINKS_UNSUPPORTED.has(codeOf(error))) throw error;
+		if (await exists(to)) return false;
+		await rename(from, to);
+		return true;
+	}
+	// The file has its name already: a partial name left behind is only clutter.
+	await unlink(from).catch((error: unknown) => {
+		logWarning(`could not delete a moved file: ${String(codeOf(error))}`);
+	});
+	return true;
 }
 
 /** Writes `text` to `path` whole or not at all: a `.partial` file, then renamed. */
@@ -267,19 +301,28 @@ export class DownloadFiles {
 		const { folder } = target;
 		const { extension, partial } = target.file;
 		try {
-			const stem = await this.#freeStem(target, extension, subtitles?.language);
-			if (stem === undefined) return failed('failed');
-			if (subtitles !== undefined) {
-				const path = join(folder, `${stem}.${subtitles.language}.srt`);
-				// Subtitles that can't be written leave the video without them, nothing more.
-				await writeAtomically(path, subtitles.text).catch((error: unknown) => {
-					logError('could not save the subtitles of a download', error);
-				});
+			let stem: string | undefined;
+			for (let number = 1; number <= MAXIMUM_COPY_NUMBER && stem === undefined; number += 1) {
+				const candidate = numbered(target.name, number);
+				if (
+					subtitles !== undefined &&
+					(await exists(join(folder, `${candidate}.${subtitles.language}.srt`)))
+				) {
+					continue;
+				}
+				const moved = await moveWithoutReplacing(
+					join(folder, partial),
+					join(folder, `${candidate}.${extension}`)
+				);
+				if (moved) stem = candidate;
 			}
-			const name = `${stem}.${extension}`;
-			await rename(join(folder, partial), join(folder, name));
-			await this.#forget(id);
-			return { type: 'downloadDone', version: BRIDGE_VERSION, value: name };
+			if (stem === undefined) return failed('failed');
+			if (subtitles !== undefined) await this.#saveSubtitles(folder, stem, subtitles);
+			// The file has its name: a target that can't be forgotten on disk only lingers there.
+			await this.#forget(id).catch((error: unknown) => {
+				logError('could not forget a finished download', error);
+			});
+			return { type: 'downloadDone', version: BRIDGE_VERSION, value: `${stem}.${extension}` };
 		} catch (error) {
 			return answerFor(error);
 		}
@@ -316,20 +359,23 @@ export class DownloadFiles {
 		return undefined;
 	}
 
-	/** The first stem whose video (and subtitles of `language`) names are free. */
-	async #freeStem(
-		target: Target,
-		extension: VideoExtension,
-		language: string | undefined
-	): Promise<string | undefined> {
-		for (let number = 1; number <= MAXIMUM_COPY_NUMBER; number += 1) {
-			const stem = numbered(target.name, number);
-			const taken =
-				(await exists(join(target.folder, `${stem}.${extension}`))) ||
-				(language !== undefined && (await exists(join(target.folder, `${stem}.${language}.srt`))));
-			if (!taken) return stem;
+	/**
+	 * Saves `subtitles` as `<stem>.<language>.srt` in `folder`, whole or not at all. Subtitles that
+	 * can't be saved leave the video without them, nothing more.
+	 */
+	async #saveSubtitles(folder: string, stem: string, subtitles: DownloadSubtitles): Promise<void> {
+		const path = join(folder, `${stem}.${subtitles.language}.srt`);
+		const partial = `${path}.partial`;
+		try {
+			await writeFile(partial, subtitles.text);
+			if (!(await moveWithoutReplacing(partial, path))) {
+				logWarning('the subtitles of a download found their name taken');
+				await deleteIfThere(partial);
+			}
+		} catch (error) {
+			logError('could not save the subtitles of a download', error);
+			await deleteIfThere(partial).catch(() => undefined);
 		}
-		return undefined;
 	}
 
 	#target(id: string): Target | undefined {

@@ -174,7 +174,10 @@ reading. Every other message (`downloads:open`, `:write`, `:finish`, `:discard`)
 never a path, and the main process writes only a partial file of the target's own (the first
 `<name>.<extension>.partial` no file has, created exclusively, so two downloads saved under one
 name write apart) and, once whole, the first free `<name>.<extension>` and
-`<name>.<language>.srt` in that folder: never another file, never over an existing one. File system failures come back as `missing`, `shorter`, `full`,
+`<name>.<language>.srt` in that folder: never another file, never over an existing one. A name
+is taken with a hard link, which fails when the name exists, so a file appearing at that moment
+is never replaced either; on a drive without hard links (FAT, exFAT), the name is checked, then
+the file renamed. File system failures come back as `missing`, `shorter`, `full`,
 `denied` or `failed`.
 
 ## Building and packaging
