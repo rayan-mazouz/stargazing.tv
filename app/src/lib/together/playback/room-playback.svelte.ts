@@ -259,11 +259,12 @@ export class RoomPlayback implements NowPlayingRoom {
 	}
 
 	replacement(media: StreamMedia): StreamMedia | undefined {
+		// The user's own request, on its way, is what the room is about to play.
 		const requested = this.#context.requestedMedia();
+		if (requested !== undefined) return sameMedia(requested, media) ? undefined : requested;
 		const roomMedia = mediaOf(this.#state);
-		if (requested !== undefined && sameMedia(requested, media)) return undefined;
 		if (roomMedia === undefined || sameMedia(roomMedia, media)) return undefined;
-		return requested ?? roomMedia;
+		return roomMedia;
 	}
 
 	opening(item: WatchItem): RoomOpening {

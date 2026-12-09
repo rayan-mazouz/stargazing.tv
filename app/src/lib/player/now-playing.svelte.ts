@@ -56,8 +56,9 @@ export interface RoomOpening {
 export interface NowPlayingRoom {
 	/**
 	 * The movie or episode whose page replaces the player's page of `media`, which the user didn't
-	 * choose (reached through history, or left behind): what the room plays, when it is another
-	 * (and not the one the user asked the room for). `undefined` when `media` may open.
+	 * choose (reached through history, or left behind): the one the user asked the room for, while
+	 * the request is on its way, otherwise what the room plays, when it is another. `undefined`
+	 * when `media` may open.
 	 */
 	replacement(media: StreamMedia): StreamMedia | undefined;
 	/**

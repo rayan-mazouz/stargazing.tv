@@ -301,17 +301,18 @@ describe('RoomPlayback', () => {
 		expect(asked.media).toEqual(otherMovie);
 		requests.length = 0;
 		vi.mocked(goto).mockClear();
-		// The room hasn't answered yet: the movie asked for, and the room's, both open as they are.
+		// The room hasn't answered yet: the movie asked for opens as it is.
 		nowPlaying.navigated(item(otherMovie), false);
-		nowPlaying.navigated(item(movie), false);
 		await settle();
 		expect(goto).not.toHaveBeenCalled();
-		expect(player.media).toEqual(movie);
+		expect(player.media).toEqual(otherMovie);
+		// Back to the room's own movie, or to another, leads to the one asked for.
+		nowPlaying.navigated(item(movie), false);
 		nowPlaying.navigated(item(thirdMovie), false);
-		expect(goto).toHaveBeenCalledExactlyOnceWith('/watch/movie/551', {
-			replace: true,
-			reset: false
-		});
+		expect(vi.mocked(goto).mock.calls).toEqual([
+			['/watch/movie/551', { replace: true, reset: false }],
+			['/watch/movie/551', { replace: true, reset: false }]
+		]);
 		expect(requests).toEqual([]);
 	});
 
