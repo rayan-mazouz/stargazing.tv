@@ -66,27 +66,26 @@ in a live region, so it is announced when it appears.
 	const settingsDescription = $derived(describe(settings.storage, SETTINGS_MESSAGES));
 	const libraryDescription = $derived(describe(library.storage, LIBRARY_MESSAGES));
 
+	const shown = $derived(
+		unavailable || settingsDescription !== undefined || libraryDescription !== undefined
+	);
+
 	function isUnread(status: StorageStatus): boolean {
 		return status.kind === 'unread' || status.kind === 'unreadable';
 	}
 </script>
 
-<div role="status" class="contents">
+<!-- Spaced above and below, so the notices never touch a page that starts with full-width artwork. -->
+<div role="status" class={['flex flex-col gap-3 px-4 sm:px-8', shown && 'py-3']}>
 	{#if unavailable}
 		<Alert
 			variant="warning"
 			title={m.storage_unavailable_title()}
 			description={m.storage_unavailable()}
-			class="mx-4 mt-3 sm:mx-8"
 		/>
 	{/if}
 	{#if settingsDescription !== undefined}
-		<Alert
-			variant="warning"
-			title={m.storage_notice_title()}
-			description={settingsDescription}
-			class="mx-4 mt-3 sm:mx-8"
-		>
+		<Alert variant="warning" title={m.storage_notice_title()} description={settingsDescription}>
 			{#if isUnread(settings.storage)}
 				<div class="mt-2 flex flex-wrap gap-2">
 					{#if settings.storage.kind === 'unread'}
@@ -118,7 +117,6 @@ in a live region, so it is announced when it appears.
 			variant="warning"
 			title={m.library_storage_notice_title()}
 			description={libraryDescription}
-			class="mx-4 mt-3 sm:mx-8"
 		>
 			{#if isUnread(library.storage)}
 				<div class="mt-2 flex flex-wrap gap-2">
