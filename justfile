@@ -169,6 +169,13 @@ package-desktop *flags: build-desktop
     node desktop/scripts/package.ts {{flags}} windows
     node desktop/scripts/check-packages.ts windows
 
+# The Windows installer in desktop/release installed, its app started (`tests/packaged/`), then
+# uninstalled; CI runs it on a Windows runner on pushes to main
+[private]
+[windows]
+windows-smoke:
+    node desktop/scripts/windows-smoke.ts
+
 [private]
 budgets:
     node app/scripts/check-bundle-budget.ts

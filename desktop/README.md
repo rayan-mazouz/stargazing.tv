@@ -14,6 +14,7 @@ natively, and exposes a small typed bridge to the app (`packages/bridge/`). How 
 | `scripts/dev.ts`             | `just dev`: Vite's dev server and Electron on it                                                                      |
 | `scripts/package.ts`         | Packages `dist/` with electron-builder                                                                                |
 | `scripts/check-packages.ts`  | Checks each package's executable is for its processor (arm64 builds are never run in CI)                              |
+| `scripts/windows-smoke.ts`   | Installs the Windows installer, runs the packaged app's smoke test on it, uninstalls it (on Windows)                  |
 | `electron-builder.config.ts` | The packages of each platform, the fuses, the `stargazing://` scheme                                                  |
 | `build-resources/`           | The app icons, rendered by `app/scripts/desktop-icons.ts` (`just artwork`)                                            |
 | `tests/`                     | The end-to-end suite, driving the suite's app with Playwright (`electron-app.ts`)                                     |
