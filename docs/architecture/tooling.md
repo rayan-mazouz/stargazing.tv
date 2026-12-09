@@ -71,8 +71,10 @@ delay:
   and the content security policy of the production build.
 - **The desktop app** (`desktop/tests/*.e2e.ts`), through Playwright's Electron support, on
   `desktop/dist-e2e` (the shell with the app's end-to-end build): the smoke test (the window, the
-  bridge, navigation, the stream proxy's rules and redirects, deep links), playback through the
-  shell's real stream proxy, and a download written where the save dialog says.
+  bridge, navigation, the stream proxy's rules and redirects, deep links, backups by hand and as
+  the window closes), playback through the shell's real stream proxy, a download written where the
+  save dialog says, a backup restored by a second install sharing its folder (merged, and in
+  place), and the trailer player leaving nothing behind.
 - **The website** (`website/tests/*.e2e.ts`), against its production build served by
   `wrangler pages dev`, which emulates Cloudflare Pages (`_headers`, `_redirects`, the nearest
   `404.html`).
