@@ -9,7 +9,7 @@
  *   node scripts/release/release.ts delete-older                       delete every release's files but the published one's and the one before
  *
  * Every release file lives under the app path (`DOWNLOAD_APP_PATH`, a secret: never printed,
- * `packages/releases/src/app-path.ts`). `stage` measures every package (size, SHA-256, SHA-512)
+ * `packages/releases/src/app-path.ts`, and masked in any error, `masked-errors.ts`). `stage` measures every package (size, SHA-256, SHA-512)
  * and writes the release manifest and the feeds next to them (the update test serves that
  * folder). `publish` checks the version again, stages the release, and uploads in the order that
  * keeps the bucket consistent: the new version's files, then the feeds and `release.json` (so no
@@ -41,6 +41,7 @@ import { compareVersions, parseVersion, type Version } from '@stargazing/release
 import { requiredEnvironment } from '../cloudflare-api.ts';
 import { productionVariable } from '../production-configuration.ts';
 import { deleteObject, listKeys, purgeFromEdgeCache, putObject } from './bucket.ts';
+import { maskAppPathInErrors } from './masked-errors.ts';
 import {
 	byRole,
 	RELEASE_FILE_ROLES,
@@ -50,6 +51,8 @@ import {
 	type ReleaseFileRole
 } from './release-files.ts';
 import { checkReleaseVersion } from './release-version.ts';
+
+maskAppPathInErrors();
 
 const origin = productionVariable('app', 'PUBLIC_DOWNLOAD_ORIGIN');
 

@@ -10,7 +10,7 @@
  * hotfix shipped). `release-plan.ts` decides; this writes to `$GITHUB_OUTPUT`: `action`
  * (`notStarted` before the owner's first release, `nothing`, `hotfix`, `main` or `waitForOwner`),
  * `version` (the published one with its patch bumped), `published`, `base` (the commit to release
- * from: the published tag's for a hotfix, main's tip otherwise) and `commits` (a hotfix's, in order).
+ * from: the published tag's for a hotfix, main's tip otherwise) and `commits` (a hotfix's, in order). The app path is masked in any error.
  * @module
  */
 
@@ -20,6 +20,7 @@ import { parseAppPath, releaseBaseUrl } from '@stargazing/releases/app-path';
 import { latestPublishedRelease } from '@stargazing/releases/published-release';
 import { nextPatchVersion } from '@stargazing/releases/version';
 import { productionVariable } from '../production-configuration.ts';
+import { maskAppPathInErrors } from '../release/masked-errors.ts';
 import { planHotfix, planWeeklyRelease, type UnshippedCommit } from './release-plan.ts';
 
 function git(argumentsList: readonly string[]): string {
@@ -33,6 +34,8 @@ function output(values: Readonly<Record<string, string>>): void {
 		if (file !== undefined && file !== '') appendFileSync(file, `${name}=${value}\n`);
 	}
 }
+
+maskAppPathInErrors();
 
 const mode = process.argv[2];
 if (mode !== 'hotfix' && mode !== 'weekly') throw new Error('usage: plan-release.ts hotfix|weekly');

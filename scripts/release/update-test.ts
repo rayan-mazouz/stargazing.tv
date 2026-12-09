@@ -15,7 +15,7 @@
  *
  * Needs `DOWNLOAD_APP_PATH`, administrator rights (the runner's), `openssl`, and on Linux `Xvfb`
  * and NSS's `certutil`. Changes the runner's system: never run it anywhere else. Prints neither
- * the app path nor a URL holding it.
+ * the app path nor a URL holding it, even when it fails (`masked-errors.ts`).
  * @module
  */
 
@@ -38,7 +38,10 @@ import { parseAppPath, releaseBaseUrl } from '@stargazing/releases/app-path';
 import { latestPublishedRelease } from '@stargazing/releases/published-release';
 import { parseVersion, type Version } from '@stargazing/releases/version';
 import { productionVariable } from '../production-configuration.ts';
+import { maskAppPathInErrors } from './masked-errors.ts';
 import { releaseFileNames } from './release-files.ts';
+
+maskAppPathInErrors();
 
 /** How long the app may take to find and download the update, then to install it. */
 const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;

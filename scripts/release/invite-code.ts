@@ -22,6 +22,9 @@ import {
 import { requiredEnvironment } from '../cloudflare-api.ts';
 import { productionVariable } from '../production-configuration.ts';
 import { deleteObject, listKeys, purgeFromEdgeCache, putObject } from './bucket.ts';
+import { maskAppPathInErrors } from './masked-errors.ts';
+
+maskAppPathInErrors();
 
 const origin = productionVariable('app', 'PUBLIC_DOWNLOAD_ORIGIN');
 
