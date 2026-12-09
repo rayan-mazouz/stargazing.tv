@@ -17,6 +17,7 @@ import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { messageCompilerOptions } from './i18n.config.ts';
 import packageJson from './package.json' with { type: 'json' };
+import { HLS_CHUNK_NAME } from './scripts/hls-chunk-name.ts';
 import { contentSecurityPolicyDirectives } from './src/lib/configuration/content-security-policy.ts';
 import { parsePublicConfiguration } from './src/lib/configuration/public-configuration.ts';
 import { clearStreamApiExchange } from './tests/services/build-plugin.ts';
@@ -54,7 +55,18 @@ export default defineConfig(({ mode }) => {
 			}),
 			Icons({ compiler: 'svelte' })
 		],
-		build: { target: BROWSER_TARGET, cssTarget: BROWSER_TARGET },
+		build: {
+			target: BROWSER_TARGET,
+			cssTarget: BROWSER_TARGET,
+			rolldownOptions: {
+				// hls.js in a chunk of its own, which the bundle budget check finds by its name.
+				output: {
+					codeSplitting: {
+						groups: [{ name: HLS_CHUNK_NAME, test: /[\\/]node_modules[\\/]hls\.js[\\/]/ }]
+					}
+				}
+			}
+		},
 		// The downloads worker is a module worker (Chromium 80 and later), bundled as ES modules,
 		// with its own plugins: it looks streams up too.
 		worker: { format: 'es', plugins: () => (endToEnd ? [clearStreamApiExchange()] : []) },
