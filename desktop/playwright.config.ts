@@ -11,6 +11,8 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
 	testDir: './tests',
 	testMatch: '**/*.e2e.ts',
+	// The packaged app's smoke test runs after packaging (`playwright.packaged.config.ts`).
+	testIgnore: 'packaged/**',
 	globalSetup: '../app/tests/global-setup.ts',
 	// Each test launches its own instance of the app; the single-instance test launches two.
 	workers: 1,
