@@ -55,9 +55,9 @@ the connection is down it says so.
 	</div>
 
 	<div class="flex flex-col gap-2">
-		<h3 class="text-lg font-semibold">
+		<svelte:element this={`h${String(headingLevel + 1)}`} class="text-lg font-semibold">
 			{m.together_participants({ count: formatInteger(room.participants.length) })}
-		</h3>
+		</svelte:element>
 		<ul class="flex flex-col gap-1">
 			{#each room.participants as participant (participant.id)}
 				<li class="flex flex-wrap items-center gap-2 text-md">
