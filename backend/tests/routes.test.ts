@@ -9,7 +9,14 @@ import { HTTP_ERROR_STATUSES, ROOMS_PATH, type HttpErrorCode } from '@stargazing
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { handleRequest } from '../src/http/routes.ts';
-import { APP_ORIGIN, backendRequest, createRoom, RoomSocket } from './backend-client.ts';
+import {
+	APP_ORIGIN,
+	backendRequest,
+	countingLimit,
+	createRoom,
+	RoomSocket,
+	type BackendRequestInit
+} from './backend-client.ts';
 
 const JSON_HEADERS = { Origin: APP_ORIGIN, 'Content-Type': 'application/json' };
 
@@ -26,7 +33,7 @@ async function expectError(response: Response, code: HttpErrorCode): Promise<voi
 }
 
 /** A POST creating a room from `address`, with `init` over the usual. */
-function postRoom(address: string, init: RequestInit = {}): Promise<Response> {
+function postRoom(address: string, init: BackendRequestInit = {}): Promise<Response> {
 	return backendRequest(ROOMS_PATH, {
 		method: 'POST',
 		address,
@@ -97,22 +104,25 @@ describe('POST /v0/rooms', () => {
 	});
 
 	it('limits each network, telling it when to try again', async () => {
+		const environment = { ...env, ROOM_CREATION_LIMIT: countingLimit(20) };
 		for (let index = 0; index < 20; index++) {
-			expect((await postRoom('10.0.1.1')).status).toBe(201);
+			expect((await postRoom('10.0.1.1', { environment })).status).toBe(201);
 		}
-		const refused = await postRoom('10.0.1.1');
+		const refused = await postRoom('10.0.1.1', { environment });
 		expect(refused.headers.get('Retry-After')).toBe('60');
 		expect(refused.headers.get('Access-Control-Allow-Origin')).toBe(APP_ORIGIN);
 		await expectError(refused, 'rateLimited');
-		expect((await postRoom('10.0.1.2')).status).toBe(201);
+		expect((await postRoom('10.0.1.2', { environment })).status).toBe(201);
 	});
 
 	it('counts an IPv6 network by its /64 prefix', async () => {
+		const environment = { ...env, ROOM_CREATION_LIMIT: countingLimit(20) };
 		for (let index = 0; index < 20; index++) {
-			expect((await postRoom(`2001:db8:1:2::${String(index + 1)}`)).status).toBe(201);
+			const address = `2001:db8:1:2::${String(index + 1)}`;
+			expect((await postRoom(address, { environment })).status).toBe(201);
 		}
-		await expectError(await postRoom('2001:db8:1:2:ffff::1'), 'rateLimited');
-		expect((await postRoom('2001:db8:1:3::1')).status).toBe(201);
+		await expectError(await postRoom('2001:db8:1:2:ffff::1', { environment }), 'rateLimited');
+		expect((await postRoom('2001:db8:1:3::1', { environment })).status).toBe(201);
 	});
 
 	it('refuses to create rooms while the kill switch is off, and keeps open rooms working', async () => {
@@ -233,11 +243,14 @@ describe('GET /v0/rooms/{code}/socket', () => {
 
 	it('limits the sockets each network opens, through the socket', async () => {
 		const code = await createRoom('10.0.2.2');
+		const environment = { ...env, ROOM_SOCKET_LIMIT: countingLimit(120) };
 		for (let index = 0; index < 120; index++) {
-			const socket = await RoomSocket.open(code, '10.0.2.3');
+			const socket = await RoomSocket.open(code, '10.0.2.3', environment);
 			socket.close();
 		}
-		const refused = await RoomSocket.open(code, '10.0.2.3');
+		const refused = await RoomSocket.open(code, '10.0.2.3', environment);
 		expect(await refused.refusal()).toEqual({ code: 'rateLimited', closeCode: 4003 });
+		const other = await RoomSocket.open(code, '10.0.2.4', environment);
+		other.close();
 	});
 });

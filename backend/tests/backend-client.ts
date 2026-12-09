@@ -1,7 +1,9 @@
 /**
- * What the backend's tests drive it with: requests to the Worker as the apps send them, and a room
- * socket that queues what the room sends, to wait for the next message or the close. Each test
- * passes its own network address, so the per-network limits of one test never reach another.
+ * What the backend's tests drive it with: requests to the Worker as the apps send them, a room
+ * socket that queues what the room sends, to wait for the next message or the close, and a
+ * stand-in for the per-network limits. Each test passes its own network address, so the limits of
+ * one test never reach another; the tests of the limits themselves count with the stand-in, since
+ * the runtime's windows follow the wall clock.
  * @module
  */
 
@@ -16,6 +18,8 @@ import {
 import { env, exports } from 'cloudflare:workers';
 import * as v from 'valibot';
 import { expect } from 'vitest';
+import type { BackendEnvironment } from '../src/environment.ts';
+import { handleRequest } from '../src/http/routes.ts';
 import type { Room } from '../src/rooms/room.ts';
 
 /** A message from the room of `Type`. */
@@ -37,14 +41,38 @@ const BASE_URL = 'https://api.test';
 /** How long a test waits for a message or a close before failing. */
 const WAIT_MS = 2000;
 
+/** What a test request adds to a `fetch`'s: its network, and the environment it reaches. */
+export interface BackendRequestInit extends RequestInit {
+	readonly address?: string;
+	/** In place of the Worker's own (a limit's stand-in): the request goes to its routes. */
+	readonly environment?: BackendEnvironment;
+}
+
 /** A request to the Worker at `path`. */
-export function backendRequest(
-	path: string,
-	init: RequestInit & { address?: string } = {}
-): Promise<Response> {
-	const headers = new Headers(init.headers);
-	if (init.address !== undefined) headers.set('CF-Connecting-IP', init.address);
-	return exports.default.fetch(new Request(`${BASE_URL}${path}`, { ...init, headers }));
+export function backendRequest(path: string, init: BackendRequestInit = {}): Promise<Response> {
+	const { address, environment, ...requestInit } = init;
+	const headers = new Headers(requestInit.headers);
+	if (address !== undefined) headers.set('CF-Connecting-IP', address);
+	const request = new Request(`${BASE_URL}${path}`, { ...requestInit, headers });
+	return environment === undefined
+		? exports.default.fetch(request)
+		: handleRequest(request, environment);
+}
+
+/**
+ * A stand-in for a rate limiting binding that allows `limit` requests per key, counted for as long
+ * as it lives: deterministic, where the runtime's counts start again at each period of the wall
+ * clock (a test crossing one would see its count reset).
+ */
+export function countingLimit(limit: number): RateLimit {
+	const counts = new Map<string, number>();
+	return {
+		limit: ({ key }) => {
+			const count = (counts.get(key) ?? 0) + 1;
+			counts.set(key, count);
+			return Promise.resolve({ success: count <= limit });
+		}
+	};
 }
 
 /** Creates a room as an app does, and returns its code. */
@@ -92,11 +120,16 @@ export class RoomSocket {
 		socket.accept();
 	}
 
-	/** Opens the socket of the room `code`, from `address`. */
-	static async open(code: string, address: string, origin = APP_ORIGIN): Promise<RoomSocket> {
+	/** Opens the socket of the room `code`, from `address`, through `environment` if given. */
+	static async open(
+		code: string,
+		address: string,
+		environment?: BackendEnvironment
+	): Promise<RoomSocket> {
 		const response = await backendRequest(`${ROOMS_PATH}/${code}/socket`, {
 			address,
-			headers: { Origin: origin, Upgrade: 'websocket' }
+			headers: { Origin: APP_ORIGIN, Upgrade: 'websocket' },
+			...(environment === undefined ? {} : { environment })
 		});
 		expect(response.status).toBe(101);
 		const socket = response.webSocket;

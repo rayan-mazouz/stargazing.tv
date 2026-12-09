@@ -200,5 +200,7 @@ it (README, Setting up a new environment).
 sockets (joining and its refusals, requests and revisions, clock replies, statuses, rejoining,
 leaving, the keep-alive, invalid messages, flooding, hibernation and waking, presence, the
 room's end). Time-dependent rules are tested by ageing the stored life and the sockets'
-attachments, then running the alarm. The pure rules (changes, lifetime, message budget, network
+attachments, then running the alarm. The per-network limits are tested through a stand-in for the
+binding that counts each key for as long as it lives: the runtime's own starts counting again at
+each period of the wall clock, which a test could cross. The pure rules (changes, lifetime, message budget, network
 keys, code drawing) have unit tests beside their code.
