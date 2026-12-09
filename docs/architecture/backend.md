@@ -7,7 +7,8 @@ uses it is in [Watch together](watch-together.md).
 
 ## Routes
 
-Everything is under the protocol's version prefix, `/v0/`.
+Everything is under the protocol's version prefix, `/v0/`. In production, the Worker runs on
+nothing else: other paths of its host never reach it (see Environments and deploys).
 
 | Route                         | What it does                                                            |
 | ----------------------------- | ----------------------------------------------------------------------- |
@@ -176,7 +177,7 @@ them and watch together never breaks:
 
 | Setting | Value                                                     | Why                                                                                                                                                                                                                                                                                                                                        |
 | ------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Matches | `http.request.uri.path wildcard "/v0/*"`                  | The free plan can't match the host, and the website and the download bucket share the zone: the backend's version prefix is a path only the backend serves. A later version adds its prefix while the backend still answers the older one                                                                                                  |
+| Matches | `http.request.uri.path wildcard "/v0/*"`                  | The free plan can't match the host, and the website and the download bucket share the zone: the backend's version prefix is a path only the backend serves, and the only one its route runs the Worker on (see Environments and deploys). A later version adds its prefix to both while the backend still answers the older one            |
 | Counts  | 300 requests in 10 s, per address and Cloudflare location | A room socket is one request (its messages are none). The backend's own limit admits 120 sockets a minute from a network, which could all come within 10 s, plus a few rooms and their preflights; 300 leaves room for dozens of devices behind one address (a school, a mobile carrier) retrying at once, each at most four times in 10 s |
 | Blocks  | 10 s, Cloudflare's own `429`                              | The free plan's only timeout. The block carries no CORS headers, so an app behind a blocked address reads it as a network failure and says watch together is unavailable right now, then reconnects as usual                                                                                                                               |
 
@@ -267,11 +268,29 @@ ends (see Capacity for the one case where its deletion waits).
 ## Environments and deploys
 
 `wrangler.jsonc`'s top level is the `local` environment (`wrangler dev`, which `just dev` starts
-on port 8787, and the tests); `env.production` is `api.stargazing.tv`, a custom domain the deploy
-creates with its DNS record. `just deploy` (CI, on every merge to `main`) deploys the Worker and keeps the zone's rate limiting
-rule in place (`scripts/deploy-backend.ts`), then deploys the website. The CI token's "Workers
-Scripts › Edit", "Workers Routes › Edit" and "Zone WAF › Edit" permissions cover it (README,
-Setting up a new environment).
+on port 8787, and the tests); `env.production` runs on `api.stargazing.tv`, on its version prefix
+only: a zone route, `api.stargazing.tv/v0/*`. A request to any other path of the host never runs
+the Worker, so it costs none of the day's 100,000 Worker requests (a custom domain would run the
+Worker on every path, its `notFound` included), and the zone's rate limiting rule, which can't
+match the host, counts the same paths the Worker serves. Everything under `/v0/` reaches the
+Worker whatever its method or upgrade: the apps' CORS preflights and the room sockets included.
+
+A route needs a proxied DNS record for its host, which Wrangler doesn't create. Ours is the
+placeholder Cloudflare documents for hosts without an origin, `AAAA 100::`, proxied: a request
+outside the route goes nowhere past Cloudflare, which answers with its own error page (`522`)
+and nothing of ours.
+
+`just deploy` (CI, on every merge to `main`, `scripts/deploy-backend.ts`) deploys the Worker with
+its route, then keeps the host as it should be (`scripts/backend-domain.ts`): it removes a
+Workers custom domain of ours left on the host (Wrangler never removes one, and it would keep
+running the Worker on every path), waits for that domain's own DNS record to go (the host then
+resolves nowhere for a few seconds, once), and creates or rewrites our record, found by its fixed
+comment. A custom domain of another Worker, or another record at that name, stops the deploy,
+untouched. It then keeps the zone's rate limiting rule in place, and deploys the website. A dry
+run (`node scripts/deploy-backend.ts --dry-run`) reads and reports what it would change, and
+writes nothing. The CI token's "Workers Scripts › Edit" (the Worker, and removing a custom
+domain), "Workers Routes › Edit" (its route), "DNS › Edit" (its record) and "Zone WAF › Edit"
+(the rule) permissions cover it (README, Setting up Cloudflare and CI from scratch).
 
 ## Tests
 

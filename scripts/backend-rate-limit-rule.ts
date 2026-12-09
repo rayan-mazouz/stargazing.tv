@@ -8,7 +8,8 @@
  * The free plan allows one such rule, matching on the path only, counting requests per address
  * (and Cloudflare location) over a fixed 10 s, and blocking for 10 s. The path can't tell the
  * backend's host from the website's and the download bucket's (all in the zone), so the rule
- * matches the backend's version prefix, which no other host of the zone serves. Kept by
+ * matches the backend's version prefix, which no other host of the zone serves, and the only
+ * paths the Worker's route runs it on (`backend/wrangler.jsonc`). Kept by
  * `zone-rule.ts`, like the download feeds' cache rule.
  * @module
  */
@@ -23,8 +24,9 @@ export const BACKEND_RATE_LIMIT_RULE_DESCRIPTION =
 
 /**
  * The backend's paths: every route is under its protocol version's prefix (`/v0/`,
- * `packages/room-protocol/src/version.ts`). A later version adds its prefix here, and keeps this
- * one while the backend still answers it.
+ * `packages/room-protocol/src/version.ts`), the Worker's route in `backend/wrangler.jsonc` (its
+ * tests check both agree). A later version adds its prefix here and there, and keeps this one
+ * while the backend still answers it.
  */
 export const BACKEND_PATH_PATTERN = '/v0/*';
 

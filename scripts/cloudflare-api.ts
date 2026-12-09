@@ -39,7 +39,7 @@ export function requiredEnvironment(name: string): string {
 
 /** What a call sends besides its path: the method (`GET` by default) and a JSON body. */
 export interface CloudflareRequest {
-	readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH';
+	readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 	readonly body?: unknown;
 }
 

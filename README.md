@@ -77,7 +77,7 @@ JavaScript or the website's pages. See [Configuration and environments](docs/arc
 ## Setting up Cloudflare and CI from scratch
 
 Everything runs on one Cloudflare account, on the free plan. The deploy creates what it needs
-(the backend's Worker and its rate limiting rule, the R2 bucket of the builds, its domain
+(the backend's Worker, its route, its DNS record and its rate limiting rule, the R2 bucket of the builds, its domain
 `download.stargazing.tv`, the cache rule of its update feeds and the CORS policy that lets the
 website's download page read it, the Pages project, the website's custom domain and its DNS
 record) on its first run; these are the only steps done by
@@ -115,9 +115,12 @@ hand, the dashboard-only settings among them.
      and deletes older releases from it, and the Invite code workflow writes its pointers.
    - Zone › Cache Purge: each release purges its feeds, its manifest and its files from the edge
      cache, and the Invite code workflow its pointers.
-   - Account › Workers Scripts › Edit: the backend Worker and its Durable Objects.
-   - Zone › DNS › Edit and Zone › Workers Routes › Edit: the website's, the bucket's and the
-     backend's DNS records and routes.
+   - Account › Workers Scripts › Edit: the backend Worker and its Durable Objects, and removing a
+     Workers custom domain left on the backend's host (`scripts/backend-domain.ts`).
+   - Zone › Workers Routes › Edit: the backend Worker's route, `api.stargazing.tv/v0/*`.
+   - Zone › DNS › Edit: the website's, the bucket's and the backend's DNS records (the backend's
+     is the proxied placeholder `AAAA 100::` its route needs; the deploy only ever writes that
+     one record at `api.stargazing.tv`).
    - Zone › Cache Rules › Edit: the rule that caches the download domain's `.json` and `.yml`
      files at the edge (`scripts/download-cache-rule.ts`); the deploy only ever writes that one
      rule.
@@ -128,7 +131,7 @@ hand, the dashboard-only settings among them.
 
    Account resources: the account. Zone resources: the zone `stargazing.tv` only. No IP
    filtering, since CI runners change addresses. The backend's first deploy creates the Worker,
-   its Durable Objects and the custom domain `api.stargazing.tv` with its DNS record.
+   its Durable Objects, its route `api.stargazing.tv/v0/*` and the route's DNS record.
 
 7. **CI secrets.** In this repository's settings, store the Cloudflare token as the Actions
    secret `CLOUDFLARE_API_TOKEN`, and the Cloudflare account id (dashboard home page, right
@@ -142,8 +145,9 @@ hand, the dashboard-only settings among them.
    The token is never written in the repository, a file, or a log.
 8. **First deploy.** Merge to `main`. CI runs `just lint`, `just check` and `just test`, then
    `just deploy`, which deploys the backend Worker (`backend/wrangler.jsonc`, environment
-   `production`: the Worker, its Durable Objects and the custom domain `api.stargazing.tv`) and
-   adds the zone's rate limiting rule for the backend,
+   `production`: the Worker, its Durable Objects and its route `api.stargazing.tv/v0/*`), adds the
+   route's DNS record (if `api.stargazing.tv` already has another record, the deploy stops and
+   names it, as for the website below) and the zone's rate limiting rule for the backend,
    creates the R2 bucket `stargazing-downloads`, attaches `download.stargazing.tv` to it and
    waits until the domain is active, adds the zone's cache rule for the bucket's feeds, lets the
    website's origin read the bucket (its CORS policy), builds the website (which reads nothing

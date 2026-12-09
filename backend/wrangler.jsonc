@@ -41,7 +41,10 @@
 	"env": {
 		"production": {
 			"name": "stargazing-backend",
-			"routes": [{ "pattern": "api.stargazing.tv", "custom_domain": true }],
+			// The Worker runs only on its version prefix (docs/architecture/backend.md, Environments
+			// and deploys): any other path of the host ends at Cloudflare, costing no Worker request.
+			// The route's DNS record is the deploy's (`scripts/backend-domain.ts`).
+			"routes": [{ "pattern": "api.stargazing.tv/v0/*", "zone_name": "stargazing.tv" }],
 			"durable_objects": {
 				"bindings": [{ "name": "ROOMS", "class_name": "Room" }]
 			},
