@@ -33,10 +33,10 @@ it is off and says so; what went wrong shows in the app's frame.
 	}
 
 	const label = $derived(
-		together.busy
-			? m.together_starting()
-			: together.entering
-				? m.together_connecting()
+		together.joining
+			? m.together_connecting()
+			: together.busy
+				? m.together_starting()
 				: m.together_start()
 	);
 

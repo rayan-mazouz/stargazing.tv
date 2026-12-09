@@ -3,8 +3,8 @@
 Joining a room (AGENTS.md, Room codes and invites): the room's code (typed, unless an invite link
 gave it), the display name, and Join, the press that always ends joining. The code field takes
 any case, with or without dashes, and reads the letters Crockford base32 leaves out as it
-specifies. Joining leaves the room the user is in. While a room is being created or joined, Join
-is off and says so.
+specifies. Joining leaves the room the user is in. While a room is being joined by its code, or
+started, Join is off and says which.
 -->
 <script lang="ts">
 	import { formatRoomCode, parseRoomCode, type RoomCode } from '@stargazing/room-protocol';
@@ -77,7 +77,11 @@ is off and says so.
 	{/if}
 	<div>
 		<Button type="submit" variant="primary" size="lg" disabled={together.entering}>
-			{together.joining ? m.together_connecting() : m.together_join()}
+			{together.joining
+				? m.together_connecting()
+				: together.busy
+					? m.together_starting()
+					: m.together_join()}
 		</Button>
 	</div>
 </form>

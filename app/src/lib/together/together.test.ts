@@ -1,7 +1,8 @@
 /**
  * Tests of watch together as the app holds it: of two joins at once, or a join and a leave, only
  * the latest ends in a room, and a superseded one never opens its socket (a start overtaken so
- * says it ended in no room of its own); what shows the room is told when it goes away.
+ * says it ended in no room of its own); a join by code is told apart from a start's own join, a
+ * start under way included; what shows the room is told when it goes away.
  * @module
  */
 
@@ -19,13 +20,22 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 const FIRST = v.parse(roomCodeSchema, '7KQ2M9XD');
 const SECOND = v.parse(roomCodeSchema, 'ABCD1234');
 
-/** Watch together whose sockets are recorded by their URL's path, never opened. */
-function together() {
+/**
+ * Watch together whose sockets are recorded by their URL's path, never opened. `onJoin` runs as
+ * each join reads the display name, the first thing it does.
+ */
+function together(onJoin: () => void = () => undefined) {
 	const fake = fakeServices([playable('Light', 1080)]);
 	const opened: string[] = [];
 	let handlers: SocketHandlers | undefined;
+	const displayName = v.parse(displayNameSchema, 'Alex');
 	const instance = new Together({
-		settings: { displayName: v.parse(displayNameSchema, 'Alex') },
+		settings: {
+			get displayName() {
+				onJoin();
+				return displayName;
+			}
+		},
 		player: new PlayerState(() => Promise.resolve(fake.services)),
 		nowPlaying: { joinRoom: () => () => undefined, onPlayerPage: false },
 		backendOrigin: 'https://api.stargazing.tv',
@@ -62,21 +72,52 @@ describe('Together', () => {
 	});
 
 	it('says a start overtaken by a join ended in no room of its own', async () => {
-		const { together: instance, opened } = together();
+		let overtaking: Promise<void> | undefined;
+		const states: [boolean, boolean][] = [];
+		const { together: instance, opened } = together(() => {
+			if (overtaking !== undefined) return;
+			// The created room's join: a start's, not a join by code.
+			states.push([instance.busy, instance.joining]);
+			// The user's join of another while the room loads.
+			overtaking = Promise.resolve().then(() => instance.join(SECOND));
+		});
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(() => Promise.resolve(Response.json({ code: '7KQ2M9XD' }, { status: 201 })))
 		);
-		const join = instance.join.bind(instance);
-		// The created room's join, and the user's join of another while the room loads.
-		vi.spyOn(instance, 'join').mockImplementationOnce(async (code) => {
-			const entering = join(code);
-			const overtaking = join(SECOND);
-			await Promise.all([entering, overtaking]);
-		});
 		expect(await instance.start()).toBe(false);
+		await overtaking;
+		expect(states).toEqual([[true, false]]);
 		expect(instance.room?.code).toBe(SECOND);
 		expect(opened).toEqual(['/v0/rooms/ABCD1234/socket']);
+	});
+
+	it('says a join by code is under way while a start is too', async () => {
+		const { together: instance } = together();
+		let requested = false;
+		// The room's creation answers only once aborted.
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(
+				(...[, init]: Parameters<typeof fetch>) =>
+					new Promise<Response>((_resolve, reject) => {
+						requested = true;
+						init?.signal?.addEventListener('abort', () => {
+							reject(new DOMException('Aborted', 'AbortError'));
+						});
+					})
+			)
+		);
+		const starting = instance.start();
+		await vi.waitFor(() => {
+			expect(requested).toBe(true);
+		});
+		expect([instance.busy, instance.joining]).toEqual([true, false]);
+		const joining = instance.join(SECOND);
+		expect([instance.busy, instance.joining]).toEqual([true, true]);
+		expect(await starting).toBe(false);
+		await joining;
+		expect([instance.busy, instance.joining, instance.room?.code]).toEqual([false, false, SECOND]);
 	});
 
 	it('ends in no room when the user leaves while the room loads', async () => {

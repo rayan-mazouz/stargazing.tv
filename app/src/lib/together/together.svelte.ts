@@ -41,6 +41,7 @@ export class Together {
 	readonly #options: TogetherOptions;
 	#room = $state.raw<Room | undefined>();
 	#busy = $state(false);
+	/** The joins by code under way (not the one of the room the user is starting). */
 	#joins = $state(0);
 	#problem = $state.raw<TogetherProblem | undefined>();
 	#creation: AbortController | undefined;
@@ -60,13 +61,16 @@ export class Together {
 	get room(): Room | undefined {
 		return this.#room;
 	}
-	/** Whether a room is being created. */
+	/** Whether a room is being started: created, then joined. */
 	get busy(): boolean {
 		return this.#busy;
 	}
-	/** Whether a room is being joined by its code (not one the user is starting). */
+	/**
+	 * Whether a room is being joined by its code (not the one the user is starting), a start under
+	 * way included: the join overtakes it.
+	 */
 	get joining(): boolean {
-		return this.#joins > 0 && !this.#busy;
+		return this.#joins > 0;
 	}
 	/** Whether a room is being created or joined. */
 	get entering(): boolean {
@@ -102,7 +106,7 @@ export class Together {
 				}
 				return false;
 			}
-			await this.join(created.value);
+			await this.#join(created.value);
 			return this.#room?.code === created.value;
 		} finally {
 			if (this.#creation === controller) {
@@ -114,17 +118,21 @@ export class Together {
 
 	/** Joins the room `code`, leaving the one the user is in, under the display name in settings. */
 	async join(code: RoomCode): Promise<void> {
+		this.#joins += 1;
+		try {
+			await this.#join(code);
+		} finally {
+			this.#joins -= 1;
+		}
+	}
+
+	async #join(code: RoomCode): Promise<void> {
 		const displayName = this.#options.settings.displayName;
 		if (displayName === undefined || this.#room?.code === code) return;
 		this.leave();
 		const generation = this.#generation;
 		this.#problem = undefined;
-		this.#joins += 1;
-		try {
-			await this.#enter(code, displayName, generation);
-		} finally {
-			this.#joins -= 1;
-		}
+		await this.#enter(code, displayName, generation);
 	}
 
 	async #enter(code: RoomCode, displayName: DisplayName, generation: number): Promise<void> {
