@@ -91,10 +91,14 @@ The packages are started too, from outside, since nothing can drive a packaged a
   remote debugging switches, exiting before it opens anything.
 - **The APK** (`just android-smoke`, `app/scripts/android-smoke.ts`), on an emulated phone and
   an emulated Android TV, scripted with the SDK's own tools: each AVD made in a temporary folder,
-  booted headless, its network off, the APK installed (signed with a key made for the run while
-  release APKs outside a release are unsigned) and started from the device's launcher entry
-  (`LAUNCHER`, `LEANBACK_LAUNCHER`); it passes when the WebView's accessibility tree shows the
-  home page and no crash was reported.
+  booted headless, its network off, the APK installed (a release's, signed with the release key;
+  otherwise the unsigned one of `just android-apk`, signed with a key made for the run) and
+  started from the device's launcher entry (`LAUNCHER`, `LEANBACK_LAUNCHER`); it passes when the
+  WebView's accessibility tree shows the home page and no crash was reported.
+- **The update test**, before every automatic release: the published build of x64 Linux and
+  Windows updating itself to the new one ([Releases and updates](releases.md#the-update-test)).
+  `desktop/scripts/check-packages.ts` checks after every packaging that each package is named as
+  the release recipe publishes it and its update feeds list it.
 
 Every test watches its page (`tests/page-health.ts`, `desktop/tests/electron-app.ts`) and fails
 on any content security policy violation, uncaught exception or console error.
@@ -150,7 +154,8 @@ full` passed: `just package-desktop` on an Apple silicon runner, both architectu
 3. **Smoke tests of the Windows installer and the APK**, on a push to `main` only (or a
    dispatch), once `just full` passed, from the packages that job made (kept as artifacts for a
    day): `just windows-smoke` on a Windows runner, `just android-smoke` on Linux with KVM
-   (above).
+   (above). Every release runs them too, on its own signed packages, before it publishes
+   ([Releases and updates](releases.md#the-release-recipe)).
 4. **Deploy**, after a push to `main` passes: `just deploy` (the website) with the
    `CLOUDFLARE_API_TOKEN` secret and the `CLOUDFLARE_ACCOUNT_ID` variable, in the `production`
    environment, one deploy at a time, and only while the run's commit is still the tip of `main`
@@ -188,7 +193,8 @@ check and the packaged app's smoke test), the APK 3.
 A month: Daily maintenance takes about 240 (daily) and 455 (weekly, the smoke tests of the CI
 run it dispatches on `main` included) minutes, and each milestone merged to `main` about 170 (its
 push's `just full`, macOS packages, smoke tests and deploy). With four merges a month, that
-leaves about 625 minutes, some 18 pushes to pull requests. Releases (M9) come on top. When the
+leaves about 625 minutes, some 18 pushes to pull requests. Releases come on top, each with its
+smoke tests (about 28 billed minutes), and an automatic one with its update tests. When the
 month runs short, the pushes to pull requests are what to spend less of: push a branch once its
 local checks pass, and let the cancelled runs of a pull request (each new push cancels the one
 before) save the rest.

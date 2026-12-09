@@ -1,16 +1,18 @@
 /**
- * Smoke test of the release APK on an emulated phone and an emulated Android TV, scripted with
- * the Android SDK's own tools (no third-party action): for each device, the system image (and the
- * emulator) installed if missing, an AVD made in a temporary folder of its own (the machine's AVDs are
+ * Smoke test of an APK on an emulated phone and an emulated Android TV, scripted with the Android
+ * SDK's own tools (no third-party action): for each device, the system image (and the emulator)
+ * installed if missing, an AVD made in a temporary folder of its own (the machine's AVDs are
  * never touched), the emulator booted headless on a console port of its own, its network turned
- * off (airplane mode: nothing reaches a live service), the APK signed with a key made for the
- * run and installed, then the app started from the device's launcher entry (`LAUNCHER` on the
- * phone, `LEANBACK_LAUNCHER` on the TV). It passes when the WebView shows the home page (read
- * through the accessibility tree, as `uiautomator` sees it) and the app is still running with no
- * crash reported. The release APK is unsigned until releases are signed (M9), hence the run's
- * own key; Android installs any validly signed APK.
+ * off (airplane mode: nothing reaches a live service), the APK installed, then the app started
+ * from the device's launcher entry (`LAUNCHER` on the phone, `LEANBACK_LAUNCHER` on the TV). It
+ * passes when the WebView shows the home page (read through the accessibility tree, as
+ * `uiautomator` sees it) and the app is still running with no crash reported.
  *
- * Run by `just android-smoke` after `just android-apk`, in CI on pushes to `main`.
+ *   node app/scripts/android-smoke.ts [signed APK]
+ *
+ * A release's signed APK is installed as it is. Without one, the unsigned release APK of
+ * `just android-apk` is signed with a key made for the run: Android installs any validly signed
+ * APK. Run by `just android-smoke`, in CI on pushes to `main` and by every release.
  * @module
  */
 
@@ -24,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 /** The Android SDK: `$ANDROID_HOME`, or Android Studio's default folder on Linux. */
 const SDK = process.env['ANDROID_HOME'] ?? join(homedir(), 'Android', 'Sdk');
 
-/** The release APK `just android-apk` builds. */
+/** The unsigned release APK `just android-apk` builds. */
 const APK = fileURLToPath(
 	new URL('../android/app/build/outputs/apk/release/app-release-unsigned.apk', import.meta.url)
 );
@@ -112,7 +114,7 @@ async function waitFor(what: string, timeout: number, check: () => boolean): Pro
 	}
 }
 
-/** The APK signed with a key made for this run, in `folder`. */
+/** The unsigned release APK signed with a key made for this run, in `folder`. */
 function signedApk(folder: string): string {
 	if (!existsSync(APK)) throw new Error(`no release APK at ${APK}: run just android-apk`);
 	const keystore = join(folder, 'smoke.keystore');
@@ -254,7 +256,9 @@ async function tryApp(device: Device, apk: string): Promise<void> {
 
 const work = mkdtempSync(join(tmpdir(), 'stargazing-android-smoke-'));
 try {
-	const apk = signedApk(work);
+	const [givenApk] = process.argv.slice(2);
+	if (givenApk !== undefined) run(join(buildTools(), 'apksigner'), ['verify', givenApk]);
+	const apk = givenApk ?? signedApk(work);
 	for (const device of DEVICES) {
 		installPackages(device.image);
 		const emulator = await boot(device, join(work, `avd-${device.name}`));

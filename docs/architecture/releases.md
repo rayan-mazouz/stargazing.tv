@@ -91,6 +91,7 @@ maintenance (with the update test). Every step is a `just` recipe:
 | Linux and Windows | Linux          | `just release-version`, `just package-desktop --signed` (Windows signed with osslsigncode in Wine's image, the certificate from `signing/`)                       |
 | macOS             | macOS          | `just release-keychain` (a keychain of its own holding the certificate from `signing/`, trusted for code signing); `just package-desktop --signed`                |
 | Android           | Linux          | `just android-signed-apk`: release key from `signing/`, checked with `apksigner`                                                                                  |
+| Smoke tests       | Windows, Linux | Every release: `just windows-smoke` (the installer installed, its app started, uninstalled) and `just android-smoke` (the signed APK on an emulated phone and TV) |
 | Update test       | Linux, Windows | Automatic releases only (below)                                                                                                                                   |
 | Publish           | Linux          | `just release <version> <folder>`, then `just release-delete-older <version> <kept>`, one at a time (`release-publish`)                                           |
 | Tag               | Linux          | Tags the commit `v<version>` once `release.json` names it (git only, the one job with write access)                                                               |
@@ -292,7 +293,9 @@ running the previous release, start the app, let it update (accepting Android's 
 it asks), and check Settings shows the new version.
 
 The update test runs only for automatic releases: a release the owner starts skips it (the owner
-checks the apps by hand, M11's device testing).
+checks the apps by hand). Every release, the owner's included, smoke-tests its own packages
+first ([Tooling](tooling.md#end-to-end-tests)): the x64 Linux build as it is packaged, the
+Windows installer and the APK in jobs of their own; publishing waits for them.
 
 ## Not yet
 

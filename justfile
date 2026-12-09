@@ -176,11 +176,12 @@ package-desktop *flags: build-desktop
 windows-smoke:
     node desktop/scripts/windows-smoke.ts
 
-# The release APK on an emulated phone and Android TV, each started from its launcher, after
-# `just android-apk` (app/scripts/android-smoke.ts); CI runs it on pushes to main
+# An APK on an emulated phone and Android TV, each started from its launcher
+# (app/scripts/android-smoke.ts): the signed APK given, or the unsigned one of `just android-apk`
+# signed for the test; CI runs it on pushes to main and in every release
 [private]
-android-smoke:
-    node app/scripts/android-smoke.ts
+android-smoke *apk:
+    node app/scripts/android-smoke.ts {{apk}}
 
 [private]
 budgets:
