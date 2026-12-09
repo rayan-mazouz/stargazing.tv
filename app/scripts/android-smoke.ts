@@ -3,13 +3,14 @@
  * SDK's own tools (no third-party action): for each device, the system image (and the emulator)
  * installed if missing, an AVD made in a temporary folder of its own (the machine's AVDs are
  * never touched), the emulator booted headless with hardware acceleration (KVM on Linux), one
- * device at a time, on a console port of its own, its network turned
- * off (airplane mode: nothing reaches a live service), the APK installed, then the app started
- * from the device's launcher entry (`LAUNCHER` on the phone, `LEANBACK_LAUNCHER` on the TV). It
- * passes when the WebView shows the home page (read through the accessibility tree, as
+ * device at a time, on a console port of its own; once the boot's broadcasts are delivered, its
+ * network turned off (airplane mode: nothing reaches a live service), the APK installed, then the
+ * app started from the device's launcher entry (`LAUNCHER` on the phone, `LEANBACK_LAUNCHER` on
+ * the TV). It passes when the WebView shows the home page (read through the accessibility tree, as
  * `uiautomator` sees it) and the app is still running with no crash reported. Each emulator's
- * output, and the device's log when the app fails, are kept in `android/build/smoke-logs/` (CI
- * keeps them when the run fails), and the end of the emulator's output is printed when it fails.
+ * output, and when the app fails, the device's log, screenshot and accessibility tree, are kept in
+ * `android/build/smoke-logs/` (CI keeps them when the run fails), and the end of the emulator's
+ * output is printed when it fails.
  *
  *   node app/scripts/android-smoke.ts [signed APK]
  *
@@ -53,7 +54,7 @@ const LOG_TAIL_LINES = 80;
 
 const PACKAGE = 'tv.stargazing.app';
 
-/** The API level of both system images: the newest Android, with a current WebView. */
+/** The API level of both system images: the newest Android, with a WebView far past Chromium 111. */
 const API_LEVEL = 36;
 
 /** An emulated device the APK is tried on. */
@@ -75,7 +76,9 @@ interface Device {
 const DEVICES: readonly Device[] = [
 	{
 		name: 'phone',
-		image: `system-images;android-${String(API_LEVEL)};google_apis;x86_64`,
+		// AOSP's image, without Google's services: on CI's two processors, the Google APIs image's
+		// services keep the system busy for minutes after it boots (ANRs, even a system restart).
+		image: `system-images;android-${String(API_LEVEL)};default;x86_64`,
 		profile: 'pixel_7',
 		launcher: 'android.intent.category.LAUNCHER',
 		port: 5580
@@ -95,7 +98,13 @@ const DEVICES: readonly Device[] = [
  * the WebView's first start up to a minute.
  */
 const BOOT_TIMEOUT = 900_000;
-const HOME_TIMEOUT = 180_000;
+const HOME_TIMEOUT = 300_000;
+
+/**
+ * How long the system may take to deliver the broadcasts of its boot, in milliseconds: until then,
+ * every app the boot woke competes with the one under test.
+ */
+const SETTLE_TIMEOUT = 300_000;
 
 /** How many times installing is tried, and how long the device may stay offline in between. */
 const INSTALL_ATTEMPTS = 3;
@@ -110,16 +119,28 @@ const RECONNECT_TIMEOUT = 120_000;
 const DEVICE_MEMORY = 2560;
 const DATA_PARTITION = 3072;
 
+/**
+ * The emulated device's processors: CI's runner has two, and more virtual processors than real
+ * ones make the guest's spinning on its locks waste the time it has.
+ */
+const DEVICE_CORES = 2;
+
 /** Runs `command` and returns its output; throws with its output when it fails. */
 function run(
 	command: string,
 	arguments_: readonly string[],
-	options: { readonly input?: string; readonly environment?: NodeJS.ProcessEnv } = {}
+	options: {
+		readonly input?: string;
+		readonly environment?: NodeJS.ProcessEnv;
+		/** In milliseconds; the command is killed past it. */
+		readonly timeout?: number;
+	} = {}
 ): string {
 	return execFileSync(command, arguments_, {
 		encoding: 'utf8',
 		input: options.input,
 		env: options.environment ?? process.env,
+		timeout: options.timeout,
 		stdio: ['pipe', 'pipe', 'pipe'],
 		maxBuffer: 64 * 1024 * 1024
 	});
@@ -292,16 +313,21 @@ function createAvd(device: Device, avdFolder: string): string {
 }
 
 /**
- * Sets the data partition of the AVD in `avdFolder` to {@link DATA_PARTITION}: the emulator's
- * `-partition-size` doesn't change the free disk it asks for, the AVD's own setting does.
+ * Sets the data partition of the AVD in `avdFolder` to {@link DATA_PARTITION} (the emulator's
+ * `-partition-size` doesn't change the free disk it asks for, the AVD's own setting does) and its
+ * processors to {@link DEVICE_CORES}.
  */
-function sizeDataPartition(avdFolder: string, avd: string): void {
+function configureAvd(avdFolder: string, avd: string): void {
 	const config = join(avdFolder, `${avd}.avd`, 'config.ini');
+	const settings = [
+		`disk.dataPartition.size = ${String(DATA_PARTITION)}M`,
+		`hw.cpu.ncore = ${String(DEVICE_CORES)}`
+	];
+	const keys = settings.map((setting) => setting.split(' ')[0] ?? setting);
 	const lines = readFileSync(config, 'utf8')
 		.split('\n')
-		.filter((line) => !line.startsWith('disk.dataPartition.size'));
-	const size = `disk.dataPartition.size = ${String(DATA_PARTITION)}M`;
-	writeFileSync(config, [...lines.filter((line) => line !== ''), size, ''].join('\n'));
+		.filter((line) => line !== '' && !keys.some((key) => line.startsWith(`${key} `)));
+	writeFileSync(config, [...lines, ...settings, ''].join('\n'));
 }
 
 /**
@@ -310,7 +336,7 @@ function sizeDataPartition(avdFolder: string, avd: string): void {
  */
 async function boot(device: Device, avdFolder: string): Promise<ChildProcess> {
 	const avd = createAvd(device, avdFolder);
-	sizeDataPartition(avdFolder, avd);
+	configureAvd(avdFolder, avd);
 	const environment = { ...process.env, ANDROID_AVD_HOME: avdFolder };
 	// The emulator registers with the running adb server, which must be up first.
 	run(tool('platform-tools/adb'), ['start-server']);
@@ -384,8 +410,31 @@ async function install(device: Device, apk: string): Promise<void> {
 	}
 }
 
+/**
+ * Waits until `device` has delivered the broadcasts of its boot, which wake most of its apps:
+ * `sys.boot_completed` is set before they go out.
+ */
+function settle(device: Device): void {
+	const started = Date.now();
+	run(
+		tool('platform-tools/adb'),
+		['-s', `emulator-${String(device.port)}`, 'shell', 'am', 'wait-for-broadcast-idle'],
+		{ timeout: SETTLE_TIMEOUT }
+	);
+	const seconds = Math.round((Date.now() - started) / 1000);
+	process.stdout.write(`the ${device.name} settled ${String(seconds)} s after booting\n`);
+}
+
+/** The WebView `device` runs, as Android's WebView service reports it. */
+function webViewVersion(device: Device): string {
+	const report = adbIfReady(device.port, 'shell', 'dumpsys', 'webviewupdate') ?? '';
+	return /Current WebView package \(name, version\): \(([^)]*)\)/.exec(report)?.[1] ?? 'unknown';
+}
+
 /** Installs and starts the app on `device`, and checks it shows the home page. */
 async function tryApp(device: Device, apk: string): Promise<void> {
+	settle(device);
+	process.stdout.write(`the ${device.name}'s WebView: ${webViewVersion(device)}\n`);
 	adb(device.port, 'shell', 'cmd', 'connectivity', 'airplane-mode', 'enable');
 	await install(device, apk);
 	const resolved = adb(
@@ -398,9 +447,10 @@ async function tryApp(device: Device, apk: string): Promise<void> {
 		throw new Error(`no ${device.launcher} entry on the ${device.name}: ${resolved}`);
 	}
 	adb(device.port, 'logcat', '-c');
+	// Without `-W`: waiting for the launch breaks the shell's pipe when the system is slow to answer.
 	adb(
 		device.port,
-		...['shell', 'am', 'start', '-W', '-a', 'android.intent.action.MAIN'],
+		...['shell', 'am', 'start', '-a', 'android.intent.action.MAIN'],
 		...['-c', device.launcher, '-n', activity]
 	);
 	// The home page's heading, read from the WebView's accessibility tree.
@@ -416,10 +466,24 @@ async function tryApp(device: Device, apk: string): Promise<void> {
 		throw new Error(`the app crashed on the ${device.name}:\n${crashes}`);
 }
 
-/** Keeps the log of `device` (logcat's main and crash buffers) for a failure. */
-function keepDeviceLog(device: Device): void {
+/**
+ * Keeps what `device` shows and logged for a failure: a screenshot, the accessibility tree and
+ * logcat's main, system and crash buffers.
+ */
+function keepDeviceState(device: Device): void {
 	const log = adbIfReady(device.port, 'logcat', '-d', '-b', 'main,system,crash');
 	if (log !== undefined) writeFileSync(join(LOG_FOLDER, `${device.name}-logcat.log`), log);
+	writeFileSync(join(LOG_FOLDER, `${device.name}-screen.xml`), screenTree(device.port));
+	try {
+		const screenshot = execFileSync(
+			tool('platform-tools/adb'),
+			['-s', `emulator-${String(device.port)}`, 'exec-out', 'screencap', '-p'],
+			{ stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }
+		);
+		writeFileSync(join(LOG_FOLDER, `${device.name}-screen.png`), screenshot);
+	} catch {
+		// A device that can't answer keeps its log and tree only.
+	}
 }
 
 /** Boots `device`, tries the app on it, and shuts it down. */
@@ -429,7 +493,7 @@ async function tryDevice(device: Device, apk: string, work: string): Promise<voi
 		await tryApp(device, apk);
 		process.stdout.write(`the app shows its home page on the ${device.name}\n`);
 	} catch (error) {
-		keepDeviceLog(device);
+		keepDeviceState(device);
 		throw error;
 	} finally {
 		await shutDown(device, emulator);
