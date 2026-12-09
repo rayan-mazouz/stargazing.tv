@@ -39,6 +39,7 @@ android {
                 new File(repository, 'packages/telescope/src/playback-headers.json'),
                 new File(repository, 'packages/stream-proxy/rules.json'),
                 new File(repository, 'packages/stream-proxy/conformance.json'),
+                new File(repository, 'packages/bridge/backup-names.json'),
             )
         }
     }

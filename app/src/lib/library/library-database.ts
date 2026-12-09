@@ -31,8 +31,11 @@ export type StorageError =
 	/** A read or write failed for another reason. */
 	| { readonly kind: 'failed' };
 
-/** The keys of the `settings` store's records. */
-export type SettingsRecordKey = 'settings' | 'device';
+/**
+ * The keys of the `settings` store's records: the library's settings, the device settings, and
+ * the device's backup settings.
+ */
+export type SettingsRecordKey = 'settings' | 'device' | 'backups';
 
 /** The stores holding one record per entry: watch progress, and the watchlist. */
 export type EntryStore = 'progress' | 'watchlist';
@@ -164,6 +167,31 @@ export class LibraryDatabase {
 				...change.delete.map((key) => transaction.store.delete(key))
 			];
 			await Promise.all([...writes, transaction.done]);
+			return success(undefined);
+		} catch (error) {
+			return failure(storageError(error));
+		}
+	}
+
+	/**
+	 * Replaces every entry of the watch progress and the watchlist with `progress` and
+	 * `watchlist`, in one transaction: all of it, or nothing.
+	 */
+	async replaceEntries(
+		progress: readonly StoredEntry[],
+		watchlist: readonly StoredEntry[]
+	): Promise<Result<undefined, StorageError>> {
+		try {
+			const transaction = this.#database.transaction(['progress', 'watchlist'], 'readwrite');
+			const progressStore = transaction.objectStore('progress');
+			const watchlistStore = transaction.objectStore('watchlist');
+			await Promise.all([
+				progressStore.clear(),
+				watchlistStore.clear(),
+				...progress.map((entry) => progressStore.put(entry.record, entry.key)),
+				...watchlist.map((entry) => watchlistStore.put(entry.record, entry.key)),
+				transaction.done
+			]);
 			return success(undefined);
 		} catch (error) {
 			return failure(storageError(error));

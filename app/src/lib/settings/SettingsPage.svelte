@@ -3,9 +3,9 @@
 The settings that exist so far (AGENTS.md, What the interface shows): playback (autoplay next
 episode, skipping intros and outros, the seek step), subtitles (the preferred language and the
 style), content (specials, adult and softcore titles), and appearance (the theme, the visual
-effects, the screen border and its setup), and the library (clearing it, after a confirmation).
-Each change applies at once and is saved on the device. The display name, backups and updates
-arrive with the milestones that build them.
+effects, the screen border and its setup), backups (`BackupSettings`), and the library (clearing
+it, after a confirmation). Each change applies at once and is saved on the device. The display
+name and updates arrive with the milestones that build them.
 -->
 <script lang="ts">
 	import {
@@ -19,6 +19,7 @@ arrive with the milestones that build them.
 		ThemeSwitch
 	} from 'horizon-design';
 	import { getVisualEffects } from '#lib/effects/visual-effects.svelte.ts';
+	import BackupSettings from '#lib/library/backup/BackupSettings.svelte';
 	import { formatLanguage, formatPercent } from '#lib/i18n/format.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getLibrary } from '#lib/library/library-state.svelte.ts';
@@ -236,6 +237,8 @@ arrive with the milestones that build them.
 			</div>
 		</div>
 	</section>
+
+	<BackupSettings />
 
 	<section class="flex flex-col gap-4" aria-labelledby="library-heading">
 		<h2 id="library-heading" class="text-xl font-semibold">{m.settings_library()}</h2>

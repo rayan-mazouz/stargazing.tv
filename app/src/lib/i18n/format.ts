@@ -17,7 +17,12 @@ const ratingFormat = new Intl.NumberFormat(LOCALES, {
 	minimumFractionDigits: 1,
 	maximumFractionDigits: 1
 });
+const dateTimeFormat = new Intl.DateTimeFormat(LOCALES, {
+	dateStyle: 'medium',
+	timeStyle: 'short'
+});
 const countFormat = new Intl.NumberFormat(LOCALES, { notation: 'compact' });
+const integerFormat = new Intl.NumberFormat(LOCALES, { maximumFractionDigits: 0 });
 const percentFormat = new Intl.NumberFormat(LOCALES, { style: 'percent' });
 const hoursFormat = new Intl.NumberFormat(LOCALES, {
 	style: 'unit',
@@ -91,6 +96,16 @@ export function formatPlaybackTime(totalSeconds: number): string {
 	const secondsPart = String(whole % 60).padStart(2, '0');
 	if (hours === 0) return `${String(minutes)}:${secondsPart}`;
 	return `${String(hours)}:${String(minutes).padStart(2, '0')}:${secondsPart}`;
+}
+
+/** `count` in full, such as "2,950". */
+export function formatInteger(count: number): string {
+	return integerFormat.format(count);
+}
+
+/** The local date and time of `time` (milliseconds since the Unix epoch), such as "Dec 7, 2026, 9:41 PM". */
+export function formatDateTime(time: number): string {
+	return dateTimeFormat.format(new Date(time));
 }
 
 /** The local clock time of `time` (milliseconds since the Unix epoch), such as "9:41 PM". */

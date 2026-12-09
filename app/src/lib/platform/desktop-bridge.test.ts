@@ -1,6 +1,6 @@
 /**
- * Tests of the desktop bridge's detection, of deep links reaching the app, and of the download
- * writer's answers, with the bridge faked as the preload exposes it.
+ * Tests of the desktop bridge's detection, of deep links reaching the app, of the download
+ * writer's answers and of the closing listener, with the bridge faked as the preload exposes it.
  * @module
  */
 
@@ -49,7 +49,9 @@ function fakeDesktop(
 					return answer();
 				}
 			])
-		)
+		),
+		backups: () => Promise.resolve({ ok: true, value: { kind: 'none' } }),
+		listenToAppClosing: () => () => undefined
 	};
 	return {
 		host: { stargazingDesktop: bridge },
@@ -212,5 +214,32 @@ describe('downloadFiles', () => {
 			ok: false,
 			error: { kind: 'failed' }
 		});
+	});
+});
+
+describe('listenToAppClosing', () => {
+	it('hands the listener to the shell, and stops when asked', () => {
+		const listeners = new Set<() => Promise<void>>();
+		const host = {
+			stargazingDesktop: {
+				version: 0,
+				listenToDeepLinks: () => () => undefined,
+				clearTrailerData: () => Promise.resolve(),
+				backups: () => Promise.resolve(undefined),
+				chooseDownloadTarget: () => Promise.resolve(undefined),
+				openDownloadFile: () => Promise.resolve(undefined),
+				writeDownloadFile: () => Promise.resolve(undefined),
+				finishDownloadFile: () => Promise.resolve(undefined),
+				discardDownloadFile: () => Promise.resolve(undefined),
+				listenToAppClosing(listener: () => Promise<void>) {
+					listeners.add(listener);
+					return () => listeners.delete(listener);
+				}
+			}
+		};
+		const stop = desktopShell(host)?.listenToAppClosing(() => Promise.resolve());
+		expect(listeners.size).toBe(1);
+		stop?.();
+		expect(listeners.size).toBe(0);
 	});
 });

@@ -18,12 +18,15 @@ export interface WatchlistEntry {
 	readonly addedAt: Timestamp;
 }
 
+/** Validates a watchlist entry: in its stored record, and in a backup. */
+export const watchlistEntrySchema = v.object({
+	title: v.object({ kind: v.picklist(['movie', 'tv']), id: tmdbIdSchema }),
+	addedAt: timestampSchema
+});
+
 /** The stored format of a watchlist entry. */
 export const WATCHLIST_FORMAT: RecordFormat<WatchlistEntry> = {
 	name: 'stargazing.watchlist-entry',
 	version: 0,
-	schema: v.object({
-		title: v.object({ kind: v.picklist(['movie', 'tv']), id: tmdbIdSchema }),
-		addedAt: timestampSchema
-	})
+	schema: watchlistEntrySchema
 };

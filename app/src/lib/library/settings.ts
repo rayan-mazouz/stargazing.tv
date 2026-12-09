@@ -64,18 +64,21 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
 	muted: false
 };
 
+/** Validates the settings: in their stored record, and in a backup. */
+export const settingsSchema = v.object({
+	showAdult: v.boolean(),
+	showSoftcore: v.boolean(),
+	showSpecials: v.boolean(),
+	visualEffects: v.picklist(['automatic', 'full', 'reduced']),
+	...PLAYER_SETTINGS_ENTRIES,
+	...SUBTITLE_SETTINGS_ENTRIES
+});
+
 /** The stored format of the settings. */
 export const SETTINGS_FORMAT: RecordFormat<Settings> = {
 	name: 'stargazing.settings',
 	version: 0,
-	schema: v.object({
-		showAdult: v.boolean(),
-		showSoftcore: v.boolean(),
-		showSpecials: v.boolean(),
-		visualEffects: v.picklist(['automatic', 'full', 'reduced']),
-		...PLAYER_SETTINGS_ENTRIES,
-		...SUBTITLE_SETTINGS_ENTRIES
-	})
+	schema: settingsSchema
 };
 
 /** The stored format of the device settings. */

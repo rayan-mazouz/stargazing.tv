@@ -56,6 +56,16 @@ class FakeStore implements LibraryStore {
 		return Promise.resolve(success(undefined));
 	}
 
+	replaceEntries(
+		progress: readonly StoredEntry[],
+		watchlist: readonly StoredEntry[]
+	): Promise<Result<undefined, StorageError>> {
+		if (this.failWrites !== undefined) return Promise.resolve(failure(this.failWrites));
+		this.stores.progress = new Map(progress.map((entry) => [entry.key, entry.record]));
+		this.stores.watchlist = new Map(watchlist.map((entry) => [entry.key, entry.record]));
+		return Promise.resolve(success(undefined));
+	}
+
 	clearEntries(): Promise<Result<undefined, StorageError>> {
 		this.cleared += 1;
 		if (this.failClear) return Promise.resolve(failure({ kind: 'failed' }));
@@ -285,6 +295,30 @@ describe('LibraryState', () => {
 		expect(library.storage).toEqual({ kind: 'saving' });
 		expect([...store.stores.progress.keys()]).toEqual([]);
 		expect([...store.stores.watchlist.keys()]).toEqual(['tv:2']);
+	});
+
+	it('replaces the stored library, and stores it again with the next write when that failed', async () => {
+		const store = new FakeStore([progress(movie(1), { position: 600 })]);
+		const library = await openWith(store);
+		store.failWrites = { kind: 'failed' };
+		library.replace({ progress: [progress(movie(2), { position: 60 })], watchlist: [] });
+		await settle();
+		expect(library.storage).toEqual({ kind: 'failing', error: { kind: 'failed' } });
+		expect(library.savedPosition(movie(1))).toBeUndefined();
+		expect(library.savedPosition(movie(2))).toBe(60);
+		expect([...store.stores.progress.keys()]).toEqual(['movie:1']);
+
+		store.failWrites = undefined;
+		library.setInWatchlist(title('tv', 3), true);
+		await settle();
+		expect(library.storage).toEqual({ kind: 'saving' });
+		expect([...store.stores.progress.keys()]).toEqual(['movie:2']);
+		expect([...store.stores.watchlist.keys()]).toEqual(['tv:3']);
+
+		library.replace({ progress: [], watchlist: [] });
+		await settle();
+		expect([...store.stores.progress.keys()]).toEqual([]);
+		expect([...store.stores.watchlist.keys()]).toEqual([]);
 	});
 
 	it('writes nothing after a failed read, until reading again succeeds', async () => {

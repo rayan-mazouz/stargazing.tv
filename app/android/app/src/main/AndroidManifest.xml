@@ -3,22 +3,45 @@
 The app's manifest: one package for phones, tablets and Android TV (launcher and TV launcher
 entries, the TV banner, touchscreen and leanback both optional), picture-in-picture, any
 orientation, App Links for invite links, no cleartext traffic, no Android backup of the app's
-data. The permissions are network access and, on Android 9 and earlier only, the storage
-permission for downloads; the others arrive with their features (see
-docs/architecture/android.md).
+data. Permissions: network access; the storage permission on Android 9 and earlier, for
+downloads and for the backup folder `Documents/stargazing.tv/` on devices without a folder
+picker; "All files access" on those devices (each asked only when its feature is used); the
+others arrive with their features (see docs/architecture/android.md). The queries let the app
+see whether the system has a folder picker and an "All files access" screen.
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Downloads on Android 9 and earlier, which write their files into Download/stargazing.tv/
-         directly (Android 10 and later write through MediaStore, without it); asked for only when
-         a download starts. The Documents backup folder (M8) will use it too. -->
+    <!-- On Android 9 and earlier: downloads, which write their files into
+         Download/stargazing.tv/ directly, and the Documents/stargazing.tv/ backup folder on
+         devices without a folder picker (Android 10 and later write both through MediaStore,
+         without it); asked for only when one of them is used. -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
+    <!-- Used only on devices without a folder picker, only for Documents/stargazing.tv/, so a
+         reinstalled app finds its earlier backups (AGENTS.md, Backups). The app isn't on Google
+         Play, whose policy the lint check is about. -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.OPEN_DOCUMENT_TREE" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION" />
+            <data android:scheme="package" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="false"

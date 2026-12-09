@@ -5,9 +5,10 @@
  */
 
 /**
- * The plugin's methods. Their answers come from native code: the app validates them
- * (`android-download-files.ts`), and a rejection carries one of `DOWNLOAD_FILE_ERRORS` as its
- * `code`.
+ * The plugin's methods. Their answers come from native code, and the app validates them. A
+ * download method's rejection carries one of `DOWNLOAD_FILE_ERRORS` as its `code`
+ * (`android-download-files.ts`); the backup folder's methods always resolve, with
+ * `{ ok: true, value }` or `{ ok: false, error: { kind } }` (`android-backup-folder.ts`).
  */
 export interface AndroidShellPlugin {
 	/** Clears the WebView's cookies and the storage of YouTube's and Google's sites. */
@@ -35,6 +36,13 @@ export interface AndroidShellPlugin {
 	}) => Promise<unknown>;
 	/** Deletes the partial download `file`. */
 	readonly discardDownload: (options: { readonly file: string }) => Promise<unknown>;
+	readonly describeBackupFolder: () => Promise<unknown>;
+	readonly pickBackupFolder: () => Promise<unknown>;
+	readonly requestBackupFolderAccess: () => Promise<unknown>;
+	readonly listBackups: () => Promise<unknown>;
+	readonly writeBackup: (options: { name: string; text: string }) => Promise<unknown>;
+	readonly readBackup: (options: { name: string }) => Promise<unknown>;
+	readonly deleteBackup: (options: { name: string }) => Promise<unknown>;
 }
 
 /**

@@ -2,7 +2,7 @@
 
 The library is what the app keeps on the device: the watch progress, the watchlist and the
 settings. It lives in IndexedDB, owned by `app/src/lib/library/`, and never leaves the device
-except into the backups the user makes (M8). The settings are described with
+except into the backups the user makes (see [Backups](backups.md)). The settings are described with
 [the app shell](shell.md#settings); this page covers the rest.
 
 ```
@@ -85,9 +85,13 @@ filters, or no longer shown, drops out. A list (`library-lists.svelte.ts`) is ma
 the titles it holds change, not each time progress is saved, so a row on screen keeps its cards
 while a video plays in picture-in-picture.
 
-## Merging
+## Merging and restoring
 
-`library-contents.ts` holds the merge rule a restore with "merge" applies (M8): for each progress
-entry, the one changed later wins, the larger position on a tie; the watchlist is the union of both,
-each title keeping its earlier date; the settings come from the backup. The device settings are
-never part of the library, so they are never merged nor restored. The bounds apply to the result.
+`library-contents.ts` holds the merge rule a restore with "merge" applies: for each progress
+entry, the one changed later wins, the larger position on a tie; the watchlist is the union of
+both, each title keeping its earlier date; the settings come from the backup. The device settings
+are never part of the library, so they are never merged nor restored. The bounds apply to the
+result. A restore replaces both entry stores in one transaction (`LibraryState.replace`, through
+`replaceEntries`), replacing entries that couldn't be read, and saves the settings through
+`SettingsState.update`. Both state classes tell their listeners about every change, which the
+backups' scheduler follows.

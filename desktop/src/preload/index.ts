@@ -6,11 +6,18 @@
  * It tells the main process the page is ready for deep links as soon as it loads, validates each
  * link that arrives, and keeps the newest one until the app listens (the app subscribes after it
  * starts, which may be after the link that launched it arrived). It asks the main process to
- * clear the trailer player's data, and waits for it. It relays the download messages, answering
- * each with the main process's answer once validated (a failure otherwise).
+ * clear the trailer player's data and for operations on the backup folder, and waits for them.
+ * It relays the download messages, answering each with the main process's answer once validated
+ * (a failure otherwise). When the app is closing, it lets the app's listener finish, then tells
+ * the main process the page is ready to close.
  * @module
  */
 
+import {
+	appClosingMessageSchema,
+	type BackupMessage,
+	type ReadyToCloseMessage
+} from '@stargazing/bridge/backups';
 import {
 	BRIDGE_GLOBAL_NAME,
 	BRIDGE_VERSION,
@@ -37,6 +44,16 @@ import * as v from 'valibot';
 
 const listeners = new Set<(link: DeepLink) => void>();
 let pendingLink: DeepLink | undefined;
+const closingListeners = new Set<() => Promise<void>>();
+
+ipcRenderer.on(CHANNELS.appClosing, (_event, message: unknown) => {
+	if (!v.safeParse(appClosingMessageSchema, message).success) return;
+	const ready: ReadyToCloseMessage = { type: 'readyToClose', version: BRIDGE_VERSION };
+	// Every listener settles, whether it succeeded or not, before the window closes.
+	void Promise.allSettled([...closingListeners].map((listener) => listener())).then(() => {
+		ipcRenderer.send(CHANNELS.readyToClose, ready);
+	});
+});
 
 ipcRenderer.on(CHANNELS.deepLink, (_event, message: unknown) => {
 	const result = v.safeParse(deepLinkMessageSchema, message);
@@ -120,6 +137,22 @@ const bridge: DesktopBridge = {
 			target
 		};
 		return askMain(CHANNELS.discardDownloadFile, message);
+	},
+	async backups(operation) {
+		const message: BackupMessage = { ...operation, version: BRIDGE_VERSION };
+		try {
+			// The main process's answer, validated by the app.
+			const reply: unknown = await ipcRenderer.invoke(CHANNELS.backups, message);
+			return reply;
+		} catch {
+			return { ok: false, error: { kind: 'failed' } };
+		}
+	},
+	listenToAppClosing(listener) {
+		closingListeners.add(listener);
+		return () => {
+			closingListeners.delete(listener);
+		};
 	}
 };
 

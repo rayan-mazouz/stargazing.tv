@@ -52,19 +52,22 @@ const positionSchema = v.pipe(v.number(), v.finite(), v.minValue(0), v.brand('Se
 /** Validates a duration: a finite, positive time in seconds. */
 const durationSchema = v.pipe(v.number(), v.finite(), v.gtValue(0), v.brand('Seconds'));
 
+/** Validates a progress entry: in its stored record, and in a backup. */
+export const progressEntrySchema = v.object({
+	media: streamMediaSchema,
+	position: positionSchema,
+	duration: v.optional(durationSchema),
+	watched: v.boolean(),
+	changedAt: timestampSchema,
+	playedAt: v.optional(timestampSchema),
+	removedFromContinueWatching: v.boolean()
+});
+
 /** The stored format of a progress entry. */
 export const PROGRESS_FORMAT: RecordFormat<ProgressEntry> = {
 	name: 'stargazing.progress',
 	version: 0,
-	schema: v.object({
-		media: streamMediaSchema,
-		position: positionSchema,
-		duration: v.optional(durationSchema),
-		watched: v.boolean(),
-		changedAt: timestampSchema,
-		playedAt: v.optional(timestampSchema),
-		removedFromContinueWatching: v.boolean()
-	})
+	schema: progressEntrySchema
 };
 
 /** The key of `media`'s entry: the same movie or episode always has the same key. */

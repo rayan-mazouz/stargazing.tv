@@ -19,8 +19,8 @@ in the same commit as the code it describes.
 | [Streams and the player](player.md)                | Stream lookup and choice, the playback engine, the player and its page |
 | [The library](library.md)                          | Watch progress, the watchlist, continue watching, storage, the merge   |
 | [Downloads](downloads.md)                          | The engine in its worker, muxing, resuming, the shells' writers        |
+| [Backups](backups.md)                              | Backup files, the folder on each shell, rotation, schedule, restore    |
 
 The overall picture (the app in its desktop and Android shells, TMDB, telescope and the stream
 proxy, the player, the website and the backend Worker) is in `AGENTS.md`, Architecture.
-Pages for backups, distribution, the backend and watch together come with the
-milestones that build them.
+Pages for distribution, the backend and watch together come with the milestones that build them.

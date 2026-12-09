@@ -20,7 +20,8 @@ functions run in the browser only.
   its focus ring on `:focus-visible` only. Each target is at least 48 px tall.
 - The frame keeps within the screen border, and the TV layout scales it on a screen with no
   pointing device ([Input, focus and the TV layout](input.md)).
-- The storage notice (`StorageNotice.svelte`), in a live region, while settings aren't saved.
+- The storage notice (`StorageNotice.svelte`), in a live region, while settings aren't saved, and
+  the failing-backups banner (`BackupFailingBanner.svelte`, see [Backups](backups.md)).
 - A footer linking to the About page, and `<meta name="theme-color">`, kept in step with the
   theme in effect.
 
@@ -35,7 +36,8 @@ message is never shown: `load` functions throw through `pageValue`
 
 The root layout's `load` (`app/src/routes/+layout.ts`) creates the app's services once
 (`app-services.ts`): the settings, read from IndexedDB first so the content filters apply from
-the first request; the catalog client; and a `NavigationSignal`. It depends on nothing, so it never
+the first request; the library; the backups (their scheduler, which also looks for an earlier
+install's backup to offer); the catalog client; and a `NavigationSignal`. It depends on nothing, so it never
 runs again: the app never calls `invalidateAll`. Pages' `load` functions read the services with
 `await parent()` and pass the catalog `{ fetch, signal }` (`load-context.ts`).
 

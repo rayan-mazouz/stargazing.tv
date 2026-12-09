@@ -1,12 +1,19 @@
 /**
  * The IPC messages the page sends the main process, received and checked here: each must come
  * from the main frame of our window, showing our page, and match its schema. Anything else is
- * dropped and logged. The page says it is ready for deep links, and asks, waiting for the
- * answer, to clear the trailer player's data and to write its downloads (a refused download
- * message is answered as failed).
+ * dropped and logged. The page says it is ready for deep links, and that it is ready to close;
+ * and, waiting for the answer, asks to clear the trailer player's data, to write its downloads
+ * and for operations on the backup folder (a refused download or backup message is answered as
+ * failed).
  * @module
  */
 
+import {
+	backupMessageSchema,
+	readyToCloseMessageSchema,
+	type BackupMessage,
+	type BackupReply
+} from '@stargazing/bridge/backups';
 import { deepLinksReadyMessageSchema } from '@stargazing/bridge/deep-link';
 import {
 	chooseDownloadTargetMessageSchema,
@@ -74,14 +81,21 @@ export interface PageMessageHandlers {
 	readonly writeDownloadFile: (message: WriteDownloadFileMessage) => Promise<DownloadAnswer>;
 	readonly finishDownloadFile: (message: FinishDownloadFileMessage) => Promise<DownloadAnswer>;
 	readonly discardDownloadFile: (message: DiscardDownloadFileMessage) => Promise<DownloadAnswer>;
+	/** An operation on the backup folder; the page waits for its answer. Never rejects. */
+	readonly backups: (message: BackupMessage) => Promise<BackupReply<unknown>>;
+	/** The page is done with what it had to do before the window closes. */
+	readonly readyToClose: () => void;
 }
 
 /** The answer to a download message that was refused. */
-const REFUSED: DownloadAnswer = {
+const REFUSED_DOWNLOAD: DownloadAnswer = {
 	type: 'downloadFailed',
 	version: BRIDGE_VERSION,
 	error: 'failed'
 };
+
+/** The answer to a refused backup message: the page never waits forever. */
+const REFUSED_BACKUP: BackupReply<never> = { ok: false, error: { kind: 'failed' } };
 
 /** Where a message must come from: the main frame of the web contents `contentsId`, showing `pageOrigin`. */
 interface ExpectedSender {
@@ -134,6 +148,30 @@ export function receivePageMessages(
 		if (ready !== undefined) handlers.deepLinksReady();
 	};
 	ipc.on(CHANNELS.deepLinksReady, onDeepLinksReady);
+	const onReadyToClose = (event: IpcMainEvent, message: unknown): void => {
+		const ready = accepted(
+			CHANNELS.readyToClose,
+			readyToCloseMessageSchema,
+			expected,
+			event,
+			message
+		);
+		if (ready !== undefined) handlers.readyToClose();
+	};
+	ipc.on(CHANNELS.readyToClose, onReadyToClose);
+	ipc.handle(CHANNELS.backups, async (event, message: unknown) => {
+		if (!isTrustedSender(senderOf(event), expected.contentsId, expected.pageOrigin)) {
+			logWarning(`dropped a message on ${CHANNELS.backups} from an unknown sender`);
+			return REFUSED_BACKUP;
+		}
+		// Not logged with its issue, which could quote the library a backup holds.
+		const parsed = v.safeParse(backupMessageSchema, message);
+		if (!parsed.success) {
+			logWarning(`dropped an invalid message on ${CHANNELS.backups}`);
+			return REFUSED_BACKUP;
+		}
+		return handlers.backups(parsed.output);
+	});
 	// A refused message is answered too (with nothing), so the page never waits forever.
 	ipc.handle(CHANNELS.clearTrailerData, async (event, message: unknown) => {
 		const clear = accepted(
@@ -153,7 +191,7 @@ export function receivePageMessages(
 	): void {
 		ipc.handle(channel, (event, message: unknown) => {
 			const valid = accepted(channel, schema, expected, event, message);
-			return valid === undefined ? Promise.resolve(REFUSED) : handler(valid);
+			return valid === undefined ? Promise.resolve(REFUSED_DOWNLOAD) : handler(valid);
 		});
 	}
 	handleDownloads(
@@ -183,8 +221,10 @@ export function receivePageMessages(
 	);
 	return () => {
 		ipc.off(CHANNELS.deepLinksReady, onDeepLinksReady);
+		ipc.off(CHANNELS.readyToClose, onReadyToClose);
 		for (const channel of [
 			CHANNELS.clearTrailerData,
+			CHANNELS.backups,
 			CHANNELS.chooseDownloadTarget,
 			CHANNELS.openDownloadFile,
 			CHANNELS.writeDownloadFile,
