@@ -60,8 +60,8 @@ export async function createAppServices(): Promise<AppServices> {
 		clock: systemClock,
 		timeZone,
 		loadRunBackup: async () => (await import('#lib/library/backup/backup-run.ts')).runBackup,
-		findEarlierBackup: async () =>
-			(await import('#lib/library/backup/restore-offer.ts')).findEarlierBackup()
+		findEarlierBackup: async (thisDevice) =>
+			(await import('#lib/library/backup/restore-offer.ts')).findEarlierBackup(thisDevice)
 	});
 	// On a first launch, a backup an earlier install left may be waiting.
 	void backups.lookForEarlierBackups();

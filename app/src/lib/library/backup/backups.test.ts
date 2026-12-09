@@ -70,7 +70,8 @@ async function setUp(database = new MemoryDatabase()) {
 		clock: systemClock,
 		timeZone: 'UTC',
 		loadRunBackup: () => Promise.resolve(runner.run),
-		findEarlierBackup: () => Promise.resolve(EARLIER_BACKUP)
+		findEarlierBackup: (thisDevice) =>
+			Promise.resolve(thisDevice === THIS_DEVICE ? EARLIER_BACKUP : undefined)
 	});
 	const detach = backups.attach();
 	return { database, library, settings, backupSettings, runner, backups, detach };

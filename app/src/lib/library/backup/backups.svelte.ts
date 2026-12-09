@@ -32,6 +32,7 @@ import type { ListedBackup } from './backup-restore.ts';
 import type { BackupProblem } from './backup-settings.ts';
 import type { BackupSettingsState } from './backup-settings-state.svelte.ts';
 import type { BackupError, BackupMade, BackupRequest } from './backup-writer.ts';
+import type { DeviceId } from './device-id.ts';
 
 /** Writes one backup: `backup-run.ts`'s `runBackup`, loaded on demand. */
 export type RunBackup = (request: BackupRequest) => Promise<Result<BackupMade, BackupError>>;
@@ -46,8 +47,8 @@ export interface BackupsContext {
 	readonly timeZone: string;
 	/** Loads the code that writes a backup, the first time one runs. */
 	readonly loadRunBackup: () => Promise<RunBackup>;
-	/** The newest backup an earlier install left, if the folder holds one this app can see. */
-	readonly findEarlierBackup: () => Promise<ListedBackup | undefined>;
+	/** The newest backup an earlier install left (not `thisDevice`), if this app can see one. */
+	readonly findEarlierBackup: (thisDevice: DeviceId) => Promise<ListedBackup | undefined>;
 }
 
 /** How a backup the user asked for went. */
@@ -120,7 +121,7 @@ export class Backups {
 		if (!library.isEmpty || backupSettings.current.restoreOfferAnswered || !backupSettings.usable) {
 			return;
 		}
-		const found = await this.#context.findEarlierBackup();
+		const found = await this.#context.findEarlierBackup(backupSettings.current.deviceId);
 		// The library may have changed while the folder was read.
 		if (found !== undefined && this.#context.library.isEmpty) this.offer = found;
 	}
