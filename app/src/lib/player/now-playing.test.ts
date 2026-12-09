@@ -189,7 +189,8 @@ describe('NowPlaying', () => {
 			room?: NowPlayingRoom
 		) {
 			const fake = fakeServices([playable('Light', 1080)]);
-			const choices = new WatchChoices(() => false);
+			let sveltekitNavigating = false;
+			const choices = new WatchChoices(() => sveltekitNavigating);
 			const player = new PlayerState(() => Promise.resolve(fake.services));
 			const video = new FakeVideo();
 			player.attach(video);
@@ -230,7 +231,11 @@ describe('NowPlaying', () => {
 				opened,
 				engines: fake.engines,
 				fake,
-				leave
+				leave,
+				/** Whether SvelteKit has a navigation under way, from now on. */
+				setSveltekitNavigating: (value: boolean) => {
+					sveltekitNavigating = value;
+				}
 			};
 		}
 
@@ -634,6 +639,24 @@ describe('NowPlaying', () => {
 			await settle();
 			expect(player.media).toEqual(second);
 			expect(opened).toEqual([watchItem(episode(1)).media, second]);
+		});
+
+		it('follows a switch once history to a fragment aborted the user’s navigation', async () => {
+			const { nowPlaying, choices, loads, setSveltekitNavigating } = await playingEpisodeOne();
+			nowPlaying.switchTo(second);
+			choices.navigationStarts('link', seriesPage, underWay);
+			setSveltekitNavigating(true);
+			await loads[0]?.finish(success(watchItem(episode(2))));
+			expect(goto).not.toHaveBeenCalled();
+			// Back to the skip link's entry: SvelteKit drops the link's navigation, and goes idle
+			// without `afterNavigate`, nor settling its outcome.
+			choices.historyTraversed(new URL('https://localhost/watch/series/1396/1/1#content'));
+			setSveltekitNavigating(false);
+			choices.navigationIdle();
+			expect(goto).toHaveBeenCalledExactlyOnceWith('/watch/series/1396/1/2', {
+				replace: true,
+				reset: false
+			});
 		});
 
 		it('leaves the player’s page as the room goes away only once the user’s navigation is cancelled', async () => {

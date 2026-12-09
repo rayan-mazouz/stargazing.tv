@@ -40,6 +40,11 @@ export class WatchChoices {
 	#lastChosen = true;
 	/** Whether the user's navigation is under way (see {@link WatchChoices.navigating}). */
 	#userNavigating = false;
+	/**
+	 * Whether the user's navigation under way is known only from history traversed, with no outcome
+	 * to wait for (see {@link WatchChoices.navigationIdle}).
+	 */
+	#traversing = false;
 	/** Counts the navigations that started: an outcome counts only for the latest. */
 	#starts = 0;
 	/** Whether SvelteKit has a navigation under way, from its start to its end. */
@@ -89,6 +94,7 @@ export class WatchChoices {
 		this.#unchosen = href;
 		// It takes the place of the user's navigation under way, if any.
 		this.#userNavigating = false;
+		this.#traversing = false;
 		this.#starts += 1;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by the callers
 		return goto(href, options);
@@ -129,7 +135,22 @@ export class WatchChoices {
 		this.#unchosen = url.pathname;
 		if (!this.#underWay()) return;
 		this.#userNavigating = true;
+		this.#traversing = true;
 		this.#starts += 1;
+	}
+
+	/**
+	 * SvelteKit has no navigation under way any more (the root layout watches its `navigating`
+	 * state). Nothing after a navigation that ended: `afterNavigate` came first. But history
+	 * traversed to a fragment of the page shown (the skip link's entries) while a navigation was
+	 * under way aborts it without `afterNavigate`, and leaves no outcome to wait for: the user's
+	 * navigation is then over, the page shown staying, as if cancelled.
+	 */
+	navigationIdle(): void {
+		if (!this.#traversing || this.#underWay()) return;
+		this.#traversing = false;
+		this.#userNavigating = false;
+		this.#cancelled?.();
 	}
 
 	/**
@@ -161,6 +182,7 @@ export class WatchChoices {
 		this.#following = undefined;
 		this.#unchosen = undefined;
 		this.#userNavigating = false;
+		this.#traversing = false;
 	}
 
 	/**
@@ -193,6 +215,7 @@ export class WatchChoices {
 	 */
 	#userStarts(outcome: Promise<void>): void {
 		this.#userNavigating = true;
+		this.#traversing = false;
 		this.#starts += 1;
 		const start = this.#starts;
 		const settled = (): void => {

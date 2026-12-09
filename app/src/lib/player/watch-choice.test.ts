@@ -4,7 +4,8 @@
  * never is, even when SvelteKit starts it without telling (another navigation under way); loading
  * a page again repeats its navigation's choice, a link SvelteKit started without telling included,
  * and the app's own navigations never are, even ones SvelteKit starts without telling; and
- * whether the user's navigation is under way, from its start until it ends or is cancelled.
+ * whether the user's navigation is under way, from its start until it ends or is cancelled, or
+ * history to a fragment drops it (SvelteKit going idle without ending it).
  * @module
  */
 
@@ -206,6 +207,38 @@ describe('WatchChoices', () => {
 		expect(choices.navigating).toBe(true);
 		choices.navigationEnded('popstate', page);
 		expect(choices.navigating).toBe(false);
+	});
+
+	it('ends the user’s navigation history to a fragment aborted, once SvelteKit is idle', () => {
+		let sveltekitNavigating = false;
+		const choices = new WatchChoices(() => sveltekitNavigating);
+		const cancelled = vi.fn();
+		choices.onCancelled(cancelled);
+		void choices.choose('/watch/movie/551');
+		choices.navigationStarts('goto', otherPage, underWay);
+		sveltekitNavigating = true;
+		// The skip link's entry: SvelteKit drops the choice's navigation without `afterNavigate`.
+		choices.historyTraversed(new URL('https://localhost/watch/movie/550#content'));
+		choices.navigationIdle();
+		expect([cancelled.mock.calls.length, choices.navigating]).toEqual([0, true]);
+		sveltekitNavigating = false;
+		choices.navigationIdle();
+		expect([cancelled.mock.calls.length, choices.navigating]).toEqual([1, false]);
+		choices.navigationIdle();
+		expect(cancelled).toHaveBeenCalledOnce();
+	});
+
+	it('takes SvelteKit idle as nothing after a navigation that ended, or one about to start', () => {
+		const choices = new WatchChoices(() => false);
+		const cancelled = vi.fn();
+		choices.onCancelled(cancelled);
+		choices.navigationStarts('link', page, underWay);
+		choices.navigationEnded('link', page);
+		choices.navigationIdle();
+		// A choice whose navigation SvelteKit hasn't started yet.
+		void choices.choose('/watch/movie/551');
+		choices.navigationIdle();
+		expect([cancelled.mock.calls.length, choices.navigating]).toEqual([0, true]);
 	});
 
 	it('tells of the user’s navigation cancelled, unless another is under way or it ended', async () => {

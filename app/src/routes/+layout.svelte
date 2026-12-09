@@ -13,7 +13,8 @@ automatic backups (one that is due runs as the page is hidden, or as the desktop
 offers to restore an earlier install's backup when there is one, and wraps every page in the app's
 frame, with the player above the page, the watch-together bar and the room's notices; in a room,
 Back from the player asks first. Around each navigation it records whether it is the user's
-choice of a player's page (`watch-choice.ts`; history is told as the browser traverses it),
+choice of a player's page (`watch-choice.ts`; history is told as the browser traverses it, and
+SvelteKit's navigation going idle without ending, as a fragment's history entry makes it),
 closes the preview, keeps focus where SvelteKit puts it, gives focus back near where it was on
 going back to a page, and opens the player's page's movie or episode, or closes the player on
 leaving it (unless it plays in picture-in-picture). Back closes the preview, or the
@@ -22,11 +23,11 @@ once.
 -->
 <script lang="ts">
 	import { theme } from 'horizon-design';
-	import { tick, type Snippet } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import * as v from 'valibot';
 	import { PUBLIC_BACKEND_ORIGIN, PUBLIC_WEBSITE_ORIGIN } from '$app/env/public';
 	import { afterNavigate, beforeNavigate, snapshot } from '$app/navigation';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { setVisualEffects, VisualEffects } from '#lib/effects/visual-effects.svelte.ts';
 	import { InputController, setInput } from '#lib/input/input-controller.ts';
 	import { systemClock } from '#lib/clock.ts';
@@ -152,6 +153,15 @@ once.
 		input.navigationEnded();
 		services.watchChoices.navigationEnded(navigation.type, navigation.to?.url);
 		nowPlaying.navigated(page.data.watch);
+	});
+
+	// SvelteKit tells of no navigation ending without `afterNavigate` (one a fragment's history
+	// entry aborted): its `navigating` state going back to none is the only sign.
+	$effect(() => {
+		if (navigating.type !== null) return;
+		untrack(() => {
+			services.watchChoices.navigationIdle();
+		});
 	});
 </script>
 
