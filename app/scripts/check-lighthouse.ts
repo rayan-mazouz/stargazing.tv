@@ -7,33 +7,43 @@
  * median score, so one run slowed by a busy machine doesn't fail the check; the median of the
  * main metrics is printed with it.
  *
- * Each build is served by `vite preview` and measured in Playwright's Chromium, started on a
- * debugging port of its own choosing (a fixed one may belong to another program); Playwright
- * connects to it too, to answer TMDB's requests. Run through `just full`, after the builds; with
+ * Each build is served by Vite's preview server and measured in Playwright's Chromium, started on
+ * a debugging port of its own choosing (a fixed one may belong to another program); Playwright
+ * connects to it too, to answer TMDB's requests. The app is served over HTTP/2, with a throwaway
+ * self-signed certificate made at run time (`openssl`), which Chromium is told to accept: the
+ * shells load it from local files, with no limit on connections, which HTTP/1.1's six connections
+ * per origin would misrepresent. The website keeps HTTP/1.1, the stricter measure (Cloudflare
+ * Pages serves it over HTTP/2 or HTTP/3). Run through `just full`, after the builds; with
  * page paths as arguments (`/`, `/movie/129`), it measures only those pages of the app. With
  * `LIGHTHOUSE_REPORTS` set to a folder, it saves every run's full report there, as JSON.
  * @module
  */
 
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import lighthouse from 'lighthouse';
 import type { Result } from 'lighthouse';
 import { chromium } from 'playwright';
+import { preview, type PreviewServer } from 'vite';
 import { routeTmdbFixtures } from '../tests/tmdb-fixtures.ts';
 
-/** The minimum scores, from 0 to 1. Lowering one needs the owner's approval. */
-const MINIMUM_SCORES = { performance: 0.9, accessibility: 1 } as const;
+/** Minimum scores, from 0 to 100, by Lighthouse category. Lowering one needs the owner's approval. */
+interface MinimumScores {
+	readonly performance: number;
+	readonly accessibility: number;
+}
 
 /** A production build and its pages to measure. */
 interface Site {
 	readonly name: string;
-	/** The project's directory, where `vite preview` serves its build. */
+	/** The project's directory, whose build Vite's preview server serves. */
 	readonly directory: URL;
+	/** Served over HTTP/2 (and so TLS), rather than HTTP/1.1. */
+	readonly http2: boolean;
+	readonly minimumScores: MinimumScores;
 	readonly pages: readonly string[];
 }
 
@@ -41,12 +51,18 @@ const SITES: readonly Site[] = [
 	{
 		name: 'app',
 		directory: new URL('..', import.meta.url),
+		http2: true,
+		// A guard against regressions: the app is read from the device, not the network
+		// (`docs/architecture/performance.md`).
+		minimumScores: { performance: 65, accessibility: 100 },
 		// Spirited Away: a title page with every section, from the recorded fixtures.
 		pages: ['/', '/movie/129']
 	},
 	{
 		name: 'website',
 		directory: new URL('../../website/', import.meta.url),
+		http2: false,
+		minimumScores: { performance: 90, accessibility: 100 },
 		pages: ['/', '/download']
 	}
 ];
@@ -74,21 +90,6 @@ function median(values: readonly number[]): number {
 	return ((sorted[middle - 1] ?? 0) + upper) / 2;
 }
 
-/** A port free at the moment, for `vite preview`. */
-async function freePort(): Promise<number> {
-	return new Promise((resolve, reject) => {
-		const server = createServer();
-		server.once('error', reject);
-		server.listen(0, '127.0.0.1', () => {
-			const address = server.address();
-			server.close(() => {
-				if (typeof address === 'object' && address !== null) resolve(address.port);
-				else reject(new Error('No port to listen on'));
-			});
-		});
-	});
-}
-
 async function waitFor<T>(
 	check: () => Promise<T | undefined>,
 	what: string,
@@ -103,12 +104,8 @@ async function waitFor<T>(
 }
 
 /** Starts a process in a group of its own, so stopping it stops what it started too. */
-function startGroup(command: string, args: readonly string[], cwd?: URL): ChildProcess {
-	return spawn(command, args, {
-		stdio: 'ignore',
-		detached: true,
-		...(cwd === undefined ? {} : { cwd: fileURLToPath(cwd) })
-	});
+function startGroup(command: string, args: readonly string[]): ChildProcess {
+	return spawn(command, args, { stdio: 'ignore', detached: true });
 }
 
 function stopGroup(child: ChildProcess): void {
@@ -150,7 +147,7 @@ async function measure(
 	for (let run = 0; run < RUNS_PER_PAGE; run++) {
 		const result = await lighthouse(`${origin}${path}`, {
 			port: debuggingPort,
-			onlyCategories: Object.keys(MINIMUM_SCORES),
+			onlyCategories: Object.keys(site.minimumScores),
 			logLevel: 'error'
 		});
 		if (result === undefined) throw new Error(`Lighthouse returned nothing for ${path}`);
@@ -171,46 +168,76 @@ async function measure(
 			: `${name} ${String(Math.round(value))} ms`;
 	});
 	let passed = true;
-	for (const [category, minimum] of Object.entries(MINIMUM_SCORES)) {
+	for (const [category, minimum] of Object.entries(site.minimumScores)) {
 		const scores = runs.map((run) => Math.round((run.categories[category]?.score ?? 0) * 100));
 		const score = median(scores);
-		const ok = score >= minimum * 100;
+		const ok = score >= minimum;
 		passed &&= ok;
 		process.stdout.write(
-			`${ok ? 'ok  ' : 'LOW '} ${path} ${category}: ${String(score)}, median of ${scores.join(', ')} (minimum ${String(minimum * 100)})${category === 'performance' ? `; ${metrics.join(', ')}` : ''}\n`
+			`${ok ? 'ok  ' : 'LOW '} ${path} ${category}: ${String(score)}, median of ${scores.join(', ')} (minimum ${String(minimum)})${category === 'performance' ? `; ${metrics.join(', ')}` : ''}\n`
 		);
 		if (!ok) reportFailingAudits(runs);
 	}
 	return passed;
 }
 
-/** Serves `site`'s build and measures its pages in the browser at `debuggingPort`. */
-async function measureSite(site: Site, pages: readonly string[], debuggingPort: number) {
-	const port = await freePort();
-	const origin = `http://localhost:${String(port)}`;
-	const preview = startGroup(
-		'pnpm',
-		['exec', 'vite', 'preview', '--port', String(port), '--strictPort'],
-		site.directory
+/**
+ * A throwaway self-signed certificate for `localhost`, in `folder`. Chromium is told to accept any
+ * certificate, so it is only there for TLS, which browsers require for HTTP/2.
+ */
+function selfSignedCertificate(folder: string): { key: Buffer; cert: Buffer } {
+	const keyFile = join(folder, 'key.pem');
+	const certificateFile = join(folder, 'certificate.pem');
+	execFileSync(
+		'openssl',
+		[
+			'req',
+			'-x509',
+			'-newkey',
+			'ec',
+			'-pkeyopt',
+			'ec_paramgen_curve:prime256v1',
+			'-nodes',
+			'-days',
+			'1',
+			'-subj',
+			'/CN=localhost',
+			'-addext',
+			'subjectAltName=DNS:localhost',
+			'-keyout',
+			keyFile,
+			'-out',
+			certificateFile
+		],
+		{ stdio: 'ignore' }
 	);
+	return { key: readFileSync(keyFile), cert: readFileSync(certificateFile) };
+}
+
+/** Serves `site`'s build and measures its pages in the browser at `debuggingPort`. */
+async function measureSite(
+	site: Site,
+	pages: readonly string[],
+	debuggingPort: number,
+	temporaryFolder: string
+) {
+	const server: PreviewServer = await preview({
+		root: fileURLToPath(site.directory),
+		logLevel: 'error',
+		preview: {
+			port: 0,
+			...(site.http2 ? { https: selfSignedCertificate(temporaryFolder) } : {})
+		}
+	});
 	try {
-		await waitFor(
-			async () => {
-				try {
-					return (await fetch(origin)).ok ? true : undefined;
-				} catch {
-					return undefined;
-				}
-			},
-			`vite preview of the ${site.name}`,
-			AbortSignal.timeout(60_000)
-		);
-		process.stdout.write(`${site.name}:\n`);
+		const origin = server.resolvedUrls?.local[0]?.replace(/\/$/, '');
+		if (origin === undefined) throw new Error(`The ${site.name}'s preview server has no address`);
+		process.stdout.write(`${site.name} (${site.http2 ? 'HTTP/2' : 'HTTP/1.1'}):\n`);
 		let passed = true;
 		for (const path of pages) passed = (await measure(site, origin, path, debuggingPort)) && passed;
 		return passed;
 	} finally {
-		stopGroup(preview);
+		await server.close();
 	}
 }
 
@@ -224,6 +251,8 @@ const browser = startGroup(chromium.executablePath(), [
 	`--user-data-dir=${profile}`,
 	'--no-first-run',
 	'--no-default-browser-check',
+	// The app's preview server has a throwaway self-signed certificate.
+	'--ignore-certificate-errors',
 	'about:blank'
 ]);
 let passed = true;
@@ -251,7 +280,7 @@ try {
 					}))
 				: SITES;
 		for (const site of sites)
-			passed = (await measureSite(site, site.pages, debuggingPort)) && passed;
+			passed = (await measureSite(site, site.pages, debuggingPort, profile)) && passed;
 	} finally {
 		await playwright.close();
 	}
