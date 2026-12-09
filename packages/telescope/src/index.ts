@@ -13,6 +13,8 @@
  *   options)`: the codecs, picture size and channels a playlist doesn't
  *   declare, read from the media itself.
  * - `unwrapSegment(bytes)`: the video inside a PNG-wrapped segment (Polaris).
+ * - `getSegmentList(url, options)`: every segment of a media playlist, with the key and IV of
+ *   each encrypted one, for a downloader.
  *
  * Expected failures come back as values (`Result`), never as exceptions; only
  * an invalid `Media` (a bug in the caller) throws.
@@ -41,7 +43,14 @@ export type { Media } from './media.ts';
 export type { Result, TelescopeError, TelescopeErrorKind } from './result.ts';
 export type { FailureStatus } from './provider-failure.ts';
 export type { Provider } from './stream-api.ts';
-export { nominalHeight, type AudioRendition, type Encryption, type Variant } from './playlist.ts';
+export {
+	groupRendition,
+	nominalHeight,
+	type AudioRendition,
+	type ByteRange,
+	type Encryption,
+	type Variant
+} from './playlist.ts';
 export { probeAudioRendition, probeVariant } from './probe.ts';
 export type { Caption } from './captions.ts';
 export type { Container } from './segments.ts';
@@ -60,6 +69,15 @@ export {
 	type StreamLookup
 } from './streams.ts';
 export { unwrapSegment } from './segments.ts';
+export {
+	getSegmentList,
+	parseSegmentList,
+	sequenceNumberIv,
+	type Segment,
+	type SegmentFile,
+	type SegmentKey,
+	type SegmentList
+} from './segment-list.ts';
 export { VERIFIED_PROVIDERS } from './verified-providers.ts';
 export { getThumbnails, thumbnailAt, type Rectangle, type Thumbnail } from './thumbnails.ts';
 export { getChapters, type Chapter } from './chapters.ts';

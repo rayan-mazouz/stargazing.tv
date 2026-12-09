@@ -7,7 +7,12 @@
  */
 import { describeUrl } from './http.ts';
 import { readMediaFormat, type MediaFormat, type VideoFormat } from './media-format.ts';
-import { parseMediaPlaylist, type AudioRendition, type Variant } from './playlist.ts';
+import {
+	groupRendition,
+	parseMediaPlaylist,
+	type AudioRendition,
+	type Variant
+} from './playlist.ts';
 import { failure, success, type Result } from './result.ts';
 import { detectSegmentFormat, mediaHeadOf } from './segments.ts';
 import {
@@ -90,9 +95,8 @@ export async function probeGroupRendition(
 	group: string | undefined,
 	options: StreamHostOptions
 ): Promise<Result<AudioRendition | undefined>> {
-	const members = renditions.filter((rendition) => rendition.group === group);
-	const rendition = members.find((member) => member.isDefault) ?? members[0];
-	if (group === undefined || rendition === undefined) return success(undefined);
+	const rendition = groupRendition(renditions, group);
+	if (rendition === undefined) return success(undefined);
 	return probeAudioRendition(rendition, options);
 }
 
