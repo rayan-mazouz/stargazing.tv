@@ -183,8 +183,10 @@ didn't reach it. Writes the room can do without
 written again later. The room's end stays recoverable, so display names and rejoin tokens are
 deleted as soon as storage allows: the alarm schedules the next one before it writes anything
 else, ending the room schedules one before it deletes anything (whatever ended it), an alarm that
-finds the room already ended deletes whatever is left, and a socket or a message that reaches a
-room that is over (past its 24 hours, or empty for a minute) ends it, in case its alarm was lost.
+finds the room already ended deletes whatever is left, and a socket opening to a room that is
+over (past its 24 hours, or empty for a minute) ends it, as does a message past its 24 hours, in
+case its alarm was lost. A message never ends a room as empty: whoever sent it is there, so a
+socket opened just before the empty minute ended can still join.
 When even scheduling the alarm fails, the alarm fails, and the runtime retries it a few times;
 a socket opening to a living room that has no alarm, or any of its sockets closing (every
 departure, not only the last one out's), schedules it again.

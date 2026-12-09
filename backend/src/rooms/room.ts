@@ -19,7 +19,8 @@
  * midnight UTC, or `unavailable` for anything else), and the room's end stays recoverable. The next
  * alarm is scheduled before anything else is written, ending schedules one before it deletes
  * anything, and an end whose deletion failed is done again by that alarm; a socket or a message
- * ends a room that is over, and a socket opening or closing restores the alarm of a living room,
+ * ends a room that is over (a message only past its 24 hours: whoever sent it is there), and a
+ * socket opening or closing restores the alarm of a living room,
  * should it have been lost (every departure, not only the last one out's: a participant whose
  * connection died without a close still looks connected until the alarm's presence check). So
  * everything is deleted when the room ends, or once storage allows again, with one exception: while
@@ -170,7 +171,9 @@ export class Room extends DurableObject<Env> {
 	}
 
 	override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
-		await this.#endIfOver();
+		// Whoever sends is there: a socket opened just before the empty minute ended mustn't be
+		// ended by its own join. Every open socket counts; the alarm still closes those that never join.
+		await this.#endIfOver(openSockets(this.ctx.getWebSockets()).length);
 		const received = readAttachment(socket);
 		if (received === undefined || this.#life === undefined) {
 			closeWithError(socket, this.#life === undefined ? 'roomEnded' : 'unavailable');
@@ -514,12 +517,13 @@ export class Room extends DurableObject<Env> {
 		);
 	}
 
-	/** Ends the room if it is over, whatever woke it: its alarm may have been lost. */
-	async #endIfOver(): Promise<void> {
+	/**
+	 * Ends the room if it is over, whatever woke it (its alarm may have been lost), with `present`
+	 * participants in it: those joined unless the caller knows of more.
+	 */
+	async #endIfOver(present = this.#joinedSockets().length): Promise<void> {
 		const life = this.#life;
-		if (life !== undefined && roomIsOver(life, this.#joinedSockets().length, Date.now())) {
-			await this.#end();
-		}
+		if (life !== undefined && roomIsOver(life, present, Date.now())) await this.#end();
 	}
 
 	/**
