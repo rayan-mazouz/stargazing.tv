@@ -1,7 +1,7 @@
 /**
  * Tests of playback in a room, on the real player state class with a fake video and services:
  * the user's commands become requests, the room's states are applied (newer revisions only,
- * another media opens its page), the first stream sets the room's provider, drift is corrected
+ * another media opens its page, where play on the one left opens it again), the first stream sets the room's provider, drift is corrected
  * at the room's speed, the user's own seek holds until the room's state follows it, a pause the
  * player didn't command stays local until "Catch up" or play, and buffering is reported only once
  * it lasts.
@@ -20,10 +20,11 @@ import { tmdbIdSchema } from '#lib/catalog/ids.ts';
 import { FakeVideo, fakeServices, settle } from '#lib/player/fixtures/fake-player.ts';
 import type { NowPlayingRoom } from '#lib/player/now-playing.svelte.ts';
 import { PlayerState } from '#lib/player/player-state.svelte.ts';
-import type { WatchItem } from '#lib/player/watch-item.ts';
+import { sameMedia, type WatchItem } from '#lib/player/watch-item.ts';
 import { seconds } from '#lib/seconds.ts';
 import { playable } from '#lib/streams/fixtures/streams.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
+import { streamMediaOf } from '../room-media.ts';
 import { RoomPlayback } from './room-playback.svelte.ts';
 
 const movieId = v.parse(tmdbIdSchema, 550);
@@ -70,7 +71,7 @@ function inRoom(options: { roomTime?: number } = {}) {
 	const statuses: [boolean, string | undefined][] = [];
 	let room: NowPlayingRoom | undefined;
 	const clock = { roomTime: options.roomTime ?? 10_000 };
-	const playback = new RoomPlayback({
+	const playback: RoomPlayback = new RoomPlayback({
 		player,
 		nowPlaying: {
 			joinRoom: (joined) => {
@@ -87,6 +88,13 @@ function inRoom(options: { roomTime?: number } = {}) {
 		reportStatus: (buffering, provider) => statuses.push([buffering, provider]),
 		roomTime: () => clock.roomTime,
 		self: () => SELF,
+		// Without requests of its own on their way: the room's movie or episode is its state's.
+		playsElsewhere: () => {
+			const state = playback.state;
+			const media = state?.media === undefined ? undefined : streamMediaOf(state.media);
+			const playing = player.media;
+			return media !== undefined && playing !== undefined && !sameMedia(playing, media);
+		},
 		openPage: (media) => opened.push(media)
 	});
 	playback.start();
@@ -166,6 +174,25 @@ describe('RoomPlayback', () => {
 		await open(movie);
 		playback.receive(revised(2, { media: { kind: 'movie', id: 551 } }), false);
 		expect(opened).toEqual([movie, otherMovie]);
+	});
+
+	it("seeks only here on the media the room left, and opens the room's on play", async () => {
+		const { playback, player, requests, opened, open } = inRoom();
+		playback.receive(revised(1), true);
+		await open(movie);
+		playback.receive(revised(2, { media: { kind: 'movie', id: 551 } }), false);
+		requests.length = 0;
+		vi.useFakeTimers();
+		try {
+			player.seek(700);
+			vi.advanceTimersByTime(1000);
+			expect(player.position).toBe(700);
+			player.play();
+			expect(opened).toEqual([movie, otherMovie, otherMovie]);
+			expect(requests).toEqual([]);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("opens the player's page only when the room's media changes, not while the user browses", () => {

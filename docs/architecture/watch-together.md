@@ -100,7 +100,12 @@ of the device's time never moves the estimate.
   follows the user's seek (one this participant's seek made), the room's position is behind the
   user's choice: the drift isn't corrected, and the room's states apply all but their position,
   so the seek is never undone on its way (a pause made just before it included). Rejoining ends
-  the wait: the room's state then is the room's as of now.
+  the wait: the room's state then is the room's as of now. A command on another movie or episode
+  than the room's (or than the one the user just asked the room for, on its way) acts on this
+  player only: the one the room left stays open until the room's page opens, or plays on in
+  picture-in-picture when that page didn't open, and a pause or a seek there would otherwise
+  apply to the room's movie or episode for everyone. Play there catches up instead: it opens the
+  room's. The room's bar in the app's frame says so while picture-in-picture plays it.
 - **States.** Only a state newer than the last applied counts (its revision). The room changing
   its movie or episode (or the one it plays when the participant first joins) opens its player's
   page; the player's page then asks the room where to start (`NowPlaying`'s room hook): the

@@ -116,6 +116,7 @@ function intentOf(change: RoomChange): RequestIntent {
 /** A request sent that no state of the room has answered yet. */
 interface SentRequest {
 	readonly requestNumber: number;
+	readonly change: RoomChange;
 	readonly origin: RequestOrigin;
 }
 
@@ -161,6 +162,11 @@ export class Room {
 	 * one of each intent, the latest (see `request`).
 	 */
 	#held: HeldRequest[] = [];
+	/**
+	 * The movie or episode of this participant's latest request for one, sent or held, that no
+	 * state of the room answered yet: what the room plays once it gets there.
+	 */
+	#requestedMedia = $state.raw<StreamMedia | undefined>();
 	#heldTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Whether the room dropped the connection having lost a change the user made. */
 	#userChangeLost = false;
@@ -192,6 +198,7 @@ export class Room {
 			},
 			roomTime: () => this.#clock.roomTime(),
 			self: () => this.#self,
+			playsElsewhere: () => this.playsElsewhere,
 			openPage: options.openPage
 		});
 	}
@@ -229,6 +236,17 @@ export class Room {
 		return media === undefined ? undefined : streamMediaOf(media);
 	}
 
+	/**
+	 * Whether the player plays another movie or episode than the room's (or than the one this
+	 * participant asked the room for, on its way): the one the room left, open until the room's
+	 * opens, or kept in picture-in-picture. Commands on it act here only, never as requests.
+	 */
+	get playsElsewhere(): boolean {
+		const playing = this.#options.player.media;
+		const media = this.#requestedMedia ?? this.media;
+		return playing !== undefined && media !== undefined && !sameMedia(playing, media);
+	}
+
 	/** Connects and joins. */
 	start(): void {
 		this.playback.start();
@@ -246,17 +264,20 @@ export class Room {
 	 * target of a seek, the last press of play or pause) and goes last, after the intents the user
 	 * expressed before it, so the room ends where the user's last command left the player. Another
 	 * movie or episode replaces everything held: it starts afresh (its position, playing, speed
-	 * and provider). `false` when it isn't a request of its own: while not joined (it then acts
-	 * here only), or when it replaced one of its intent held back, which the room answers in its
-	 * place.
+	 * and provider). `false` when it isn't a request of its own: while not joined or while the
+	 * player plays elsewhere (see `playsElsewhere`; it then acts here only), or when it replaced
+	 * one of its intent held back, which the room answers in its place.
 	 */
 	request(change: RoomChange, origin: RequestOrigin): boolean {
 		if (!this.#connection.joined) return false;
+		// A command on the movie or episode the room left would apply to the room's, for everyone.
+		if (change.kind !== 'media' && this.playsElsewhere) return false;
 		const intent = intentOf(change);
 		const replaces = this.#held.some((held) => intentOf(held.change) === intent);
 		this.#held =
 			change.kind === 'media' ? [] : this.#held.filter((held) => intentOf(held.change) !== intent);
 		this.#held.push({ change, origin, media: this.#options.player.media });
+		this.#updateRequestedMedia();
 		this.#sendHeld();
 		return !replaces;
 	}
@@ -283,7 +304,7 @@ export class Room {
 			this.#requestBudget = budget;
 			this.#held.shift();
 			this.#nextRequestNumber++;
-			this.#unanswered.push({ requestNumber, origin: next.origin });
+			this.#unanswered.push({ requestNumber, change: next.change, origin: next.origin });
 		}
 	}
 
@@ -304,6 +325,16 @@ export class Room {
 		clearTimeout(this.#heldTimer);
 		this.#heldTimer = undefined;
 		this.#held = [];
+		this.#updateRequestedMedia();
+	}
+
+	/** Finds the latest movie or episode asked for among the requests sent unanswered and held. */
+	#updateRequestedMedia(): void {
+		let requested: StreamMedia | undefined;
+		for (const { change } of [...this.#unanswered, ...this.#held]) {
+			if (change.kind === 'media') requested = streamMediaOf(change.media);
+		}
+		this.#requestedMedia = requested;
 	}
 
 	#onConnectionEvent(event: ConnectionEvent): void {
@@ -319,6 +350,7 @@ export class Room {
 				this.#sendStatus();
 				// The room's state as of now: requests sent before it either made it or were lost.
 				this.#unanswered = [];
+				this.#updateRequestedMedia();
 				// The room's budget is the new socket's.
 				this.#requestBudget = fullBudget(REQUEST_BUDGET, performance.now());
 				if (this.#everJoined) {
@@ -467,6 +499,7 @@ export class Room {
 		if (!('changedBy' in revised) || revised.changedBy !== this.#self) return;
 		const { requestNumber } = revised;
 		this.#unanswered = this.#unanswered.filter((request) => request.requestNumber > requestNumber);
+		this.#updateRequestedMedia();
 	}
 
 	/** Says what another participant changed. */

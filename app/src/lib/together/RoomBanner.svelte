@@ -2,8 +2,9 @@
 @component
 Watch together in the app's frame: what went wrong last (over the player on its page, see
 `RoomPlayerStatus`), and, while the user is in a room away from its player and from the
-watch-together page (which shows it all), a bar with the room's code, who is in it, the way back
-to the player and to the room's page. Hidden with the rest of the frame in cinema mode.
+watch-together page (which shows it all), a bar with the room's code, who is in it, whether the
+player in picture-in-picture plays something else than the room, the way back to the player and
+to the room's page. Hidden with the rest of the frame in cinema mode.
 -->
 <script lang="ts">
 	import { buttonVariants } from 'horizon-design';
@@ -35,12 +36,18 @@ to the player and to the room's page. Hidden with the rest of the frame in cinem
 			<div
 				class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-surface px-4 py-2"
 			>
-				<p class="text-md">
-					{m.together_banner({
-						code: room.displayCode,
-						count: formatInteger(room.participants.length)
-					})}
-				</p>
+				<div class="text-md">
+					<p>
+						{m.together_banner({
+							code: room.displayCode,
+							count: formatInteger(room.participants.length)
+						})}
+					</p>
+					{#if room.playsElsewhere}
+						<!-- Picture-in-picture kept on what the room left: its commands act here only. -->
+						<p class="text-muted">{m.together_playing_elsewhere()}</p>
+					{/if}
+				</div>
 				<div class="ms-auto flex flex-wrap gap-2">
 					{#if room.media !== undefined}
 						<a

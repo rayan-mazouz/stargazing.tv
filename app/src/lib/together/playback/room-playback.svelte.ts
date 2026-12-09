@@ -15,7 +15,9 @@
  *   longer for its request budget, the latest target replacing it). Until the room sends the state
  *   that follows it (made by this participant's seek), the room's position is behind the user's
  *   choice: the drift isn't corrected, and the room's states apply all but their position. While
- *   the connection is down, the commands act here only.
+ *   the connection is down, the commands act here only, as they do on a movie or episode the
+ *   room left (open until the room's opens, or kept in picture-in-picture), where play opens the
+ *   room's instead.
  * - **Buffering** is reported to the room only once playback has waited for data for a second
  *   (a quick seek's wait, or a run of seeks, never is), and its end once it plays again.
  * - **The local pause**: a pause the player didn't command is the participant's own (see
@@ -75,6 +77,8 @@ export interface RoomPlaybackContext {
 	readonly roomTime: () => number | undefined;
 	/** This participant's id, once joined. */
 	readonly self: () => ParticipantId | undefined;
+	/** Whether the player plays another movie or episode than the room's (see `Room`). */
+	readonly playsElsewhere: () => boolean;
 	/** Opens the player's page of `media`. */
 	readonly openPage: (media: StreamMedia) => void;
 }
@@ -130,7 +134,7 @@ export class RoomPlayback implements NowPlayingRoom {
 				},
 				seek: (position) => {
 					player.applySeek(position);
-					this.#requestSeek(position);
+					if (!this.#context.playsElsewhere()) this.#requestSeek(position);
 				},
 				setSpeed: (speed) => {
 					// Already the speed (a held `>` at the fastest): no request for nothing.
@@ -247,10 +251,15 @@ export class RoomPlayback implements NowPlayingRoom {
 	}
 
 	/**
-	 * Play pressed: out of a local pause, catch up first, then ask the room to play if it is
-	 * paused; otherwise, ask the room to play (see `pressPlay`).
+	 * Play pressed: on a movie or episode the room left, catch up, which opens the room's; out of a
+	 * local pause, catch up first, then ask the room to play if it is paused; otherwise, ask the
+	 * room to play (see `pressPlay`).
 	 */
 	#play(): void {
+		if (this.#context.playsElsewhere()) {
+			this.catchUp();
+			return;
+		}
 		const press = pressPlay(this.#localPause, this.#state?.playing ?? false);
 		if (press.catchUp) this.catchUp();
 		if (!press.requestPlay) return;

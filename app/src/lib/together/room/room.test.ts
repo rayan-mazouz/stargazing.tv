@@ -8,9 +8,9 @@
  * state answering one answers every earlier one too. Requests beyond the room's budget are held
  * back, keeping the latest intent of each kind in the order last expressed (a held seek takes the
  * latest target, a press of play or pause the last), timed on the monotonic clock; those meant
- * for a movie or episode the room left are dropped. A change the room couldn't store or dropped for a
- * spent budget, or one held back as the connection dropped, is said once, back in the room, when
- * it was the user's.
+ * for a movie or episode the room left are dropped, and commands made on one never become
+ * requests. A change the room couldn't store or dropped for a spent budget, or one held back as
+ * the connection dropped, is said once, back in the room, when it was the user's.
  * @module
  */
 
@@ -67,6 +67,8 @@ async function playingInRoom() {
 	const requestTimes: number[] = [];
 	let handlers: SocketHandlers | undefined;
 	let joined: NowPlayingRoom | undefined;
+	/** The player's pages the room opened. */
+	const opened: StreamMedia[] = [];
 	const joinedAt = Date.now();
 	/** How far the room's clock moved that the local one didn't count (a sleep). */
 	const clock = { slept: 0 };
@@ -84,7 +86,7 @@ async function playingInRoom() {
 				return () => undefined;
 			}
 		},
-		openPage: () => undefined,
+		openPage: (media) => opened.push(media),
 		onEnded: () => undefined,
 		openSocket: (_url, socketHandlers) => {
 			handlers = socketHandlers;
@@ -124,6 +126,7 @@ async function playingInRoom() {
 	await vi.advanceTimersByTimeAsync(2000);
 	sent.length = 0;
 	requestTimes.length = 0;
+	opened.length = 0;
 	/** A state from the room, made by `changedBy`'s `change`, its request numbered `requestNumber`. */
 	function receiveState(
 		revision: number,
@@ -149,7 +152,18 @@ async function playingInRoom() {
 		if (handlers === undefined) throw new Error('No socket open');
 		return handlers;
 	}
-	return { room, player, video, sent, requestTimes, roomTime, clock, receiveState, server };
+	return {
+		room,
+		player,
+		video,
+		sent,
+		requestTimes,
+		opened,
+		roomTime,
+		clock,
+		receiveState,
+		server
+	};
 }
 
 /** The room's welcome when it plays nothing yet. */
@@ -546,6 +560,42 @@ describe('Room', () => {
 		);
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(sent.filter(isRequest)).toHaveLength(18);
+	});
+
+	it("keeps commands on the movie the room left here, and opens the room's on play", async () => {
+		const { room, player, sent, opened, server } = await playingInRoom();
+		server().message(
+			JSON.stringify({
+				type: 'state',
+				revised: {
+					revision: 2,
+					changedBy: OTHER,
+					change: 'media',
+					requestNumber: 0,
+					state: {
+						media: { kind: 'movie', id: 551 },
+						speed: 1,
+						playing: true,
+						position: 0,
+						at: 3000
+					}
+				}
+			})
+		);
+		expect(opened).toEqual([another.media]);
+		// The other movie's page isn't open yet: the player still plays the one the room left.
+		expect(room.playsElsewhere).toBe(true);
+		player.seek(700);
+		player.pause();
+		player.setSpeed(2);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(sent.filter(isRequest)).toEqual([]);
+		expect([player.position, player.paused, player.speed]).toEqual([700, true, 2]);
+		player.play();
+		expect(opened).toEqual([another.media, another.media]);
+		expect(player.paused).toBe(true);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(sent.filter(isRequest)).toEqual([]);
 	});
 
 	it('keeps a seek held for the movie the user started, once the room plays it', async () => {

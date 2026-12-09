@@ -488,6 +488,7 @@
 	"together_leave_description": "The others keep watching. You can join again with the room's code while the room lasts.",
 	"together_stay": "Stay",
 	"together_banner": "Watching together in room {code} ({count} in the room)",
+	"together_playing_elsewhere": "You're not watching what the room plays: your pause and seek don't reach the others. Press play, or go back to the player, to follow the room.",
 	"together_local_pause": "You're paused. The room plays on.",
 	"together_catch_up": "Catch up",
 	"together_own_provider": "Playing from {provider}: the room's provider failed here, so you may be out of sync.",
