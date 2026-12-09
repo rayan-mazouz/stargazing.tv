@@ -3,7 +3,11 @@
 # dependency update. Every job runs on its own: a failing one never stops the others, and fails
 # the run, so GitHub emails the owner. A job that changes main tests its commits with
 # `just full` (without the audit, which has its own job) without write access, and hands them as
-# patches to a job that pushes exactly that tree, or nothing. Releases arrive with milestone M9.
+# patches to a job that pushes exactly that tree, or nothing. Once the owner has published the
+# first release, every day ships an unshipped crush.wasm refresh as a hotfix (the published
+# release plus the refresh, on a branch `hotfix/<version>`), and every week releases main when it
+# holds only maintenance's changes and telescope fixes; each through release.yml, with the update
+# test, then tagged `v<version>`. See docs/architecture/releases.md.
 name: Daily maintenance
 
 on:
@@ -226,3 +230,217 @@ jobs:
         with:
           artifact: dependency-patches
           tree: ${{ needs.dependencies.outputs.tree }}
+
+  plan-hotfix:
+    name: Plan the crush.wasm hotfix
+    needs: push-crush-wasm
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && needs.push-crush-wasm.result != 'failure' &&
+      (github.event.schedule == '23 4 * * *' || inputs.tasks == 'daily')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
+      version: ${{ steps.plan.outputs.version }}
+      base: ${{ steps.plan.outputs.base }}
+      commits: ${{ steps.plan.outputs.commits }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - id: plan
+        run: node scripts/maintenance/plan-release.ts hotfix
+        env:
+          DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
+
+  hotfix:
+    name: Build and test the hotfix
+    needs: plan-hotfix
+    if: ${{ !cancelled() && needs.plan-hotfix.outputs.action == 'hotfix' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs:
+      tree: ${{ steps.commit.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan-hotfix.outputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          browsers: 'true'
+          android: 'true'
+          desktop: 'true'
+      - name: The published release plus the refreshes
+        id: commit
+        env:
+          BASE: ${{ needs.plan-hotfix.outputs.base }}
+          COMMITS: ${{ needs.plan-hotfix.outputs.commits }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # The checkout fetched every branch: the refreshes on main are here.
+          git cherry-pick $COMMITS
+          git format-patch --quiet --output-directory patches "$BASE..HEAD"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      # The live check: the providers serve the reference titles with the hotfix's crush.wasm.
+      - run: just check-providers
+      - run: just full-without-audit
+        env:
+          CI: 'true'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hotfix-patches
+          path: patches/
+          if-no-files-found: error
+          retention-days: 1
+
+  push-hotfix:
+    name: Push the hotfix branch
+    needs: [plan-hotfix, hotfix]
+    if: ${{ !cancelled() && needs.hotfix.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.push.outputs.commit }}
+    steps:
+      # Runs only git, never the workspace's code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan-hotfix.outputs.base }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hotfix-patches
+          path: patches
+      - id: push
+        env:
+          TREE: ${{ needs.hotfix.outputs.tree }}
+          VERSION: ${{ needs.plan-hotfix.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git am --quiet patches/*.patch
+          rm -rf patches
+          if [ "$(git rev-parse 'HEAD^{tree}')" != "$TREE" ]; then
+            echo '::error::The commits do not hold the tree that passed just full: nothing is pushed.'
+            exit 1
+          fi
+          git push origin "HEAD:refs/heads/hotfix/$VERSION"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  release-hotfix:
+    name: Release the hotfix
+    needs: [plan-hotfix, push-hotfix]
+    if: ${{ !cancelled() && needs.push-hotfix.result == 'success' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release.yml
+    with:
+      ref: ${{ needs.push-hotfix.outputs.commit }}
+      version: ${{ needs.plan-hotfix.outputs.version }}
+      update-test: true
+    secrets: inherit
+
+  tag-hotfix:
+    name: Tag the hotfix
+    needs: [plan-hotfix, push-hotfix, release-hotfix]
+    if: ${{ !cancelled() && needs.release-hotfix.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.push-hotfix.outputs.commit }}
+      # The tag keeps the commit; the branch was only its way to the release.
+      - env:
+          VERSION: ${{ needs.plan-hotfix.outputs.version }}
+        run: |
+          git tag "v$VERSION"
+          git push origin "refs/tags/v$VERSION"
+          git push origin --delete "hotfix/$VERSION"
+
+  plan-weekly:
+    name: Plan the weekly release
+    needs: push-dependencies
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && needs.push-dependencies.result != 'failure' &&
+      (github.event.schedule == '53 5 * * 1' || inputs.tasks == 'weekly')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
+      version: ${{ steps.plan.outputs.version }}
+      base: ${{ steps.plan.outputs.base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - id: plan
+        run: node scripts/maintenance/plan-release.ts weekly
+        env:
+          DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
+
+  # The exact commit released passes just full first.
+  verify-weekly:
+    name: just full on the commit to release
+    needs: plan-weekly
+    if: ${{ !cancelled() && needs.plan-weekly.outputs.action == 'main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan-weekly.outputs.base }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          browsers: 'true'
+          android: 'true'
+          desktop: 'true'
+      - run: just full-without-audit
+        env:
+          CI: 'true'
+
+  release-weekly:
+    name: Release main
+    needs: [plan-weekly, verify-weekly]
+    if: ${{ !cancelled() && needs.verify-weekly.result == 'success' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release.yml
+    with:
+      ref: ${{ needs.plan-weekly.outputs.base }}
+      version: ${{ needs.plan-weekly.outputs.version }}
+      update-test: true
+    secrets: inherit
+
+  tag-weekly:
+    name: Tag the weekly release
+    needs: [plan-weekly, release-weekly]
+    if: ${{ !cancelled() && needs.release-weekly.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan-weekly.outputs.base }}
+      - env:
+          VERSION: ${{ needs.plan-weekly.outputs.version }}
+        run: |
+          git tag "v$VERSION"
+          git push origin "refs/tags/v$VERSION"

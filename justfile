@@ -29,6 +29,7 @@ check: generate
     pnpm exec tsc --project desktop/tests/tsconfig.json
     pnpm exec tsc --project packages/bridge/tsconfig.json
     pnpm exec tsc --project packages/room-protocol/tsconfig.json
+    pnpm exec tsc --project packages/releases/tsconfig.json
     pnpm exec tsc --project packages/stream-proxy/tsconfig.json
     pnpm exec tsc --project packages/telescope/tsconfig.json
     pnpm exec tsc --project tsconfig.json
@@ -53,6 +54,10 @@ full-without-audit: generate format eslint conventions android-lint check test b
 # Build the website with the latest release and deploy it to production (CI runs it on every merge to main)
 deploy: generate
     node scripts/deploy-website.ts
+
+# Publish release <version> from its packages in <folder> to the download bucket (CI runs it from a version tag)
+release version folder:
+    node scripts/release/release.ts publish {{version}} {{folder}}
 
 # Run the website's development server (local environment), with the tests' release
 [private]
@@ -107,32 +112,36 @@ build-desktop: build
 e2e-desktop: build-desktop
     if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then cd desktop && pnpm exec playwright test; else cd desktop && xvfb-run --auto-servernum pnpm exec playwright test; fi
 
-# The desktop packages this machine can make, in desktop/release. On Linux, the Linux and Windows
-# packages, in electron-builder's image (Wine for Windows, rpm), as the current user with a home of
-# its own (Wine refuses a prefix it doesn't own), which keeps Electron's downloads and Wine's prefix
-# between runs; XZ_OPT lets xz use every core.
+# The desktop packages this machine can make, in desktop/release; `--signed` (the release) signs
+# them with the self-signed certificates, and needs the app built with DOWNLOAD_APP_PATH (see
+# docs/architecture/releases.md). On Linux, the Linux
+# and Windows packages, in electron-builder's image (Wine for Windows, rpm), as the current user
+# with a home of its own (Wine refuses a prefix it doesn't own), which keeps Electron's downloads
+# and Wine's prefix between runs; XZ_OPT lets xz use every core. The Windows certificate's
+# variables are passed through by name, so their values never appear in the command.
 [private]
 [linux]
-package-desktop: build-desktop
+package-desktop *flags: build-desktop
     rm -rf desktop/release
     mkdir -p "$HOME/.cache/stargazing-packaging"
     docker run --rm --user "$(id -u):$(id -g)" \
         --env HOME=/home/builder --env XZ_OPT=-T0 \
+        --env WIN_CSC_LINK --env WIN_CSC_KEY_PASSWORD \
         --volume "$HOME/.cache/stargazing-packaging:/home/builder" \
         --volume "$PWD:$PWD" --workdir "$PWD" \
-        {{ builder_image }} node desktop/scripts/package.ts linux windows
+        {{ builder_image }} node desktop/scripts/package.ts {{flags}} linux windows
 
 [private]
 [macos]
-package-desktop: build-desktop
+package-desktop *flags: build-desktop
     rm -rf desktop/release
-    node desktop/scripts/package.ts mac
+    node desktop/scripts/package.ts {{flags}} mac
 
 [private]
 [windows]
-package-desktop: build-desktop
+package-desktop *flags: build-desktop
     rm -rf desktop/release
-    node desktop/scripts/package.ts windows
+    node desktop/scripts/package.ts {{flags}} windows
 
 [private]
 budgets:
@@ -161,9 +170,48 @@ android-lint: (android-gradle-if-sdk "update" ":app:lintDebug" ":app:lintRelease
 [private]
 android-test: (android-gradle-if-sdk "update" ":app:testDebugUnitTest")
 
-# The release APK, unsigned until releases are signed: app/android/app/build/outputs/apk/release/
+# The release APK, unsigned: app/android/app/build/outputs/apk/release/
 [private]
 android-apk: build (android-gradle-if-sdk "sync" ":app:assembleRelease")
+
+# The release's APK: signed with the release key, which the four STARGAZING_ANDROID_* variables
+# name, with the app path its updates come from (DOWNLOAD_APP_PATH; see
+# docs/architecture/releases.md), checked with apksigner
+[private]
+android-signed-apk: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for variable in STARGAZING_ANDROID_KEYSTORE STARGAZING_ANDROID_KEYSTORE_PASSWORD STARGAZING_ANDROID_KEY_ALIAS STARGAZING_ANDROID_KEY_PASSWORD DOWNLOAD_APP_PATH; do
+        if [[ -z "${!variable:-}" ]]; then echo "$variable is not set: the release's APK needs it (see docs/architecture/releases.md)" >&2; exit 1; fi
+    done
+    just android-gradle sync :app:assembleRelease
+    build_tools="$(ls -d "{{android_home}}"/build-tools/* | sort -V | tail -n 1)"
+    "$build_tools/apksigner" verify app/android/app/build/outputs/apk/release/app-release.apk
+
+# Refuse release <version> unless it is greater than the published one
+[private]
+release-check version:
+    node scripts/release/release.ts check {{version}}
+
+# Make <version> every build's version (app/package.json), before building a release
+[private]
+release-version version:
+    node scripts/release/release.ts set-version {{version}}
+
+# Delete every release's files but the published one's, once the website lists it
+[private]
+release-delete-older:
+    node scripts/release/release.ts delete-older
+
+# Lay out release <version>, whose packages are in <folder>, in <target> as the bucket will hold it
+[private]
+release-stage version folder target:
+    node scripts/release/release.ts stage {{version}} {{folder}} {{target}}
+
+# Point the invite code (INVITE_CODE) at the downloads, and retire every other code
+[private]
+invite-code:
+    node scripts/release/invite-code.ts
 
 # The Android app's instrumented tests, on the connected device or emulator
 [private]

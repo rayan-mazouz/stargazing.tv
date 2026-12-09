@@ -1,0 +1,360 @@
+# Publishes a release (AGENTS.md, Distribution and updates; docs/architecture/releases.md): the
+# owner pushes a version tag (`v1.4.0`) on a commit of main, or Daily maintenance calls this
+# workflow for an automatic release (with the update test first). It refuses a version not greater
+# than the published one, builds every package with the version stamped in (Linux and Windows on
+# Linux, macOS on macOS, the APK on Linux), signed with the project's keys, then publishes: the new
+# version's files, then the feeds and release.json (all under the secret app path), then the edge
+# cache purged; then deploys the website from the tip of main, in the deploy group CI uses; and
+# only once that deploy succeeded, deletes older releases' files. A failure at any point leaves the published release as it
+# was. Secrets reach only the steps that use them, and are never printed.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]*.[0-9]*.[0-9]*']
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to release
+        type: string
+        required: true
+      version:
+        description: The version to release (major.minor.patch)
+        type: string
+        required: true
+      update-test:
+        description: Whether an older build must update itself to this one before publishing
+        type: boolean
+        default: true
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
+      DOWNLOAD_APP_PATH:
+        required: true
+      INVITE_CODE:
+        required: true
+      ANDROID_KEYSTORE_BASE64:
+        required: true
+      ANDROID_KEYSTORE_PASSWORD:
+        required: true
+      ANDROID_KEY_ALIAS:
+        required: true
+      ANDROID_KEY_PASSWORD:
+        required: true
+      WINDOWS_CERTIFICATE_BASE64:
+        required: true
+      WINDOWS_CERTIFICATE_PASSWORD:
+        required: true
+      MACOS_CERTIFICATE_BASE64:
+        required: true
+      MACOS_CERTIFICATE_PASSWORD:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Check the version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      ref: ${{ steps.release.outputs.ref }}
+    steps:
+      - name: Version and commit
+        id: release
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$EVENT" = push ]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+            echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=$INPUT_VERSION" >> "$GITHUB_OUTPUT"
+            echo "ref=$INPUT_REF" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.release.outputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      # The owner releases main; an automatic release may be a hotfix branch made from a release.
+      - name: A tag must be on main
+        if: github.event_name == 'push'
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main: only a commit of main is released by hand."
+            exit 1
+          fi
+      - name: Every signing secret is set
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
+          INVITE_CODE: ${{ secrets.INVITE_CODE }}
+        run: |
+          missing=''
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD \
+            WINDOWS_CERTIFICATE_BASE64 WINDOWS_CERTIFICATE_PASSWORD MACOS_CERTIFICATE_BASE64 MACOS_CERTIFICATE_PASSWORD \
+            CLOUDFLARE_API_TOKEN DOWNLOAD_APP_PATH INVITE_CODE; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing secrets:$missing (see docs/architecture/releases.md, Keys and certificates)"
+            exit 1
+          fi
+      - uses: ./.github/actions/setup
+      - run: just release-check "${{ steps.release.outputs.version }}"
+        env:
+          DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
+
+  desktop-linux:
+    name: Linux and Windows packages
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          desktop: 'true'
+      - run: just release-version "${{ needs.prepare.outputs.version }}"
+      - run: just package-desktop --signed
+        env:
+          DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
+          WIN_CSC_LINK: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-linux-windows
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.deb
+            desktop/release/*.rpm
+          if-no-files-found: error
+          retention-days: 3
+
+  desktop-mac:
+    name: macOS packages
+    needs: prepare
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: just release-version "${{ needs.prepare.outputs.version }}"
+      # A keychain of the job's own holding the self-signed certificate, trusted for code signing
+      # (codesign, and electron-builder's search for an identity, accept only a trusted one).
+      - name: Set up the signing keychain
+        env:
+          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(openssl rand -hex 24)"
+          printf '%s' "$MACOS_CERTIFICATE_BASE64" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          security find-certificate -c stargazing.tv -p "$keychain" > "$RUNNER_TEMP/certificate.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/certificate.pem"
+          rm "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/certificate.pem"
+          echo "CSC_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+      - run: just package-desktop --signed
+        env:
+          DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-macos
+          path: |
+            desktop/release/*.dmg
+            desktop/release/*.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  android:
+    name: Android package
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          android: 'true'
+      - run: just release-version "${{ needs.prepare.outputs.version }}"
+      - name: Build the signed APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STARGAZING_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          STARGAZING_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          STARGAZING_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          CI: 'true'
+        run: |
+          export STARGAZING_ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$STARGAZING_ANDROID_KEYSTORE"
+          trap 'rm -f "$STARGAZING_ANDROID_KEYSTORE"' EXIT
+          just android-signed-apk
+          mkdir -p packages
+          cp app/android/app/build/outputs/apk/release/app-release.apk "packages/stargazing-$VERSION.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-android
+          path: packages/*.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  # The update test (AGENTS.md, Daily maintenance): the published build installed, then updating
+  # itself to this one, served from this runner as the bucket will serve it. Automatic releases
+  # only; see docs/architecture/releases.md for how it works, and for Android, still done by hand.
+  update-test-linux:
+    name: Update test (Linux x64)
+    needs: [prepare, desktop-linux, desktop-mac, android]
+    if: inputs.update-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          desktop: 'true'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+      - name: Install the test's tools
+        run: sudo apt-get install --yes --no-install-recommends libnss3-tools xvfb
+      - run: node scripts/release/update-test.ts "${{ needs.prepare.outputs.version }}" packages
+        env:
+          DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
+
+  update-test-windows:
+    name: Update test (Windows x64)
+    needs: [prepare, desktop-linux, desktop-mac, android]
+    if: inputs.update-test
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+      - run: node scripts/release/update-test.ts "${{ needs.prepare.outputs.version }}" packages
+        shell: bash
+        env:
+          DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
+
+  publish:
+    name: Publish
+    needs: [prepare, desktop-linux, desktop-mac, android, update-test-linux, update-test-windows]
+    # The update tests are skipped for a release the owner starts, and must pass otherwise.
+    if: >-
+      !cancelled() &&
+      needs.desktop-linux.result == 'success' && needs.desktop-mac.result == 'success' &&
+      needs.android.result == 'success' &&
+      (needs.update-test-linux.result == 'success' || (!inputs.update-test && needs.update-test-linux.result == 'skipped')) &&
+      (needs.update-test-windows.result == 'success' || (!inputs.update-test && needs.update-test-windows.result == 'skipped'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment:
+      name: production
+      url: https://stargazing.tv/download
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+      - run: just release "${{ needs.prepare.outputs.version }}" packages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
+
+  website:
+    name: Deploy the website
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://stargazing.tv
+    # CI's deploy group: a deploy that read an older manifest can't upload after this one.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      # From the tip of main, so a release (a hotfix included) never brings back an older website.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # The website finds the release through the invite code's pointer.
+      - run: just deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          INVITE_CODE: ${{ secrets.INVITE_CODE }}
+
+  cleanup:
+    name: Delete older releases' files
+    needs: [publish, website]
+    if: ${{ !cancelled() && needs.website.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: just release-delete-older
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}

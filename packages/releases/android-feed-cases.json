@@ -1,0 +1,289 @@
+{
+	"base": "https://download.stargazing.tv/0123456789abcdef0123456789abcdef",
+	"feed": {
+		"format": "stargazing-android-update",
+		"version": 0,
+		"versionCode": 1004002,
+		"versionName": "1.4.2",
+		"url": "https://download.stargazing.tv/0123456789abcdef0123456789abcdef/1.4.2/stargazing-1.4.2.apk",
+		"size": 12500000,
+		"sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	},
+	"cases": [
+		{
+			"name": "a newer release",
+			"installedVersionCode": 1004001,
+			"expected": "update"
+		},
+		{
+			"name": "a release several versions ahead",
+			"installedVersionCode": 1000000,
+			"expected": "update"
+		},
+		{
+			"name": "the installed release",
+			"installedVersionCode": 1004002,
+			"expected": "upToDate"
+		},
+		{
+			"name": "an older release than the installed one",
+			"installedVersionCode": 1005000,
+			"expected": "upToDate"
+		},
+		{
+			"name": "another format",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"format": "stargazing-release"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "another version of the format",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"version": 1
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "an unknown field",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"channel": "stable"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "a missing checksum",
+			"installedVersionCode": 1004001,
+			"remove": ["sha256"],
+			"expected": "invalid"
+		},
+		{
+			"name": "a missing URL",
+			"installedVersionCode": 1004001,
+			"remove": ["url"],
+			"expected": "invalid"
+		},
+		{
+			"name": "a version code that isn't the version name's",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"versionCode": 1004003
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "a version code as text",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"versionCode": "1004002"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "a version code of zero",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"versionCode": 0,
+				"versionName": "0.0.0",
+				"url": "https://download.stargazing.tv/0123456789abcdef0123456789abcdef/0.0.0/stargazing-0.0.0.apk"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "a version name with a leading zero",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"versionName": "1.04.2"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "a version name with a suffix",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"versionName": "1.4.2-beta"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "a version name with a part over 999",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"versionName": "1.4.1000",
+				"versionCode": 1005000
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "an APK on another origin",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"url": "https://example.com/0123456789abcdef0123456789abcdef/1.4.2/stargazing-1.4.2.apk"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "an APK over plain HTTP",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"url": "http://download.stargazing.tv/0123456789abcdef0123456789abcdef/1.4.2/stargazing-1.4.2.apk"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "an APK on a look-alike host",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"url": "https://download.stargazing.tv.example.com/0123456789abcdef0123456789abcdef/1.4.2/stargazing-1.4.2.apk"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "an APK behind credentials",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"url": "https://download.stargazing.tv@example.com/0123456789abcdef0123456789abcdef/1.4.2/stargazing-1.4.2.apk"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "an APK on another port",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"url": "https://download.stargazing.tv:8443/0123456789abcdef0123456789abcdef/1.4.2/stargazing-1.4.2.apk"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "an APK outside the app path",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"url": "https://download.stargazing.tv/1.4.2/stargazing-1.4.2.apk"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "an APK under another app path",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"url": "https://download.stargazing.tv/fedcba9876543210fedcba9876543210/1.4.2/stargazing-1.4.2.apk"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "an APK in another release's folder",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"url": "https://download.stargazing.tv/0123456789abcdef0123456789abcdef/1.4.1/stargazing-1.4.2.apk"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "an APK at the app path's root",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"url": "https://download.stargazing.tv/0123456789abcdef0123456789abcdef/stargazing-1.4.2.apk"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "an APK in a subfolder",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"url": "https://download.stargazing.tv/0123456789abcdef0123456789abcdef/1.4.2/old/stargazing-1.4.2.apk"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "an APK path leaving its folder",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"url": "https://download.stargazing.tv/0123456789abcdef0123456789abcdef/1.4.2/../stargazing-1.4.2.apk"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "an APK with an encoded slash",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"url": "https://download.stargazing.tv/0123456789abcdef0123456789abcdef/1.4.2/..%2Fstargazing-1.4.2.apk"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "an APK URL with a query",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"url": "https://download.stargazing.tv/0123456789abcdef0123456789abcdef/1.4.2/stargazing-1.4.2.apk?download=1"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "an APK URL with a fragment",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"url": "https://download.stargazing.tv/0123456789abcdef0123456789abcdef/1.4.2/stargazing-1.4.2.apk#x"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "a file that isn't an APK",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"url": "https://download.stargazing.tv/0123456789abcdef0123456789abcdef/1.4.2/stargazing-1.4.2.zip"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "an upper-case host",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"url": "https://DOWNLOAD.stargazing.tv/0123456789abcdef0123456789abcdef/1.4.2/stargazing-1.4.2.apk"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "a size of zero",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"size": 0
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "a size over 512 MiB",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"size": 536870913
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "a size that isn't an integer",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"size": 1.5
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "an upper-case checksum",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+			},
+			"expected": "invalid"
+		},
+		{
+			"name": "a short checksum",
+			"installedVersionCode": 1004001,
+			"changes": {
+				"sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+			},
+			"expected": "invalid"
+		}
+	]
+}

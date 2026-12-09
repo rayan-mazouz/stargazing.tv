@@ -1,0 +1,236 @@
+# Releases and updates
+
+How a release is made and published, how the installed apps update themselves, and how Daily
+maintenance releases on its own. The rules are in `AGENTS.md` (Distribution and updates, Daily
+maintenance); this page is how they are built.
+
+## Versions
+
+One source: `app/package.json`'s `version`, `0.0.0` on `main` (the development version, which no
+release has). A release stamps its version there before building (`just release-version`, never
+committed), and every build reads it: the app (SvelteKit's `version`, shown in Settings and About),
+the desktop bundle (`desktop/scripts/bundle.ts`, into the `package.json` electron-builder packages)
+and the Android build (`app/android/app/build.gradle`: `versionName`, and
+`versionCode = major × 1,000,000 + minor × 1,000 + patch`). Each part is at most 999, so codes
+order as versions do (`packages/releases/src/version.ts`).
+
+A version is released once: the release refuses one not greater than the published one. The owner
+releases by pushing a tag `v<version>` on a commit of `main` (minor and major bumps); Daily
+maintenance releases the published version with its patch bumped, and tags it afterwards.
+
+## The bucket: unlisted downloads
+
+The R2 bucket `stargazing-downloads`, served at `https://download.stargazing.tv`, holds only the
+latest release, under the **app path**: a long random folder name (`DOWNLOAD_APP_PATH`, a CI
+secret, never printed or committed; `packages/releases/src/app-path.ts`). Nothing at a guessable
+address lists the downloads:
+
+```
+/{app path}/
+  release.json                  the release manifest (the website's download page)
+  latest.yml                    electron-updater: the Windows installer
+  latest-mac.yml                electron-updater: both macOS zips
+  latest-linux.yml              electron-updater: the x64 .deb and .rpm
+  latest-linux-arm64.yml        electron-updater: the arm64 .deb and .rpm
+  android.json                  the Android feed
+  {version}/                    the release's ten packages, named from its version
+/invite/{SHA-256 of the normalized invite code}.json   the invite pointer: names the app path
+```
+
+- **Installed apps** have the app path built in by the release's build (desktop: `download.json`
+  in the bundle; Android: `BuildConfig.DOWNLOAD_APP_PATH`). A build without it (development, the
+  tests, `just full`) has no updates.
+- **The website** finds it through the invite pointer of the current invite code (`INVITE_CODE`,
+  a CI secret): `invite/{hex SHA-256 of the code, upper case, without spaces or dashes}.json`,
+  holding `{ "format": "stargazing-invite", "version": 0, "appPath": "…" }`
+  (`packages/releases/src/invite-pointer.ts`). `just invite-code` (workflow **Invite code**, run
+  by hand after changing the secret) writes the current code's pointer, deletes every other one
+  and redeploys the website, so an earlier code stops working.
+- **Caching**: a Cache Rule keeps the feeds at Cloudflare's edge for 5 minutes; each release
+  purges them. Packages are stored `immutable`, documents `no-cache`. The release recipe and the
+  website's build read `release.json` with a query string of their own, so they never get a
+  cached copy.
+
+## Formats
+
+- **The release manifest** (`release.json`, `packages/releases/src/release-manifest.ts`): see
+  [the website](website.md#the-release-manifest).
+- **The Android feed** (`android.json`, `packages/releases/src/android-feed.ts`), version 0:
+  `{ format: "stargazing-android-update", version: 0, versionCode, versionName, url, size, sha256 }`,
+  every field required and no other. `url` must be exactly
+  `{download origin}/{app path}/{versionName}/{file}.apk`, `versionCode` the one derived from
+  `versionName`, `size` at most 512 MiB. The Kotlin reader is held to the same rules by the
+  shared cases of `packages/releases/android-feed-cases.json`.
+- **electron-updater's feeds** (`packages/releases/src/desktop-feeds.ts`): written by the
+  recipe, as JSON (which is YAML), each naming only the latest release with every file's SHA-512,
+  at `{version}/{file}` relative to the feed. No block maps: differential downloads are off, since
+  the previous release's are never there.
+
+## The release recipe
+
+`.github/workflows/release.yml`, from a tag `v<version>` (the owner) or called by Daily
+maintenance (with the update test). Every step is a `just` recipe:
+
+| Job                   | Runner         | What it does                                                                                               |
+| --------------------- | -------------- | ---------------------------------------------------------------------------------------------------------- |
+| Check the version     | Linux          | A tag must be on `main`; every secret must be set; `just release-check` (greater than published)           |
+| Linux and Windows     | Linux          | `just release-version`, `just package-desktop --signed` (Windows signed with osslsigncode in Wine's image) |
+| macOS                 | macOS          | A keychain of its own holding the certificate, trusted for code signing; `just package-desktop --signed`   |
+| Android               | Linux          | `just android-signed-apk`: release key from secrets, checked with `apksigner`                              |
+| Update test           | Linux, Windows | Automatic releases only (below)                                                                            |
+| Publish               | Linux          | `just release <version> <folder>`, one at a time (`release-publish`)                                       |
+| Deploy the website    | Linux          | `just deploy` from the tip of `main`, in CI's `deploy-production` group                                    |
+| Delete older releases | Linux          | `just release-delete-older`, only once the deploy succeeded                                                |
+
+`just release` (`scripts/release/release.ts publish`) checks the version again, measures every
+package (size, SHA-256, SHA-512), writes the manifest and the feeds (`release-files.ts`), then
+uploads in the order that keeps the bucket consistent: the new version's files, then the feeds
+and `release.json` last (no document ever names a file that isn't there yet), then purges the
+documents from the edge cache. The website deploy then lists the new release; only once it has
+succeeded does `release-delete-older` delete every version folder but the published one (the
+previous release, and anything a failed release left). If the deploy fails, the previous files
+stay, so the live website keeps working, and the run fails. A failure before `release.json` is
+uploaded leaves the published release as it was; running the release again uploads everything
+again.
+
+Uploads, listings and deletions use Cloudflare's API directly (`scripts/release/bucket.ts`), not
+`wrangler r2 object`, whose log would print the keys, and so the app path.
+
+## Keys and certificates
+
+None is ever in the repository, printed or logged; each is kept in two places, a GitHub secret
+and the owner's own copy. Losing the Android key means every Android user must uninstall and
+reinstall; losing the macOS certificate breaks macOS updates (Squirrel.Mac requires every version
+signed with the same certificate).
+
+**Android release key** (a keystore with one key):
+
+```sh
+keytool -genkeypair -v -keystore stargazing-release.keystore -alias stargazing \
+  -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=stargazing.tv"
+gh secret set ANDROID_KEYSTORE_BASE64 < <(base64 -w0 stargazing-release.keystore)
+gh secret set ANDROID_KEYSTORE_PASSWORD     # the keystore's password
+gh secret set ANDROID_KEY_ALIAS --body stargazing
+gh secret set ANDROID_KEY_PASSWORD          # the key's password
+keytool -list -v -keystore stargazing-release.keystore -alias stargazing   # SHA-256 fingerprint, for assetlinks.json
+```
+
+**Windows code signing certificate** (self-signed; Windows doesn't trust it, so updates are
+checked by checksum, `verifyUpdateCodeSignature: false`):
+
+```sh
+openssl req -x509 -newkey rsa:4096 -sha256 -days 36500 -nodes -keyout windows.key -out windows.crt \
+  -subj "/CN=stargazing.tv" -addext "extendedKeyUsage=codeSigning" -addext "keyUsage=critical,digitalSignature"
+openssl pkcs12 -export -inkey windows.key -in windows.crt -out windows.p12 -passout pass:<password>
+gh secret set WINDOWS_CERTIFICATE_BASE64 < <(base64 -w0 windows.p12)
+gh secret set WINDOWS_CERTIFICATE_PASSWORD  # <password>
+```
+
+**macOS code signing certificate** (self-signed, common name `stargazing.tv`, which
+`desktop/electron-builder.config.ts` names; exported with the legacy algorithms macOS's
+`security import` reads):
+
+```sh
+openssl req -x509 -newkey rsa:4096 -sha256 -days 36500 -nodes -keyout macos.key -out macos.crt \
+  -subj "/CN=stargazing.tv" -addext "extendedKeyUsage=critical,codeSigning" \
+  -addext "keyUsage=critical,digitalSignature" -addext "basicConstraints=critical,CA:FALSE"
+openssl pkcs12 -export -legacy -inkey macos.key -in macos.crt -out macos.p12 -passout pass:<password>
+gh secret set MACOS_CERTIFICATE_BASE64 < <(base64 -w0 macos.p12)
+gh secret set MACOS_CERTIFICATE_PASSWORD    # <password>
+```
+
+**The app path and the invite code**:
+
+```sh
+gh secret set DOWNLOAD_APP_PATH --body "$(openssl rand -hex 32)"   # once: installed apps keep it
+gh secret set INVITE_CODE                   # 8 to 64 letters and digits; then run the Invite code workflow
+```
+
+The app path is set once: installed apps look for updates there, so changing it strands every
+installed app on its version. The invite code can change at any time.
+
+**The Cloudflare API token** (`CLOUDFLARE_API_TOKEN`, see the README's setup) needs, for
+releases, Account › Workers R2 Storage › Edit (uploads, listings, deletions) and Zone › Cache
+Purge on `stargazing.tv` (the feeds' purge), besides what the deploy needs.
+
+The release workflow's first job checks every one of these secrets is set, naming those missing,
+before anything is built; `package.ts --signed` and `just android-signed-apk` check their own.
+
+## Updates in the apps
+
+The app decides when (`app/src/lib/updates/`): a check at start and every 6 hours while open,
+each interval counted from the end of the previous check (`update-schedule.ts`). With "Install
+updates automatically" on (default; a setting of the library, so it is backed up), a newer
+release is downloaded in the background and installed; off, the update banner only announces it
+and the user starts it. The banner (under the header, a live region) shows a release waiting for
+the user, a download the user started, "Restart now" (desktop), an installation in progress
+(Android), or a failure with "Try again". Settings show the version, the setting, "Check for
+updates" and where the update stands. Outside the shells, or in a build without the app path,
+there are no updates and Settings say so.
+
+The shells do each step, and every answer is validated where it enters the app
+(`app/src/lib/platform/desktop-bridge.ts`, `android-updates.ts`):
+
+- **Desktop** (`desktop/src/main/updates.ts`, `updater-engine.ts`): electron-updater's generic
+  provider at `{origin}/{app path}`, `autoDownload` off, installed when the app quits
+  (`autoInstallOnAppQuit`) or with "Restart now" (`quitAndInstall`, silent, then relaunched). The
+  feed is judged before anything is downloaded: its version must be greater than the running one,
+  and every file it names in that version's folder under the app path, or the whole feed is
+  refused. electron-updater checks the download's SHA-512. The `.deb` and `.rpm` updates install
+  through the system's administrator prompt. IPC: `packages/bridge/src/updates.ts`.
+- **Android** (`app/android/.../updates/`): the plugin reads `android.json` natively (no
+  redirects, at most 64 KiB; a 404 means nothing is released), judges it (`AndroidFeed.kt`),
+  downloads the APK into the app's cache through a partial file, keeping it only at exactly the
+  feed's size and SHA-256 (`ApkFile.kt`), checks it again, and hands it to `PackageInstaller`
+  with `USER_ACTION_NOT_REQUIRED` on Android 12 and later, which installs silently when this app
+  installed the running version, and asks the user otherwise. `InstallStatusReceiver` (not
+  exported) shows Android's confirmation, and reports a failed or declined installation to the
+  page. Android refuses an APK not signed with the installed app's key.
+
+## Daily maintenance's releases
+
+In `.github/workflows/maintenance.yml`, once a release is published (before the owner's first,
+the plan says `notStarted` and nothing is released). `scripts/maintenance/plan-release.ts` lists
+the commits of `main` no release has shipped (`git cherry v<published> origin/main`, which also
+recognizes a refresh a hotfix already shipped) and `release-plan.ts` decides:
+
+- **Every day, the hotfix**: unshipped `BUILD: refresh crush.wasm` commits are cherry-picked onto
+  the published release's tag, tested (`just check-providers`, the live check, and
+  `just full-without-audit`), pushed as `hotfix/<version>` exactly as tested, released, tagged
+  `v<version>`, and the branch deleted. A refresh that reached `main` but failed to ship is
+  shipped by the next day's run.
+- **Every week, main**: released when every unshipped commit is maintenance's own or a `FIX:`
+  inside `packages/telescope/`; otherwise the run notes what waits for the owner. The commit
+  passes `just full-without-audit` first, then is released and tagged.
+
+Versions only increase: each is the published one plus a patch, and the recipe refuses anything
+else. The tag is pushed only after the release succeeded, so a failed release is simply retried.
+The website is always deployed from the tip of `main`.
+
+## The update test
+
+Before every automatic release, on fresh x64 runners (`scripts/release/update-test.ts`): the new
+release is laid out as the bucket will hold it (`just release-stage`) and served over HTTPS from
+the runner itself, at `download.stargazing.tv` (pointed at the runner by its hosts file, with a
+certificate from a throwaway authority the runner trusts: NSS's database on Linux, the machine's
+Root store on Windows). The published build is downloaded from the real bucket and installed, then
+started: it checks at start, finds the new release, downloads and verifies it; the test quits it
+as a user does (SIGTERM, `taskkill`), which installs the update, and waits for the installed
+version (`dpkg-query`, the executable's product version) to be the new one. The release builds are
+tested unchanged: nothing in them knows about the test.
+
+**Android** isn't automated yet: it needs an emulator in CI with the same hosts entry and a
+system-trusted certificate (a `-writable-system` image), and, since an APK installed by `adb`
+isn't installed by the app, a tap on Android's confirmation. Until then, before each release the
+owner starts, check by hand: install the published APK on a phone or TV, start the app, accept
+the update when it appears, and check Settings shows the new version.
+
+The update test runs only for automatic releases: a release the owner starts skips it (the owner
+checks the apps by hand, M11's device testing).
+
+## Not yet
+
+- **`/.well-known/assetlinks.json`** for Android App Links needs the release key's SHA-256
+  fingerprint, which the owner gives once the key exists.
+- **The first release** is the owner's: set every secret above, run the Invite code workflow,
+  then push the tag.

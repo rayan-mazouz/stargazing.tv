@@ -15,7 +15,7 @@ import { CloudflareApiError, cloudflare } from './cloudflare-api.ts';
 import { ensureFeedCacheRule } from './download-cache-rule.ts';
 
 /** The bucket that holds the latest release. */
-const BUCKET_NAME = 'stargazing-downloads';
+export const BUCKET_NAME = 'stargazing-downloads';
 
 /** The oldest TLS version the custom domain accepts. */
 const MIN_TLS = '1.2';

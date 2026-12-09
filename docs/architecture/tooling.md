@@ -123,7 +123,9 @@ job (`.github/actions/push-to-main`), which runs only when they succeeded and th
 cancelled, applies them on the commit the run started from, refuses anything but the tree that
 passed `just full`, and pushes; a push is refused when `main` moved meanwhile. It then dispatches
 CI on `main`, which deploys the website. `workflow_dispatch` runs the daily or the weekly part by
-hand. Releases (the `crush.wasm` hotfix and the weekly release) arrive with M9.
+hand. Once the owner has published the first release, the daily part ships an unshipped
+`crush.wasm` refresh as a hotfix and the weekly part releases `main` when it holds only
+maintenance's changes; see [Releases and updates](releases.md#daily-maintenances-releases).
 
 ## Deploy
 

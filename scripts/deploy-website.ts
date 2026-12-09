@@ -8,16 +8,16 @@
  * secret and variable). Run through `just deploy`.
  *
  * The build reads the latest release's manifest from the download bucket (see
- * `website/src/lib/releases/published-release.ts`); before the first release, the download page
+ * `packages/releases/src/published-release.ts`); before the first release, the download page
  * says the first release is coming.
  * @module
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import * as v from 'valibot';
 import { CloudflareApiError, cloudflare, requiredEnvironment, zoneId } from './cloudflare-api.ts';
 import { ensureDownloadBucket } from './download-bucket.ts';
+import { productionVariable } from './production-configuration.ts';
 
 /** The Pages project; its default subdomain is `<name>.pages.dev` unless that is taken. */
 const PROJECT_NAME = 'stargazing';
@@ -30,17 +30,6 @@ const projectPath = `/accounts/${accountId}/pages/projects/${PROJECT_NAME}`;
 
 function step(message: string): void {
 	process.stdout.write(`${message}\n`);
-}
-
-/** A variable of the website's production configuration, `website/.env.production`. */
-function productionVariable(name: string): string {
-	const configuration = readFileSync(
-		new URL('../website/.env.production', import.meta.url),
-		'utf8'
-	);
-	const match = new RegExp(`^${name}=(.+)$`, 'm').exec(configuration);
-	if (match?.[1] === undefined) throw new Error(`${name} is missing from website/.env.production`);
-	return match[1].trim();
 }
 
 /**
@@ -139,8 +128,8 @@ async function ensureDnsRecord(host: string, target: string): Promise<void> {
 	});
 }
 
-const host = new URL(productionVariable('PUBLIC_WEBSITE_ORIGIN')).hostname;
-const downloadHost = new URL(productionVariable('PUBLIC_DOWNLOAD_ORIGIN')).hostname;
+const host = new URL(productionVariable('website', 'PUBLIC_WEBSITE_ORIGIN')).hostname;
+const downloadHost = new URL(productionVariable('website', 'PUBLIC_DOWNLOAD_ORIGIN')).hostname;
 await ensureDownloadBucket(accountId, downloadHost, await zoneId(downloadHost), step);
 buildWebsite();
 const subdomain = await ensureProject();

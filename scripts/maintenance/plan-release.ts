@@ -1,0 +1,90 @@
+/**
+ * Plans Daily maintenance's release (`.github/workflows/maintenance.yml`):
+ *
+ *   node scripts/maintenance/plan-release.ts hotfix   the daily crush.wasm hotfix
+ *   node scripts/maintenance/plan-release.ts weekly   the weekly release of main
+ *
+ * Reads the published release from the bucket (`DOWNLOAD_APP_PATH`) and lists the commits of
+ * `origin/main` that no release has shipped: those after the published release's tag
+ * (`v{version}`) whose change isn't already in it (`git cherry`, which recognizes a refresh a
+ * hotfix shipped). `release-plan.ts` decides; this writes to `$GITHUB_OUTPUT`: `action`
+ * (`notStarted` before the owner's first release, `nothing`, `hotfix`, `main` or `waitForOwner`),
+ * `version` (the published one with its patch bumped), `published`, `base` (the commit to release
+ * from: the published tag's for a hotfix, main's tip otherwise) and `commits` (a hotfix's, in order).
+ * @module
+ */
+
+import { execFileSync } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
+import { parseAppPath, releaseBaseUrl } from '@stargazing/releases/app-path';
+import { latestPublishedRelease } from '@stargazing/releases/published-release';
+import { nextPatchVersion } from '@stargazing/releases/version';
+import { productionVariable } from '../production-configuration.ts';
+import { planHotfix, planWeeklyRelease, type UnshippedCommit } from './release-plan.ts';
+
+function git(argumentsList: readonly string[]): string {
+	return execFileSync('git', argumentsList, { encoding: 'utf8' }).trim();
+}
+
+function output(values: Readonly<Record<string, string>>): void {
+	const file = process.env['GITHUB_OUTPUT'];
+	for (const [name, value] of Object.entries(values)) {
+		process.stdout.write(`${name}: ${value}\n`);
+		if (file !== undefined && file !== '') appendFileSync(file, `${name}=${value}\n`);
+	}
+}
+
+const mode = process.argv[2];
+if (mode !== 'hotfix' && mode !== 'weekly') throw new Error('usage: plan-release.ts hotfix|weekly');
+const appPath = parseAppPath(process.env['DOWNLOAD_APP_PATH'] ?? '');
+if (appPath === undefined) throw new Error('DOWNLOAD_APP_PATH is not set to an app path');
+
+const published = await latestPublishedRelease(
+	releaseBaseUrl(productionVariable('app', 'PUBLIC_DOWNLOAD_ORIGIN'), appPath)
+);
+if (!published.ok) throw new Error(`could not read the published release: ${published.error}`);
+const release = published.value?.release;
+if (release === undefined) {
+	output({ action: 'notStarted' });
+} else {
+	const tag = `v${release}`;
+	git(['rev-parse', '--verify', `refs/tags/${tag}^{commit}`]);
+	const notShipped = new Set(
+		git(['cherry', tag, 'origin/main'])
+			.split('\n')
+			.filter((line) => line.startsWith('+ '))
+			.map((line) => line.slice(2))
+	);
+	const unshipped: UnshippedCommit[] = git(['rev-list', '--reverse', `${tag}..origin/main`])
+		.split('\n')
+		.filter((sha) => notShipped.has(sha))
+		.map((sha) => ({
+			sha,
+			subject: git(['log', '-1', '--format=%s', sha]),
+			files: git(['diff-tree', '--no-commit-id', '--name-only', '-r', sha])
+				.split('\n')
+				.filter(Boolean)
+		}));
+	const plan = mode === 'hotfix' ? planHotfix(unshipped) : planWeeklyRelease(unshipped);
+	const version = nextPatchVersion(release);
+	if (version === undefined && plan.kind !== 'nothing') {
+		throw new Error(
+			`${release} has the last patch number: the owner releases the next minor version`
+		);
+	}
+	output({
+		action: plan.kind,
+		published: release,
+		version: version ?? '',
+		base:
+			plan.kind === 'hotfix'
+				? git(['rev-parse', `${tag}^{commit}`])
+				: git(['rev-parse', 'origin/main']),
+		commits: plan.kind === 'hotfix' ? plan.commits.join(' ') : ''
+	});
+	if (plan.kind === 'waitForOwner') {
+		process.stdout.write(
+			`::notice::main holds changes the owner releases: ${plan.subjects.join('; ')}\n`
+		);
+	}
+}

@@ -107,7 +107,10 @@ hand, the dashboard-only settings among them.
    - Account › Cloudflare Pages › Edit: the website's Pages project, its deploys and its custom
      domain.
    - Account › Workers R2 Storage › Edit: the bucket `stargazing-downloads` that holds the
-     builds, and its custom domain; the release recipe (M9) uploads to it.
+     builds, and its custom domain; the release recipe uploads to it, lists it and deletes older
+     releases from it.
+   - Zone › Cache Purge, for the zone `stargazing.tv` only: each release purges its feeds from
+     the edge cache.
    - Account › Workers Scripts › Edit: the backend Worker and its Durable Objects.
    - Zone › DNS › Edit and Zone › Workers Routes › Edit: the website's, the bucket's and the
      backend's DNS records and routes.
@@ -140,5 +143,11 @@ hand, the dashboard-only settings among them.
    already exists at `stargazing.tv` (a registrar's parking page, for
    example), the deploy stops and names it: delete it in the dashboard (DNS → Records), then run
    the workflow again.
+
+7. **Releases.** Create the Android release key, the Windows and macOS certificates, the app
+   path and the invite code, and store each as its secret, as
+   [Releases and updates](docs/architecture/releases.md#keys-and-certificates) describes; run the
+   **Invite code** workflow; then publish the first release by pushing a tag `v<version>` on
+   `main` (`git tag v0.1.0 origin/main && git push origin v0.1.0`).
 
 Nothing else is changed in the dashboard by hand.
