@@ -1,8 +1,8 @@
 /**
  * Reads what the download bucket publishes (in the app path's folder, `{base}`, `app-path.ts`),
  * for the release recipe and Daily maintenance: the latest release's manifest
- * (`{base}/release.json`), and the highest version any of its documents names (the manifest and
- * every feed). A release that failed after uploading its feeds but before its manifest has
+ * (`{base}/release.json`), the versions the feeds name, and the highest version any of its
+ * documents names (the manifest and every feed). A release that failed after uploading its feeds but before its manifest has
  * already reached the apps through those feeds, so the next release must be greater than that
  * version too, or two different builds would carry one version.
  *
@@ -118,9 +118,11 @@ async function feedVersion(
 		: { ok: false, error: `${name}: names no version` };
 }
 
-/** What the bucket publishes: the latest release's manifest, and the highest version named. */
+/** What the bucket publishes: the latest release's manifest, and the versions its documents name. */
 export interface Published {
 	readonly manifest: ReleaseManifest | undefined;
+	/** Every version the feeds name, each once, in increasing order. */
+	readonly feeds: readonly Version[];
 	/** The highest version the manifest or any feed names; `undefined` when none exists. */
 	readonly highest: Version | undefined;
 }
@@ -140,13 +142,19 @@ export async function publishedVersions(
 		)
 	]);
 	if (!manifest.ok) return manifest;
-	const versions: Version[] = manifest.value === undefined ? [] : [manifest.value.release];
+	const feedVersions = new Set<Version>();
 	for (const feed of feeds) {
 		if (!feed.ok) return feed;
-		if (feed.value !== undefined) versions.push(feed.value);
+		if (feed.value !== undefined) feedVersions.add(feed.value);
 	}
+	const named = new Set(feedVersions);
+	if (manifest.value !== undefined) named.add(manifest.value.release);
 	return {
 		ok: true,
-		value: { manifest: manifest.value, highest: versions.sort(compareVersions).at(-1) }
+		value: {
+			manifest: manifest.value,
+			feeds: [...feedVersions].sort(compareVersions),
+			highest: [...named].sort(compareVersions).at(-1)
+		}
 	};
 }

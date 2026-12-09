@@ -196,10 +196,11 @@ release-check version:
 release-version version:
     node scripts/release/release.ts set-version {{quote(version)}}
 
-# Delete every release's files but <version>'s and the one before it, if the bucket still publishes <version>
+# Delete every release's files but <version>'s and <kept>'s (the versions `just release` gave as
+# `kept`, comma-separated, empty before the first release), if the bucket still publishes <version>
 [private]
-release-delete-older version:
-    node scripts/release/release.ts delete-older {{quote(version)}}
+release-delete-older version kept:
+    node scripts/release/release.ts delete-older {{quote(version)}} {{quote(kept)}}
 
 # Lay out release <version>, whose packages are in <folder>, in <target> as the bucket will hold it
 [private]

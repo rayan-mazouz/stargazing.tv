@@ -1,6 +1,6 @@
 /**
  * Tests of reading what the download bucket publishes, against a fake `fetch`: no release yet,
- * the release's manifest, the highest version the manifest or a feed names, and every failure
+ * the release's manifest, the versions the feeds name and the highest the manifest or a feed names, and every failure
  * that must stop a release, whose message never holds the app path.
  * @module
  */
@@ -151,7 +151,7 @@ describe('publishedVersions', () => {
 	it('finds nothing in an empty bucket', async () => {
 		expect(await publishedVersions(base, fakeBucket({}))).toEqual({
 			ok: true,
-			value: { manifest: undefined, highest: undefined }
+			value: { manifest: undefined, feeds: [], highest: undefined }
 		});
 	});
 
@@ -165,7 +165,7 @@ describe('publishedVersions', () => {
 		});
 		expect(await publishedVersions(base, bucket)).toEqual({
 			ok: true,
-			value: { manifest: releaseFixture, highest: '1.4.0' }
+			value: { manifest: releaseFixture, feeds: ['1.4.0'], highest: '1.4.0' }
 		});
 	});
 
@@ -177,6 +177,7 @@ describe('publishedVersions', () => {
 		});
 		const result = await publishedVersions(base, bucket);
 		expect(result.ok && result.value.highest).toBe('1.4.1');
+		expect(result.ok && result.value.feeds).toEqual(['1.4.0', '1.4.1']);
 	});
 
 	it('counts the Android feed', async () => {
@@ -184,7 +185,10 @@ describe('publishedVersions', () => {
 			base,
 			fakeBucket({ 'android.json': androidFeed('0.2.0') })
 		);
-		expect(result).toEqual({ ok: true, value: { manifest: undefined, highest: '0.2.0' } });
+		expect(result).toEqual({
+			ok: true,
+			value: { manifest: undefined, feeds: ['0.2.0'], highest: '0.2.0' }
+		});
 	});
 
 	it('compares versions as numbers', async () => {
@@ -194,6 +198,7 @@ describe('publishedVersions', () => {
 		});
 		const result = await publishedVersions(base, bucket);
 		expect(result.ok && result.value.highest).toBe('1.10.0');
+		expect(result.ok && result.value.feeds).toEqual(['1.9.0', '1.10.0']);
 	});
 
 	it.each([

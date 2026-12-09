@@ -6,7 +6,7 @@
  *   node scripts/release/release.ts set-version <version>              make it every build's version (app/package.json)
  *   node scripts/release/release.ts stage <version> <folder> <target>  lay out the release in <target> as the bucket will hold it
  *   node scripts/release/release.ts publish <version> <folder>         upload the release whose packages are in <folder>
- *   node scripts/release/release.ts delete-older <version>             delete every release's files but <version>'s and the one before
+ *   node scripts/release/release.ts delete-older <version> <kept>      delete every release's files but <version>'s and <kept>'s
  *
  * Every release file lives under the app path (`DOWNLOAD_APP_PATH`, a secret: never printed,
  * `packages/releases/src/app-path.ts`, and masked in any error, `masked-errors.ts`). A version
@@ -17,10 +17,13 @@
  * release, and uploads in the order that keeps the bucket consistent: the new version's files,
  * then the feeds and `release.json` (so no document names a file that isn't there yet), then
  * purges those documents and the version's files from the edge cache (a failed release may have
- * left other files under the same keys). Once `release.json` is uploaded, the release is
- * published: `publish` says so in the step's output (`published=<version>`, read by the jobs that
- * tag it) even if the purge then fails. `delete-older <version>` runs right after, and deletes
- * nothing unless the bucket still publishes `<version>`. Every step but `set-version` needs
+ * left other files under the same keys). Before uploading, it notes the versions whose files must
+ * outlive the release (`kept-releases.ts`: the release it replaces, and every version a feed
+ * names). Once `release.json` is uploaded, the release is published: `publish` says so in the
+ * step's output (`kept=<versions>` and `published=<version>`, read by the cleanup step and the
+ * jobs that tag it) even if the purge then fails. `delete-older <version> <kept>` runs right
+ * after, with the `kept` that `publish` gave, and deletes nothing unless the bucket still
+ * publishes `<version>`. Every step but `set-version` needs
  * `DOWNLOAD_APP_PATH`; `publish` and `delete-older` also need `CLOUDFLARE_API_TOKEN` and
  * `CLOUDFLARE_ACCOUNT_ID`.
  * @module
@@ -41,10 +44,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ANDROID_FEED_FILE_NAME, androidFeedText } from '@stargazing/releases/android-feed';
 import { DESKTOP_FEED_FILE_NAMES, desktopFeedText } from '@stargazing/releases/desktop-feeds';
-import { publishedVersions } from '@stargazing/releases/published-release';
+import { publishedVersions, type Published } from '@stargazing/releases/published-release';
 import { RELEASE_MANIFEST_FILE_NAME } from '@stargazing/releases/release-manifest';
 import { parseAppPath, releaseBaseUrl, type AppPath } from '@stargazing/releases/app-path';
-import { compareVersions, parseVersion, type Version } from '@stargazing/releases/version';
+import { parseVersion, type Version } from '@stargazing/releases/version';
 import { requiredEnvironment } from '../cloudflare-api.ts';
 import { productionVariable } from '../production-configuration.ts';
 import {
@@ -54,6 +57,12 @@ import {
 	purgeFromEdgeCache,
 	putObject
 } from './bucket.ts';
+import {
+	keptVersionsText,
+	keysToDelete,
+	parseKeptVersions,
+	replacedVersions
+} from './kept-releases.ts';
 import { maskAppPathInErrors } from './masked-errors.ts';
 import {
 	byRole,
@@ -82,27 +91,30 @@ function step(message: string): void {
 	process.stdout.write(`${message}\n`);
 }
 
-/**
- * The published release's version (`release.json`'s), and the highest version the bucket names
- * (it or a feed's); both `undefined` before the first release.
- */
-async function publishedRelease(): Promise<{
-	release: Version | undefined;
-	highest: Version | undefined;
-}> {
+/** What the bucket publishes: `release.json`, and the versions it and the feeds name. */
+async function publishedRelease(): Promise<Published> {
 	const published = await publishedVersions(releaseBaseUrl(origin, appPath()));
 	if (!published.ok) throw new Error(`could not read the published release: ${published.error}`);
-	return { release: published.value.manifest?.release, highest: published.value.highest };
+	return published.value;
 }
 
-/** `candidate` as the next release's version, after every version the bucket names. */
-async function newVersion(
-	candidate: string
-): Promise<{ version: Version; previous: Version | undefined }> {
-	const { highest } = await publishedRelease();
-	const checked = checkReleaseVersion(candidate, highest);
+/**
+ * `candidate` as the next release's version, after every version the bucket names, and the
+ * versions whose files must outlive it.
+ */
+async function newVersion(candidate: string): Promise<{
+	version: Version;
+	previous: Version | undefined;
+	kept: readonly Version[];
+}> {
+	const published = await publishedRelease();
+	const checked = checkReleaseVersion(candidate, published.highest);
 	if (!checked.ok) throw new Error(checked.error);
-	return { version: checked.value, previous: highest };
+	return {
+		version: checked.value,
+		previous: published.highest,
+		kept: replacedVersions(checked.value, published)
+	};
 }
 
 function setVersion(candidate: string): void {
@@ -218,10 +230,11 @@ async function stage(
 }
 
 async function publish(candidate: string, packagesFolder: string): Promise<void> {
-	const { version, previous } = await newVersion(candidate);
+	const { version, previous, kept } = await newVersion(candidate);
 	step(
 		`Releasing ${version}${previous === undefined ? ' (the first release)' : ` after ${previous}`}`
 	);
+	if (kept.length > 0) step(`Its cleanup keeps ${kept.join(', ')}`);
 	const path = appPath();
 	const staged = await stage(
 		version,
@@ -236,9 +249,12 @@ async function publish(candidate: string, packagesFolder: string): Promise<void>
 		step(`Uploading ${name}`);
 		await putObject(`${path}/${name}`, join(staged.folder, name), 'revalidate');
 	}
-	// From here on the release is published, whatever happens next: the jobs that tag it read this.
+	// From here on the release is published, whatever happens next: the jobs that tag it and the
+	// cleanup step read this.
 	const output = process.env['GITHUB_OUTPUT'];
-	if (output !== undefined && output !== '') appendFileSync(output, `published=${version}\n`);
+	if (output !== undefined && output !== '') {
+		appendFileSync(output, `kept=${keptVersionsText(kept)}\npublished=${version}\n`);
+	}
 	step(`Published ${version}; purging its files and documents from the edge cache`);
 	const base = releaseBaseUrl(origin, path);
 	await purgeFromEdgeCache(
@@ -250,50 +266,35 @@ async function publish(candidate: string, packagesFolder: string): Promise<void>
 
 /**
  * Deletes the files of every release in the app path's folder but `released` (the version this
- * run published) and the one before it (the greatest version below it): the releases before
- * those, and any a failed release left. The one before stays until the next release, for a
- * download page opened before this release and an update already under way. The feeds and the
- * manifest stay. Deletes nothing when the bucket no longer publishes `released` (a later release
- * has replaced it, and its own run cleans up).
+ * run published) and `keptText`'s (the versions `publish` noted: the release it replaced, and
+ * every version a feed named before it), which stay until the next release, for a download page
+ * opened before this release and an update already under way: the releases before those, and
+ * any a failed release left. The feeds and the manifest stay. Deletes nothing when the bucket no
+ * longer publishes `released` (a later release has replaced it, and its own run cleans up).
  */
-async function deleteOlderReleases(candidate: string): Promise<void> {
+async function deleteOlderReleases(candidate: string, keptText: string): Promise<void> {
 	const released = parseVersion(candidate);
 	if (released === undefined) throw new Error(`${JSON.stringify(candidate)} is not a version`);
-	const { release } = await publishedRelease();
+	const kept = parseKeptVersions(keptText);
+	if (!kept.ok) throw new Error(`the versions to keep: ${kept.error}`);
+	const release = (await publishedRelease()).manifest?.release;
 	if (release !== released) {
 		step(`The bucket publishes ${release ?? 'no release'}, not ${released}: nothing is deleted`);
 		return;
 	}
 	const path = appPath();
-	const keys = await listKeys(`${path}/`);
-	const versionOf = (key: string): Version | undefined => {
-		const [versionFolder, file] = key.slice(path.length + 1).split('/');
-		return file === undefined ? undefined : parseVersion(versionFolder ?? '');
-	};
-	const previous = keys
-		.map(versionOf)
-		.filter(
-			(version): version is Version =>
-				version !== undefined && compareVersions(version, released) < 0
-		)
-		.sort(compareVersions)
-		.at(-1);
-	const older = keys.filter((key) => {
-		const version = versionOf(key);
-		return version !== undefined && version !== released && version !== previous;
-	});
+	const older = keysToDelete(await listKeys(`${path}/`), path, released, kept.value);
 	for (const key of older) {
 		step(`Deleting ${key.slice(path.length + 1)}`);
 		await deleteObject(key);
 	}
-	step(
-		`Deleted ${String(older.length)} files; ${released}${previous === undefined ? '' : ` and ${previous}`} stay`
-	);
+	step(`Deleted ${String(older.length)} files; ${[released, ...kept.value].join(', ')} stay`);
 }
 
-const [command, version, folder, target] = process.argv.slice(2);
-if (command === 'delete-older' && version !== undefined) {
-	await deleteOlderReleases(version);
+const [command, version, ...rest] = process.argv.slice(2);
+const [folder, target] = rest;
+if (command === 'delete-older' && version !== undefined && rest.length === 1) {
+	await deleteOlderReleases(version, rest[0] ?? '');
 } else if (command === 'check' && version !== undefined) {
 	const { previous } = await newVersion(version);
 	step(`${version} may be released (the highest published: ${previous ?? 'none'})`);
@@ -313,6 +314,6 @@ if (command === 'delete-older' && version !== undefined) {
 	step(`Staged ${staged.version} in ${staged.folder}`);
 } else {
 	throw new Error(
-		'usage: release.ts check|set-version|delete-older <version> | stage <version> <folder> <target> | publish <version> <folder>'
+		'usage: release.ts check|set-version <version> | delete-older <version> <kept> | stage <version> <folder> <target> | publish <version> <folder>'
 	);
 }

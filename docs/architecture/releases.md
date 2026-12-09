@@ -25,7 +25,7 @@ patch bumped, and the release workflow tags it as soon as it is published.
 ## The bucket: unlisted downloads
 
 The R2 bucket `stargazing-downloads`, served at `https://download.stargazing.tv`, holds the
-latest release and the one before it, under the **app path**: a long random folder name (`DOWNLOAD_APP_PATH`, a CI
+latest release and the one it replaced, under the **app path**: a long random folder name (`DOWNLOAD_APP_PATH`, a CI
 secret, never printed or committed; `packages/releases/src/app-path.ts`). Nothing at a guessable
 address lists the downloads:
 
@@ -37,7 +37,7 @@ address lists the downloads:
   latest-linux.yml              electron-updater: the x64 .deb and .rpm
   latest-linux-arm64.yml        electron-updater: the arm64 .deb and .rpm
   android.json                  the Android feed
-  {version}/                    a release's ten packages, named from its version (this one's and the one before)
+  {version}/                    a release's ten packages, named from its version (this one's and the one it replaced)
 /invite/{SHA-256 of the normalized invite code}.json   the invite pointer: names the app path
 ```
 
@@ -92,7 +92,7 @@ maintenance (with the update test). Every step is a `just` recipe:
 | macOS             | macOS          | A keychain of its own holding the certificate, trusted for code signing; `just package-desktop --signed`                            |
 | Android           | Linux          | `just android-signed-apk`: release key from secrets, checked with `apksigner`                                                       |
 | Update test       | Linux, Windows | Automatic releases only (below)                                                                                                     |
-| Publish           | Linux          | `just release <version> <folder>`, then `just release-delete-older <version>`, one at a time (`release-publish`)                    |
+| Publish           | Linux          | `just release <version> <folder>`, then `just release-delete-older <version> <kept>`, one at a time (`release-publish`)             |
 | Tag               | Linux          | Tags the commit `v<version>` once `release.json` names it (git only, the one job with write access)                                 |
 
 `just release` (`scripts/release/release.ts publish`) checks the version again, measures every
@@ -106,14 +106,20 @@ what was shipped. It then purges the documents and the version's files from the 
 failed release may have left other files under the same keys). The download page lists the new
 release from then on, with no deploy.
 
-`release-delete-older <version>`, a step of the same job (so in the `release-publish` group: no
-other release runs meanwhile), deletes every version folder but `<version>` and the one before
-it (the greatest version below it), which stays until the next release: a download page opened
-before the release, or an update already under way, may still fetch its files. The releases
-before it, and anything a failed release left, are deleted. If `release.json` no longer names
-`<version>` (a later release replaced it), it deletes nothing: that release cleans up after
-itself. A failure before `release.json` is uploaded leaves the published release as it was; the
-release then runs again under the same version only if no feed reached the apps with it.
+`release-delete-older <version> <kept>`, a step of the same job (so in the `release-publish`
+group: no other release runs meanwhile), deletes every version folder but `<version>` and the
+versions in `<kept>` (`scripts/release/kept-releases.ts`). `kept` is what the publish step read
+before uploading anything and gave in its output (`kept=<versions>`, passed on through `env:`):
+the release it replaced (the version `release.json` named then, which the download page listed
+until now) and every version a feed named then (a release that failed after its feeds reached
+the apps has apps downloading its files). They stay until the next release: a download page
+opened before the release, or an update already under way, may still fetch their files. Which
+folders to keep is never guessed from the folders the bucket holds (a failed release can leave a
+higher one below this release). The releases before them, and anything a failed release left,
+are deleted. If `release.json` no longer names `<version>` (a later release replaced it), it
+deletes nothing: that release cleans up after itself. A failure before `release.json` is
+uploaded leaves the published release as it was; the release then runs again under the same
+version only if no feed reached the apps with it.
 
 The workflow pastes no value from an input or another job into a script: each reaches its step
 through `env:`, the version is checked as `major.minor.patch` and the commit as a full hash
