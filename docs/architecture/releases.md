@@ -49,10 +49,17 @@ dashes}.json`, holding `{ "format": "stargazing-invite", "version": 0, "appPath"
   changing the secret) writes its pointer, deletes every other one and purges them from the edge
   cache, so an earlier code stops working at once. The website's build reads nothing from the
   bucket, so neither a new code nor a release needs a deploy.
-- **Caching**: a Cache Rule keeps the feeds at Cloudflare's edge for 5 minutes; each release
-  purges them. Packages are stored `immutable`, documents `no-cache`. The release recipe and the
-  download page read `release.json` (and the page, the pointer) with a query string of their
-  own, so they never get a cached copy.
+- **Caching**: a Cache Rule (`scripts/download-cache-rule.ts`, kept in place by `just deploy`)
+  matches every `.json` and `.yml` file of the download domain, by extension so the rule never
+  names the app path: Cloudflare's edge keeps them for 2 hours (the shortest Edge TTL the free
+  plan allows) and the apps for 5 minutes; each release purges its feeds, and `just invite-code`
+  its pointers, so a change is seen at once. Cloudflare's cache key includes the query string,
+  and electron-updater's generic provider adds a random `noCache` query to every feed request,
+  which would make every check read R2: the desktop app uses our own provider instead
+  (`desktop/src/main/feed-provider.ts`), the generic one without that query. Packages are stored
+  `immutable`, documents `no-cache` (the rule overrides it at the edge). The release recipe,
+  Daily maintenance and the download page read `release.json` (and the page, the pointer) with
+  a query string of their own, so they never get a cached copy.
 
 ## Formats
 
@@ -174,8 +181,10 @@ there are no updates and Settings say so.
 The shells do each step, and every answer is validated where it enters the app
 (`app/src/lib/platform/desktop-bridge.ts`, `android-updates.ts`):
 
-- **Desktop** (`desktop/src/main/updates.ts`, `updater-engine.ts`): electron-updater's generic
-  provider at `{origin}/{app path}`, `autoDownload` off, installed when the app quits
+- **Desktop** (`desktop/src/main/updates.ts`, `updater-engine.ts`): electron-updater with our
+  feed provider at `{origin}/{app path}` (`feed-provider.ts`: the generic provider without its
+  `noCache` query, so the edge cache answers; its messages are logged with the app path masked),
+  `autoDownload` off, installed when the app quits
   (`autoInstallOnAppQuit`) or with "Restart now" (`quitAndInstall`, silent, then relaunched). The
   feed is judged before anything is downloaded: its version must be greater than the running one,
   and every file it names in that version's folder under the app path, or the whole feed is
