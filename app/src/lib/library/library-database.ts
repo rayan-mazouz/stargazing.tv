@@ -7,20 +7,15 @@
  * @module
  */
 
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import type { DBSchema, IDBPDatabase } from 'idb';
 import { failure, success, type Result } from '#lib/result.ts';
+import { openDatabase } from './open-database.ts';
 
 /** The database's name, the same in every environment (each shell has its own origin). */
 export const LIBRARY_DATABASE_NAME = 'stargazing';
 
 /** The database's schema version: its object stores. */
 const DATABASE_VERSION = 2;
-
-/**
- * How long opening the database may take. Opening waits while another connection blocks an
- * upgrade; past this, the app goes on without storage instead of a blank screen.
- */
-export const OPEN_TIMEOUT_MS = 3000;
 
 /** Why storage failed. */
 export type StorageError =
@@ -66,21 +61,6 @@ function storageError(error: unknown): StorageError {
 		: { kind: 'failed' };
 }
 
-/** `opening`'s database, or `undefined` when it takes longer than {@link OPEN_TIMEOUT_MS}. */
-async function withinTimeout<Database>(opening: Promise<Database>): Promise<Database | undefined> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const timeout = new Promise<undefined>((resolve) => {
-		timer = setTimeout(() => {
-			resolve(undefined);
-		}, OPEN_TIMEOUT_MS);
-	});
-	try {
-		return await Promise.race([opening, timeout]);
-	} finally {
-		clearTimeout(timer);
-	}
-}
-
 /** An open library database. */
 export class LibraryDatabase {
 	readonly #database: IDBPDatabase<LibrarySchema>;
@@ -89,33 +69,23 @@ export class LibraryDatabase {
 		this.#database = database;
 	}
 
-	/** Opens the database, creating its stores on first use. */
-	static async open(): Promise<Result<LibraryDatabase, StorageError>> {
-		if (typeof indexedDB === 'undefined') return failure({ kind: 'unavailable' });
-		const opening = openDB<LibrarySchema>(LIBRARY_DATABASE_NAME, DATABASE_VERSION, {
-			upgrade(database) {
+	/**
+	 * Opens the database, creating its stores on first use.
+	 *
+	 * @param onLateConnection Called when it opens after the app went on without it.
+	 */
+	static async open(onLateConnection: () => void): Promise<Result<LibraryDatabase, StorageError>> {
+		const opened = await openDatabase<LibrarySchema>(
+			LIBRARY_DATABASE_NAME,
+			DATABASE_VERSION,
+			(database) => {
 				for (const store of STORES) {
 					if (!database.objectStoreNames.contains(store)) database.createObjectStore(store);
 				}
-			}
-		});
-		try {
-			const database = await withinTimeout(opening);
-			if (database === undefined) {
-				// Close the connection should it open after all, so it never blocks another one.
-				opening.then(
-					(late) => {
-						late.close();
-					},
-					() => undefined
-				);
-				return failure({ kind: 'unavailable' });
-			}
-			return success(new LibraryDatabase(database));
-		} catch {
-			// Opening fails on a disabled or corrupted profile: the app goes on without storage.
-			return failure({ kind: 'unavailable' });
-		}
+			},
+			onLateConnection
+		);
+		return opened.ok ? success(new LibraryDatabase(opened.value)) : opened;
 	}
 
 	/** The record at `key` of the `settings` store, `undefined` when there is none. */

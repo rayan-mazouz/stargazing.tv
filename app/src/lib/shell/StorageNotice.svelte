@@ -1,6 +1,7 @@
 <!--
 @component
-The notice that the library isn't being saved (AGENTS.md, Library): no storage on this device, or,
+The notice that the library isn't being saved (AGENTS.md, Library): no storage on this device (with
+a Reload action once storage is ready after the app went on without it), or,
 for the settings and for the watch progress and watchlist apart, the last write failed or what was
 stored couldn't be read, with the actions that read it again (after a storage failure) or start
 afresh: reset the settings, or clear the library (after a confirmation). It sits under the header,
@@ -11,10 +12,12 @@ in a live region, so it is announced when it appears.
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getLibrary } from '#lib/library/library-state.svelte.ts';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
+	import { getStorageRecovery } from '#lib/library/storage-recovery.svelte.ts';
 	import type { StorageStatus } from '#lib/library/storage-status.ts';
 
 	const settings = getSettings();
 	const library = getLibrary();
+	const recovery = getStorageRecovery();
 
 	/** What each part's stored data couldn't be read says. */
 	interface UnreadMessages {
@@ -66,27 +69,39 @@ in a live region, so it is announced when it appears.
 	const settingsDescription = $derived(describe(settings.storage, SETTINGS_MESSAGES));
 	const libraryDescription = $derived(describe(library.storage, LIBRARY_MESSAGES));
 
+	const shown = $derived(
+		unavailable || settingsDescription !== undefined || libraryDescription !== undefined
+	);
+
 	function isUnread(status: StorageStatus): boolean {
 		return status.kind === 'unread' || status.kind === 'unreadable';
 	}
 </script>
 
-<div role="status" class="contents">
+<!-- Spaced above and below, so the notices never touch a page that starts with full-width artwork. -->
+<div role="status" class={['flex flex-col gap-3 px-4 sm:px-8', shown && 'py-3']}>
 	{#if unavailable}
 		<Alert
 			variant="warning"
 			title={m.storage_unavailable_title()}
-			description={m.storage_unavailable()}
-			class="mx-4 mt-3 sm:mx-8"
-		/>
+			description={recovery.recoverable ? m.storage_recoverable() : m.storage_unavailable()}
+		>
+			{#if recovery.recoverable}
+				<Button
+					variant="tint"
+					size="md"
+					class="mt-2"
+					onclick={() => {
+						location.reload();
+					}}
+				>
+					{m.action_reload()}
+				</Button>
+			{/if}
+		</Alert>
 	{/if}
 	{#if settingsDescription !== undefined}
-		<Alert
-			variant="warning"
-			title={m.storage_notice_title()}
-			description={settingsDescription}
-			class="mx-4 mt-3 sm:mx-8"
-		>
+		<Alert variant="warning" title={m.storage_notice_title()} description={settingsDescription}>
 			{#if isUnread(settings.storage)}
 				<div class="mt-2 flex flex-wrap gap-2">
 					{#if settings.storage.kind === 'unread'}
@@ -118,7 +133,6 @@ in a live region, so it is announced when it appears.
 			variant="warning"
 			title={m.library_storage_notice_title()}
 			description={libraryDescription}
-			class="mx-4 mt-3 sm:mx-8"
 		>
 			{#if isUnread(library.storage)}
 				<div class="mt-2 flex flex-wrap gap-2">

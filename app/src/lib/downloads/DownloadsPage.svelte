@@ -4,7 +4,8 @@ The Downloads page (AGENTS.md, Downloads): every download in the order it was ad
 title (a link to the title's page) and episode, where it stands, a progress bar while unfinished,
 and its actions: Pause while it runs or waits, Resume (or Try again, after a failure), Cancel an
 unfinished one (after a confirmation: its partial file is deleted), Remove a finished one from the
-list (its file stays). Notices say when the list isn't saved, or some of it couldn't be read.
+list (its file stays). Notices say when the list isn't saved (with a Reload action once storage is
+ready after the app went on without it), or some of it couldn't be read.
 -->
 <script lang="ts">
 	import { Alert, AlertDialog, Button, buttonVariants, Progress } from 'horizon-design';
@@ -14,12 +15,15 @@ list (its file stays). Notices say when the list isn't saved, or some of it coul
 	import RefreshIcon from '~icons/mingcute/refresh-2-line';
 	import TmdbImage from '#lib/catalog/TmdbImage.svelte';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { getStorageRecovery } from '#lib/library/storage-recovery.svelte.ts';
 	import { titleHref } from '#lib/title/title-links.ts';
 	import { canPause, canResume } from './download-queue.ts';
 	import { downloadName, statusText } from './download-text.ts';
 	import { getDownloads } from './downloads-state.svelte.ts';
 
 	const downloads = getDownloads();
+	const recovery = getStorageRecovery();
+	const recoverable = $derived(downloads.storage === 'unavailable' && recovery.recoverable);
 </script>
 
 <svelte:head>
@@ -28,7 +32,20 @@ list (its file stays). Notices say when the list isn't saved, or some of it coul
 
 <div class="flex flex-col gap-6 px-4 py-8 sm:px-8">
 	<h1 class="text-3xl font-bold">{m.navigation_downloads()}</h1>
-	{#if downloads.storage !== 'saving'}
+	{#if recoverable}
+		<Alert variant="warning" description={m.downloads_storage_recoverable()}>
+			<Button
+				variant="tint"
+				size="lg"
+				class="mt-2"
+				onclick={() => {
+					location.reload();
+				}}
+			>
+				{m.action_reload()}
+			</Button>
+		</Alert>
+	{:else if downloads.storage !== 'saving'}
 		<Alert variant="warning" description={m.downloads_storage_notice()} />
 	{/if}
 	{#if downloads.unreadable > 0}

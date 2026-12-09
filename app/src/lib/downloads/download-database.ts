@@ -7,8 +7,9 @@
  * @module
  */
 
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import { OPEN_TIMEOUT_MS, type StorageError } from '#lib/library/library-database.ts';
+import type { DBSchema, IDBPDatabase } from 'idb';
+import type { StorageError } from '#lib/library/library-database.ts';
+import { openDatabase } from '#lib/library/open-database.ts';
 import { failure, success, type Result } from '#lib/result.ts';
 
 /** The database's name, the same in every environment (each shell has its own origin). */
@@ -34,36 +35,21 @@ export class DownloadDatabase {
 		this.#database = database;
 	}
 
-	/** Opens the database, creating its store on first use. */
-	static async open(): Promise<Result<DownloadDatabase, StorageError>> {
-		if (typeof indexedDB === 'undefined') return failure({ kind: 'unavailable' });
-		const opening = openDB<DownloadsSchema>(DOWNLOADS_DATABASE_NAME, DATABASE_VERSION, {
-			upgrade(database) {
+	/**
+	 * Opens the database, creating its store on first use.
+	 *
+	 * @param onLateConnection Called when it opens after the app went on without it.
+	 */
+	static async open(onLateConnection: () => void): Promise<Result<DownloadDatabase, StorageError>> {
+		const opened = await openDatabase<DownloadsSchema>(
+			DOWNLOADS_DATABASE_NAME,
+			DATABASE_VERSION,
+			(database) => {
 				database.createObjectStore('downloads');
-			}
-		});
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const timeout = new Promise<undefined>((resolve) => {
-			timer = setTimeout(() => {
-				resolve(undefined);
-			}, OPEN_TIMEOUT_MS);
-		});
-		try {
-			const database = await Promise.race([opening, timeout]);
-			if (database !== undefined) return success(new DownloadDatabase(database));
-			// Close the connection should it open after all, so it never blocks another one.
-			opening.then(
-				(late) => {
-					late.close();
-				},
-				() => undefined
-			);
-			return failure({ kind: 'unavailable' });
-		} catch {
-			return failure({ kind: 'unavailable' });
-		} finally {
-			clearTimeout(timer);
-		}
+			},
+			onLateConnection
+		);
+		return opened.ok ? success(new DownloadDatabase(opened.value)) : opened;
 	}
 
 	/** Every record, by key. */

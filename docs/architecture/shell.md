@@ -13,11 +13,11 @@ functions run in the browser only.
 
 - A "Skip to content" link (`horizon-design`'s `SkipNav`), first in the tab order, that moves
   focus to `<main id="content">`.
-- The header, a translucent `glass` surface that stays at the top: the wordmark, linking home, the
-  main navigation (Home, Movies, Series, Anime, Search), whose current entry carries
-  `aria-current="page"`, and Settings. Below the `md` breakpoint the navigation moves to
-  `horizon-design`'s `BottomNavigation`. Links use `horizon-design`'s button styles, which carry
-  its focus ring on `:focus-visible` only. Each target is at least 48 px tall.
+- The header, a translucent `glass` surface that stays at the top: the wordmark (branding only: not
+  a link, not focusable, not selectable), the main navigation (Home, Movies, Series, Anime, Search),
+  whose current entry carries `aria-current="page"`, and Settings. Below the `md` breakpoint the
+  navigation moves to `horizon-design`'s `BottomNavigation`. Links use `horizon-design`'s button
+  styles, which carry its focus ring on `:focus-visible` only. Each target is at least 48 px tall.
 - The frame keeps within the screen border, and the TV layout scales it on a screen with no
   pointing device ([Input, focus and the TV layout](input.md)).
 - The storage notice (`StorageNotice.svelte`), in a live region, while settings aren't saved, and
@@ -111,10 +111,14 @@ database (`library-database.ts`, through `idb`) when the app starts and saved on
 Each is one record in a format with a name and a version (`stored-record.ts`); a record of
 another version, or one that fails its schema, isn't overwritten: the settings fall back to their
 defaults and the storage notice offers to reset them. Without storage (no IndexedDB, a blocked or
-corrupted profile, opening slower than 3 s) the settings live in memory and the notice says so; a
-failed write (a full disk) shows the notice until the next write succeeds. The watch progress
-and the watchlist follow the same rules in their own state class (see [the library](library.md)),
-with their own notice.
+corrupted profile, an open blocked by another connection for 3 s, or still pending after 15 s,
+during which the app shows its start-up loading state: a slow device can recover its database
+after a power cut) the settings live in memory and the notice says so. A database that opens after
+that is closed, and the notice (and the Downloads page's) then offers to reload the app, which
+gets storage back (`open-database.ts`, `storage-recovery.svelte.ts`); a failed write (a full
+disk) shows the notice until the next write succeeds. The watch progress and the watchlist
+follow the same rules in their own state class (see [the library](library.md)), with their own
+notice.
 
 ## Text
 
@@ -130,7 +134,8 @@ languages can be added. Paraglide's message-format plugin is a pinned dev depend
 **The wordmark** (`app/src/lib/shell/Wordmark.svelte`) is the name set in `horizon-design`'s
 typeface, bold, with ".tv" filled with a galaxy: layered gradients of the theme's primary, accent
 and info colours, clipped to the letters. It is text (its accessible name is the name) and its
-colours are the theme's variables, so it follows the theme. The header shows it, linking home.
+colours are the theme's variables, so it follows the theme. The header shows it as plain branding,
+not a link: Home is in the navigation.
 
 **The icon** is "tv" in white, in the same typeface and weight, on a rounded tile of the same
 galaxy, from the dark theme's tokens. `app/scripts/generate-artwork.ts` renders it with

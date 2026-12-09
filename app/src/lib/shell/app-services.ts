@@ -3,8 +3,8 @@
  * loads: the settings and the rest of the library (read from the device first, so the content
  * filters apply from the first request and the first page shows what was watched), the
  * downloads (whose interrupted ones start again), the backups (their scheduler; writing and
- * restoring load on demand), the catalog client, and the navigation's signal. Child `load`
- * functions read them with
+ * restoring load on demand), whether storage came back after the app went on without it, the
+ * catalog client, and the navigation's signal. Child `load` functions read them with
  * `await parent()`; components read the settings through context.
  * @module
  */
@@ -20,6 +20,7 @@ import { Backups } from '#lib/library/backup/backups.svelte.ts';
 import { LibraryDatabase } from '#lib/library/library-database.ts';
 import { LibraryState } from '#lib/library/library-state.svelte.ts';
 import { SettingsState } from '#lib/library/settings-state.svelte.ts';
+import { StorageRecovery } from '#lib/library/storage-recovery.svelte.ts';
 import { shellDownloadFiles } from '#lib/platform/download-files.ts';
 import { NavigationSignal } from './navigation-signal.ts';
 
@@ -29,15 +30,17 @@ export interface AppServices {
 	readonly library: LibraryState;
 	readonly downloads: DownloadsState;
 	readonly backups: Backups;
+	readonly storageRecovery: StorageRecovery;
 	readonly catalog: CatalogClient;
 	readonly navigation: NavigationSignal;
 }
 
 /** Creates the app's services, reading the library from the device. */
 export async function createAppServices(): Promise<AppServices> {
+	const storageRecovery = new StorageRecovery();
 	const [database, downloadDatabase, files] = await Promise.all([
-		LibraryDatabase.open(),
-		DownloadDatabase.open(),
+		LibraryDatabase.open(storageRecovery.markRecoverable),
+		DownloadDatabase.open(storageRecovery.markRecoverable),
 		shellDownloadFiles()
 	]);
 	const [settings, library, backupSettings, downloads] = await Promise.all([
@@ -65,5 +68,13 @@ export async function createAppServices(): Promise<AppServices> {
 	});
 	// On a first launch, a backup an earlier install left may be waiting.
 	void backups.lookForEarlierBackups();
-	return { settings, library, downloads, backups, catalog, navigation: new NavigationSignal() };
+	return {
+		settings,
+		library,
+		downloads,
+		backups,
+		storageRecovery,
+		catalog,
+		navigation: new NavigationSignal()
+	};
 }
