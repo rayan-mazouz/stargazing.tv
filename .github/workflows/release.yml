@@ -4,8 +4,8 @@
 # than the published one, builds every package with the version stamped in (Linux and Windows on
 # Linux, macOS on macOS, the APK on Linux), signed with the project's keys, then publishes: the new
 # version's files, then the feeds and release.json (all under the secret app path), then the edge
-# cache purged; then deletes the files of every release but this one and the one before it. The
-# website needs no deploy: its download page reads the release in the visitor's browser. A failure
+# cache purged; then, in the same job so no other release runs meanwhile, deletes the files of
+# every release but this one and the one before it. The website needs no deploy: its download page reads the release in the visitor's browser. A failure
 # at any point leaves the published release as it was. Secrets reach only the steps that use them, and are never printed.
 name: Release
 
@@ -304,26 +304,16 @@ jobs:
           pattern: packages-*
           path: packages
           merge-multiple: true
-      - run: just release "${{ needs.prepare.outputs.version }}" packages
+      - id: publish
+        run: just release "${{ needs.prepare.outputs.version }}" packages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
-
-  cleanup:
-    name: Delete older releases' files
-    needs: publish
-    if: ${{ !cancelled() && needs.publish.result == 'success' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    environment:
-      name: production
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - run: just release-delete-older
+      # In this job, so it runs in the release-publish group: no other release publishes meanwhile.
+      # It deletes nothing if the bucket no longer publishes this version.
+      - name: Delete older releases' files
+        run: just release-delete-older "${{ needs.prepare.outputs.version }}"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
