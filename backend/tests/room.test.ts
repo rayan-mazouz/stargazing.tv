@@ -653,6 +653,16 @@ describe('the alarm', () => {
 		expect((await socket.next('welcome')).participants).toHaveLength(1);
 	});
 
+	it('ends an empty room at the alarm that closes the socket that never joined', async () => {
+		const code = await createRoom(address());
+		const socket = await RoomSocket.open(code, address());
+		await ageSockets(code, 31_000);
+		await rewriteLife(code, { lastConnectedAt: Date.now() - 60_000 });
+		await runDurableObjectAlarm(roomStub(code));
+		expect(await socket.refusal()).toEqual({ code: 'joinTimeout', closeCode: 4009 });
+		expect((await stored(code)).size).toBe(0);
+	});
+
 	it('ends a room whose creator never connected', async () => {
 		const code = await createRoom(address());
 		await rewriteLife(code, {
