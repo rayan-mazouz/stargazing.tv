@@ -48,15 +48,15 @@ pnpm --dir app exec playwright install chromium
 
 `just` alone lists them.
 
-| Command        | What it does                                                                                                  |
-| -------------- | ------------------------------------------------------------------------------------------------------------- |
-| `just dev`     | The app in the desktop shell (Electron) on Vite's dev server, with the backend in `wrangler dev`, locally     |
-| `just lint`    | Formats with Prettier, then ESLint, the project's convention checks, `pnpm audit` and Android lint            |
-| `just check`   | `svelte-check` over the app and the website, `tsc` over the desktop shell, the backend, packages and scripts  |
-| `just test`    | The unit tests (Vitest; the backend's in the Workers runtime) and the Android app's unit tests (JVM)          |
-| `just full`    | All of the above, the production builds, the end-to-end suites, the budgets, the desktop and Android packages |
-| `just android` | Builds the Android app (debug), installs and starts it on the connected device or emulator                    |
-| `just deploy`  | Builds the website with the latest release and deploys it to production (CI runs it on every merge to `main`) |
+| Command        | What it does                                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `just dev`     | The app in the desktop shell (Electron) on Vite's dev server, with the backend in `wrangler dev`, locally            |
+| `just lint`    | Formats with Prettier, then ESLint, the project's convention checks, `pnpm audit` and Android lint                   |
+| `just check`   | `svelte-check` over the app and the website, `tsc` over the desktop shell, the backend, packages and scripts         |
+| `just test`    | The unit tests (Vitest; the backend's in the Workers runtime) and the Android app's unit tests (JVM)                 |
+| `just full`    | All of the above, the production builds, the end-to-end suites, the budgets, the desktop and Android packages        |
+| `just android` | Builds the Android app (debug), installs and starts it on the connected device or emulator                           |
+| `just deploy`  | Deploys the backend Worker, then builds and deploys the website, to production (CI runs it on every merge to `main`) |
 
 The website's development server, at <http://localhost:5174>, is the private recipe
 `just website`.
