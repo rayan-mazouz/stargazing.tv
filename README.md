@@ -11,22 +11,20 @@ the Android and desktop shells, telescope and Daily maintenance.
 
 ## Repository
 
-| Path                      | What it holds                                                                                           |
-| ------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `app/`                    | The SvelteKit app and, in `app/android/`, the Android app ([README](app/README.md))                     |
-| `desktop/`                | The desktop app: Electron around the app ([README](desktop/README.md))                                  |
-| `website/`                | The static website at `stargazing.tv` (see [website/README.md](website/README.md))                      |
-| `packages/room-protocol/` | Room codes, shared by the app, the backend and the website ([README](packages/room-protocol/README.md)) |
-| `packages/telescope/`     | Streams, subtitles and skip times by TMDB id ([README](packages/telescope/README.md))                   |
-| `packages/bridge/`        | The IPC contract between the app and the desktop shell ([README](packages/bridge/README.md))            |
-| `scripts/`                | Repository scripts: convention checks, the website's deploy, Daily maintenance's dependency update      |
-| `docs/architecture/`      | One page per area: how it works and why ([index](docs/architecture/README.md))                          |
-| `docs/dependencies.md`    | Every dependency, and why it was chosen                                                                 |
-| `.github/`                | CI (lint, check and test on every pull request and push, the production deploy) and Daily maintenance   |
-| `justfile`                | Every recurring command                                                                                 |
-
-The backend Worker (`backend/`) and the rest of the room protocol come with watch together
-(M10); see the roadmap in `AGENTS.md`.
+| Path                      | What it holds                                                                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/`                    | The SvelteKit app and, in `app/android/`, the Android app ([README](app/README.md))                                                   |
+| `desktop/`                | The desktop app: Electron around the app ([README](desktop/README.md))                                                                |
+| `website/`                | The static website at `stargazing.tv` (see [website/README.md](website/README.md))                                                    |
+| `backend/`                | The backend Worker at `api.stargazing.tv`: watch-together rooms ([README](backend/README.md))                                         |
+| `packages/room-protocol/` | Rooms' codes, routes and socket messages, shared by the app, the backend and the website ([README](packages/room-protocol/README.md)) |
+| `packages/telescope/`     | Streams, subtitles and skip times by TMDB id ([README](packages/telescope/README.md))                                                 |
+| `packages/bridge/`        | The IPC contract between the app and the desktop shell ([README](packages/bridge/README.md))                                          |
+| `scripts/`                | Repository scripts: convention checks, the website's deploy, Daily maintenance's dependency update                                    |
+| `docs/architecture/`      | One page per area: how it works and why ([index](docs/architecture/README.md))                                                        |
+| `docs/dependencies.md`    | Every dependency, and why it was chosen                                                                                               |
+| `.github/`                | CI (lint, check and test on every pull request and push, the production deploy) and Daily maintenance                                 |
+| `justfile`                | Every recurring command                                                                                                               |
 
 ## Prerequisites
 
@@ -52,10 +50,10 @@ pnpm --dir app exec playwright install chromium
 
 | Command        | What it does                                                                                                  |
 | -------------- | ------------------------------------------------------------------------------------------------------------- |
-| `just dev`     | The app in the desktop shell (Electron) on Vite's dev server, in the local environment                        |
+| `just dev`     | The app in the desktop shell (Electron) on Vite's dev server, with the backend in `wrangler dev`, locally     |
 | `just lint`    | Formats with Prettier, then ESLint, the project's convention checks, `pnpm audit` and Android lint            |
-| `just check`   | `svelte-check` over the app and the website, `tsc` over the desktop shell, the packages and the scripts       |
-| `just test`    | The unit tests (Vitest, in Node) and the Android app's unit tests (JVM)                                       |
+| `just check`   | `svelte-check` over the app and the website, `tsc` over the desktop shell, the backend, packages and scripts  |
+| `just test`    | The unit tests (Vitest; the backend's in the Workers runtime) and the Android app's unit tests (JVM)          |
 | `just full`    | All of the above, the production builds, the end-to-end suites, the budgets, the desktop and Android packages |
 | `just android` | Builds the Android app (debug), installs and starts it on the connected device or emulator                    |
 | `just deploy`  | Builds the website with the latest release and deploys it to production (CI runs it on every merge to `main`) |
@@ -124,8 +122,8 @@ hand, the dashboard-only settings among them.
      rule.
 
    Account resources: the account. Zone resources: the zone `stargazing.tv` only. No IP
-   filtering, since CI runners change addresses. The Workers permissions are only used from
-   milestone M10 (the backend); the production token has them already.
+   filtering, since CI runners change addresses. The backend's first deploy creates the Worker,
+   its Durable Objects and the custom domain `api.stargazing.tv` with its DNS record.
 
 7. **CI secrets.** In this repository's settings, store the Cloudflare token as the Actions
    secret `CLOUDFLARE_API_TOKEN`, and the Cloudflare account id (dashboard home page, right
@@ -138,10 +136,12 @@ hand, the dashboard-only settings among them.
    ```
    The token is never written in the repository, a file, or a log.
 8. **First deploy.** Merge to `main`. CI runs `just lint`, `just check` and `just test`, then
-   `just deploy`, which creates the R2 bucket `stargazing-downloads`, attaches
-   `download.stargazing.tv` to it and waits until the domain is active, adds the zone's cache rule
-   for the bucket's feeds, lets the website's origin read the bucket (its CORS policy), builds the
-   website (which reads nothing from the bucket), creates the Pages project `stargazing`, uploads
+   `just deploy`, which deploys the backend Worker (`backend/wrangler.jsonc`, environment
+   `production`: the Worker, its Durable Objects and the custom domain `api.stargazing.tv`),
+   creates the R2 bucket `stargazing-downloads`, attaches `download.stargazing.tv` to it and
+   waits until the domain is active, adds the zone's cache rule for the bucket's feeds, lets the
+   website's origin read the bucket (its CORS policy), builds the website (which reads nothing
+   from the bucket), creates the Pages project `stargazing`, uploads
    `website/build`, attaches `stargazing.tv` and adds its proxied CNAME record. If a record
    already exists at `stargazing.tv` (a registrar's parking page, for
    example), the deploy stops and names it: delete it in the dashboard (DNS → Records), then run

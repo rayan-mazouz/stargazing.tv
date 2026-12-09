@@ -160,8 +160,7 @@ until the app listens. The bridge (`window.stargazingDesktop`: its version, `lis
 updater's functions) is validated by the app as any input, and every link and every answer again
 (`app/src/lib/platform/desktop-bridge.ts`); a missing or invalid bridge means the app isn't in the
 desktop shell. The app opens `/together/{code}` exactly as for Android's invite links
-(`open-room-page.ts`); the room page comes with watch together (M10), and until then the app stays
-where it is.
+(`open-room-page.ts`), where Join joins the room.
 
 ## Downloads
 

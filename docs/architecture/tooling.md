@@ -4,7 +4,7 @@
 
 A pnpm workspace (`pnpm-workspace.yaml`): `app/`, `desktop/`, `website/`, `packages/*` (room
 codes in `packages/room-protocol/`, telescope in `packages/telescope/`, the desktop bridge in
-`packages/bridge/`), and later `backend/`. pnpm is
+`packages/bridge/`), and `backend/` (the Worker). pnpm is
 pinned through `packageManager`, Node through `.node-version`, and `engineStrict` refuses other
 versions. Dependencies are saved at exact versions (`savePrefix: ''`); the lockfile is the
 source of truth, and CI installs with `--frozen-lockfile`. Only `esbuild` and `workerd` may run

@@ -1,0 +1,113 @@
+# Watch together
+
+A room lets a few people watch the same movie or episode in sync, each on their own device,
+through the backend ([The backend](backend.md)). All participants are equal: anyone can play,
+pause, seek, or change the title, the episode, the provider or the speed, for everyone. This page
+is the app's side; the messages are in `packages/room-protocol/`.
+
+## The protocol
+
+Every message is JSON, `{ type, ... }`, at most 16 KiB, validated on arrival on both sides
+(`readParticipantMessage`, `readRoomMessage`); an invalid one is dropped and counted.
+
+| From        | Message        | What it carries                                                                                  |
+| ----------- | -------------- | ------------------------------------------------------------------------------------------------ |
+| participant | `join`         | The protocol version, the display name, and to come back after a drop, the id and rejoin token   |
+| participant | `request`      | A change: `play`, `pause` (at a position), `seek`, `speed`, `provider`, `firstProvider`, `media` |
+| participant | `clockSample`  | An id, to pair with its reply                                                                    |
+| participant | `status`       | Buffering, and the provider played                                                               |
+| participant | `leave`        |                                                                                                  |
+| room        | `welcome`      | The participant's id and rejoin token, the room state, the participants                          |
+| room        | `state`        | Each new room state, with its revision, who asked and the kind of change                         |
+| room        | `participants` | Who is in the room, in the order they joined, with their status                                  |
+| room        | `clockReply`   | The room's clock when the sample arrived                                                         |
+| room        | `error`        | A frozen code, just before the room closes the socket (see [The backend](backend.md))            |
+
+The **room state** is what plays (a movie or an episode, none until someone picks one), the
+provider everyone plays, the speed, playing or paused, and the position at a moment of the room's
+clock. Where playback should be at any moment follows from it (`expectedPosition`).
+
+The keep-alive, `ping` answered `pong` by the Durable Object's auto-response, is outside the
+protocol: neither side validates it as a message, nor counts it as invalid. The app sends one
+every 20 s, and drops a socket once two in a row went unanswered (nothing at all arrived from the
+room). It counts at each keep-alive rather than timing apart: in a hidden window, Chromium runs
+timers at most once a minute, which delays the keep-alive and the check alike, so a reply that
+comes after a late keep-alive is never mistaken for none.
+
+## Joining, dropping, coming back
+
+`RoomConnection` (`together/socket/`) opens the socket, joins, and after a drop opens it again
+with growing waits (1 s, doubled each failure, at most 30 s, with a random fifth either way so a
+room's participants don't all return at once), rejoining as the same participant with its token.
+A refused rejoin (the room forgot the participant) joins again as a new one. Some refusals end
+the room for this participant (`roomNotFound`, `roomFull`, `versionMismatch`,
+`capacityExhausted`, `roomEnded`, `replaced`, and any code this version doesn't know); the
+network's limit waits a minute; the others are retried. A first connection that fails three
+times counts as unreachable. While the connection is down, the user's actions apply to their own
+player only; the `welcome` on rejoining brings the room's state back.
+
+Starting a room creates it (`POST /v0/rooms`), then joins it like any invite. Joining always ends
+with a press (Join), so the shells may start media without another gesture. The display name is a
+library setting, asked for the first time it is needed.
+
+## The clock
+
+Each participant estimates the room's clock (`together/clock/`): a burst of 5 samples when it
+joins (250 ms apart), then one every 3 minutes. A sample's offset assumes the reply was taken
+halfway through its round trip; the estimate is the median over the 5 shortest round trips of the
+last 12 samples. Local times come from `performance.timeOrigin + performance.now()`, so a change
+of the device's time never moves the estimate.
+
+## Playback sync
+
+`RoomPlayback` (`together/playback/`) sits between the room and the player state class:
+
+- **Commands.** While in a room, the player state class sends the commands that change playback
+  for everyone (play, pause, seek, speed, provider) to the room (`routeCommands`), whatever input
+  they came from (controls, keys, the Media Session). Each applies at once on this player
+  (through the player's `apply…` methods) and goes to the room as a request; a quick run of seeks
+  sends only its last. The room's states come back through the same `apply…` methods, so they are
+  never mistaken for the user's.
+- **States.** Only a state newer than the last applied counts (its revision). Another movie or
+  episode opens its player's page; the player's page then asks the room where to start
+  (`NowPlaying`'s room hook): the room's position now, paused if the room is. On the same one, the
+  room's provider, speed and playing or paused are applied, then the drift is corrected. A
+  movie or episode the user opens on their own (a player's page, the next episode) is asked of the
+  room, from its start. A room's title and episode load whatever the user's content filters
+  (`RoomAudience`).
+- **Drift**, at each `timeupdate`, against where the room says playback should be: under 0.3 s
+  nothing; up to 2 s the rate is nudged 5 % around the room's speed until within 0.15 s; beyond,
+  a seek. Not while buffering: the participant catches up once it plays again, and the room
+  doesn't wait for it (its status shows it loading).
+- **The provider.** The first stream of a movie or episode sets the room's provider
+  (`firstProvider`, ignored once the room has one). A participant whose stream of the room's
+  provider fails falls back to another on its own, and is told that sync may be off.
+- **The local pause.** A pause the player didn't command (the system's) is the participant's own:
+  never a request; the room plays on; states arriving meanwhile are recorded, a new movie or
+  episode loads paused, nothing resumes playback. "Catch up", or play, applies the room's latest
+  state; play then asks the room to play only if it is paused, without a position
+  (`local-pause.ts`).
+- **In a room**, intros aren't skipped automatically and the next-episode card never counts down;
+  it shows for everyone, and anyone's press starts the next episode for the room.
+
+## The interface
+
+- A title's page has **Watch together** (outside a room), which starts a room and opens the
+  player; the player has the same button, which makes what plays the room's, and in a room, the
+  room's panel.
+- `/together` shows the room the user is in (its code, the invite link with its QR code, who is
+  in it, Leave) or the form that joins one; `/together/{code}` is where invite links land (the
+  shells' deep links open it).
+- Over the player: paused out of sync with "Catch up", reconnecting, sync may be off. In the
+  app's frame away from the player: a bar back to the room, and what went wrong.
+- Notices of what others change ("Alex paused"), who joins and leaves, and the connection, show at
+  the bottom for a few seconds and are announced through a live region.
+- In a room, the Back that would leave the player's page asks first; confirming leaves the room.
+
+## Tests
+
+Unit tests cover the clock estimator, drift correction (at speeds other than 1), the local
+pause's rules, the connection (joining, the keep-alive, refusals, reconnection, rejoining,
+leaving), and the room's playback on the real player state class with a fake video. The backend's
+tests cover the room's side. The end-to-end suite with two and three instances against the local
+backend comes with M11.
