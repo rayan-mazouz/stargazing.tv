@@ -1,9 +1,13 @@
-# Runs `just lint`, `just check` and `just test` on every pull request and every push to main,
-# and deploys the website to production after a push to main passes, only if that commit is still
-# the tip of main: a run that finishes late never replaces a newer deploy. Nothing reaches main or
-# production without them. Daily maintenance dispatches it on main after pushing there, since
-# pushes made with a workflow's token start no workflow. The end-to-end suites, the budgets and
-# the packages join CI in milestone M11.
+# Runs `just full` on Linux on every pull request and every push to main: lint (with a check that
+# formatting was committed), check, test, the production and end-to-end builds, the end-to-end
+# suites, the budgets, and the packages Linux can make: Linux and Windows (Wine, in
+# electron-builder's image) for x64 and arm64, checked by their executables' headers, and the
+# Android APK. The macOS packages, ten times dearer in CI minutes, are built on pushes to main
+# (and on demand) only. The website is deployed after a push to main passes, only if that commit
+# is still the tip of main: a run that finishes late never replaces a newer deploy. Nothing
+# reaches main or production without them. Daily maintenance dispatches it on main after pushing
+# there, since pushes made with a workflow's token start no workflow. The CI minutes this costs
+# are in docs/architecture/tooling.md.
 name: CI
 
 on:
@@ -11,6 +15,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      macos:
+        description: Also build the macOS packages (billed at ten times the Linux minutes)
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -20,30 +29,43 @@ permissions:
   contents: read
 
 jobs:
-  checks:
-    name: Lint, check and test
+  full:
+    name: just full
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
+          browsers: 'true'
           android: 'true'
-      - run: just lint
+          desktop: 'true'
+      - run: just full
         env:
           CI: 'true'
       - name: Formatting was committed
         run: git diff --exit-code
-      - run: just check
-      - run: just test
-        env:
-          CI: 'true'
+
+  macos-packages:
+    name: macOS packages
+    needs: full
+    if: github.event_name == 'push' || inputs.macos
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          desktop: 'true'
+      - run: just package-desktop
 
   deploy:
     name: Deploy to production
-    needs: checks
+    needs: full
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15

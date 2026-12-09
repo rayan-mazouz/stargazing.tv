@@ -1,12 +1,13 @@
 # Sets up a job: pnpm (the version pinned in package.json), Node (the version in .node-version),
 # just, the workspace's dependencies from the lockfile, and when asked, Playwright's Chromium
-# (cached), JDK 21 for the Android project (the runner has the Android SDK), and for the desktop
-# app's smoke test and packages, Electron's downloads cached and its sandbox allowed.
+# (cached) with ffmpeg (for the end-to-end suites' fake streams), JDK 21 for the Android project
+# (the runner has the Android SDK), and for the desktop suite and packages, Electron's downloads
+# cached and, on Linux, its sandbox allowed.
 name: Set up
 description: Install the toolchain and the workspace's dependencies
 inputs:
   browsers:
-    description: Whether to install Playwright's Chromium
+    description: Whether to install Playwright's Chromium and ffmpeg, for the end-to-end suites
     default: 'false'
   android:
     description: Whether to install JDK 21 for the Android project's Gradle tasks
@@ -34,7 +35,7 @@ runs:
       shell: bash
     # Ubuntu keeps unprivileged user namespaces from programs AppArmor doesn't know, and Electron's
     # sandbox needs them: the desktop smoke test launches Electron.
-    - if: inputs.desktop == 'true'
+    - if: inputs.desktop == 'true' && runner.os == 'Linux'
       run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       shell: bash
     - if: inputs.browsers == 'true'
@@ -48,6 +49,10 @@ runs:
         key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
     - if: inputs.browsers == 'true'
       run: pnpm --dir app exec playwright install --with-deps chromium
+      shell: bash
+    # The app's end-to-end suite makes its fake streams with ffmpeg.
+    - if: inputs.browsers == 'true'
+      run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg)
       shell: bash
     - if: inputs.android == 'true'
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
