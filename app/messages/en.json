@@ -441,6 +441,7 @@
 	"updates_available": "Version {release} is available.",
 	"updates_downloading": "Downloading version {release}: {progress}.",
 	"updates_ready": "Version {release} is ready. It's installed when the app restarts.",
+	"updates_waiting": "Version {release} is downloaded. It's installed once nothing is playing.",
 	"updates_installing": "Installing version {release}…",
 	"updates_confirming": "Version {release} is ready to install. Confirm it when Android asks.",
 	"updates_error_network": "Couldn't check for updates. Check your connection and try again.",

@@ -48,6 +48,8 @@ export function updateMessage(status: UpdateStatus): string | undefined {
 			});
 		case 'ready':
 			return m.updates_ready({ release: status.release });
+		case 'waiting':
+			return m.updates_waiting({ release: status.release });
 		case 'installing':
 			return m.updates_installing({ release: status.release });
 		case 'confirming':

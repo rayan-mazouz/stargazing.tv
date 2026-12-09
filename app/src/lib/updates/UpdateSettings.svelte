@@ -22,6 +22,7 @@ doesn't update itself.
 	const busy = $derived(
 		updates.status.kind === 'checking' ||
 			updates.status.kind === 'downloading' ||
+			updates.status.kind === 'waiting' ||
 			updates.status.kind === 'installing' ||
 			updates.status.kind === 'confirming'
 	);

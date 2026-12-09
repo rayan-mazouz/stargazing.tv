@@ -2,9 +2,11 @@
  * The app's updates as the interface sees them (`AGENTS.md`, Distribution and updates): a state
  * class that checks at start and every 6 hours, and, with "Install updates automatically" on,
  * downloads a newer release in the background and installs it (on desktop when the app quits or
- * the user restarts it, on Android at once). With the setting off, it only announces the release,
- * and the user starts the update. The shell does each step (`update-shell.ts`); outside the
- * desktop and Android apps, or in a development build, there are no updates.
+ * the user restarts it; on Android, whose installation stops the app, as soon as the root layout
+ * says nothing would be interrupted: nothing playing, which it checks again every few seconds
+ * until then). With the setting off, it only announces the release, and the user starts the
+ * update. The shell does each step (`update-shell.ts`); outside the desktop and Android apps, or
+ * in a development build, there are no updates.
  * @module
  */
 
@@ -32,6 +34,8 @@ export type UpdateStatus =
 	  }
 	/** Downloaded: installed when the app quits, or at once with "Restart now" (desktop). */
 	| { readonly kind: 'ready'; readonly release: string }
+	/** Downloaded, and installed once nothing would be interrupted (Android). */
+	| { readonly kind: 'waiting'; readonly release: string }
 	/** Handed to the system's installer (Android). */
 	| { readonly kind: 'installing'; readonly release: string }
 	/** Android's confirmation of the installation waits for the app to be in front. */
@@ -45,9 +49,13 @@ const SETTLED_KINDS: ReadonlySet<UpdateStatus['kind']> = new Set([
 	'checking',
 	'downloading',
 	'ready',
+	'waiting',
 	'installing',
 	'confirming'
 ]);
+
+/** How often a downloaded release waiting to be installed looks again whether it may be. */
+export const INSTALL_RETRY_MS = 15_000;
 
 /** The app's updates. Create one per app and share it by context. */
 export class UpdateState {
@@ -56,6 +64,8 @@ export class UpdateState {
 	readonly #findShell: () => Promise<UpdateShell | undefined>;
 	readonly #installAutomatically: () => boolean;
 	#shell: UpdateShell | undefined;
+	#mayInstall: () => boolean = () => false;
+	#installRetry: ReturnType<typeof setInterval> | undefined;
 
 	/**
 	 * @param findShell Finds the shell's updater (`undefined` outside the shells).
@@ -70,10 +80,16 @@ export class UpdateState {
 	}
 
 	/**
-	 * Starts the checks for as long as the element it is attached to lives (the root layout's): a
-	 * Svelte attachment, which returns the function that stops them.
+	 * The Svelte attachment that runs the checks for as long as the element it is attached to
+	 * lives (the root layout's). `mayInstall` says whether installing now would interrupt nothing
+	 * (Android's installation stops the app).
 	 */
-	readonly attach = (): (() => void) => {
+	attach(mayInstall: () => boolean): () => () => void {
+		return () => this.#run(mayInstall);
+	}
+
+	#run(mayInstall: () => boolean): () => void {
+		this.#mayInstall = mayInstall;
 		let stop: (() => void) | undefined;
 		let detached = false;
 		void this.#findShell().then((shell) => {
@@ -106,8 +122,10 @@ export class UpdateState {
 		return () => {
 			detached = true;
 			stop?.();
+			this.#stopInstallRetry();
+			this.#mayInstall = () => false;
 		};
-	};
+	}
 
 	/** Checks now, as "Check for updates" asks. */
 	async checkNow(): Promise<void> {
@@ -174,11 +192,34 @@ export class UpdateState {
 			this.status = { kind: 'ready', release };
 			return;
 		}
+		this.status = { kind: 'waiting', release };
+		await this.#installWhenIdle(shell, release);
+	}
+
+	/** Installs `release` now if that interrupts nothing, or else as soon as it doesn't. */
+	async #installWhenIdle(shell: UpdateShell, release: string): Promise<void> {
+		if (!this.#mayInstall()) {
+			this.#installRetry ??= setInterval(() => {
+				const status = this.status;
+				if (status.kind !== 'waiting') {
+					this.#stopInstallRetry();
+					return;
+				}
+				if (this.#mayInstall()) void this.#installWhenIdle(shell, status.release);
+			}, INSTALL_RETRY_MS);
+			return;
+		}
+		this.#stopInstallRetry();
 		this.status = { kind: 'installing', release };
 		const installed = await shell.install();
 		if (installed.kind === 'failed') {
 			this.status = { kind: 'failed', error: installed.error, release };
 		}
+	}
+
+	#stopInstallRetry(): void {
+		clearInterval(this.#installRetry);
+		this.#installRetry = undefined;
 	}
 }
 

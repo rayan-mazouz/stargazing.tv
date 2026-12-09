@@ -1,7 +1,7 @@
 /**
  * Tests of the app's update steps against a fake shell: automatic and announced updates, on
- * desktop (installed on restart) and Android (installed once downloaded, the confirmation Android
- * makes wait), failures, and builds without updates.
+ * desktop (installed on restart) and Android (installed once downloaded and nothing plays, the
+ * confirmation Android makes wait), failures, and builds without updates.
  * @module
  */
 
@@ -13,7 +13,7 @@ import type {
 	UpdateInstallResult,
 	UpdateShell
 } from './update-shell.ts';
-import { UpdateState } from './update-state.svelte.ts';
+import { INSTALL_RETRY_MS, UpdateState } from './update-state.svelte.ts';
 
 interface FakeShell {
 	readonly shell: UpdateShell;
@@ -63,16 +63,20 @@ function fakeShell(installs: UpdateShell['installs']): FakeShell {
 	return fake;
 }
 
-/** An update state on `shell`, started, with the setting `automatic`. */
+/**
+ * An update state on `shell`, started, with the setting `automatic`; installing interrupts
+ * nothing unless `mayInstall` says otherwise.
+ */
 async function started(
 	shell: UpdateShell | undefined,
-	automatic: boolean
+	automatic: boolean,
+	mayInstall: () => boolean = () => true
 ): Promise<{ readonly updates: UpdateState; readonly stop: () => void }> {
 	const updates = new UpdateState(
 		() => Promise.resolve(shell),
 		() => automatic
 	);
-	const stop = updates.attach();
+	const stop = updates.attach(mayInstall)();
 	await vi.advanceTimersByTimeAsync(0);
 	return { updates, stop };
 }
@@ -105,6 +109,32 @@ describe('UpdateState', () => {
 		await updates.update();
 		expect(fake.calls).toEqual(['check', 'download', 'install', 'download', 'install']);
 		stop();
+	});
+
+	it('waits to install until nothing plays, looking again every few seconds (Android)', async () => {
+		const fake = fakeShell('whenDownloaded');
+		let playing = true;
+		const { updates, stop } = await started(fake.shell, true, () => !playing);
+		expect(updates.status).toEqual({ kind: 'waiting', release: '1.4.2' });
+		await vi.advanceTimersByTimeAsync(INSTALL_RETRY_MS);
+		expect(fake.calls).toEqual(['check', 'download']);
+		playing = false;
+		await vi.advanceTimersByTimeAsync(INSTALL_RETRY_MS);
+		expect(updates.status).toEqual({ kind: 'installing', release: '1.4.2' });
+		await vi.advanceTimersByTimeAsync(INSTALL_RETRY_MS * 4);
+		expect(fake.calls).toEqual(['check', 'download', 'install']);
+		stop();
+	});
+
+	it('stops waiting to install once detached', async () => {
+		const fake = fakeShell('whenDownloaded');
+		let playing = true;
+		const { updates, stop } = await started(fake.shell, true, () => !playing);
+		stop();
+		playing = false;
+		await vi.advanceTimersByTimeAsync(INSTALL_RETRY_MS * 2);
+		expect(updates.status).toEqual({ kind: 'waiting', release: '1.4.2' });
+		expect(fake.calls).toEqual(['check', 'download']);
 	});
 
 	it("says when Android's confirmation waits, and when it is declined (Android)", async () => {
