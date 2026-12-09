@@ -212,6 +212,7 @@ export class Room {
 				}
 				this.#userChangeLost = false;
 				this.#everJoined = true;
+				this.#clock.reset();
 				this.playback.receive(event.welcome.revised, true);
 				this.#sampleClock();
 				return;
@@ -267,7 +268,7 @@ export class Room {
 		}
 	}
 
-	/** A burst of clock samples, then one every few minutes. */
+	/** A burst of clock samples, then one every few minutes: the join's fresh estimate. */
 	#sampleClock(): void {
 		this.#stopSampling();
 		for (let index = 0; index < JOIN_SAMPLES; index++) {

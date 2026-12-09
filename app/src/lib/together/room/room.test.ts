@@ -61,8 +61,10 @@ async function playingInRoom() {
 	let handlers: SocketHandlers | undefined;
 	let joined: NowPlayingRoom | undefined;
 	const joinedAt = Date.now();
+	/** How far the room's clock moved that the local one didn't count (a sleep). */
+	const clock = { slept: 0 };
 	/** The room's clock: 1000 as the participant joins. */
-	const roomTime = (): number => 1000 + Date.now() - joinedAt;
+	const roomTime = (): number => 1000 + Date.now() - joinedAt + clock.slept;
 	const room = new Room({
 		code: v.parse(roomCodeSchema, '7KQ2M9XD'),
 		displayName: v.parse(displayNameSchema, 'Alex'),
@@ -138,7 +140,7 @@ async function playingInRoom() {
 		if (handlers === undefined) throw new Error('No socket open');
 		return handlers;
 	}
-	return { room, player, video, sent, roomTime, receiveState, server };
+	return { room, player, video, sent, roomTime, clock, receiveState, server };
 }
 
 /** The room's welcome when it plays nothing yet. */
@@ -373,6 +375,22 @@ describe('Room', () => {
 		receiveState(2, PARTICIPANT, 'pause', { position: 100, at: 3000 }, 1);
 		await dropAndRejoin(server, welcome);
 		expect(room.notice?.text).toBe('Back in the room');
+	});
+
+	it("estimates the room's clock afresh on rejoining, after the device slept", async () => {
+		const { room, server, clock } = await playingInRoom();
+		clock.slept = 60_000;
+		await dropAndRejoin(server, welcome);
+		await vi.advanceTimersByTimeAsync(2000);
+		// 5.2 s since joining, plus the minute slept: the room's clock says 66 200, and the movie
+		// it plays from 100 s at 1000 is at 165.2 s.
+		const opening = room.playback.opening({
+			media: movie,
+			title: { kind: 'movie', id: movieId, name: 'Fight Club' },
+			runtime: seconds(8340),
+			seasonEpisodes: []
+		});
+		expect(opening.position).toBeCloseTo(165.2);
 	});
 
 	it('keeps statuses apart by their interval, sending the latest', async () => {

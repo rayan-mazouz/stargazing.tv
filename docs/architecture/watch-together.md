@@ -66,7 +66,8 @@ library setting, asked for the first time it is needed.
 ## The clock
 
 Each participant estimates the room's clock (`together/clock/`): a burst of 5 samples when it
-joins (250 ms apart), then one every 3 minutes. A sample's offset assumes the reply was taken
+joins (250 ms apart), then one every 3 minutes. Each join, a rejoin included, starts a fresh
+estimate: after the device slept, the samples taken before are off by the sleep's length. A sample's offset assumes the reply was taken
 halfway through its round trip; the estimate is the median over the 5 shortest round trips of the
 last 12 samples. Local times come from `performance.timeOrigin + performance.now()`, so a change
 of the device's time never moves the estimate.
