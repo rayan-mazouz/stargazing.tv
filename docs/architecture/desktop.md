@@ -156,8 +156,8 @@ it can't pass for a Chromium switch; macOS and Linux get it from the package.
 
 The main process holds the newest link until the page says it is ready, and the preload holds it
 until the app listens. The bridge (`window.stargazingDesktop`: its version, `listenToDeepLinks`,
-`clearTrailerData` and the download writer's functions) is validated by the app as any input, and
-every link and every answer again
+`clearTrailerData`, the download writer's functions, `backups` and `listenToAppClosing`) is
+validated by the app as any input, and every link and every answer again
 (`app/src/lib/platform/desktop-bridge.ts`); a missing or invalid bridge means the app isn't in the
 desktop shell. The app opens `/together/{code}` exactly as for Android's invite links
 (`open-room-page.ts`); the room page comes with watch together (M10), and until then the app stays
@@ -179,6 +179,14 @@ is taken with a hard link, which fails when the name exists, so a file appearing
 is never replaced either; on a drive without hard links (FAT, exFAT), the name is checked, then
 the file renamed. File system failures come back as `missing`, `shorter`, `full`,
 `denied` or `failed`.
+
+## The backup folder and closing
+
+The main process keeps the backup folder the user picked (`dialog.showOpenDialog`) and does every
+operation on it by file name, only backups' names (`backup-folder.ts`); the page validates every
+answer (`app/src/lib/platform/desktop-backup-folder.ts`). Closing the window is held until the
+page has written a backup that is due, at most 10 s (`close-hold.ts`). Details in
+[Backups](backups.md).
 
 ## Building and packaging
 

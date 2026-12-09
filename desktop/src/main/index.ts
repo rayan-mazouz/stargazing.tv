@@ -2,16 +2,20 @@
  * The main process's entry point. Before the app is ready: the privileged `app` scheme, the
  * single-instance lock and the deep link listeners. Once ready: the page's session locked down
  * (permissions, navigation), the trailer player's referrer and clean-up, the `app` scheme's
- * handler (the bundled app and the stream proxy), the downloads' writer and the window. A second
+ * handler (the bundled app and the stream proxy), the downloads' writer, the backup folder and
+ * the window. A second
  * launch, or a `stargazing://` link, focuses the running window and hands it the link.
  * @module
  */
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { AppClosingMessage } from '@stargazing/bridge/backups';
 import { CHANNELS, BRIDGE_VERSION } from '@stargazing/bridge/contract';
 import type { DeepLink, DeepLinkMessage } from '@stargazing/bridge/deep-link';
 import { app, dialog, ipcMain, net, protocol, session, shell, type BrowserWindow } from 'electron';
+import { createBackupFolderHandler } from './backup-folder.ts';
+import { CloseHold } from './close-hold.ts';
 import { setApplicationMenu } from './application-menu.ts';
 import { headerPolicy, policyFromIndexHtml } from './content-security-policy.ts';
 import { createAppProtocolHandler } from './app-protocol.ts';
@@ -136,6 +140,14 @@ async function askWhereToSave(defaultPath: string): Promise<string | undefined> 
 	return result.canceled || result.filePath === '' ? undefined : result.filePath;
 }
 
+/** Shows the system's folder picker over `window`; the folder picked, `undefined` if cancelled. */
+async function pickBackupFolder(window: BrowserWindow): Promise<string | undefined> {
+	const picked = await dialog.showOpenDialog(window, {
+		properties: ['openDirectory', 'createDirectory']
+	});
+	return picked.canceled ? undefined : picked.filePaths[0];
+}
+
 /** Creates the window, and receives its page's messages. */
 function openMainWindow(downloads: DownloadFiles): void {
 	const window = createMainWindow({
@@ -145,6 +157,20 @@ function openMainWindow(downloads: DownloadFiles): void {
 	});
 	mainWindow = window;
 	const contents = window.webContents;
+	const closeHold = new CloseHold({
+		notifyPage: () => {
+			const message: AppClosingMessage = { type: 'appClosing', version: BRIDGE_VERSION };
+			contents.send(CHANNELS.appClosing, message);
+		},
+		close: () => {
+			window.close();
+		}
+	});
+	window.on('close', (event) => {
+		// A page that crashed or never loaded has nothing to finish.
+		if (contents.isCrashed() || contents.isLoading()) return;
+		if (closeHold.closeRequested()) event.preventDefault();
+	});
 	const stopReceiving = receivePageMessages(ipcMain, contents, pageOrigin, {
 		deepLinksReady: () => {
 			deepLinks.pageReady();
@@ -154,7 +180,12 @@ function openMainWindow(downloads: DownloadFiles): void {
 		openDownloadFile: (message) => downloads.openFile(message.target, message.extension),
 		writeDownloadFile: (message) => downloads.write(message.target, message.offset, message.bytes),
 		finishDownloadFile: (message) => downloads.finish(message.target, message.subtitles),
-		discardDownloadFile: (message) => downloads.discard(message.target)
+		discardDownloadFile: (message) => downloads.discard(message.target),
+		backups: createBackupFolderHandler({
+			dataFolder: app.getPath('userData'),
+			pickFolder: () => pickBackupFolder(window)
+		}),
+		readyToClose: closeHold.pageReady
 	});
 	contents.on('did-start-navigation', (details) => {
 		if (details.isMainFrame && !details.isSameDocument) deepLinks.pageGone();

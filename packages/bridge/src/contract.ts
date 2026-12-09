@@ -1,12 +1,13 @@
 /**
  * The contract between the app and the desktop shell: the bridge's version, the name under which
  * the preload exposes it to the app, its shape, and the IPC channels the preload and the main
- * process talk over. The app, the preload and the main process all import it, so none of them
+ * process talk over (deep links, the trailer player's data, downloads, the backup folder, closing). The app, the preload and the main process all import it, so none of them
  * can drift from the others.
  * @module
  */
 
 import * as v from 'valibot';
+import type { BackupMessage } from './backups.ts';
 import type { DeepLink } from './deep-link.ts';
 import type { DownloadSubtitles } from './downloads.ts';
 import type { VideoExtension } from './download-names.ts';
@@ -39,7 +40,13 @@ export const CHANNELS = {
 	/** Preload to main, answered: name a whole download ({@link FinishDownloadFileMessage}). */
 	finishDownloadFile: 'downloads:finish',
 	/** Preload to main, answered: delete a partial download ({@link DiscardDownloadFileMessage}). */
-	discardDownloadFile: 'downloads:discard'
+	discardDownloadFile: 'downloads:discard',
+	/** Preload to main, answered: an operation on the backup folder ({@link BackupMessage}). */
+	backups: 'backups:operation',
+	/** Main to preload: the app is closing (`AppClosingMessage`). */
+	appClosing: 'app:closing',
+	/** Preload to main: the page is ready to close (`ReadyToCloseMessage`). */
+	readyToClose: 'app:ready-to-close'
 } as const;
 
 /** Validates a message's `version` against {@link BRIDGE_VERSION}, naming both on a mismatch. */
@@ -62,8 +69,17 @@ export const desktopBridgeSchema = v.object({
 	openDownloadFile: v.function(),
 	writeDownloadFile: v.function(),
 	finishDownloadFile: v.function(),
-	discardDownloadFile: v.function()
+	discardDownloadFile: v.function(),
+	backups: v.function(),
+	listenToAppClosing: v.function()
 });
+
+/** An operation on the backup folder, as the app asks it: a {@link BackupMessage} without its version. */
+export type BackupOperation = DistributiveOmit<BackupMessage, 'version'>;
+
+type DistributiveOmit<Type, Key extends PropertyKey> = Type extends unknown
+	? Omit<Type, Key>
+	: never;
 
 /** The bridge as the preload defines it. */
 export interface DesktopBridge {
@@ -102,4 +118,14 @@ export interface DesktopBridge {
 	) => Promise<unknown>;
 	/** Deletes the partial file of `target` ({@link DiscardDownloadFileMessage}). */
 	readonly discardDownloadFile: (target: string) => Promise<unknown>;
+	/**
+	 * Asks the shell to do `operation` on the backup folder. Settles with the main process's
+	 * answer, a `BackupReply` the app validates; never rejects (a failed call answers `failed`).
+	 */
+	readonly backups: (operation: BackupOperation) => Promise<unknown>;
+	/**
+	 * Calls `listener` when the app is about to close; the window closes once the promise it
+	 * returns settles (or after the shell's own limit). Returns the function that stops listening.
+	 */
+	readonly listenToAppClosing: (listener: () => Promise<void>) => () => void;
 }
