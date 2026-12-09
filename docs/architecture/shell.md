@@ -111,10 +111,14 @@ database (`library-database.ts`, through `idb`) when the app starts and saved on
 Each is one record in a format with a name and a version (`stored-record.ts`); a record of
 another version, or one that fails its schema, isn't overwritten: the settings fall back to their
 defaults and the storage notice offers to reset them. Without storage (no IndexedDB, a blocked or
-corrupted profile, opening slower than 3 s) the settings live in memory and the notice says so; a
-failed write (a full disk) shows the notice until the next write succeeds. The watch progress
-and the watchlist follow the same rules in their own state class (see [the library](library.md)),
-with their own notice.
+corrupted profile, an open blocked by another connection for 3 s, or still pending after 15 s,
+during which the app shows its start-up loading state: a slow device can recover its database
+after a power cut) the settings live in memory and the notice says so. A database that opens after
+that is closed, and the notice (and the Downloads page's) then offers to reload the app, which
+gets storage back (`open-database.ts`, `storage-recovery.svelte.ts`); a failed write (a full
+disk) shows the notice until the next write succeeds. The watch progress and the watchlist
+follow the same rules in their own state class (see [the library](library.md)), with their own
+notice.
 
 ## Text
 

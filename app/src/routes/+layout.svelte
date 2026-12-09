@@ -4,12 +4,12 @@ The root layout: loads the app's stylesheet, starts horizon-design's theme contr
 follows the OS until a mode is chosen, and keeps `data-theme` on `<html>` in step) and the
 density (see `density`), connects the shell the app runs in (Android's Back button and invite
 links, the desktop app's invite links; each does nothing outside its shell), provides the
-settings, the library, the downloads (and the live region announcing them), the backups, the
-visual effects, the input, the screen border, the title preview and the player to every page,
-saves the player's watch progress into the library (also as the page is hidden), runs automatic
-backups (one that is due runs as the page is hidden, or as the desktop app closes), offers to
-restore an earlier install's backup when there is one, and wraps every page in the app's frame,
-with the player above the page. Around each
+settings, the library, the downloads (and the live region announcing them), the backups, whether
+storage came back after the app went on without it, the visual effects, the input, the screen
+border, the title preview and the player to every page, saves the player's watch progress into
+the library (also as the page is hidden), runs automatic backups (one that is due runs as the page
+is hidden, or as the desktop app closes), offers to restore an earlier install's backup when there
+is one, and wraps every page in the app's frame, with the player above the page. Around each
 navigation it closes the preview, keeps focus where SvelteKit puts it, gives focus back near
 where it was on going back to a page, and opens the player's page's movie or episode, or closes
 the player on leaving it (unless it plays in picture-in-picture). Back closes the preview, or the
@@ -31,6 +31,7 @@ once.
 	import { setLibrary } from '#lib/library/library-state.svelte.ts';
 	import { ProgressRecorder } from '#lib/library/progress-recorder.ts';
 	import { setSettings } from '#lib/library/settings-state.svelte.ts';
+	import { setStorageRecovery } from '#lib/library/storage-recovery.svelte.ts';
 	import { attachAndroidShell } from '#lib/platform/android-shell.ts';
 	import { attachDesktopShell } from '#lib/platform/desktop-shell.ts';
 	import { loadEpisodeWatchItem } from '#lib/player/load-episode.ts';
@@ -59,6 +60,7 @@ once.
 	setLibrary(services.library);
 	setDownloads(services.downloads);
 	setBackups(services.backups);
+	setStorageRecovery(services.storageRecovery);
 	setVisualEffects(visualEffects);
 	setTitlePreview(preview);
 	setInput(input);

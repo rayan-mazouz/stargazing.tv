@@ -35,14 +35,19 @@ export class DownloadDatabase {
 		this.#database = database;
 	}
 
-	/** Opens the database, creating its store on first use. */
-	static async open(): Promise<Result<DownloadDatabase, StorageError>> {
+	/**
+	 * Opens the database, creating its store on first use.
+	 *
+	 * @param onLateConnection Called when it opens after the app went on without it.
+	 */
+	static async open(onLateConnection: () => void): Promise<Result<DownloadDatabase, StorageError>> {
 		const opened = await openDatabase<DownloadsSchema>(
 			DOWNLOADS_DATABASE_NAME,
 			DATABASE_VERSION,
 			(database) => {
 				database.createObjectStore('downloads');
-			}
+			},
+			onLateConnection
 		);
 		return opened.ok ? success(new DownloadDatabase(opened.value)) : opened;
 	}

@@ -69,8 +69,12 @@ export class LibraryDatabase {
 		this.#database = database;
 	}
 
-	/** Opens the database, creating its stores on first use. */
-	static async open(): Promise<Result<LibraryDatabase, StorageError>> {
+	/**
+	 * Opens the database, creating its stores on first use.
+	 *
+	 * @param onLateConnection Called when it opens after the app went on without it.
+	 */
+	static async open(onLateConnection: () => void): Promise<Result<LibraryDatabase, StorageError>> {
 		const opened = await openDatabase<LibrarySchema>(
 			LIBRARY_DATABASE_NAME,
 			DATABASE_VERSION,
@@ -78,7 +82,8 @@ export class LibraryDatabase {
 				for (const store of STORES) {
 					if (!database.objectStoreNames.contains(store)) database.createObjectStore(store);
 				}
-			}
+			},
+			onLateConnection
 		);
 		return opened.ok ? success(new LibraryDatabase(opened.value)) : opened;
 	}

@@ -1,7 +1,8 @@
 /**
  * Opening an IndexedDB database through `idb`, for the library's and the downloads' databases.
  * Opening never throws and never hangs: IndexedDB missing, `indexedDB.open` throwing (a disabled
- * or blocked profile), an open request that fails or whose upgrade aborts, or an open blocked past
+ * or blocked profile), an open request that fails or whose upgrade aborts, an open blocked by
+ * another connection past {@link BLOCKED_TIMEOUT_MS}, or one still pending after
  * {@link OPEN_TIMEOUT_MS} are all `unavailable`, so the app goes on without storage instead of a
  * blank screen (AGENTS.md, Library).
  * @module
@@ -12,36 +13,47 @@ import { failure, success, type Result } from '#lib/result.ts';
 import type { StorageError } from './library-database.ts';
 
 /**
- * How long opening a database may take. Opening waits while another connection blocks an
- * upgrade; past this, the app goes on without storage instead of a blank screen.
+ * How long opening may stay blocked by another connection that keeps an older version open and
+ * doesn't close: that never resolves on its own, so the app soon goes on without storage.
  */
-export const OPEN_TIMEOUT_MS = 3000;
+export const BLOCKED_TIMEOUT_MS = 3000;
 
-/** `opening`'s database, or `undefined` when it takes longer than {@link OPEN_TIMEOUT_MS}. */
-async function withinTimeout<Database>(opening: Promise<Database>): Promise<Database | undefined> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const timeout = new Promise<undefined>((resolve) => {
-		timer = setTimeout(() => {
-			resolve(undefined);
-		}, OPEN_TIMEOUT_MS);
-	});
-	try {
-		return await Promise.race([opening, timeout]);
-	} finally {
-		clearTimeout(timer);
-	}
-}
+/**
+ * How long opening may take at most. A healthy but slow device (a cheap TV recovering its database
+ * after a power cut) can take seconds; the app shows its start-up loading state meanwhile.
+ */
+export const OPEN_TIMEOUT_MS = 15_000;
 
-/** Opens the database `name` at `version`, `upgrade` creating its stores on first use. */
+/**
+ * Opens the database `name` at `version`, `upgrade` creating its stores on first use.
+ *
+ * @param onLateConnection Called when the database opens after the app went on without it: the
+ *   connection is closed, so it never blocks another one, and reloading the app gets storage back.
+ */
 export async function openDatabase<Schema extends DBSchema>(
 	name: string,
 	version: number,
-	upgrade: (database: IDBPDatabase<Schema>) => void
+	upgrade: (database: IDBPDatabase<Schema>) => void,
+	onLateConnection: () => void
 ): Promise<Result<IDBPDatabase<Schema>, StorageError>> {
 	if (typeof indexedDB === 'undefined') return failure({ kind: 'unavailable' });
+	let giveUp: () => void = () => undefined;
+	const gaveUp = new Promise<undefined>((resolve) => {
+		giveUp = () => {
+			resolve(undefined);
+		};
+	});
+	const openTimer = setTimeout(giveUp, OPEN_TIMEOUT_MS);
+	let blockedTimer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		const opening = openDB<Schema>(name, version, {
+			blocked() {
+				clearTimeout(blockedTimer);
+				blockedTimer = setTimeout(giveUp, BLOCKED_TIMEOUT_MS);
+			},
 			upgrade(database, _oldVersion, _newVersion, transaction) {
+				// The upgrade runs once nothing blocks it any more.
+				clearTimeout(blockedTimer);
 				// An aborted upgrade rejects the open request, which reports it; its transaction's
 				// `done` rejects too, and would otherwise be an unhandled rejection.
 				transaction.done.catch(() => undefined);
@@ -57,12 +69,12 @@ export async function openDatabase<Schema extends DBSchema>(
 				}
 			}
 		});
-		const database = await withinTimeout(opening);
+		const database = await Promise.race([opening, gaveUp]);
 		if (database !== undefined) return success(database);
-		// Close the connection should it open after all, so it never blocks another one.
 		opening.then(
 			(late) => {
 				late.close();
+				onLateConnection();
 			},
 			() => undefined
 		);
@@ -71,5 +83,8 @@ export async function openDatabase<Schema extends DBSchema>(
 		// `indexedDB.open` throws on a disabled or blocked profile, and the request fails on a
 		// corrupted one or when its upgrade aborts.
 		return failure({ kind: 'unavailable' });
+	} finally {
+		clearTimeout(openTimer);
+		clearTimeout(blockedTimer);
 	}
 }

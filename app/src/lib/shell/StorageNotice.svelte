@@ -1,6 +1,7 @@
 <!--
 @component
-The notice that the library isn't being saved (AGENTS.md, Library): no storage on this device, or,
+The notice that the library isn't being saved (AGENTS.md, Library): no storage on this device (with
+a Reload action once storage is ready after the app went on without it), or,
 for the settings and for the watch progress and watchlist apart, the last write failed or what was
 stored couldn't be read, with the actions that read it again (after a storage failure) or start
 afresh: reset the settings, or clear the library (after a confirmation). It sits under the header,
@@ -11,10 +12,12 @@ in a live region, so it is announced when it appears.
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getLibrary } from '#lib/library/library-state.svelte.ts';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
+	import { getStorageRecovery } from '#lib/library/storage-recovery.svelte.ts';
 	import type { StorageStatus } from '#lib/library/storage-status.ts';
 
 	const settings = getSettings();
 	const library = getLibrary();
+	const recovery = getStorageRecovery();
 
 	/** What each part's stored data couldn't be read says. */
 	interface UnreadMessages {
@@ -81,8 +84,21 @@ in a live region, so it is announced when it appears.
 		<Alert
 			variant="warning"
 			title={m.storage_unavailable_title()}
-			description={m.storage_unavailable()}
-		/>
+			description={recovery.recoverable ? m.storage_recoverable() : m.storage_unavailable()}
+		>
+			{#if recovery.recoverable}
+				<Button
+					variant="tint"
+					size="md"
+					class="mt-2"
+					onclick={() => {
+						location.reload();
+					}}
+				>
+					{m.action_reload()}
+				</Button>
+			{/if}
+		</Alert>
 	{/if}
 	{#if settingsDescription !== undefined}
 		<Alert variant="warning" title={m.storage_notice_title()} description={settingsDescription}>

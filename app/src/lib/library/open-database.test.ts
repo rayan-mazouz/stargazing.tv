@@ -1,14 +1,15 @@
 /**
  * Tests of opening a database: every way IndexedDB can fail to open (missing, `open` throwing, a
- * failed request, an aborted upgrade, an open blocked for too long) is `unavailable`, never an
- * exception or an unhandled rejection, and a connection that opens too late is closed. IndexedDB
- * is faked with the few classes `idb` checks for.
+ * failed request, an aborted upgrade, an open blocked for too long, one pending past the last-resort
+ * limit) is `unavailable`, never an exception or an unhandled rejection; a slow open that nothing
+ * blocks is waited for; and a connection that opens too late is closed and reported. IndexedDB is
+ * faked with the few classes `idb` checks for.
  * @module
  */
 
 import type { DBSchema, IDBPDatabase } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OPEN_TIMEOUT_MS, openDatabase } from './open-database.ts';
+import { BLOCKED_TIMEOUT_MS, OPEN_TIMEOUT_MS, openDatabase } from './open-database.ts';
 
 class FakeDatabase extends EventTarget {
 	readonly createdStores: string[] = [];
@@ -44,6 +45,10 @@ class FakeOpenRequest extends EventTarget {
 	result: FakeDatabase | undefined;
 	error: DOMException | undefined;
 	transaction: FakeTransaction | undefined;
+
+	block(): void {
+		this.dispatchEvent(new Event('blocked'));
+	}
 
 	upgrade(database: FakeDatabase): void {
 		this.result = database;
@@ -98,6 +103,22 @@ function createStore(database: IDBPDatabase<TestSchema>): void {
 	database.createObjectStore('records');
 }
 
+function ignoreLateConnection(): void {
+	// The tests of late connections pass their own.
+}
+
+const UNAVAILABLE = { ok: false, error: { kind: 'unavailable' } } as const;
+
+/** Whether `promise` settled by now. */
+async function hasSettled(promise: Promise<unknown>): Promise<boolean> {
+	let settled = false;
+	void promise.then(() => {
+		settled = true;
+	});
+	await vi.advanceTimersByTimeAsync(0);
+	return settled;
+}
+
 beforeEach(() => {
 	vi.useFakeTimers();
 });
@@ -118,25 +139,23 @@ describe('openDatabase', () => {
 				});
 			}
 		});
-		const opened = await openDatabase<TestSchema>('test', 1, createStore);
+		const opened = await openDatabase<TestSchema>('test', 1, createStore, ignoreLateConnection);
 		expect(opened.ok).toBe(true);
 		expect(database.createdStores).toEqual(['records']);
 	});
 
 	it('is unavailable without IndexedDB', async () => {
 		vi.stubGlobal('indexedDB', undefined);
-		expect(await openDatabase<TestSchema>('test', 1, createStore)).toEqual({
-			ok: false,
-			error: { kind: 'unavailable' }
-		});
+		expect(await openDatabase<TestSchema>('test', 1, createStore, ignoreLateConnection)).toEqual(
+			UNAVAILABLE
+		);
 	});
 
 	it('is unavailable when opening throws, as on a blocked profile', async () => {
 		fakeIndexedDb({ thrown: new DOMException('blocked', 'SecurityError') });
-		expect(await openDatabase<TestSchema>('test', 1, createStore)).toEqual({
-			ok: false,
-			error: { kind: 'unavailable' }
-		});
+		expect(await openDatabase<TestSchema>('test', 1, createStore, ignoreLateConnection)).toEqual(
+			UNAVAILABLE
+		);
 	});
 
 	it('is unavailable when the open request fails', async () => {
@@ -147,10 +166,9 @@ describe('openDatabase', () => {
 				});
 			}
 		});
-		expect(await openDatabase<TestSchema>('test', 1, createStore)).toEqual({
-			ok: false,
-			error: { kind: 'unavailable' }
-		});
+		expect(await openDatabase<TestSchema>('test', 1, createStore, ignoreLateConnection)).toEqual(
+			UNAVAILABLE
+		);
 	});
 
 	it('aborts the upgrade and is unavailable when a store cannot be created', async () => {
@@ -161,10 +179,15 @@ describe('openDatabase', () => {
 				});
 			}
 		});
-		const opened = await openDatabase<TestSchema>('test', 1, () => {
-			throw new DOMException('full', 'QuotaExceededError');
-		});
-		expect(opened).toEqual({ ok: false, error: { kind: 'unavailable' } });
+		const opened = await openDatabase<TestSchema>(
+			'test',
+			1,
+			() => {
+				throw new DOMException('full', 'QuotaExceededError');
+			},
+			ignoreLateConnection
+		);
+		expect(opened).toEqual(UNAVAILABLE);
 	});
 
 	it('is unavailable when the browser already aborted the upgrade a store failed in', async () => {
@@ -177,36 +200,109 @@ describe('openDatabase', () => {
 				});
 			}
 		});
-		const opened = await openDatabase<TestSchema>('test', 1, () => {
-			// The browser aborted the upgrade, so creating a store throws.
-			pending?.transaction?.abort();
-			throw new DOMException('aborted', 'TransactionInactiveError');
-		});
-		expect(opened).toEqual({ ok: false, error: { kind: 'unavailable' } });
+		const opened = await openDatabase<TestSchema>(
+			'test',
+			1,
+			() => {
+				// The browser aborted the upgrade, so creating a store throws.
+				pending?.transaction?.abort();
+				throw new DOMException('aborted', 'TransactionInactiveError');
+			},
+			ignoreLateConnection
+		);
+		expect(opened).toEqual(UNAVAILABLE);
 		expect(pending?.transaction?.aborted).toBe(true);
 	});
 
-	it('is unavailable when opening takes too long, and closes a late connection', async () => {
+	it('waits for a slow open that nothing blocks, past the blocked limit', async () => {
 		let pending: FakeOpenRequest | undefined;
 		fakeIndexedDb({
 			onOpen: (request) => {
 				pending = request;
 			}
 		});
-		const opening = openDatabase<TestSchema>('test', 1, createStore);
-		await vi.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS - 1);
-		let settled = false;
-		void opening.then(() => {
-			settled = true;
+		const opening = openDatabase<TestSchema>('test', 1, createStore, ignoreLateConnection);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(await hasSettled(opening)).toBe(false);
+
+		const database = new FakeDatabase();
+		pending?.upgrade(database);
+		pending?.succeed(database);
+		expect((await opening).ok).toBe(true);
+		expect(database.closed).toBe(false);
+	});
+
+	it('is unavailable 3 s after another connection blocks the open', async () => {
+		let pending: FakeOpenRequest | undefined;
+		fakeIndexedDb({
+			onOpen: (request) => {
+				pending = request;
+			}
 		});
-		await vi.advanceTimersByTimeAsync(0);
-		expect(settled).toBe(false);
+		const opening = openDatabase<TestSchema>('test', 1, createStore, ignoreLateConnection);
+		await vi.advanceTimersByTimeAsync(1000);
+		pending?.block();
+		await vi.advanceTimersByTimeAsync(BLOCKED_TIMEOUT_MS - 1);
+		expect(await hasSettled(opening)).toBe(false);
 		await vi.advanceTimersByTimeAsync(1);
-		expect(await opening).toEqual({ ok: false, error: { kind: 'unavailable' } });
+		expect(await opening).toEqual(UNAVAILABLE);
+	});
+
+	it('waits again once the connection that blocked the open closes', async () => {
+		let pending: FakeOpenRequest | undefined;
+		fakeIndexedDb({
+			onOpen: (request) => {
+				pending = request;
+			}
+		});
+		const opening = openDatabase<TestSchema>('test', 1, createStore, ignoreLateConnection);
+		pending?.block();
+		await vi.advanceTimersByTimeAsync(1000);
+		const database = new FakeDatabase();
+		pending?.upgrade(database);
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(await hasSettled(opening)).toBe(false);
+
+		pending?.succeed(database);
+		expect((await opening).ok).toBe(true);
+	});
+
+	it('is unavailable after 15 s, and closes and reports a late connection', async () => {
+		let pending: FakeOpenRequest | undefined;
+		fakeIndexedDb({
+			onOpen: (request) => {
+				pending = request;
+			}
+		});
+		const onLateConnection = vi.fn<() => void>();
+		const opening = openDatabase<TestSchema>('test', 1, createStore, onLateConnection);
+		await vi.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS - 1);
+		expect(await hasSettled(opening)).toBe(false);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(await opening).toEqual(UNAVAILABLE);
+		expect(onLateConnection).not.toHaveBeenCalled();
 
 		const late = new FakeDatabase();
 		pending?.succeed(late);
 		await vi.advanceTimersByTimeAsync(0);
 		expect(late.closed).toBe(true);
+		expect(onLateConnection).toHaveBeenCalledOnce();
+	});
+
+	it('reports nothing when an open it gave up on fails later', async () => {
+		let pending: FakeOpenRequest | undefined;
+		fakeIndexedDb({
+			onOpen: (request) => {
+				pending = request;
+			}
+		});
+		const onLateConnection = vi.fn<() => void>();
+		const opening = openDatabase<TestSchema>('test', 1, createStore, onLateConnection);
+		await vi.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS);
+		expect(await opening).toEqual(UNAVAILABLE);
+
+		pending?.fail(new DOMException('failed', 'UnknownError'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(onLateConnection).not.toHaveBeenCalled();
 	});
 });
