@@ -9,11 +9,15 @@
  *   node scripts/release/release.ts delete-older                       delete every release's files but the published one's and the one before
  *
  * Every release file lives under the app path (`DOWNLOAD_APP_PATH`, a secret: never printed,
- * `packages/releases/src/app-path.ts`, and masked in any error, `masked-errors.ts`). `stage` measures every package (size, SHA-256, SHA-512)
- * and writes the release manifest and the feeds next to them (the update test serves that
- * folder). `publish` checks the version again, stages the release, and uploads in the order that
- * keeps the bucket consistent: the new version's files, then the feeds and `release.json` (so no
- * document names a file that isn't there yet), then purges those documents from the edge cache.
+ * `packages/releases/src/app-path.ts`, and masked in any error, `masked-errors.ts`). A version
+ * must be greater than every version the bucket names, in `release.json` or in a feed: a
+ * release that failed after its feeds reached the apps has used its version. `stage` measures
+ * every package (size, SHA-256, SHA-512) and writes the release manifest and the feeds next to
+ * them (the update test serves that folder). `publish` checks the version again, stages the
+ * release, and uploads in the order that keeps the bucket consistent: the new version's files,
+ * then the feeds and `release.json` (so no document names a file that isn't there yet), then
+ * purges those documents and the version's files from the edge cache (a failed release may have
+ * left other files under the same keys).
  * `delete-older` runs right after. Every step but `set-version` needs
  * `DOWNLOAD_APP_PATH`; `publish` and `delete-older` also need `CLOUDFLARE_API_TOKEN` and
  * `CLOUDFLARE_ACCOUNT_ID`.
@@ -34,7 +38,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ANDROID_FEED_FILE_NAME } from '@stargazing/releases/android-feed';
 import { DESKTOP_FEED_FILE_NAMES, desktopFeedText } from '@stargazing/releases/desktop-feeds';
-import { latestPublishedRelease } from '@stargazing/releases/published-release';
+import { publishedVersions } from '@stargazing/releases/published-release';
 import { RELEASE_MANIFEST_FILE_NAME } from '@stargazing/releases/release-manifest';
 import { parseAppPath, releaseBaseUrl, type AppPath } from '@stargazing/releases/app-path';
 import { compareVersions, parseVersion, type Version } from '@stargazing/releases/version';
@@ -69,21 +73,27 @@ function step(message: string): void {
 	process.stdout.write(`${message}\n`);
 }
 
-/** The published release's version, `undefined` before the first release. */
-async function publishedVersion(): Promise<Version | undefined> {
-	const published = await latestPublishedRelease(releaseBaseUrl(origin, appPath()));
+/**
+ * The published release's version (`release.json`'s), and the highest version the bucket names
+ * (it or a feed's); both `undefined` before the first release.
+ */
+async function publishedRelease(): Promise<{
+	release: Version | undefined;
+	highest: Version | undefined;
+}> {
+	const published = await publishedVersions(releaseBaseUrl(origin, appPath()));
 	if (!published.ok) throw new Error(`could not read the published release: ${published.error}`);
-	return published.value?.release;
+	return { release: published.value.manifest?.release, highest: published.value.highest };
 }
 
-/** `candidate` as the next release's version, after the published one. */
+/** `candidate` as the next release's version, after every version the bucket names. */
 async function newVersion(
 	candidate: string
 ): Promise<{ version: Version; previous: Version | undefined }> {
-	const previous = await publishedVersion();
-	const checked = checkReleaseVersion(candidate, previous);
+	const { highest } = await publishedRelease();
+	const checked = checkReleaseVersion(candidate, highest);
 	if (!checked.ok) throw new Error(checked.error);
-	return { version: checked.value, previous };
+	return { version: checked.value, previous: highest };
 }
 
 function setVersion(candidate: string): void {
@@ -209,11 +219,11 @@ async function publish(candidate: string, packagesFolder: string): Promise<void>
 		step(`Uploading ${name}`);
 		await putObject(`${path}/${name}`, join(staged.folder, name), 'revalidate');
 	}
-	step('Purging the feeds and the manifest from the edge cache');
+	step('Purging its files and documents from the edge cache');
 	const base = releaseBaseUrl(origin, path);
 	await purgeFromEdgeCache(
 		new URL(origin).hostname,
-		staged.documents.map((name) => `${base}/${name}`)
+		[...staged.documents, ...staged.files].map((name) => `${base}/${name}`)
 	);
 	step(`Published ${version}`);
 }
@@ -225,7 +235,7 @@ async function publish(candidate: string, packagesFolder: string): Promise<void>
  * release and an update already under way. The feeds and the manifest stay.
  */
 async function deleteOlderReleases(): Promise<void> {
-	const published = await publishedVersion();
+	const { release: published } = await publishedRelease();
 	if (published === undefined) throw new Error('no release is published: nothing is deleted');
 	const path = appPath();
 	const keys = await listKeys(`${path}/`);
@@ -258,7 +268,7 @@ if (command === 'delete-older') {
 	await deleteOlderReleases();
 } else if (command === 'check' && version !== undefined) {
 	const { previous } = await newVersion(version);
-	step(`${version} may be released (published: ${previous ?? 'none'})`);
+	step(`${version} may be released (the highest published: ${previous ?? 'none'})`);
 } else if (command === 'set-version' && version !== undefined) {
 	setVersion(version);
 } else if (command === 'publish' && version !== undefined && folder !== undefined) {

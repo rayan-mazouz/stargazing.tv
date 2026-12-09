@@ -1,66 +1,149 @@
 /**
- * Reads the latest release's manifest from the download bucket (`{base}/release.json`, where the
- * base is the app path's folder, `app-path.ts`): for the website's build, and for the release
- * recipe and Daily maintenance, which compare versions with it. "No release yet" is decided only by the bucket answering 404 for the manifest; any other
- * failure (another status, a redirect, a network error, a body too large, invalid JSON, an
- * invalid manifest) is an error, so a build never deploys stale or missing downloads, and a
- * release never misjudges what is published.
+ * Reads what the download bucket publishes (in the app path's folder, `{base}`, `app-path.ts`),
+ * for the release recipe and Daily maintenance: the latest release's manifest
+ * (`{base}/release.json`), and the highest version any of its documents names (the manifest and
+ * every feed). A release that failed after uploading its feeds but before its manifest has
+ * already reached the apps through those feeds, so the next release must be greater than that
+ * version too, or two different builds would carry one version.
  *
- * The manifest is cached at Cloudflare's edge for a few minutes (and purged by each release): a
- * query string of its own makes every read miss the cache, so it always gets the bucket's copy.
+ * "No release yet" is decided only by the bucket answering 404; any other failure (another
+ * status, a redirect, a network error, a body too large, invalid JSON, an invalid document) is an
+ * error, so a release never misjudges what is published. Errors name the file, never its
+ * address, which holds the app path, a secret.
+ *
+ * The documents are cached at Cloudflare's edge (and purged by each release): a query string of
+ * its own makes every read miss the cache, so it always gets the bucket's copy.
  * @module
  */
 
+import * as v from 'valibot';
+import { ANDROID_FEED_FILE_NAME } from './android-feed.ts';
+import { DESKTOP_FEED_FILE_NAMES } from './desktop-feeds.ts';
 import {
 	parseReleaseManifest,
 	RELEASE_MANIFEST_FILE_NAME,
 	type ReleaseManifest
 } from './release-manifest.ts';
+import { compareVersions, versionSchema, type Version } from './version.ts';
 
-/** A manifest lists a few dozen builds: anything longer isn't one. */
-const MAX_MANIFEST_CHARACTERS = 256 * 1024;
+/** A manifest lists a few dozen builds, and a feed a few files: anything longer isn't one. */
+const MAX_DOCUMENT_CHARACTERS = 256 * 1024;
 
-/** How long the request may take. */
+/** How long each request may take. */
 const REQUEST_TIMEOUT_MS = 30_000;
 
 /** The `fetch` the reader uses: the global one, or a fake in tests. */
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
+/** A result of this module: a value, or the error that stops the release. */
+export type PublishedResult<T> =
+	{ readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
+
 /** The result of {@link latestPublishedRelease}. */
-export type PublishedReleaseResult =
-	| { readonly ok: true; readonly value: ReleaseManifest | undefined }
-	| { readonly ok: false; readonly error: string };
+export type PublishedReleaseResult = PublishedResult<ReleaseManifest | undefined>;
+
+/**
+ * The JSON document `name` in the folder at `base`, `undefined` when the bucket has none (404),
+ * or why it couldn't be read.
+ */
+async function readDocument(
+	base: string,
+	name: string,
+	fetchFunction: Fetch
+): Promise<PublishedResult<unknown>> {
+	let text: string;
+	try {
+		// The bucket serves its files directly: a redirect would lead somewhere it doesn't own.
+		const response = await fetchFunction(`${base}/${name}?fresh=${crypto.randomUUID()}`, {
+			redirect: 'error',
+			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+		});
+		if (response.status === 404) return { ok: true, value: undefined };
+		if (!response.ok) return { ok: false, error: `${name}: HTTP ${String(response.status)}` };
+		text = await response.text();
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
+		return { ok: false, error: `${name}: ${reason.replaceAll(base, '{download folder}')}` };
+	}
+	if (text.length > MAX_DOCUMENT_CHARACTERS) return { ok: false, error: `${name}: too large` };
+	try {
+		return { ok: true, value: JSON.parse(text) };
+	} catch {
+		return { ok: false, error: `${name}: not JSON` };
+	}
+}
 
 /**
  * The manifest of the release in the folder at `base`, `undefined` when there is none yet, or
- * the error that stops the build or the release.
+ * the error that stops the release.
  */
 export async function latestPublishedRelease(
 	base: string,
 	fetchFunction: Fetch = fetch
 ): Promise<PublishedReleaseResult> {
-	const url = `${base}/${RELEASE_MANIFEST_FILE_NAME}`;
-	let text: string;
-	try {
-		// The bucket serves its files directly: a redirect would lead somewhere it doesn't own.
-		const response = await fetchFunction(`${url}?fresh=${crypto.randomUUID()}`, {
-			redirect: 'error',
-			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-		});
-		if (response.status === 404) return { ok: true, value: undefined };
-		if (!response.ok) return { ok: false, error: `${url}: HTTP ${String(response.status)}` };
-		text = await response.text();
-	} catch (error) {
-		const reason = error instanceof Error ? error.message : String(error);
-		return { ok: false, error: `${url}: ${reason}` };
+	const document = await readDocument(base, RELEASE_MANIFEST_FILE_NAME, fetchFunction);
+	if (!document.ok) return document;
+	if (document.value === undefined) return { ok: true, value: undefined };
+	const manifest = parseReleaseManifest(document.value);
+	return manifest.ok
+		? manifest
+		: { ok: false, error: `${RELEASE_MANIFEST_FILE_NAME}: ${manifest.error}` };
+}
+
+/** Each feed, with the field that names its version (electron-updater's, then Android's). */
+const FEED_VERSION_FIELDS: readonly (readonly [string, 'version' | 'versionName'])[] = [
+	...DESKTOP_FEED_FILE_NAMES.map((name) => [name, 'version'] as const),
+	[ANDROID_FEED_FILE_NAME, 'versionName']
+];
+
+const feedVersionSchema = v.object({
+	version: v.optional(versionSchema),
+	versionName: v.optional(versionSchema)
+});
+
+/** The version the feed `name` names in `field`, `undefined` when there is no such feed. */
+async function feedVersion(
+	base: string,
+	name: string,
+	field: 'version' | 'versionName',
+	fetchFunction: Fetch
+): Promise<PublishedResult<Version | undefined>> {
+	const document = await readDocument(base, name, fetchFunction);
+	if (!document.ok) return document;
+	if (document.value === undefined) return { ok: true, value: undefined };
+	const parsed = v.safeParse(feedVersionSchema, document.value);
+	const version = parsed.success ? parsed.output[field] : undefined;
+	if (version === undefined) return { ok: false, error: `${name}: names no version` };
+	return { ok: true, value: version };
+}
+
+/** What the bucket publishes: the latest release's manifest, and the highest version named. */
+export interface Published {
+	readonly manifest: ReleaseManifest | undefined;
+	/** The highest version the manifest or any feed names; `undefined` when none exists. */
+	readonly highest: Version | undefined;
+}
+
+/**
+ * The manifest in the folder at `base` and the highest version it or any feed names, or the
+ * error that stops the release (a document that can't be read or names no version included).
+ */
+export async function publishedVersions(
+	base: string,
+	fetchFunction: Fetch = fetch
+): Promise<PublishedResult<Published>> {
+	const [manifest, ...feeds] = await Promise.all([
+		latestPublishedRelease(base, fetchFunction),
+		...FEED_VERSION_FIELDS.map(([name, field]) => feedVersion(base, name, field, fetchFunction))
+	]);
+	if (!manifest.ok) return manifest;
+	const versions: Version[] = manifest.value === undefined ? [] : [manifest.value.release];
+	for (const feed of feeds) {
+		if (!feed.ok) return feed;
+		if (feed.value !== undefined) versions.push(feed.value);
 	}
-	if (text.length > MAX_MANIFEST_CHARACTERS) return { ok: false, error: `${url}: too large` };
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(text);
-	} catch {
-		return { ok: false, error: `${url}: not JSON` };
-	}
-	const manifest = parseReleaseManifest(parsed);
-	return manifest.ok ? manifest : { ok: false, error: `${url}: ${manifest.error}` };
+	return {
+		ok: true,
+		value: { manifest: manifest.value, highest: versions.sort(compareVersions).at(-1) }
+	};
 }

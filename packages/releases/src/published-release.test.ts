@@ -1,12 +1,13 @@
 /**
- * Tests of reading the latest release from the download bucket, against a fake `fetch`: no
- * release yet, the release's manifest, and every failure that must stop the build.
+ * Tests of reading what the download bucket publishes, against a fake `fetch`: no release yet,
+ * the release's manifest, the highest version the manifest or a feed names, and every failure
+ * that must stop a release, whose message never holds the app path.
  * @module
  */
 
 import { describe, expect, it } from 'vitest';
 import releaseFixture from './fixtures/release.json' with { type: 'json' };
-import { latestPublishedRelease, type Fetch } from './published-release.ts';
+import { latestPublishedRelease, publishedVersions, type Fetch } from './published-release.ts';
 
 const base = 'https://download.stargazing.tv/0123456789abcdef0123456789abcdef';
 const MANIFEST_URL = 'https://download.stargazing.tv/0123456789abcdef0123456789abcdef/release.json';
@@ -72,7 +73,85 @@ describe('latestPublishedRelease', () => {
 		const fetch: Fetch = () => Promise.reject(new TypeError('fetch failed'));
 		expect(await latestPublishedRelease(base, fetch)).toEqual({
 			ok: false,
-			error: `${MANIFEST_URL}: fetch failed`
+			error: 'release.json: fetch failed'
 		});
+	});
+
+	it('never names the app path in an error', async () => {
+		const fetch: Fetch = (url) => Promise.reject(new TypeError(`could not reach ${url}`));
+		const result = await latestPublishedRelease(base, fetch);
+		expect(result.ok).toBe(false);
+		expect(JSON.stringify(result)).not.toContain('0123456789abcdef0123456789abcdef');
+	});
+});
+
+/** A fake bucket holding `files` (name to body); every other file is missing. */
+function fakeBucket(files: Readonly<Record<string, string>>): Fetch {
+	return (url) => {
+		const name = withoutQuery(url).slice(base.length + 1);
+		const body = files[name];
+		return Promise.resolve(
+			body === undefined ? new Response('', { status: 404 }) : new Response(body, { status: 200 })
+		);
+	};
+}
+
+const desktopFeed = (version: string): string => JSON.stringify({ version, files: [] });
+const androidFeed = (versionName: string): string => JSON.stringify({ versionName });
+
+describe('publishedVersions', () => {
+	it('finds nothing in an empty bucket', async () => {
+		expect(await publishedVersions(base, fakeBucket({}))).toEqual({
+			ok: true,
+			value: { manifest: undefined, highest: undefined }
+		});
+	});
+
+	it("gives the manifest's version when the feeds name the same", async () => {
+		const bucket = fakeBucket({
+			'release.json': JSON.stringify(releaseFixture),
+			'latest.yml': desktopFeed('1.4.0'),
+			'android.json': androidFeed('1.4.0')
+		});
+		expect(await publishedVersions(base, bucket)).toEqual({
+			ok: true,
+			value: { manifest: releaseFixture, highest: '1.4.0' }
+		});
+	});
+
+	it('gives a higher version a feed names, after a release that stopped before its manifest', async () => {
+		const bucket = fakeBucket({
+			'release.json': JSON.stringify(releaseFixture),
+			'latest-mac.yml': desktopFeed('1.4.1'),
+			'android.json': androidFeed('1.4.0')
+		});
+		const result = await publishedVersions(base, bucket);
+		expect(result.ok && result.value.highest).toBe('1.4.1');
+	});
+
+	it('counts the Android feed', async () => {
+		const result = await publishedVersions(
+			base,
+			fakeBucket({ 'android.json': androidFeed('0.2.0') })
+		);
+		expect(result).toEqual({ ok: true, value: { manifest: undefined, highest: '0.2.0' } });
+	});
+
+	it('compares versions as numbers', async () => {
+		const bucket = fakeBucket({
+			'latest.yml': desktopFeed('1.10.0'),
+			'latest-linux.yml': desktopFeed('1.9.0')
+		});
+		const result = await publishedVersions(base, bucket);
+		expect(result.ok && result.value.highest).toBe('1.10.0');
+	});
+
+	it.each([
+		['a feed naming no version', { 'latest.yml': JSON.stringify({ files: [] }) }],
+		['a feed that is not JSON', { 'latest-linux-arm64.yml': 'version: 1.0.0' }],
+		['an invalid version', { 'android.json': androidFeed('1.0') }]
+	])('fails on %s', async (_case, files) => {
+		const result = await publishedVersions(base, fakeBucket(files));
+		expect(result.ok).toBe(false);
 	});
 });

@@ -9,15 +9,17 @@
  * (`v{version}`) whose change isn't already in it (`git cherry`, which recognizes a refresh a
  * hotfix shipped). `release-plan.ts` decides; this writes to `$GITHUB_OUTPUT`: `action`
  * (`notStarted` before the owner's first release, `nothing`, `hotfix`, `main` or `waitForOwner`),
- * `version` (the published one with its patch bumped), `published`, `base` (the commit to release
- * from: the published tag's for a hotfix, main's tip otherwise) and `commits` (a hotfix's, in order). The app path is masked in any error.
+ * `version` (the highest version the bucket names, in `release.json` or a feed, with its patch
+ * bumped: a release that failed after its feeds reached the apps has used its version),
+ * `published`, `base` (the commit to release from: the published tag's for a hotfix, main's tip
+ * otherwise) and `commits` (a hotfix's, in order). The app path is masked in any error.
  * @module
  */
 
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { parseAppPath, releaseBaseUrl } from '@stargazing/releases/app-path';
-import { latestPublishedRelease } from '@stargazing/releases/published-release';
+import { publishedVersions } from '@stargazing/releases/published-release';
 import { nextPatchVersion } from '@stargazing/releases/version';
 import { productionVariable } from '../production-configuration.ts';
 import { maskAppPathInErrors } from '../release/masked-errors.ts';
@@ -42,16 +44,23 @@ if (mode !== 'hotfix' && mode !== 'weekly') throw new Error('usage: plan-release
 const appPath = parseAppPath(process.env['DOWNLOAD_APP_PATH'] ?? '');
 if (appPath === undefined) throw new Error('DOWNLOAD_APP_PATH is not set to an app path');
 
-const published = await latestPublishedRelease(
+const published = await publishedVersions(
 	releaseBaseUrl(productionVariable('app', 'PUBLIC_DOWNLOAD_ORIGIN'), appPath)
 );
 if (!published.ok) throw new Error(`could not read the published release: ${published.error}`);
-const release = published.value?.release;
-if (release === undefined) {
+const release = published.value.manifest?.release;
+const highest = published.value.highest ?? release;
+if (release === undefined || highest === undefined) {
 	output({ action: 'notStarted' });
 } else {
 	const tag = `v${release}`;
-	git(['rev-parse', '--verify', `refs/tags/${tag}^{commit}`]);
+	try {
+		git(['rev-parse', '--quiet', '--verify', `refs/tags/${tag}^{commit}`]);
+	} catch {
+		throw new Error(
+			`the published release ${release} has no tag ${tag}: its run's tag job failed. Run that job again, or tag the released commit by hand`
+		);
+	}
 	const notShipped = new Set(
 		git(['cherry', tag, 'origin/main'])
 			.split('\n')
@@ -69,10 +78,10 @@ if (release === undefined) {
 				.filter(Boolean)
 		}));
 	const plan = mode === 'hotfix' ? planHotfix(unshipped) : planWeeklyRelease(unshipped);
-	const version = nextPatchVersion(release);
+	const version = nextPatchVersion(highest);
 	if (version === undefined && plan.kind !== 'nothing') {
 		throw new Error(
-			`${release} has the last patch number: the owner releases the next minor version`
+			`${highest} has the last patch number: the owner releases the next minor version`
 		);
 	}
 	output({
