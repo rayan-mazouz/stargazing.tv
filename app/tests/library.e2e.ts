@@ -8,9 +8,13 @@
 
 import type { Page } from '@playwright/test';
 import { expect, test } from './app-test.ts';
+import { waitUntilStored } from './library-storage.ts';
 import { playerPosition, waitForPlayback } from './player.ts';
 
-/** Plays Spirited Away, seeks a minute in with the keyboard, then pauses there. */
+/**
+ * Plays Spirited Away, seeks a minute in with the keyboard, then pauses there, and waits until
+ * its progress is stored.
+ */
 async function watchAMinute(page: Page): Promise<number> {
 	await page.goto('/watch/movie/129');
 	await waitForPlayback(page, 1);
@@ -21,7 +25,10 @@ async function watchAMinute(page: Page): Promise<number> {
 	await expect
 		.poll(() => page.locator('video').evaluate((video: HTMLVideoElement) => video.paused))
 		.toBe(true);
-	return playerPosition(page);
+	const stopped = await playerPosition(page);
+	// Within 5 s of the position paused at: an earlier save while playing doesn't count.
+	await waitUntilStored(page, 'progress', 'movie:129', { position: expect.closeTo(stopped, -1) });
+	return stopped;
 }
 
 test('resumes a movie where it stopped, or starts it over', async ({ page }) => {
@@ -50,6 +57,7 @@ test('marks a movie watched, into the watched list', async ({ page }) => {
 	await page.goto('/movie/129');
 	await page.getByRole('button', { name: 'Mark as watched' }).click();
 	await expect(page.getByRole('button', { name: 'Mark as unwatched' })).toBeVisible();
+	await waitUntilStored(page, 'progress', 'movie:129', { watched: true });
 	await page.goto('/library');
 	await expect(
 		page.getByRole('region', { name: 'Watched' }).getByRole('link', { name: /^Spirited Away/ })
@@ -59,6 +67,7 @@ test('marks a movie watched, into the watched list', async ({ page }) => {
 test('adds a movie to the watchlist', async ({ page }) => {
 	await page.goto('/movie/129');
 	await page.getByRole('button', { name: 'Add to watchlist' }).click();
+	await waitUntilStored(page, 'watchlist', 'movie:129', { title: { kind: 'movie', id: 129 } });
 	await page.goto('/library');
 	await expect(
 		page.getByRole('region', { name: 'Watchlist' }).getByRole('link', { name: /^Spirited Away/ })
@@ -71,6 +80,7 @@ test('marks an episode watched', async ({ page }) => {
 	await expect(episode).toHaveAttribute('aria-pressed', 'false');
 	await episode.click();
 	await expect(episode).toHaveAttribute('aria-pressed', 'true');
+	await waitUntilStored(page, 'progress', 'episode:105248:1:1', { watched: true });
 	await page.reload();
 	await expect(page.getByRole('button', { name: 'Episode 1 watched' })).toHaveAttribute(
 		'aria-pressed',
