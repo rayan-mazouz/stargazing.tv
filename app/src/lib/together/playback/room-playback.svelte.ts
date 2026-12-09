@@ -10,7 +10,10 @@
  *   catches up by seeking once it plays again; the room doesn't wait for anyone.
  * - **The user's commands**, which reach the player from any input, go to the room as requests,
  *   applied at once here too, so nothing waits for the round trip. A seek's request waits for the
- *   last of a quick run of seeks. While the connection is down, they act here only.
+ *   last of a quick run of seeks, and carries that seek's target. Until the room sends the state
+ *   that follows it (made by this participant's seek), the room's position is behind the user's
+ *   choice: the drift isn't corrected, and the room's states apply all but their position. While
+ *   the connection is down, the commands act here only.
  * - **Buffering** is reported to the room only once playback has waited for data for a second
  *   (a quick seek's wait, or a run of seeks, never is), and its end once it plays again.
  * - **The local pause**: a pause the player didn't command is the participant's own (see
@@ -25,6 +28,7 @@
 
 import {
 	expectedPosition,
+	type ParticipantId,
 	type RevisedState,
 	type RoomChange,
 	type RoomState
@@ -55,6 +59,8 @@ export interface RoomPlaybackContext {
 	readonly reportStatus: (buffering: boolean, provider: string | undefined) => void;
 	/** The room's clock now, once estimated. */
 	readonly roomTime: () => number | undefined;
+	/** This participant's id, once joined. */
+	readonly self: () => ParticipantId | undefined;
 	/** Opens the player's page of `media`. */
 	readonly openPage: (media: StreamMedia) => void;
 }
@@ -70,7 +76,10 @@ export class RoomPlayback implements NowPlayingRoom {
 	/** The room's provider last applied to the movie or episode open. */
 	#appliedProvider: string | undefined;
 	#nudging = false;
+	/** Set while the request of the user's last seek waits for the end of a quick run of seeks. */
 	#seekTimer: ReturnType<typeof setTimeout> | undefined;
+	/** The requests of the user's seeks sent that no state of the room follows yet. */
+	#awaitedSeeks = 0;
 	#waitingTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Whether the room was last told this participant is buffering. */
 	#reportedBuffering = false;
@@ -107,7 +116,7 @@ export class RoomPlayback implements NowPlayingRoom {
 				},
 				seek: (position) => {
 					player.applySeek(position);
-					this.#requestSeek();
+					this.#requestSeek(position);
 				},
 				setSpeed: (speed) => {
 					player.applySpeed(speed);
@@ -128,7 +137,7 @@ export class RoomPlayback implements NowPlayingRoom {
 
 	/** Stops: the player is the participant's own again, at its own speed. */
 	stop(): void {
-		clearTimeout(this.#seekTimer);
+		this.#dropOwnSeek();
 		clearTimeout(this.#waitingTimer);
 		for (const stop of this.#stops) stop();
 		this.#stops = [];
@@ -141,6 +150,7 @@ export class RoomPlayback implements NowPlayingRoom {
 	 */
 	receive(revised: RevisedState, joined: boolean): void {
 		if (!joined && revised.revision <= this.#revision) return;
+		this.#followOwnSeek(revised, joined);
 		this.#revision = revised.revision;
 		this.#state = revised.state;
 		const { player } = this.#context;
@@ -214,12 +224,49 @@ export class RoomPlayback implements NowPlayingRoom {
 		this.#context.request({ kind: 'play' });
 	}
 
-	/** Sends the seek's request once a quick run of seeks ends, from where playback is then. */
-	#requestSeek(): void {
+	/**
+	 * Sends the request of the user's seek to `target` once a quick run of seeks ends: the target
+	 * the user chose, wherever the room's states moved playback meanwhile.
+	 */
+	#requestSeek(target: number): void {
 		clearTimeout(this.#seekTimer);
+		this.#stopNudging();
 		this.#seekTimer = setTimeout(() => {
-			this.#context.request({ kind: 'seek', position: this.#context.player.position });
+			this.#seekTimer = undefined;
+			if (this.#context.request({ kind: 'seek', position: target })) this.#awaitedSeeks++;
 		}, SEEK_REQUEST_DELAY_MS);
+	}
+
+	/**
+	 * Counts the room's state that follows a seek request of the user's. A join's state is the
+	 * room's as of now: requests sent before it either made it or were lost.
+	 */
+	#followOwnSeek(revised: RevisedState, joined: boolean): void {
+		if (joined) {
+			this.#awaitedSeeks = 0;
+			return;
+		}
+		const self = this.#context.self();
+		if (this.#awaitedSeeks === 0 || revised.change !== 'seek' || self === undefined) return;
+		if (revised.changedBy === self) this.#awaitedSeeks--;
+	}
+
+	/** Whether a seek of the user's is ahead of the room's state: its position isn't the room's. */
+	#ownSeekPending(): boolean {
+		return this.#seekTimer !== undefined || this.#awaitedSeeks > 0;
+	}
+
+	/** Forgets the user's seek, as another movie or episode opens or the room is left. */
+	#dropOwnSeek(): void {
+		clearTimeout(this.#seekTimer);
+		this.#seekTimer = undefined;
+		this.#awaitedSeeks = 0;
+	}
+
+	#stopNudging(): void {
+		if (!this.#nudging) return;
+		this.#nudging = false;
+		this.#context.player.nudge(1);
 	}
 
 	/** Applies the state to the player playing the room's movie or episode. */
@@ -267,13 +314,14 @@ export class RoomPlayback implements NowPlayingRoom {
 	 * Corrects the drift against where the room says playback should be now. `applied`: the room's
 	 * playing or paused was just applied, so the element's events saying so may still be on their
 	 * way; a paused room's position is reached now, since no `timeupdate` comes while paused.
+	 * Nothing while a seek of the user's is ahead of the room's state.
 	 */
 	#correct(applied = false): void {
 		const state = this.#state;
 		const { player } = this.#context;
 		const roomTime = this.#context.roomTime();
 		if (state === undefined || roomTime === undefined || this.#localPause) return;
-		if (player.status !== 'playing' || player.buffering) return;
+		if (player.status !== 'playing' || player.buffering || this.#ownSeekPending()) return;
 		// A pause of the user's own on its way to the room, or the room's play not applied yet.
 		if (!applied && player.paused === state.playing) return;
 		const expected = expectedPosition(state, roomTime);
@@ -314,6 +362,7 @@ export class RoomPlayback implements NowPlayingRoom {
 				this.#followLateProvider();
 				return;
 			case 'opened':
+				this.#dropOwnSeek();
 				this.#nudging = false;
 				this.#ownProvider = undefined;
 				this.#appliedProvider = undefined;

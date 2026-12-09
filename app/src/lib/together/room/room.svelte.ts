@@ -113,6 +113,7 @@ export class Room {
 				this.#reportStatus(buffering, provider);
 			},
 			roomTime: () => this.#clock.roomTime(),
+			self: () => this.#self,
 			openPage: options.openPage
 		});
 	}

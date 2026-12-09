@@ -2,7 +2,9 @@
  * Tests of what a participant sends its room while playback moves: a run of seeks (a key held)
  * makes one request and no status, buffering is reported only once it lasts, and statuses never
  * come closer than their interval, so the room's message budget (30 at once, then 3 a second) is
- * never spent by playback alone.
+ * never spent by playback alone. The room answers clock samples at once, its clock at 1000 as the
+ * participant joins, so the drift is corrected as in a real room: the user's own seek holds until
+ * the room's state follows it.
  * @module
  */
 
@@ -22,6 +24,7 @@ import { Room } from './room.svelte.ts';
 const movieId = v.parse(tmdbIdSchema, 550);
 const movie: StreamMedia = { kind: 'movie', id: movieId };
 const PARTICIPANT = '0b6c3c1e-5f0a-4c8e-9d2a-7a1b2c3d4e5f';
+const OTHER = '6f1d2e3c-4b5a-4c8e-9d2a-7a1b2c3d4e5f';
 
 /** The room's welcome: it plays the movie on Light, from 100 s. */
 const welcome = {
@@ -51,6 +54,9 @@ async function playingInRoom() {
 	const sent: unknown[] = [];
 	let handlers: SocketHandlers | undefined;
 	let joined: NowPlayingRoom | undefined;
+	const joinedAt = Date.now();
+	/** The room's clock: 1000 as the participant joins. */
+	const roomTime = (): number => 1000 + Date.now() - joinedAt;
 	const room = new Room({
 		code: v.parse(roomCodeSchema, '7KQ2M9XD'),
 		displayName: v.parse(displayNameSchema, 'Alex'),
@@ -69,7 +75,13 @@ async function playingInRoom() {
 			handlers = socketHandlers;
 			return {
 				send: (data) => {
-					if (data !== 'ping') sent.push(JSON.parse(data));
+					if (data === 'ping') return;
+					const message: unknown = JSON.parse(data);
+					sent.push(message);
+					if (isClockSample(message)) {
+						const reply = { type: 'clockReply', id: message.id, roomTime: roomTime() };
+						queueMicrotask(() => handlers?.message(JSON.stringify(reply)));
+					}
 				},
 				close: () => undefined
 			};
@@ -95,7 +107,37 @@ async function playingInRoom() {
 	// Past the clock samples of the join.
 	await vi.advanceTimersByTimeAsync(2000);
 	sent.length = 0;
-	return { player, video, sent };
+	/** A state from the room, made by `changedBy`'s `change`. */
+	function receiveState(
+		revision: number,
+		changedBy: string,
+		change: string,
+		state: { readonly position: number; readonly at: number }
+	): void {
+		const message = {
+			type: 'state',
+			revised: {
+				revision,
+				changedBy,
+				change,
+				state: { ...welcome.revised.state, ...state }
+			}
+		};
+		handlers?.message(JSON.stringify(message));
+	}
+	return { player, video, sent, roomTime, receiveState };
+}
+
+/** Whether `message` is a clock sample the participant sent. */
+function isClockSample(message: unknown): message is { readonly id: number } {
+	return (
+		typeof message === 'object' &&
+		message !== null &&
+		'type' in message &&
+		message.type === 'clockSample' &&
+		'id' in message &&
+		typeof message.id === 'number'
+	);
 }
 
 /** A key held on "seek forward": a seek every 33 ms (the key's repeat) for `durationMs`. */
@@ -157,6 +199,26 @@ describe('Room', () => {
 			{ type: 'request', change: { kind: 'seek', position: player.position } },
 			{ type: 'status', buffering: false, provider: 'Light' }
 		]);
+	});
+
+	it("holds the user's seek until the room's state follows it, then corrects the drift", async () => {
+		const { player, video, sent, roomTime, receiveState } = await playingInRoom();
+		// 2 s after joining, the room expects 102.
+		expect(roomTime()).toBe(3000);
+		player.seek(400);
+		await vi.advanceTimersByTimeAsync(100);
+		video.playTo(400.1);
+		receiveState(2, OTHER, 'speed', { position: 102.1, at: 3100 });
+		expect(player.position).toBe(400.1);
+		await vi.advanceTimersByTimeAsync(200);
+		expect(sent).toEqual([{ type: 'request', change: { kind: 'seek', position: 400 } }]);
+		video.playTo(400.3);
+		expect(player.position).toBe(400.3);
+		// The room follows the seek at 3300: 400 then, 405 five seconds on.
+		receiveState(3, PARTICIPANT, 'seek', { position: 400, at: 3300 });
+		await vi.advanceTimersByTimeAsync(5000);
+		video.playTo(400.3);
+		expect(player.position).toBe(405);
 	});
 
 	it('keeps statuses apart by their interval, sending the latest', async () => {

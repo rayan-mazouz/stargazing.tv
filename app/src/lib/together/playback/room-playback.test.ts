@@ -2,12 +2,18 @@
  * Tests of playback in a room, on the real player state class with a fake video and services:
  * the user's commands become requests, the room's states are applied (newer revisions only,
  * another media opens its page), the first stream sets the room's provider, drift is corrected
- * at the room's speed, a pause the player didn't command stays local until "Catch up" or play, and
- * buffering is reported only once it lasts.
+ * at the room's speed, the user's own seek holds until the room's state follows it, a pause the
+ * player didn't command stays local until "Catch up" or play, and buffering is reported only once
+ * it lasts.
  * @module
  */
 
-import type { RevisedState, RoomChange, RoomState } from '@stargazing/room-protocol';
+import {
+	participantIdSchema,
+	type RevisedState,
+	type RoomChange,
+	type RoomState
+} from '@stargazing/room-protocol';
 import * as v from 'valibot';
 import { describe, expect, it, vi } from 'vitest';
 import { tmdbIdSchema } from '#lib/catalog/ids.ts';
@@ -23,6 +29,8 @@ import { RoomPlayback } from './room-playback.svelte.ts';
 const movieId = v.parse(tmdbIdSchema, 550);
 const movie: StreamMedia = { kind: 'movie', id: movieId };
 const otherMovie: StreamMedia = { kind: 'movie', id: v.parse(tmdbIdSchema, 551) };
+const SELF = v.parse(participantIdSchema, '0b6c3c1e-5f0a-4c8e-9d2a-7a1b2c3d4e5f');
+const OTHER = v.parse(participantIdSchema, '6f1d2e3c-4b5a-4c8e-9d2a-7a1b2c3d4e5f');
 
 /** A watch item of `media`, as the player's page gives it. */
 function item(media: StreamMedia): WatchItem {
@@ -76,6 +84,7 @@ function inRoom(options: { roomTime?: number } = {}) {
 		},
 		reportStatus: (buffering, provider) => statuses.push([buffering, provider]),
 		roomTime: () => clock.roomTime,
+		self: () => SELF,
 		openPage: (media) => opened.push(media)
 	});
 	playback.start();
@@ -276,6 +285,118 @@ describe('RoomPlayback', () => {
 		video.playTo(101);
 		expect(player.position).toBe(120);
 		expect(video.playbackRate).toBe(2);
+	});
+
+	it("holds the user's seek in a playing room until the room's state follows it", async () => {
+		const { playback, player, video, requests, open, clock } = inRoom();
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(movie);
+		requests.length = 0;
+		vi.useFakeTimers();
+		try {
+			player.seek(500);
+			// 0.1 s on, the room expects 100.1: no seek back.
+			clock.roomTime = 10_100;
+			video.playTo(500.1);
+			vi.advanceTimersByTime(300);
+			expect(requests).toEqual([{ kind: 'seek', position: 500 }]);
+			// Another participant's change, made before the seek reached the room.
+			clock.roomTime = 10_400;
+			playback.receive(
+				{
+					...revised(2, { provider: 'Light', position: 100.4, at: 10_400 }),
+					changedBy: OTHER,
+					change: 'speed'
+				},
+				false
+			);
+			video.playTo(500.4);
+			expect(player.position).toBe(500.4);
+			// The room follows the seek: 500 at 10 450, so 500.05 at 10 500; 500.4 is 0.35 ahead.
+			clock.roomTime = 10_500;
+			playback.receive(
+				{
+					...revised(3, { provider: 'Light', position: 500, at: 10_450 }),
+					changedBy: SELF,
+					change: 'seek'
+				},
+				false
+			);
+			expect(video.playbackRate).toBeCloseTo(0.95);
+			// 9.55 s after the seek's state, the room expects 509.55.
+			clock.roomTime = 20_000;
+			video.playTo(501);
+			expect(player.position).toBeCloseTo(509.55);
+			expect(video.playbackRate).toBe(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('holds a seek made after a pause, the pause reaching the room first', async () => {
+		const { playback, player, requests, open } = inRoom();
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(movie);
+		requests.length = 0;
+		vi.useFakeTimers();
+		try {
+			player.pause();
+			player.seek(300);
+			playback.receive(
+				{
+					...revised(2, { provider: 'Light', playing: false, position: 100 }),
+					changedBy: SELF,
+					change: 'pause'
+				},
+				false
+			);
+			expect([player.paused, player.position]).toEqual([true, 300]);
+			vi.advanceTimersByTime(300);
+			expect(requests).toEqual([
+				{ kind: 'pause', position: 100 },
+				{ kind: 'seek', position: 300 }
+			]);
+			playback.receive(
+				{
+					...revised(3, { provider: 'Light', playing: false, position: 300 }),
+					changedBy: SELF,
+					change: 'seek'
+				},
+				false
+			);
+			// The seek followed: the room's position holds again, as another's seek shows.
+			playback.receive(
+				{
+					...revised(4, { provider: 'Light', playing: false, position: 42 }),
+					changedBy: OTHER,
+					change: 'seek'
+				},
+				false
+			);
+			expect(player.position).toBe(42);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("follows the room again on rejoining, the seek's state never come", async () => {
+		const { playback, player, video, open, clock } = inRoom();
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(movie);
+		vi.useFakeTimers();
+		try {
+			player.seek(500);
+			vi.advanceTimersByTime(300);
+			// The request was lost with the connection: the room still plays from 100 at 10 000.
+			clock.roomTime = 13_000;
+			playback.receive(revised(1, { provider: 'Light' }), true);
+			expect(player.position).toBe(103);
+			clock.roomTime = 18_000;
+			video.playTo(103);
+			expect(player.position).toBe(108);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("keeps a pause the player didn't command local, until Catch up", async () => {

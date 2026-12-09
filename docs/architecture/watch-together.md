@@ -66,8 +66,12 @@ of the device's time never moves the estimate.
   for everyone (play, pause, seek, speed, provider) to the room (`routeCommands`), whatever input
   they came from (controls, keys, the Media Session). Each applies at once on this player
   (through the player's `apply…` methods) and goes to the room as a request; a quick run of seeks
-  sends only its last. The room's states come back through the same `apply…` methods, so they are
-  never mistaken for the user's.
+  sends only its last, with that seek's target. The room's states come back through the same
+  `apply…` methods, so they are never mistaken for the user's. Until the room sends the state that
+  follows the user's seek (one this participant's seek made), the room's position is behind the
+  user's choice: the drift isn't corrected, and the room's states apply all but their position,
+  so the seek is never undone on its way (a pause made just before it included). Rejoining ends
+  the wait: the room's state then is the room's as of now.
 - **States.** Only a state newer than the last applied counts (its revision). Another movie or
   episode opens its player's page; the player's page then asks the room where to start
   (`NowPlaying`'s room hook): the room's position now, paused if the room is. On the same one, the
@@ -117,6 +121,7 @@ of the device's time never moves the estimate.
 Unit tests cover the clock estimator, drift correction (at speeds other than 1), the local
 pause's rules, the connection (joining, the keep-alive, refusals, reconnection, rejoining,
 leaving), the room's playback on the real player state class with a fake video, and what a
-participant sends while playback moves (a key held on seek, buffering, the status interval). The backend's
+participant sends while playback moves (a key held on seek, buffering, the status interval, the
+user's seek against a room whose clock is known). The backend's
 tests cover the room's side. The end-to-end suite with two and three instances against the local
 backend comes with M11.
