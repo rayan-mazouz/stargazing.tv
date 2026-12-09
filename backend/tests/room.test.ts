@@ -579,6 +579,25 @@ describe('storage failing', () => {
 		).toBeNull();
 	});
 
+	it('restores an alarm lost while a participant was in the room, as the last one leaves', async () => {
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		await runInDurableObject(roomStub(code), (_room, state) => state.storage.deleteAlarm());
+		socket.send({ type: 'leave' });
+		expect((await socket.closed).code).toBe(1000);
+		const alarm = await runInDurableObject(roomStub(code), (_room, state) =>
+			state.storage.getAlarm()
+		);
+		expect(alarm).toBeGreaterThan(Date.now());
+		expect(alarm).toBeLessThanOrEqual(Date.now() + 60_000);
+		await rewriteLife(code, { lastConnectedAt: Date.now() - 60_000 });
+		expect(await runDurableObjectAlarm(roomStub(code))).toBe(true);
+		expect((await stored(code)).size).toBe(0);
+		expect(
+			await runInDurableObject(roomStub(code), (_room, state) => state.storage.getAlarm())
+		).toBeNull();
+	});
+
 	it('keeps the scheduled alarm when a socket opens', async () => {
 		const code = await createRoom(address());
 		const scheduled = await runInDurableObject(roomStub(code), (_room, state) =>

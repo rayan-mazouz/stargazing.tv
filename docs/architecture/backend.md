@@ -113,7 +113,10 @@ Hibernation API: an idle room is evicted from memory and costs no duration.
   a creator who never connects counts from the creation; sockets lost without a close event, as on
   a runtime restart, are noticed by the alarm, which then starts the minute). Ending tells every
   socket `roomEnded`, closes it, and deletes the alarm and everything stored. A socket opening to
-  a living room without an alarm (its scheduling failed) schedules it again.
+  a living room without an alarm (its scheduling failed), or the last participant leaving it,
+  schedules the alarm again. Until then, nothing checks presence: a participant whose connection
+  died without a close keeps its place until its app reconnects (opening a socket, which restores
+  the alarm) or the socket closes, and the room ends at its 24 hours only once something wakes it.
 
 ## The kill switch
 
@@ -168,15 +171,17 @@ else, ending the room schedules one before it deletes anything (whatever ended i
 finds the room already ended deletes whatever is left, and a socket or a message that reaches a
 room that is over (past its 24 hours, or empty for a minute) ends it, in case its alarm was lost.
 When even scheduling the alarm fails, the alarm fails, and the runtime retries it a few times;
-a socket opening to a living room that has no alarm schedules it again.
+a socket opening to a living room that has no alarm, or its last participant leaving, schedules it
+again.
 
 So everything is deleted when the room ends, with one exception, accepted by the owner: while
 writes are refused (the day's storage-write allowance spent), the alarm can be lost past
 Cloudflare's retries and nothing can be deleted, so a room's display names and rejoin tokens may
-remain, a room that ends meanwhile included (its deletion is refused too). They are deleted once
-the room is woken again after the allowance resets at midnight UTC: the next socket to that code
-ends a room that is over, and otherwise restores its alarm, which ends it as usual. A code nobody
-opens again keeps them.
+remain, a room that ends meanwhile included (its deletion is refused too, and its records then
+read as a living room's, maybe still occupied). They are deleted once the room is woken again
+after the allowance resets at midnight UTC and then ends: the next socket to that code ends a room
+that is over, and otherwise brings the room back with its alarm, which ends it a minute after
+everyone has left. A code nobody opens again keeps them.
 
 ## The free plan's budget
 

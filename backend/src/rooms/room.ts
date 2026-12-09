@@ -18,13 +18,15 @@
  * midnight UTC, or `unavailable` for anything else), and the room's end stays recoverable. The
  * next alarm is scheduled before anything else is written, ending schedules one before it deletes
  * anything, and an end whose deletion failed is done again by that alarm; a socket or a message
- * ends a room that is over, and a socket restores the alarm of a living room, should it have been
- * lost. So everything is deleted when the room ends, or once storage allows again, with one
- * exception: while writes are refused (the day's storage-write allowance spent), the alarm can be
- * lost past Cloudflare's retries and nothing deleted, so a room's display names and rejoin tokens
- * may remain, a room ending meanwhile included. They are deleted once the room is woken again
- * after the allowance resets (the next socket to its code ends it, or restores its alarm), and
- * remain if nobody opens its code again.
+ * ends a room that is over, and a socket opening or the last participant leaving restores the
+ * alarm of a living room, should it have been lost. So everything is deleted when the room ends,
+ * or once storage allows again, with one exception: while writes are refused (the day's
+ * storage-write allowance spent), the alarm can be lost past Cloudflare's retries and nothing
+ * deleted, so a room's display names and rejoin tokens may remain, a room ending meanwhile
+ * included (its records then read as a living room, maybe still occupied). They are deleted once
+ * the room is woken again after the allowance resets and then ends: the next socket to its code
+ * ends a room that is over, and otherwise brings it back with its alarm, which ends it as usual
+ * once everyone has left. If nobody opens its code again, they remain.
  * @module
  */
 
@@ -429,7 +431,10 @@ export class Room extends DurableObject<Env> {
 		this.#broadcastParticipants(this.#joinedSockets());
 	}
 
-	/** A socket closed: its participant's place is free; the last one out starts the empty-room timer. */
+	/**
+	 * A socket closed: its participant's place is free; the last one out starts the empty-room
+	 * timer, and restores the alarm that ends the room should it have been lost meanwhile.
+	 */
 	async #departed(socket: WebSocket): Promise<void> {
 		const life = this.#life;
 		if (life === undefined || this.#departedSockets.has(socket)) return;
@@ -440,6 +445,7 @@ export class Room extends DurableObject<Env> {
 		// Kept in memory whatever storage does: the alarm ends the room from it.
 		const emptyLife: RoomLife = { ...life, occupied: false, lastConnectedAt: Date.now() };
 		this.#life = emptyLife;
+		await this.#restoreAlarm();
 		await this.#tolerate('storing the life', () => this.ctx.storage.put(LIFE_KEY, emptyLife));
 	}
 
