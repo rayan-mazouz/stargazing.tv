@@ -63,16 +63,18 @@ export function roomIsOver(life: RoomLife, connected: number, now: number): bool
 }
 
 /**
- * What the alarm does with the room's life at `now`, with `connected` participants: end it, or
- * keep it with the life to store (changed only when nobody is connected any more, which happens
- * without a close event when the runtime restarts), or keep it as it is.
+ * What the alarm does with the room's life at `now`, with `joined` participants and `joining`
+ * sockets that haven't joined yet (nor timed out): end it, or keep it with the life to store
+ * (changed only when no participant is connected any more, which happens without a close event
+ * when the runtime restarts), or keep it as it is. A joining socket keeps the room from ending
+ * empty, as on the message path, so a join about to arrive still finds the room.
  */
 export function lifeAtAlarm(
 	life: RoomLife,
-	connected: number,
+	{ joined, joining }: { readonly joined: number; readonly joining: number },
 	now: number
 ): { readonly end: true } | { readonly end: false; readonly life: RoomLife | undefined } {
-	if (roomIsOver(life, connected, now)) return { end: true };
-	if (connected > 0 || !life.occupied) return { end: false, life: undefined };
+	if (roomIsOver(life, joined + joining, now)) return { end: true };
+	if (joined > 0 || !life.occupied) return { end: false, life: undefined };
 	return { end: false, life: { ...life, occupied: false, lastConnectedAt: now } };
 }

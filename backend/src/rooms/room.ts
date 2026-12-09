@@ -257,7 +257,8 @@ export class Room extends DurableObject<Env> {
 			presenceChanged ||= attachment?.participant !== undefined;
 		}
 		const connected = this.#joinedSockets();
-		const next = lifeAtAlarm(life, connected.length, now);
+		const joining = openSockets(this.ctx.getWebSockets()).length - connected.length;
+		const next = lifeAtAlarm(life, { joined: connected.length, joining }, now);
 		if (next.end) {
 			await this.#end();
 			return;

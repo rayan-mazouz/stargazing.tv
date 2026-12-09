@@ -122,7 +122,8 @@ Hibernation API: an idle room is evicted from memory and costs no duration.
   joined (30 s) and participants without keep-alives (90 s); ends the room 24 hours after its
   creation, or once nobody has been connected for 60 seconds (the last departure writes the time;
   a creator who never connects counts from the creation; sockets lost without a close event, as on
-  a runtime restart, are noticed by the alarm, which then starts the minute). Ending tells every
+  a runtime restart, are noticed by the alarm, which then starts the minute; a socket still within
+  its 30 s to join keeps the room, so its join finds it). Ending tells every
   socket `roomEnded`, closes it, and deletes the alarm and everything stored. A socket opening to
   a living room without an alarm (its scheduling failed), or any of its sockets closing, schedules
   the alarm again: every departure does, not only the last one out's, since a participant whose

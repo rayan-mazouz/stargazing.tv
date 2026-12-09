@@ -644,6 +644,15 @@ describe('the alarm', () => {
 		expect((await socket.next('welcome')).participants).toHaveLength(1);
 	});
 
+	it('keeps an empty room a socket is joining, at its alarm', async () => {
+		const code = await createRoom(address());
+		const socket = await RoomSocket.open(code, address());
+		await rewriteLife(code, { lastConnectedAt: Date.now() - 60_000 });
+		expect(await runDurableObjectAlarm(roomStub(code))).toBe(true);
+		socket.send({ type: 'join', version: 0, displayName: 'Alex' });
+		expect((await socket.next('welcome')).participants).toHaveLength(1);
+	});
+
 	it('ends a room whose creator never connected', async () => {
 		const code = await createRoom(address());
 		await rewriteLife(code, {
