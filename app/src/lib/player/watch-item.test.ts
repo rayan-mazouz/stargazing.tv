@@ -6,12 +6,19 @@
 
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { tmdbId } from '#lib/catalog/fixtures/values.ts';
+import { date, rulesOn, tmdbId } from '#lib/catalog/fixtures/values.ts';
 import { episodeNumberSchema, seasonNumberSchema } from '#lib/catalog/ids.ts';
 import type { MovieDetails } from '#lib/catalog/movie-details.ts';
 import type { Season } from '#lib/catalog/season.ts';
 import type { SeasonSummary, SeriesDetails } from '#lib/catalog/series-details.ts';
-import { episodeWatchItem, movieWatchItem, sameMedia, seasonAfter } from './watch-item.ts';
+import {
+	episodeWatchItem,
+	movieWatchItem,
+	sameMedia,
+	seasonAfter,
+	titleBrowsable,
+	watchItemBrowsable
+} from './watch-item.ts';
 
 const seriesId = tmdbId(1396);
 const seasonNumber = (value: number) => v.parse(seasonNumberSchema, value);
@@ -31,11 +38,14 @@ const series: SeriesDetails = {
 	id: seriesId,
 	name: 'Breaking Bad',
 	overview: 'A chemistry teacher.',
+	firstAirDate: date('2008-01-20'),
 	genres: [],
 	cast: [],
 	crew: [],
 	recommendations: [],
 	browsable: true,
+	adult: false,
+	softcore: false,
 	isAnime: false,
 	creators: [],
 	episodeRuntimeMinutes: 47,
@@ -87,55 +97,88 @@ describe('seasonAfter', () => {
 });
 
 describe('movieWatchItem', () => {
-	it('names its movie, and whether its page shows to the user browsing', () => {
-		const movie: MovieDetails = {
-			kind: 'movie',
-			id: tmdbId(550),
-			name: 'Fight Club',
-			genres: [],
-			cast: [],
-			crew: [],
-			recommendations: [],
-			browsable: false,
-			isAnime: false,
-			directors: []
-		};
+	const movie: MovieDetails = {
+		kind: 'movie',
+		id: tmdbId(550),
+		name: 'Fight Club',
+		releaseDate: date('1999-10-15'),
+		genres: [],
+		cast: [],
+		crew: [],
+		recommendations: [],
+		adult: false,
+		softcore: true,
+		isAnime: false,
+		directors: []
+	};
+
+	it('names its movie, with its date and flags', () => {
 		expect(movieWatchItem(movie).title).toEqual({
 			kind: 'movie',
 			id: 550,
 			name: 'Fight Club',
-			browsable: false
+			releaseDate: '1999-10-15',
+			adult: false,
+			softcore: true
 		});
-		expect(movieWatchItem(movie).browsable).toBe(false);
-		expect(movieWatchItem({ ...movie, browsable: true }).browsable).toBe(true);
+	});
+
+	it('shows to the user browsing as the rules are when asked, not as it loaded', () => {
+		const item = movieWatchItem(movie);
+		expect(watchItemBrowsable(item, rulesOn('1999-10-15'))).toBe(true);
+		expect(watchItemBrowsable(item, rulesOn('1999-10-14'))).toBe(false);
+		expect(watchItemBrowsable(item, rulesOn('1999-10-15', { showSoftcore: false }))).toBe(false);
+		const adult = movieWatchItem({ ...movie, adult: true });
+		expect(titleBrowsable(adult.title, rulesOn('1999-10-15'))).toBe(false);
+		expect(titleBrowsable(adult.title, rulesOn('1999-10-15', { showAdult: true }))).toBe(true);
 	});
 });
 
 describe('episodeWatchItem', () => {
-	it('names its series, and whether its page shows to the user browsing', () => {
-		const hidden = { ...series, browsable: false };
-		expect(episodeWatchItem(hidden, season(1, [1]), episodeNumber(1), undefined)?.title).toEqual({
+	it('names its series, with its first air date and flags', () => {
+		const adult = { ...series, adult: true };
+		expect(episodeWatchItem(adult, season(1, [1]), episodeNumber(1), undefined)?.title).toEqual({
 			kind: 'tv',
 			id: seriesId,
 			name: 'Breaking Bad',
-			browsable: false
+			releaseDate: '2008-01-20',
+			adult: true,
+			softcore: false
 		});
 	});
 
-	it('shows to the user browsing only when its series and the episode both do', () => {
-		const hidden = { ...series, browsable: false };
-		const withSecondHidden = (each: Season): Season => ({
-			...each,
-			episodes: each.episodes.map((entry) =>
-				entry.episodeNumber === 2 ? { ...entry, browsable: false } : entry
-			)
-		});
-		const browsable = (of: SeriesDetails, number: number) =>
-			episodeWatchItem(of, withSecondHidden(season(1, [1, 2])), episodeNumber(number), undefined)
-				?.browsable;
-		expect(browsable(series, 1)).toBe(true);
-		expect(browsable(series, 2)).toBe(false);
-		expect(browsable(hidden, 1)).toBe(false);
+	it('shows to the user browsing when its series and the episode both do, as the rules are now', () => {
+		// Episode 1 aired on 2008-01-20, episode 2 on 2008-01-27; a special on 2008-01-20.
+		const dated: Season = {
+			...season(1, [1, 2]),
+			episodes: season(1, [1, 2]).episodes.map((entry) => ({
+				...entry,
+				airDate: date(entry.episodeNumber === 1 ? '2008-01-20' : '2008-01-27')
+			}))
+		};
+		const browsable = (number: number, day: string, of: SeriesDetails = series) => {
+			const item = episodeWatchItem(of, dated, episodeNumber(number), undefined);
+			return item !== undefined && watchItemBrowsable(item, rulesOn(day));
+		};
+		expect(browsable(1, '2008-01-20')).toBe(true);
+		expect(browsable(2, '2008-01-20')).toBe(false);
+		expect(browsable(2, '2008-01-27')).toBe(true);
+		expect(browsable(1, '2008-01-20', { ...series, adult: true })).toBe(false);
+		const special = episodeWatchItem(
+			series,
+			{
+				...season(0, [1]),
+				episodes: season(0, [1]).episodes.map((entry) => ({
+					...entry,
+					airDate: date('2008-01-20')
+				}))
+			},
+			episodeNumber(1),
+			undefined
+		);
+		if (special === undefined) throw new Error('expected the special');
+		expect(watchItemBrowsable(special, rulesOn('2008-01-20'))).toBe(true);
+		expect(watchItemBrowsable(special, rulesOn('2008-01-20', { showSpecials: false }))).toBe(false);
 	});
 
 	it('offers the next episode of the season, with the episode’s runtime', () => {

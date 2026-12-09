@@ -17,7 +17,8 @@ import * as v from 'valibot';
 import { describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import type { CatalogResult } from '#lib/catalog/catalog-error.ts';
-import { tmdbId } from '#lib/catalog/fixtures/values.ts';
+import type { CatalogRules } from '#lib/catalog/content-rules.ts';
+import { date, rulesOn, tmdbId } from '#lib/catalog/fixtures/values.ts';
 import { episodeNumberSchema, seasonNumberSchema } from '#lib/catalog/ids.ts';
 import type { Episode } from '#lib/catalog/season.ts';
 import { failure, success } from '#lib/result.ts';
@@ -35,25 +36,30 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn(() => new Promise<void>(() => un
 
 const seriesId = tmdbId(1396);
 
-function episode(number: number): Episode {
+/** The catalog's rules of the day the tests run on. */
+const today = () => rulesOn('2026-12-09');
+
+/** Episode `number` of season 1, which aired on `airDate`. */
+function episode(number: number, airDate = '2008-01-20'): Episode {
 	return {
 		seriesId,
 		seasonNumber: v.parse(seasonNumberSchema, 1),
 		episodeNumber: v.parse(episodeNumberSchema, number),
 		name: `Episode ${String(number)}`,
+		airDate: date(airDate),
 		browsable: true
 	};
 }
 
 /**
- * The watch item of episode `of`, which shows to the user browsing if its series' page does
- * (`browsable.title`) and the episode does (`browsable.episode`).
+ * The watch item of episode `of`, which shows to the user browsing (with the default content
+ * filters) if its series' page does (`browsable.title`: `false` makes the series adult) and the
+ * episode does (`browsable.episode`: `false` makes it air in a month).
  */
 function watchItem(
 	of: Episode,
 	browsable: { readonly title?: boolean; readonly episode?: boolean } = {}
 ): WatchItem {
-	const title = browsable.title ?? true;
 	return {
 		media: {
 			kind: 'episode',
@@ -61,9 +67,15 @@ function watchItem(
 			season: of.seasonNumber,
 			episode: of.episodeNumber
 		},
-		title: { kind: 'tv', id: seriesId, name: 'Breaking Bad', browsable: title },
-		browsable: title && (browsable.episode ?? true),
-		episode: of,
+		title: {
+			kind: 'tv',
+			id: seriesId,
+			name: 'Breaking Bad',
+			releaseDate: date('2008-01-20'),
+			adult: browsable.title === false,
+			softcore: false
+		},
+		episode: browsable.episode === false ? { ...of, airDate: date('2027-01-09') } : of,
 		runtime: seconds(2820),
 		seasonEpisodes: [episode(1), episode(2)]
 	};
@@ -86,7 +98,8 @@ async function loadingInPictureInPicture() {
 				finishLoading = resolve;
 			}),
 		() => undefined,
-		new WatchChoices()
+		new WatchChoices(),
+		today
 	);
 	nowPlaying.navigated(watchItem(episode(1)));
 	await settle();
@@ -128,7 +141,8 @@ describe('NowPlaying', () => {
 			player,
 			() => new Promise(() => undefined),
 			(media) => (media.kind === 'episode' && media.episode === 2 ? seconds(600) : undefined),
-			new WatchChoices()
+			new WatchChoices(),
+			today
 		);
 
 		nowPlaying.navigated(watchItem(episode(2)));
@@ -150,7 +164,8 @@ describe('NowPlaying', () => {
 			player,
 			() => new Promise(() => undefined),
 			() => undefined,
-			new WatchChoices()
+			new WatchChoices(),
+			today
 		);
 		nowPlaying.navigated(watchItem(episode(1)));
 		await settle();
@@ -163,8 +178,14 @@ describe('NowPlaying', () => {
 	});
 
 	describe('switchTo', () => {
-		/** A player whose loads wait for `finish`, playing episode 1 on its page. */
-		async function playingEpisodeOne(first: WatchItem = watchItem(episode(1))) {
+		/**
+		 * A player whose loads wait for `finish`, playing episode 1 on its page, under the catalog's
+		 * `rules` of the moment.
+		 */
+		async function playingEpisodeOne(
+			first: WatchItem = watchItem(episode(1)),
+			rules: () => CatalogRules = today
+		) {
 			const fake = fakeServices([playable('Light', 1080)]);
 			const choices = new WatchChoices(() => false);
 			const player = new PlayerState(() => Promise.resolve(fake.services));
@@ -187,7 +208,8 @@ describe('NowPlaying', () => {
 						});
 					}),
 				() => undefined,
-				choices
+				choices,
+				rules
 			);
 			const opened: StreamMedia[] = [];
 			player.onEvent((event) => {
@@ -218,7 +240,7 @@ describe('NowPlaying', () => {
 		it('does nothing while the player is closed', () => {
 			const player = new PlayerState(() => Promise.resolve(fakeServices([]).services));
 			const load = vi.fn(() => new Promise<CatalogResult<WatchItem>>(() => undefined));
-			const nowPlaying = new NowPlaying(player, load, () => undefined, new WatchChoices());
+			const nowPlaying = new NowPlaying(player, load, () => undefined, new WatchChoices(), today);
 			nowPlaying.switchTo(second);
 			expect(load).not.toHaveBeenCalled();
 			expect(nowPlaying.media).toBeUndefined();
@@ -485,6 +507,29 @@ describe('NowPlaying', () => {
 			]);
 			expect(fake.pictureInPicture.exits).toBe(0);
 			expect(goto).toHaveBeenCalledExactlyOnceWith('/series/1396', { replace: true });
+		});
+
+		it('judges what the user sees as the room goes away, with the settings and day of then', async () => {
+			let rules = rulesOn('2026-12-09', { showAdult: true });
+			// The room's adult series, shown to the user as it loaded.
+			const adult = await playingEpisodeOne(watchItem(episode(1), { title: false }), () => rules);
+			const leaveAdult = adult.nowPlaying.joinRoom({ opening: vi.fn() });
+			rules = rulesOn('2026-12-09');
+			leaveAdult();
+			await settle();
+			expect([adult.player.media, adult.nowPlaying.media]).toEqual([undefined, undefined]);
+			expect(goto).toHaveBeenCalledExactlyOnceWith('/', { replace: true });
+			vi.mocked(goto).mockClear();
+			// The room's episode, airing tomorrow as it loaded; the room goes away after midnight.
+			rules = rulesOn('2026-12-09');
+			const tomorrow = watchItem(episode(1, '2026-12-10'));
+			const aired = await playingEpisodeOne(tomorrow, () => rules);
+			const leaveAired = aired.nowPlaying.joinRoom({ opening: vi.fn() });
+			rules = rulesOn('2026-12-10');
+			leaveAired();
+			await settle();
+			expect(aired.player.media).toEqual(tomorrow.media);
+			expect(goto).not.toHaveBeenCalled();
 		});
 
 		it('never follows a switch while the user goes back, the page reached deciding', async () => {

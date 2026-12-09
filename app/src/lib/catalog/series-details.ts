@@ -63,6 +63,12 @@ export interface SeasonSummary {
 /** Everything the page of a series shows. */
 export interface SeriesDetails extends TitleDetailsBase {
 	readonly kind: 'tv';
+	/**
+	 * Whether the series' page shows to the user browsing on their own, under the rules it loaded
+	 * with (see `shownWhileBrowsing`): always, except for a room's series, which may be unaired or
+	 * hidden by their content filters.
+	 */
+	readonly browsable: boolean;
 	/** The air date of its first episode: today or earlier, except for a room's series. */
 	readonly firstAirDate?: CalendarDate | undefined;
 	/** The air date of its latest aired episode. */
@@ -235,6 +241,8 @@ export function seriesDetails(
 		imdbLink: imdbLink(series.external_ids?.imdb_id, 'title'),
 		trailer: chooseTrailer(series.videos),
 		browsable,
+		adult: series.adult,
+		softcore: series.softcore,
 		isAnime: isAnime(
 			genreIds,
 			(series.keywords?.results ?? []).map((keyword) => keyword.id)

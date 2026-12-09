@@ -18,6 +18,7 @@ import { displayNameSchema, roomCodeSchema } from '@stargazing/room-protocol';
 import * as v from 'valibot';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogResult } from '#lib/catalog/catalog-error.ts';
+import { date, rulesOn } from '#lib/catalog/fixtures/values.ts';
 import { tmdbIdSchema } from '#lib/catalog/ids.ts';
 import { FakeVideo, fakeServices } from '#lib/player/fixtures/fake-player.ts';
 import { NowPlaying } from '#lib/player/now-playing.svelte.ts';
@@ -83,7 +84,8 @@ async function playingInRoom() {
 				loads.push({ media, finish: resolve });
 			}),
 		() => undefined,
-		new WatchChoices()
+		new WatchChoices(),
+		() => rulesOn('2026-12-09')
 	);
 	/** The player's pages the room opened. */
 	const opened: StreamMedia[] = [];
@@ -123,8 +125,14 @@ async function playingInRoom() {
 	handlers?.message(JSON.stringify(welcome));
 	nowPlaying.navigated({
 		media: movie,
-		title: { kind: 'movie', id: movieId, name: 'Fight Club', browsable: true },
-		browsable: true,
+		title: {
+			kind: 'movie',
+			id: movieId,
+			name: 'Fight Club',
+			releaseDate: date('1999-10-15'),
+			adult: false,
+			softcore: false
+		},
 		runtime: seconds(8340),
 		seasonEpisodes: []
 	});
@@ -191,8 +199,14 @@ const emptyRoomWelcome = {
 /** A movie the room doesn't play. */
 const another: WatchItem = {
 	media: { kind: 'movie', id: v.parse(tmdbIdSchema, 551) },
-	title: { kind: 'movie', id: v.parse(tmdbIdSchema, 551), name: 'Another', browsable: true },
-	browsable: true,
+	title: {
+		kind: 'movie',
+		id: v.parse(tmdbIdSchema, 551),
+		name: 'Another',
+		releaseDate: date('1999-10-15'),
+		adult: false,
+		softcore: false
+	},
 	runtime: seconds(6000),
 	seasonEpisodes: []
 };
@@ -422,8 +436,14 @@ describe('Room', () => {
 		// it plays from 100 s at 1000 is at 165.2 s.
 		const opening = room.playback.opening({
 			media: movie,
-			title: { kind: 'movie', id: movieId, name: 'Fight Club', browsable: true },
-			browsable: true,
+			title: {
+				kind: 'movie',
+				id: movieId,
+				name: 'Fight Club',
+				releaseDate: date('1999-10-15'),
+				adult: false,
+				softcore: false
+			},
 			runtime: seconds(8340),
 			seasonEpisodes: []
 		});

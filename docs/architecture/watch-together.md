@@ -127,8 +127,9 @@ estimate.
   playing, unless what it holds loads only for the room, whatever the user's content filters and
   the unaired rule: a switch loading, failed, or open while the player's page hasn't reached it
   yet (its page on the way, or waiting for the user's navigation), or a movie or episode open
-  that the user browsing on their own doesn't see (its watch item says so, from the catalog's
-  rules as it loaded: its title, and for an episode its air date and its season, the specials
+  that the user browsing on their own doesn't see, judged as the room goes away with the content
+  filters and the day as they are then, which may have changed since it loaded (its watch item
+  keeps its title's date and flags, and for an episode its air date and season: the specials
   only while "Show specials" is on). The player then closes, so "Back to tab" never leads to a
   page that can't load: the player's page gives way to its title's page (never reopening the one
   it showed), or to the home page when that title is hidden from the user too, once any

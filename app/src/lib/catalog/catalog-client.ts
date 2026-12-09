@@ -154,7 +154,7 @@ export class CatalogClient {
 		query: DiscoverQuery,
 		context: CatalogContext
 	): Promise<CatalogResult<Page<TitleSummary>>> {
-		const { today: startedOn, filters } = this.#rules();
+		const { today: startedOn, filters } = this.rules();
 		const content = { today: startedOn, includeAdult: filters.showAdult };
 		return firstPage(
 			this.#titlePages(query.kind, (page) => discoverRequest(query, content, page)),
@@ -166,12 +166,12 @@ export class CatalogClient {
 	async search(query: string, context: CatalogContext): Promise<CatalogResult<Page<SearchResult>>> {
 		const text = query.trim();
 		if (text === '') return success({ items: [] });
-		const includeAdult = this.#rules().filters.showAdult;
+		const includeAdult = this.rules().filters.showAdult;
 		return firstPage(async (page, pageContext) => {
 			const request = searchRequest(text, includeAdult, page);
 			const result = await this.#searchPages.get(request, pageContext);
 			if (!result.ok) return result;
-			const rules = this.#rules();
+			const rules = this.rules();
 			return success({
 				items: summaries(result.value.results, (item) => searchResult(item, rules)),
 				totalPages: result.value.total_pages
@@ -189,7 +189,7 @@ export class CatalogClient {
 		audience: TitleAudience = 'browsing'
 	): Promise<CatalogResult<MovieDetails>> {
 		const result = await this.#movies.get(movieDetailsRequest(id), context);
-		return result.ok ? movieDetails(result.value, this.#rules(), audience) : result;
+		return result.ok ? movieDetails(result.value, this.rules(), audience) : result;
 	}
 
 	/**
@@ -202,7 +202,7 @@ export class CatalogClient {
 		audience: TitleAudience = 'browsing'
 	): Promise<CatalogResult<SeriesDetails>> {
 		const result = await this.#series.get(seriesDetailsRequest(id), context);
-		return result.ok ? seriesDetails(result.value, this.#rules(), audience) : result;
+		return result.ok ? seriesDetails(result.value, this.rules(), audience) : result;
 	}
 
 	/**
@@ -216,13 +216,13 @@ export class CatalogClient {
 		audience: TitleAudience = 'browsing'
 	): Promise<CatalogResult<Season>> {
 		const result = await this.#seasons.get(seasonRequest(seriesId, seasonNumber), context);
-		return result.ok ? season(result.value, seriesId, this.#rules(), audience) : result;
+		return result.ok ? season(result.value, seriesId, this.rules(), audience) : result;
 	}
 
 	/** A person's page, with their aired titles. */
 	async person(id: TmdbId, context: CatalogContext): Promise<CatalogResult<PersonDetails>> {
 		const result = await this.#people.get(personRequest(id), context);
-		return result.ok ? personDetails(result.value, this.#rules()) : result;
+		return result.ok ? personDetails(result.value, this.rules()) : result;
 	}
 
 	/** The user's "today": the day the rules judge what has aired by, in their time zone. */
@@ -230,7 +230,8 @@ export class CatalogClient {
 		return today(this.#clock, this.#timeZone);
 	}
 
-	#rules(): CatalogRules {
+	/** The rules as they are now: the user's "today" and content filters. */
+	rules(): CatalogRules {
 		return { today: this.today(), filters: this.#contentFilters() };
 	}
 
@@ -240,7 +241,7 @@ export class CatalogClient {
 			if (kind === 'movie') {
 				const result = await this.#movieLists.get(request(page), context);
 				if (!result.ok) return result;
-				const rules = this.#rules();
+				const rules = this.rules();
 				return success({
 					items: summaries(result.value.results, (item) => movieSummary(item, rules)),
 					totalPages: result.value.total_pages
@@ -248,7 +249,7 @@ export class CatalogClient {
 			}
 			const result = await this.#seriesLists.get(request(page), context);
 			if (!result.ok) return result;
-			const rules = this.#rules();
+			const rules = this.rules();
 			return success({
 				items: summaries(result.value.results, (item) => seriesSummary(item, rules)),
 				totalPages: result.value.total_pages

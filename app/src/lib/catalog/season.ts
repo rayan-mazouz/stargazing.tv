@@ -61,6 +61,19 @@ export interface Season {
 	readonly episodes: readonly Episode[];
 }
 
+/**
+ * Whether an episode of season `seasonNumber` that aired on `airDate` shows to the user browsing
+ * on their own under `rules`: it has aired, and its season shows (the specials only while "Show
+ * specials" is on).
+ */
+export function episodeBrowsable(
+	episode: Pick<Episode, 'seasonNumber' | 'airDate'>,
+	rules: CatalogRules
+): boolean {
+	const seasonShown = episode.seasonNumber !== 0 || rules.filters.showSpecials;
+	return seasonShown && airedDate(episode.airDate, rules.today) !== undefined;
+}
+
 /** The request for a season's episodes. */
 export function seasonRequest(seriesId: TmdbId, seasonNumber: SeasonNumber): TmdbRequest {
 	return { path: `/tv/${String(seriesId)}/season/${String(seasonNumber)}` };
@@ -104,8 +117,11 @@ export function season(
 	if (!forRoom && !seasonShown) return failure({ kind: 'notFound' });
 	const episodes = response.episodes
 		.flatMap((episode): Episode[] => {
-			const aired = airedDate(episode.air_date, rules.today) !== undefined;
-			if (!forRoom && !aired) return [];
+			const browsable = episodeBrowsable(
+				{ seasonNumber: response.season_number, airDate: episode.air_date },
+				rules
+			);
+			if (!forRoom && !browsable) return [];
 			return [
 				{
 					seriesId,
@@ -117,7 +133,7 @@ export function season(
 					airDate: episode.air_date,
 					runtimeMinutes: episode.runtime === 0 ? undefined : episode.runtime,
 					rating: ratingOf(episode.vote_average, episode.vote_count),
-					browsable: seasonShown && aired
+					browsable
 				}
 			];
 		})

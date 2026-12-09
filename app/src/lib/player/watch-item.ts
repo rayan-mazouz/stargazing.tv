@@ -6,10 +6,16 @@
  * @module
  */
 
+import type { CalendarDate } from '#lib/catalog/calendar-date.ts';
+import {
+	shownWhileBrowsing,
+	type CatalogRules,
+	type ContentFlags
+} from '#lib/catalog/content-rules.ts';
 import type { EpisodeNumber, SeasonNumber, TitleKind, TmdbId } from '#lib/catalog/ids.ts';
 import type { ImagePath } from '#lib/catalog/images.ts';
 import type { MovieDetails } from '#lib/catalog/movie-details.ts';
-import type { Episode, Season } from '#lib/catalog/season.ts';
+import { episodeBrowsable, type Episode, type Season } from '#lib/catalog/season.ts';
 import type { SeriesDetails } from '#lib/catalog/series-details.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
@@ -19,20 +25,10 @@ import { nextEpisode, type SeasonEpisodes } from './next-episode.ts';
 export interface WatchItem {
 	readonly media: StreamMedia;
 	/**
-	 * The movie or series it belongs to, and whether its page shows to the user browsing on their
-	 * own (a room's may not: see `TitleDetailsBase.browsable`).
+	 * The movie or series it belongs to, with what tells whether its page shows to the user
+	 * browsing on their own ({@link titleBrowsable}): a room's may not.
 	 */
-	readonly title: {
-		readonly kind: TitleKind;
-		readonly id: TmdbId;
-		readonly name: string;
-		readonly browsable: boolean;
-	};
-	/**
-	 * Whether its player's page shows to the user browsing on their own: its title's page does, and
-	 * for an episode, the episode (see `Episode.browsable`). A room's may not.
-	 */
-	readonly browsable: boolean;
+	readonly title: WatchTitle;
 	/** The episode, for a series. */
 	readonly episode?: Episode | undefined;
 	/** Its runtime on TMDB. */
@@ -43,11 +39,38 @@ export interface WatchItem {
 	/**
 	 * The episodes of the episode's season the user could open on their own, and the episode
 	 * itself (none for a movie): the player's episode list. A room's episode may be one they
-	 * couldn't: it shows, the room's other ones they couldn't don't.
+	 * couldn't: it shows, the room's other ones they couldn't don't. Like every page's lists, as
+	 * the rules stood when it loaded.
 	 */
 	readonly seasonEpisodes: readonly Episode[];
 	/** The episode after this one that the user could open on their own, if any. */
 	readonly next?: Episode | undefined;
+}
+
+/** The movie or series a {@link WatchItem} belongs to. */
+export interface WatchTitle extends ContentFlags {
+	readonly kind: TitleKind;
+	readonly id: TmdbId;
+	readonly name: string;
+	/** The movie's release date, or the series' first air date. */
+	readonly releaseDate?: CalendarDate | undefined;
+}
+
+/**
+ * Whether `title`'s page shows to the user browsing on their own under `rules` (the content
+ * filters and the day as they are now, which may have changed since it loaded).
+ */
+export function titleBrowsable(title: WatchTitle, rules: CatalogRules): boolean {
+	return shownWhileBrowsing(title.releaseDate, title, rules);
+}
+
+/**
+ * Whether `item`'s player's page shows to the user browsing on their own under `rules`: its
+ * title's page does, and for an episode, the episode (a room's may not).
+ */
+export function watchItemBrowsable(item: WatchItem, rules: CatalogRules): boolean {
+	if (!titleBrowsable(item.title, rules)) return false;
+	return item.episode === undefined || episodeBrowsable(item.episode, rules);
 }
 
 /** `minutes` in seconds, `undefined` when unknown. */
@@ -59,8 +82,14 @@ function runtimeOf(minutes: number | undefined): Seconds | undefined {
 export function movieWatchItem(movie: MovieDetails): WatchItem {
 	return {
 		media: { kind: 'movie', id: movie.id },
-		title: { kind: 'movie', id: movie.id, name: movie.name, browsable: movie.browsable },
-		browsable: movie.browsable,
+		title: {
+			kind: 'movie',
+			id: movie.id,
+			name: movie.name,
+			releaseDate: movie.releaseDate,
+			adult: movie.adult,
+			softcore: movie.softcore
+		},
 		runtime: runtimeOf(movie.runtimeMinutes),
 		overview: movie.overview,
 		backdropPath: movie.backdropPath,
@@ -118,8 +147,14 @@ export function episodeWatchItem(
 			season: season.seasonNumber,
 			episode: episodeNumber
 		},
-		title: { kind: 'tv', id: series.id, name: series.name, browsable: series.browsable },
-		browsable: series.browsable && episode.browsable,
+		title: {
+			kind: 'tv',
+			id: series.id,
+			name: series.name,
+			releaseDate: series.firstAirDate,
+			adult: series.adult,
+			softcore: series.softcore
+		},
 		episode,
 		runtime: runtimeOf(episode.runtimeMinutes ?? series.episodeRuntimeMinutes),
 		overview: episode.overview ?? series.overview,

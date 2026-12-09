@@ -43,7 +43,8 @@ describe('movieDetails', () => {
 			collection: undefined,
 			imdbLink: { site: 'imdb', url: 'https://www.imdb.com/title/tt0245429/' },
 			trailer: { youTubeId: 'GAp2_0JJskk', name: 'Official Trailer [Subtitled]' },
-			browsable: true,
+			adult: false,
+			softcore: false,
 			isAnime: true
 		});
 		expect(movie.genres.map((genre) => genre.name)).toEqual([
@@ -110,19 +111,11 @@ describe('movieDetails', () => {
 			release_dates: { results: [] }
 		});
 		const result = movieDetails(unreleased, rulesOn('2000-01-01'), 'room');
-		expect(
-			result.ok && [result.value.name, result.value.releaseDate, result.value.browsable]
-		).toEqual(['Spirited Away', '2001-07-20', false]);
-	});
-
-	it("tells whether a room's movie shows to the user browsing on their own", () => {
-		const browsable = (change: Record<string, unknown>, day: string) => {
-			const result = movieDetails(variant(change), rulesOn(day), 'room');
-			return result.ok && result.value.browsable;
-		};
-		expect(browsable({}, '2001-07-20')).toBe(true);
-		expect(browsable({}, '2001-07-19')).toBe(false);
-		expect(browsable({ adult: true }, '2001-07-20')).toBe(false);
+		expect(result.ok && [result.value.name, result.value.releaseDate, result.value.adult]).toEqual([
+			'Spirited Away',
+			'2001-07-20',
+			true
+		]);
 	});
 
 	it('maps a collection, and reads missing appended parts as empty', () => {

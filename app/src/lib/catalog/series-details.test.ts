@@ -206,7 +206,7 @@ describe('seriesDetails', () => {
 		);
 		if (!result.ok) throw new Error('expected the series');
 		expect(result.value.firstAirDate).toBe('2027-01-01');
-		expect(result.value.browsable).toBe(false);
+		expect([result.value.browsable, result.value.adult]).toEqual([false, true]);
 		expect(
 			result.value.seasons.map((entry) => [entry.seasonNumber, entry.airDate, entry.browsable])
 		).toEqual([

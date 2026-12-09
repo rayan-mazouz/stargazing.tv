@@ -107,7 +107,8 @@ once.
 		(media, signal) =>
 			loadWatchItem(services.catalog, media, { fetch, signal }, services.roomAudience.of(media)),
 		(media) => services.library.savedPosition(media),
-		services.watchChoices
+		services.watchChoices,
+		() => services.catalog.rules()
 	);
 	const recorder = new ProgressRecorder(player, services.library, systemClock);
 	const together = new Together({

@@ -20,6 +20,7 @@ import * as v from 'valibot';
 import { describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import type { CatalogResult } from '#lib/catalog/catalog-error.ts';
+import { date, rulesOn } from '#lib/catalog/fixtures/values.ts';
 import { tmdbIdSchema } from '#lib/catalog/ids.ts';
 import { FakeVideo, fakeServices, settle } from '#lib/player/fixtures/fake-player.ts';
 import { NowPlaying } from '#lib/player/now-playing.svelte.ts';
@@ -45,8 +46,14 @@ const OTHER = v.parse(participantIdSchema, '6f1d2e3c-4b5a-4c8e-9d2a-7a1b2c3d4e5f
 function item(media: StreamMedia): WatchItem {
 	return {
 		media,
-		title: { kind: 'movie', id: movieId, name: 'Fight Club', browsable: true },
-		browsable: true,
+		title: {
+			kind: 'movie',
+			id: movieId,
+			name: 'Fight Club',
+			releaseDate: date('1999-10-15'),
+			adult: false,
+			softcore: false
+		},
 		runtime: seconds(8340),
 		seasonEpisodes: []
 	};
@@ -100,7 +107,8 @@ function inRoom(options: { roomTime?: number } = {}) {
 				});
 			}),
 		() => undefined,
-		new WatchChoices()
+		new WatchChoices(),
+		() => rulesOn('2026-12-09')
 	);
 	const requests: RoomChange[] = [];
 	/** The movie or episode the participant last asked the room for, until the room answers. */

@@ -117,8 +117,9 @@ export function movieDetails(
 	rules: CatalogRules,
 	audience: TitleAudience
 ): CatalogResult<MovieDetails> {
-	const browsable = shownWhileBrowsing(movie.release_date, movie, rules);
-	if (audience === 'browsing' && !browsable) return failure({ kind: 'notFound' });
+	if (audience === 'browsing' && !shownWhileBrowsing(movie.release_date, movie, rules)) {
+		return failure({ kind: 'notFound' });
+	}
 	const genreIds = movie.genres.map((genre) => genre.id);
 	const collection = movie.belongs_to_collection ?? undefined;
 	return success({
@@ -154,7 +155,8 @@ export function movieDetails(
 		}),
 		imdbLink: imdbLink(movie.external_ids?.imdb_id, 'title'),
 		trailer: chooseTrailer(movie.videos),
-		browsable,
+		adult: movie.adult,
+		softcore: movie.softcore,
 		isAnime: isAnime(
 			genreIds,
 			(movie.keywords?.keywords ?? []).map((keyword) => keyword.id)

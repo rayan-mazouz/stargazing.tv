@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
+import { rulesOn } from '#lib/catalog/fixtures/values.ts';
 import { SettingsState } from '#lib/library/settings-state.svelte.ts';
 import { failure } from '#lib/result.ts';
 import { playable } from '#lib/streams/fixtures/streams.ts';
@@ -24,7 +25,8 @@ async function screen(): Promise<PlayerScreen> {
 		player,
 		() => new Promise(() => undefined),
 		() => undefined,
-		new WatchChoices()
+		new WatchChoices(),
+		() => rulesOn('2026-12-09')
 	);
 	const settings = await SettingsState.open(failure({ kind: 'unavailable' }));
 	return new PlayerScreen(player, nowPlaying, settings, () => true);

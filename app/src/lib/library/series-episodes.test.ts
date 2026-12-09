@@ -37,6 +37,8 @@ function seriesWith(count: number): SeriesDetails {
 		crew: [],
 		recommendations: [],
 		browsable: true,
+		adult: false,
+		softcore: false,
 		isAnime: false,
 		creators: [],
 		seasons: Array.from({ length: count }, (_, index) => seasonSummary(index + 1)),

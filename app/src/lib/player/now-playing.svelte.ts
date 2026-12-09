@@ -21,6 +21,7 @@
 import { createContext } from 'svelte';
 import { resolve } from '$app/paths';
 import type { CatalogError, CatalogResult } from '#lib/catalog/catalog-error.ts';
+import type { CatalogRules } from '#lib/catalog/content-rules.ts';
 import type { Episode } from '#lib/catalog/season.ts';
 import type { Seconds } from '#lib/seconds.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
@@ -28,7 +29,7 @@ import { titleHref } from '#lib/title/title-links.ts';
 import type { PlayerState } from './player-state.svelte.ts';
 import { resumePosition } from './resume-position.ts';
 import type { NavigationOptions, WatchChoices } from './watch-choice.ts';
-import { sameMedia, type WatchItem } from './watch-item.ts';
+import { sameMedia, titleBrowsable, watchItemBrowsable, type WatchItem } from './watch-item.ts';
 import { episodeWatchHref, watchHref } from './watch-links.ts';
 
 /** Loads the watch item of `media` outside any page (see `load-watch-item.ts`). */
@@ -70,6 +71,7 @@ export class NowPlaying {
 	readonly #loadItem: WatchItemLoader;
 	readonly #savedPosition: SavedPosition;
 	readonly #choices: WatchChoices;
+	readonly #rules: () => CatalogRules;
 	/**
 	 * The movie or episode loading in place: the next episode in picture-in-picture while another
 	 * page shows, or a room's (`#switch`).
@@ -97,12 +99,16 @@ export class NowPlaying {
 		player: PlayerState,
 		loadItem: WatchItemLoader,
 		savedPosition: SavedPosition,
-		choices: WatchChoices
+		choices: WatchChoices,
+		rules: () => CatalogRules
 	) {
 		this.#player = player;
 		this.#loadItem = loadItem;
 		this.#savedPosition = savedPosition;
 		this.#choices = choices;
+		// The catalog's rules as they are now: whether the user sees a movie or episode is judged
+		// as the room goes away, the settings and the day having perhaps changed since it loaded.
+		this.#rules = rules;
 		choices.onCancelled(() => {
 			this.#navigationCancelled();
 		});
@@ -156,7 +162,8 @@ export class NowPlaying {
 			if (this.#room !== room) return;
 			this.#room = undefined;
 			const switching = this.#switch !== undefined || this.#following !== undefined;
-			if (!switching && this.#item?.browsable !== false) return;
+			const item = this.#item;
+			if (!switching && (item === undefined || watchItemBrowsable(item, this.#rules()))) return;
 			this.#cancelLoading();
 			this.#player.close();
 			this.#item = undefined;
@@ -169,9 +176,12 @@ export class NowPlaying {
 			if (!this.#onPlayerPage || page === undefined) return;
 			if (this.#fullscreen) exitFullscreen();
 			const { title } = page;
-			this.#navigate(title.browsable ? titleHref(title.kind, title.id) : resolve('/'), {
-				replace: true
-			});
+			this.#navigate(
+				titleBrowsable(title, this.#rules()) ? titleHref(title.kind, title.id) : resolve('/'),
+				{
+					replace: true
+				}
+			);
 		};
 	}
 
