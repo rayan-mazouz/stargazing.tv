@@ -103,13 +103,12 @@ describe('POST /v0/rooms', () => {
 		await expectError(await postRoom('10.0.0.6', { body: '[]' }), 'invalidRequest');
 	});
 
-	it('limits each network, telling it when to try again', async () => {
+	it('limits each network', async () => {
 		const environment = { ...env, ROOM_CREATION_LIMIT: countingLimit(20) };
 		for (let index = 0; index < 20; index++) {
 			expect((await postRoom('10.0.1.1', { environment })).status).toBe(201);
 		}
 		const refused = await postRoom('10.0.1.1', { environment });
-		expect(refused.headers.get('Retry-After')).toBe('60');
 		expect(refused.headers.get('Access-Control-Allow-Origin')).toBe(APP_ORIGIN);
 		await expectError(refused, 'rateLimited');
 		expect((await postRoom('10.0.1.2', { environment })).status).toBe(201);

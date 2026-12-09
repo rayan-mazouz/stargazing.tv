@@ -15,8 +15,8 @@ export type BackendError =
 	| { readonly kind: 'network' }
 	/** No answer in time. */
 	| { readonly kind: 'timeout' }
-	/** This network created too many rooms lately. */
-	| { readonly kind: 'rateLimited'; readonly retryAfterSeconds: number | undefined }
+	/** This network created too many rooms lately: it may again within a minute. */
+	| { readonly kind: 'rateLimited' }
 	/** Room creation is switched off for now. */
 	| { readonly kind: 'creationDisabled' }
 	/** The day's capacity is spent: rooms work again at midnight UTC. */

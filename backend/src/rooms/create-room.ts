@@ -23,9 +23,6 @@ export const CREATE_ROOM_MAX_BODY_BYTES = 1024;
 /** How many codes are drawn before giving up: with a trillion codes, one is almost always free. */
 const MAX_CODE_DRAWS = 5;
 
-/** How long a rate-limited network waits: the binding's period. */
-const RATE_LIMIT_RETRY_SECONDS = 60;
-
 const bodySchema = v.strictObject({});
 
 /** Answers a request to create a room, with `cors` on every response. */
@@ -43,9 +40,7 @@ export async function createRoom(
 		return errorResponse('invalidRequest', cors);
 	}
 	if (!(await withinNetworkLimit(environment.ROOM_CREATION_LIMIT, request))) {
-		const headers = new Headers(cors);
-		headers.set('Retry-After', String(RATE_LIMIT_RETRY_SECONDS));
-		return errorResponse('rateLimited', headers);
+		return errorResponse('rateLimited', cors);
 	}
 	try {
 		for (let draw = 0; draw < MAX_CODE_DRAWS; draw++) {

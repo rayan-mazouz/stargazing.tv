@@ -11,15 +11,9 @@ import { createRoom, REQUEST_TIMEOUT_MS, roomSocketUrl } from './backend-client.
 
 const ORIGIN = 'https://api.stargazing.tv';
 
-/** A fetch answering `body` with `status` and `headers`, recording what it was asked. */
-function answering(
-	status: number,
-	body: unknown,
-	headers: Record<string, string> = {}
-): typeof fetch {
-	return vi.fn<typeof fetch>(() =>
-		Promise.resolve(new Response(JSON.stringify(body), { status, headers }))
-	);
+/** A fetch answering `body` with `status`, recording what it was asked. */
+function answering(status: number, body: unknown): typeof fetch {
+	return vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify(body), { status })));
 }
 
 /** The error body the backend sends for `code`. */
@@ -63,17 +57,16 @@ describe('createRoom', () => {
 		expect(result).toEqual({ ok: false, error });
 	});
 
-	it('reads the rate limit with when to try again', async () => {
-		const limited = answering(429, errorBody('rateLimited'), { 'Retry-After': '60' });
-		expect(await createRoom(ORIGIN, limited, new AbortController().signal)).toEqual({
-			ok: false,
-			error: { kind: 'rateLimited', retryAfterSeconds: 60 }
-		});
-		const vague = answering(429, 'not json', { 'Retry-After': 'soon' });
-		expect(await createRoom(ORIGIN, vague, new AbortController().signal)).toEqual({
-			ok: false,
-			error: { kind: 'rateLimited', retryAfterSeconds: undefined }
-		});
+	it('reads the rate limit, by its code or its status', async () => {
+		for (const fetchFunction of [
+			answering(429, errorBody('rateLimited')),
+			answering(429, 'not json')
+		]) {
+			expect(await createRoom(ORIGIN, fetchFunction, new AbortController().signal)).toEqual({
+				ok: false,
+				error: { kind: 'rateLimited' }
+			});
+		}
 	});
 
 	it("refuses an answer that isn't a room code", async () => {

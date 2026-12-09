@@ -31,19 +31,19 @@ originNotAllowed` and no CORS headers; WebSocket upgrades are checked the same w
 Frozen: an app installed long ago reads them, so a code never changes meaning and a new case gets
 a new code (`HTTP_ERROR_STATUSES` in `packages/room-protocol/src/http.ts`, pinned by its tests).
 
-| Code                   | Status | When                                                        |
-| ---------------------- | ------ | ----------------------------------------------------------- |
-| `notFound`             | 404    | No such route (another version's routes included)           |
-| `methodNotAllowed`     | 405    | The route doesn't take this method                          |
-| `originNotAllowed`     | 403    | Not from one of the apps                                    |
-| `unsupportedMediaType` | 415    | The body isn't declared as JSON                             |
-| `payloadTooLarge`      | 413    | The body is over its limit                                  |
-| `invalidRequest`       | 400    | The body isn't `{}`, or the socket route without an upgrade |
-| `rateLimited`          | 429    | Too many rooms from this network; `Retry-After: 60`         |
-| `roomCreationDisabled` | 503    | The kill switch is on                                       |
-| `capacityExhausted`    | 503    | The day's Durable Objects allowance is spent                |
-| `noFreeCode`           | 503    | Five drawn codes were all in use                            |
-| `internalError`        | 500    | Anything else                                               |
+| Code                   | Status | When                                                            |
+| ---------------------- | ------ | --------------------------------------------------------------- |
+| `notFound`             | 404    | No such route (another version's routes included)               |
+| `methodNotAllowed`     | 405    | The route doesn't take this method                              |
+| `originNotAllowed`     | 403    | Not from one of the apps                                        |
+| `unsupportedMediaType` | 415    | The body isn't declared as JSON                                 |
+| `payloadTooLarge`      | 413    | The body is over its limit                                      |
+| `invalidRequest`       | 400    | The body isn't `{}`, or the socket route without an upgrade     |
+| `rateLimited`          | 429    | Too many rooms from this network (it may again within a minute) |
+| `roomCreationDisabled` | 503    | The kill switch is on                                           |
+| `capacityExhausted`    | 503    | The day's Durable Objects allowance is spent                    |
+| `noFreeCode`           | 503    | Five drawn codes were all in use                                |
+| `internalError`        | 500    | Anything else                                                   |
 
 ## Refusing a socket
 

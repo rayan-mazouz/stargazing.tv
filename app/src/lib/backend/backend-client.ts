@@ -21,16 +21,10 @@ import type { BackendError, BackendResult } from './backend-error.ts';
 export const REQUEST_TIMEOUT_MS = 10_000;
 
 /** The error an error answer stands for, from its status and its body's code. */
-function errorOf(status: number, body: unknown, retryAfter: string | null): BackendError {
+function errorOf(status: number, body: unknown): BackendError {
 	const parsed = v.safeParse(httpErrorBodySchema, body);
 	const code = parsed.success ? parsed.output.error.code : undefined;
-	if (code === 'rateLimited' || status === 429) {
-		const seconds = Number(retryAfter);
-		return {
-			kind: 'rateLimited',
-			retryAfterSeconds: Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined
-		};
-	}
+	if (code === 'rateLimited' || status === 429) return { kind: 'rateLimited' };
 	if (code === 'roomCreationDisabled') return { kind: 'creationDisabled' };
 	if (code === 'capacityExhausted') return { kind: 'capacityExhausted' };
 	return { kind: 'upstream', status };
@@ -78,9 +72,7 @@ export async function createRoom(
 			if (controller.signal.aborted) return failure(interrupted());
 			body = undefined;
 		}
-		if (!response.ok) {
-			return failure(errorOf(response.status, body, response.headers.get('Retry-After')));
-		}
+		if (!response.ok) return failure(errorOf(response.status, body));
 		const created = v.safeParse(createdRoomSchema, body);
 		return created.success ? success(created.output.code) : failure({ kind: 'invalidResponse' });
 	} finally {
