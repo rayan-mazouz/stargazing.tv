@@ -1,8 +1,9 @@
 /*
  * Reads the repository's JSON files that the Android tests hold the Kotlin code to (telescope's
- * playback headers, the stream proxy's rules and conformance cases), from the repository folder
- * Gradle passes as the system property `stargazing.repository`. A small JSON parser of its own:
- * Android's org.json is a stub in JVM unit tests, and these files need no more than this.
+ * playback headers, the stream proxy's rules and conformance cases, the backup names), from the
+ * repository folder Gradle passes as the system property `stargazing.repository`. A small JSON
+ * parser of its own: Android's org.json is a stub in JVM unit tests, and these files need no
+ * more than this.
  */
 package tv.stargazing.app.streams
 

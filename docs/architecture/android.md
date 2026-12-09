@@ -19,10 +19,12 @@ app/
         trailers/               the trailer player's requests and data
         webview/                WebView client, navigation rules, range adapter, version check,
                                 the locked WebView plugin
+        backups/                the backup folder: picked tree, Documents through MediaStore or
+                                files, the name guard
       res/                      artwork and colours (generated), strings, themes, XML configs
     app/src/test/               JVM unit tests (every rule of the proxy, the shared cases, the
                                 navigation, download names, ids and the folder writer)
-    app/src/androidTest/        instrumented tests (the proxy inside a real WebView)
+    app/src/androidTest/        instrumented tests (the proxy inside a real WebView, the backup folder)
   src/lib/platform/
     android-shell.ts            Back button and invite links, on the app's side
     android-navigation.ts       their rules, pure and unit-tested
@@ -84,9 +86,12 @@ To run the instrumented tests or try the app on an emulator, create one with the
   library leaves the device only in the backups the user makes.
 - **Manifest.** `LAUNCHER` and `LEANBACK_LAUNCHER` entries, the TV banner, `touchscreen` and
   `leanback` both `required="false"` (one APK for every device), `supportsPictureInPicture`, no
-  locked orientation, `singleTask` so links reach the running app. The permissions are
-  `INTERNET` and, on Android 9 and earlier only (`maxSdkVersion="28"`), `WRITE_EXTERNAL_STORAGE`
-  for downloads (see Downloads); the others arrive with their features (M8 backups, M9 updates).
+  locked orientation, `singleTask` so links reach the running app. Permissions: `INTERNET`;
+  `WRITE_EXTERNAL_STORAGE` up to Android 9 (`maxSdkVersion="28"`), for downloads (see Downloads)
+  and for backups on devices without a folder picker; and `MANAGE_EXTERNAL_STORAGE` on those
+  devices; each asked only when its feature is used ([Backups](backups.md)). The others arrive
+  with their features (M9 updates). `<queries>` let the app see whether the system has a folder
+  picker and an "All files access" screen.
   AndroidX adds its own signature-level `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, which no
   other app can hold and the user never sees.
 - **App Links.** An `autoVerify` intent filter for `https://stargazing.tv/together/*`. Android
@@ -351,7 +356,9 @@ Since the minimum is Android 8.0, which has adaptive icons, there are no legacy 
   removed: the app uses neither.
 - **The proxy in a `WebViewClient`, not a plugin method:** the WebView must see the stream on the
   app's own origin, which only request interception gives. Our Capacitor plugin (`Shell`) holds
-  the methods the page calls: clearing the trailer player's data, and writing downloads.
+  the methods the page calls: clearing the trailer player's data, writing downloads, and the
+  backup folder (`backups/`, see [Backups](backups.md)), whose methods always answer
+  `{ ok, value | error }`.
 - **The trailer's referrer by request interception:** a WebView can't change the headers of a
   frame's requests, so the app makes the player's requests itself, as narrowly as the proxy.
 - **The playback headers in the shell, not in the URL:** the page can't choose what the proxy

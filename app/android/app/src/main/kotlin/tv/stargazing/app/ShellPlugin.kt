@@ -1,29 +1,46 @@
 /*
  * Our own Capacitor plugin, `Shell`: what the app asks of the Android shell
  * (`app/src/lib/platform/android-plugin.ts`). Clearing what the trailer player left, when its
- * dialog opens and closes; and writing downloads into `Download/stargazing.tv/`, which the app's
- * download engine makes (downloads/DownloadWriter.kt). Every method is harmless whatever page
- * calls it: each checks every argument, writes only inside that folder, and touches only the
- * files it made there. Capacitor runs the methods on its plugins' thread, never the main one, so
- * file work never holds up the interface. Failures reject with one code the app reads
- * (DownloadFileError.kt), never with what the system said.
+ * dialog opens and closes; writing downloads into `Download/stargazing.tv/`, which the app's
+ * download engine makes (downloads/DownloadWriter.kt); and the backup folder (backups/):
+ * describing it, letting the user pick it, asking for the access it needs, and listing, writing,
+ * reading and deleting backups in it, by name only. Every method is harmless whatever page calls
+ * it: each checks every argument, the downloads folder holds only the files the plugin made
+ * there, the backup folder only backups, and the permissions are asked of the user. Capacitor
+ * runs the methods on its plugins' thread, never the main one, so file work never holds up the
+ * interface. A download's failure rejects with one code the app reads (DownloadFileError.kt),
+ * never with what the system said; every backup method resolves with `{ ok: true, value }` or
+ * `{ ok: false, error: { kind } }`, which the app validates, and none rejects.
  */
 package tv.stargazing.app
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
+import androidx.activity.result.ActivityResult
+import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 import org.json.JSONObject
+import tv.stargazing.app.backups.BackupFolder
+import tv.stargazing.app.backups.BackupFolders
+import tv.stargazing.app.backups.FolderDescription
+import tv.stargazing.app.backups.FolderError
+import tv.stargazing.app.backups.FolderResult
 import tv.stargazing.app.downloads.DownloadFileError
 import tv.stargazing.app.downloads.DownloadWriter
 import tv.stargazing.app.downloads.FolderDownloadWriter
@@ -49,8 +66,12 @@ private const val DOWNLOADS_FOLDER_NAME = "stargazing.tv"
 )
 class ShellPlugin : Plugin() {
     private val downloads: DownloadWriter by lazy { downloadWriter() }
+    private val folders by lazy { BackupFolders(context) }
 
-    /** `openDownload` calls waiting for the storage permission; one request answers them all. */
+    /**
+     * Calls waiting for the storage permission (`openDownload`, `requestBackupFolderAccess`); one
+     * request answers them all.
+     */
     private val callsAwaitingStorage = mutableListOf<PluginCall>()
 
     /** Clears the trailer player's cookies and storage (TrailerData.kt). */
@@ -110,21 +131,29 @@ class ShellPlugin : Plugin() {
 
     /**
      * The storage permission's answer, on the main thread. Capacitor hands back the call that
-     * asked; every call waiting is answered, each back on the plugins' thread: tried again when
-     * granted, refused otherwise.
+     * asked; every call waiting is answered, each back on the plugins' thread: a download tried
+     * again when granted, refused otherwise; a backup folder's access with the folder's
+     * description, which tells whether it was granted.
      */
     @PermissionCallback
     private fun storagePermissionAnswered(call: PluginCall) {
         val waiting = synchronized(callsAwaitingStorage) { callsAwaitingStorage.toList().also { callsAwaitingStorage.clear() } }
         val granted = getPermissionState(STORAGE) == PermissionState.GRANTED
         for (each in waiting.ifEmpty { listOf(call) }) {
-            bridge.execute { if (granted) openDownload(each) else reject(each, DownloadFileError.DENIED) }
+            bridge.execute {
+                when {
+                    each.methodName == "requestBackupFolderAccess" -> each.resolve(done(describe()))
+                    granted -> openDownload(each)
+                    else -> reject(each, DownloadFileError.DENIED)
+                }
+            }
         }
     }
 
     /**
      * Keeps [call] until the storage permission is answered, asking for it unless a request is
-     * already waiting: two downloads starting together (resumed at launch) make one request.
+     * already waiting: two downloads starting together (resumed at launch), or a download and the
+     * backup folder, make one request.
      */
     private fun awaitStoragePermission(call: PluginCall) {
         val first = synchronized(callsAwaitingStorage) { callsAwaitingStorage.add(call) && callsAwaitingStorage.size == 1 }
@@ -167,4 +196,142 @@ class ShellPlugin : Plugin() {
 
     /** The argument [key] of [call] when it is a string; `null` when it is missing or not one. */
     private fun stringArgument(call: PluginCall, key: String): String? = call.data.opt(key) as? String
+
+    /** What the backup folder is. */
+    @PluginMethod
+    fun describeBackupFolder(call: PluginCall) {
+        call.resolve(done(describe()))
+    }
+
+    /** Shows the system's folder picker; resolves with the folder picked, or no value if cancelled. */
+    @PluginMethod
+    fun pickBackupFolder(call: PluginCall) {
+        if (!folders.hasFolderPicker) return call.resolve(failed(FolderError.FAILED))
+        val intent =
+            Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
+        startActivityForResult(call, intent, "backupFolderPicked")
+    }
+
+    @ActivityCallback
+    private fun backupFolderPicked(call: PluginCall?, result: ActivityResult) {
+        if (call == null) return
+        val tree = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || tree == null) return call.resolve(JSObject().put("ok", true))
+        try {
+            folders.keep(tree)
+        } catch (_: SecurityException) {
+            return call.resolve(failed(FolderError.PERMISSION_DENIED))
+        }
+        call.resolve(done(describe()))
+    }
+
+    /**
+     * Asks for the access `Documents/stargazing.tv/` lacks: the storage permission on Android 9 and
+     * earlier, otherwise "All files access" (the app explained why first). Resolves with the
+     * folder's description once the user is back.
+     */
+    @PluginMethod
+    fun requestBackupFolderAccess(call: PluginCall) {
+        if (folders.hasFolderPicker) return call.resolve(done(describe()))
+        if (folders.needsStoragePermission) return awaitStoragePermission(call)
+        val settings = folders.allFilesAccessIntent ?: return call.resolve(done(describe()))
+        startActivityForResult(call, settings, "allFilesAccessAnswered")
+    }
+
+    @ActivityCallback
+    private fun allFilesAccessAnswered(call: PluginCall?, @Suppress("UNUSED_PARAMETER") result: ActivityResult) {
+        // The settings screen answers nothing: the access is read again.
+        call?.resolve(done(describe()))
+    }
+
+    /** The names of the backups and partial files in the folder, the newest first. */
+    @PluginMethod
+    fun listBackups(call: PluginCall) {
+        call.resolve(
+            withFolder { folder ->
+                when (val listed = folder.list()) {
+                    is FolderResult.Failed -> failed(listed.error)
+                    is FolderResult.Done -> done(JSArray(listed.value))
+                }
+            },
+        )
+    }
+
+    /** Writes the backup `name` with the text `text`, atomically. */
+    @PluginMethod
+    fun writeBackup(call: PluginCall) {
+        val name = call.getString("name")
+        val text = call.getString("text")
+        if (name == null || text == null) return call.resolve(failed(FolderError.FAILED))
+        call.resolve(withFolder { folder -> outcome(folder.write(name, text.toByteArray(Charsets.UTF_8))) })
+    }
+
+    /** The text of the backup `name`. */
+    @PluginMethod
+    fun readBackup(call: PluginCall) {
+        val name = call.getString("name") ?: return call.resolve(failed(FolderError.FAILED))
+        call.resolve(
+            withFolder { folder ->
+                when (val read = folder.read(name)) {
+                    is FolderResult.Failed -> failed(read.error)
+                    is FolderResult.Done -> decode(read.value)?.let(::done) ?: failed(FolderError.FAILED)
+                }
+            },
+        )
+    }
+
+    /** Deletes the backup or partial file `name`. */
+    @PluginMethod
+    fun deleteBackup(call: PluginCall) {
+        val name = call.getString("name") ?: return call.resolve(failed(FolderError.FAILED))
+        call.resolve(withFolder { folder -> outcome(folder.delete(name)) })
+    }
+
+    private fun withFolder(operation: (BackupFolder) -> JSObject): JSObject =
+        when (val folder = folders.current()) {
+            is FolderResult.Failed -> failed(folder.error)
+            is FolderResult.Done -> operation(folder.value)
+        }
+
+    private fun describe(): JSObject =
+        when (val description = folders.describe()) {
+            FolderDescription.None -> JSObject().put("kind", "none")
+            is FolderDescription.Picked ->
+                JSObject().put("kind", "picked").put("name", description.name).apply {
+                    description.problem?.let { put("problem", it.kind) }
+                }
+            is FolderDescription.Documents ->
+                JSObject()
+                    .put("kind", "documents")
+                    .put("writeAccess", description.writeAccess.kind)
+                    .put("earlierInstalls", description.earlierInstalls.kind)
+        }
+
+    private companion object {
+        fun done(value: Any): JSObject = JSObject().put("ok", true).put("value", value)
+
+        fun failed(error: FolderError): JSObject = JSObject().put("ok", false).put("error", JSObject().put("kind", error.kind))
+
+        fun outcome(result: FolderResult<Unit>): JSObject =
+            when (result) {
+                is FolderResult.Failed -> failed(result.error)
+                is FolderResult.Done -> JSObject().put("ok", true)
+            }
+
+        /** [bytes] as UTF-8 text, `null` when they aren't: such a file is no backup. */
+        fun decode(bytes: ByteArray): String? =
+            try {
+                Charsets.UTF_8
+                    .newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes))
+                    .toString()
+            } catch (_: CharacterCodingException) {
+                null
+            }
+    }
 }
