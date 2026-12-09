@@ -112,7 +112,9 @@ real init segments and hand-built fragments, the order and resume rule, the engi
 points, file names, SRT, the
 queue, media fetching (fake timers), the state class with a fake shell, runner and store, the
 bridge's schemas and the desktop writer over a temporary folder; the Android writer's rules in
-JVM tests. The end-to-end download suite against the fake stream host comes with M11.
+JVM tests. End to end, the desktop suite downloads an episode of PNG-wrapped segments from the
+fake stream host and checks the file holds every segment unwrapped, in order
+(`desktop/tests/streams.e2e.ts`).
 
 ## Decisions
 

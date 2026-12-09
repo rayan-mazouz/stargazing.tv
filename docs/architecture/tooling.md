@@ -60,35 +60,114 @@ are never listed):
 
 ## End-to-end tests
 
-`app/tests/*.e2e.ts`, run by Playwright against the production build served by `vite preview`,
-and `website/tests/*.e2e.ts`, against the website's production build served by
-`wrangler pages dev`, which emulates Cloudflare Pages (`_headers`, `_redirects`, the nearest
-`404.html`). Every test watches its page through its suite's `tests/page-health.ts` and fails on
-any content security policy violation, uncaught exception or console error. Each page is checked
-with axe in the light and the dark theme.
+Three Playwright suites, each test waiting for the event or state it expects, never a fixed
+delay:
+
+- **The app** (`app/tests/*.e2e.ts`), in Chromium, against the app's end-to-end build served by
+  `vite preview --mode e2e`: the shell's pages and axe, browsing, playback (the best playable
+  quality, a quality switch, the fallback to the next provider, PNG-wrapped segments, a slow
+  provider, placeholders, nothing found), subtitles (listed, the provider's, a file from the
+  device), the library (resume and start over, continue watching, watched marks, the watchlist),
+  and the content security policy of the production build.
+- **The desktop app** (`desktop/tests/*.e2e.ts`), through Playwright's Electron support, on
+  `desktop/dist-e2e` (the shell with the app's end-to-end build): the smoke test (the window, the
+  bridge, navigation, the stream proxy's rules and redirects, deep links), playback through the
+  shell's real stream proxy, and a download written where the save dialog says.
+- **The website** (`website/tests/*.e2e.ts`), against its production build served by
+  `wrangler pages dev`, which emulates Cloudflare Pages (`_headers`, `_redirects`, the nearest
+  `404.html`).
+
+Every test watches its page (`tests/page-health.ts`, `desktop/tests/electron-app.ts`) and fails
+on any content security policy violation, uncaught exception or console error.
+
+**No test calls a live service.** In the app's suite, every request off the local server is
+refused and reported, except those the fakes answer; the desktop app resolves no host name but
+the fake stream host's. The fakes, in `app/tests/`, are shared by both suites:
+
+- TMDB (`tmdb-fixtures.ts`): the catalog's recorded fixtures (`just record-fixtures`), and the
+  recorded title of each kind for any title a recorded list holds; images of realistic weight.
+  The app's suite runs on the day the fixtures were recorded (Playwright's clock), so what is
+  aired doesn't depend on the day it runs.
+- telescope's services (`services/stream-services.ts`): the provider list, each provider's
+  answer as the test sets it (a stream, nothing, an error, or held until the test releases it),
+  the subtitle service and TheIntroDB.
+- The stream hosts (`services/stream-host.ts`): HLS streams of every shape the providers serve
+  (master playlists with HEVC and HDR variants declared, MPEG-TS and fragmented MP4, playlists
+  without codecs, PNG-wrapped segments, a placeholder, a host whose files expire after the
+  lookup), refusing any request without the playback headers. Their media is made at the
+  suite's start by ffmpeg (`services/media.ts`, a few seconds, kept in
+  `node_modules/.cache/end-to-end-media/`): an 8-second clip, looped without re-encoding into a
+  stream longer than any fixture's runtime. The app's suite reaches the host through a route that
+  plays the stream proxy, the desktop suite through a real HTTPS server on the loopback
+  interface.
+
+**The end-to-end build** (`just build-e2e`, `vite build --mode e2e` into `app/build-e2e` and
+`app/.svelte-kit-e2e`) is the production build with the local configuration and one difference:
+telescope's exchange with the stream API is sealed by the site's `crush.wasm` with a key only
+the real stream API holds, so `tests/services/build-plugin.ts` swaps
+`packages/telescope/src/sealed-exchange.ts` for the same exchange in the clear
+(`clear-exchange.ts`), in the page and in the downloads worker. Everything around it (the
+provider list, the replies' reading, playlists, probing, the placeholder rule, the stream
+proxy) runs as in a release. The packages are made from the production build, never from this
+one.
 
 ## CI
 
 `.github/workflows/ci.yml`, on every pull request and every push to `main`:
 
-1. **`just lint`**, a check that formatting was committed (`git diff --exit-code`), **`just
-check`** and **`just test`**, with JDK 21 for the Android steps (the runner has the Android
-   SDK).
-2. **Deploy**, after a push to `main` passes: `just deploy` (the website) with the
+1. **`just full`** on Linux, then a check that formatting was committed (`git diff --exit-code`):
+   lint, check, test, the production and end-to-end builds, the three end-to-end suites, the
+   budgets ([Performance](performance.md)), and the packages Linux can make: the Linux `.deb` and
+   `.rpm` and the Windows installer (Wine, in electron-builder's image) for x64 and arm64, and the
+   Android APK. The arm64 builds are cross-compiled and never run: `desktop/scripts/check-packages.ts`
+   reads each build's executable header (ELF, PE, Mach-O) and fails when one isn't for its
+   processor.
+2. **macOS packages**, on a push to `main` only (or a dispatch that asks for them), once `just
+full` passed: `just package-desktop` on an Apple silicon runner, both architectures, checked
+   the same way. A minute there is billed as ten on Linux.
+3. **Deploy**, after a push to `main` passes: `just deploy` (the website) with the
    `CLOUDFLARE_API_TOKEN` secret and the `CLOUDFLARE_ACCOUNT_ID` variable, in the `production`
    environment, one deploy at a time, and only while the run's commit is still the tip of `main`
    (read from GitHub's API with the job's token): a run that finishes late ends without
    deploying, so an older commit never replaces a newer one's deploy.
 
-`just full` (the end-to-end suites, the budgets, the packages) joins CI in M11; until then it
-runs locally, and in Daily maintenance.
-
 On `main`, CI also runs when Daily maintenance dispatches it after pushing there (pushes made with
-a workflow's token start no workflow); a dispatched run deploys like a push. Every action is
-pinned to a commit SHA, and checkouts don't keep the job's token. The shared setup (pnpm, Node,
-`just`, the dependencies, and when asked Playwright's Chromium, JDK 21, and for the desktop app's
-smoke test and packages Electron's downloads cached and its sandbox allowed) is the composite
-action `.github/actions/setup`.
+a workflow's token start no workflow); a dispatched run deploys like a push, and builds no macOS
+package. Every action is pinned to a commit SHA, and checkouts don't keep the job's token. The
+shared setup (pnpm, Node, `just`, the dependencies, and when asked Playwright's Chromium with
+ffmpeg, JDK 21, and for the desktop suite and packages Electron's downloads cached and, on Linux,
+its sandbox allowed) is the composite action `.github/actions/setup`.
+
+### CI minutes
+
+The repository is private, so its workflows spend GitHub Free's 2,000 minutes a month, where a
+macOS minute counts as ten and a Windows minute as two. Measured or estimated per run:
+
+| Run                                     | Runner | Minutes | Billed |
+| --------------------------------------- | ------ | ------- | ------ |
+| `just full` (a pull request's push)     | Linux  | ~35     | 35     |
+| macOS packages (a push to `main`)       | macOS  | ~10     | 100    |
+| Deploy (a push to `main`)               | Linux  | ~3      | 3      |
+| Daily maintenance's daily jobs          | Linux  | ~8      | 8      |
+| The weekly update, and CI it dispatches | Linux  | ~78     | 78     |
+
+`just full`'s minutes, measured on a 16-core machine and scaled to the runner's 4 cores: setup
+3 (dependencies, Chromium, ffmpeg, JDK), lint 4.5, check 1.5, test 2, the builds and the app's
+and website's suites 3, the budgets 2, the desktop suite 1, the desktop packages 14 (pulling
+electron-builder's image, then the Linux and Windows packages of both architectures, their
+check and the packaged app's smoke test), the APK 3.
+
+A month: Daily maintenance takes about 240 (daily) and 335 (weekly) minutes, and each milestone
+merged to `main` about 140 (its push's `just full`, macOS packages and deploy). With four merges
+a month, that leaves about 870 minutes, some 25 pushes to pull requests. Releases (M9) come on
+top. When the month runs short, the pushes to pull requests are what to spend less of: push a
+branch once its local checks pass, and let the cancelled runs of a pull request (each new push
+cancels the one before) save the rest.
+
+No Windows runner and no Android emulator runs in CI: the x64 Linux package is started after
+every packaging, and the Windows and Android packages are started by the update test before a
+release (M9). A smoke test of the Windows installer on a Windows runner would cost about 16
+billed minutes a run, and one of the APK on a phone and a TV emulator about 12.
 
 ## Dependencies' age
 

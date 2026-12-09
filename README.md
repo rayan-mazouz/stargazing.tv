@@ -33,7 +33,8 @@ the Android and desktop shells, telescope and Daily maintenance.
 - [`just`](https://just.systems) 1.40 or later.
 - For the Android app: the Android SDK (`$ANDROID_HOME`, or `~/Android/Sdk`) with platform 37 and
   JDK 21. Without the SDK, `just lint` and `just test` skip the Android steps and say so.
-- For the desktop packages on Linux (`just full`): Docker, which runs electron-builder's image.
+- For `just full`: ffmpeg, which makes the end-to-end suites' fake streams, and on Linux, Docker,
+  which runs electron-builder's image for the desktop packages.
 - Linux, macOS or Windows (WSL). Chromium for the tests comes from Playwright (below); Electron
   downloads its own binary the first time it runs.
 
@@ -66,10 +67,10 @@ milestone is merged (see `AGENTS.md`, Workflow).
 
 ## Environments
 
-| Environment  | Website                 | Configuration                                    | Used by                                                                                       |
-| ------------ | ----------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `local`      | <http://localhost:5174> | `app/.env`, `website/.env`                       | `just dev`, `just website`, the unit tests                                                    |
-| `production` | <https://stargazing.tv> | `app/.env.production`, `website/.env.production` | the production builds (and the end-to-end suites and budgets, which test them), `just deploy` |
+| Environment  | Website                 | Configuration                                    | Used by                                                                             |
+| ------------ | ----------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `local`      | <http://localhost:5174> | `app/.env`, `website/.env`                       | `just dev`, `just website`, the unit tests, the app's end-to-end build              |
+| `production` | <https://stargazing.tv> | `app/.env.production`, `website/.env.production` | the production builds (and the budgets and packages, made from them), `just deploy` |
 
 There is no staging environment. Every value in these files is public: it ends up in the app's
 JavaScript or the website's pages. See [Configuration and environments](docs/architecture/configuration.md).

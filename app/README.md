@@ -36,7 +36,7 @@ network (the website at `stargazing.tv` is a separate project, `website/`).
 | `scripts/`                                                              | The artwork generators, the messages' compiler, the budget checks, the TMDB recorder                                               |
 | `android/`                                                              | The Android app's native project (see `docs/architecture/android.md`)                                                              |
 | `capacitor.config.ts`                                                   | Capacitor's configuration of the Android app                                                                                       |
-| `tests/`                                                                | The end-to-end suite (Playwright)                                                                                                  |
+| `tests/`                                                                | The end-to-end suite (Playwright) and its fakes of TMDB, telescope's services and the stream hosts                                 |
 | `.env`, `.env.production`                                               | The public configuration of each environment                                                                                       |
 | `i18n.config.ts`                                                        | Paraglide's compiler options, shared by the build and `just generate`                                                              |
 
@@ -46,7 +46,9 @@ Modules are imported through the `#lib/*` alias (`package.json`, `imports`).
 
 From the repository's root: `just dev` runs the app in the desktop shell on Vite's dev server
 (<http://localhost:5173>); `just test` runs the unit tests (`*.test.ts`, in Node); `just full`
-also builds for production and runs the end-to-end suite (`tests/*.e2e.ts`) and the budgets.
+also builds for production and for the end-to-end suite, runs it (`tests/*.e2e.ts`, against fakes
+of every outside service; see [Tooling](../docs/architecture/tooling.md#end-to-end-tests)) and
+the budgets.
 
 ## Writing text
 

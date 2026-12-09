@@ -10,12 +10,13 @@ natively, and exposes a small typed bridge to the app (`packages/bridge/`). How 
 | `src/main/`                  | The main process: window, `app` scheme, stream proxy, navigation, deep links, the downloads' files, the backup folder |
 | `src/preload/index.ts`       | The preload: exposes the bridge (`window.stargazingDesktop`) via `contextBridge`                                      |
 | `scripts/bundle.ts`          | Bundles the main process (ES module) and the preload (CommonJS) with Vite                                             |
-| `scripts/build.ts`           | The unpackaged app in `dist/`: the bundles and a copy of `app/build`                                                  |
+| `scripts/build.ts`           | The unpackaged app in `dist/` (and the suite's in `dist-e2e/`): the bundles and the app's build                       |
 | `scripts/dev.ts`             | `just dev`: Vite's dev server and Electron on it                                                                      |
 | `scripts/package.ts`         | Packages `dist/` with electron-builder                                                                                |
+| `scripts/check-packages.ts`  | Checks each package's executable is for its processor (arm64 builds are never run in CI)                              |
 | `electron-builder.config.ts` | The packages of each platform, the fuses, the `stargazing://` scheme                                                  |
 | `build-resources/`           | The app icons, rendered by `app/scripts/desktop-icons.ts` (`just artwork`)                                            |
-| `tests/smoke.e2e.ts`         | The smoke test, driving the built app with Playwright                                                                 |
+| `tests/`                     | The end-to-end suite, driving the suite's app with Playwright (`electron-app.ts`)                                     |
 
 ## Running and testing
 
@@ -25,9 +26,11 @@ From the repository's root:
   exist only in builds).
 - `just check` and `just test`: `tsc`, and the main process's unit tests (its rules are written
   apart from Electron's APIs, so they run in Node).
-- `just full` adds the smoke test (on a virtual display when there is none) and the packages this
-  machine can make, in `release/`. On Linux they are made in electron-builder's Docker image
-  (Wine and `rpmbuild`), so Docker is needed: the Linux `.deb` and `.rpm` (x64 and arm64) and the
+- `just full` adds the end-to-end suite (on a virtual display when there is none; see
+  [Tooling](../docs/architecture/tooling.md#end-to-end-tests)) and the packages this machine can
+  make, in `release/`, their executables' processors checked (`scripts/check-packages.ts`), and
+  on Linux the x64 build started (`tests/packaged/`, `playwright.packaged.config.ts`). On Linux
+  they are made in electron-builder's Docker image (Wine and `rpmbuild`), so Docker is needed: the Linux `.deb` and `.rpm` (x64 and arm64) and the
   Windows installer (one NSIS installer holding both). macOS packages (`.dmg`, and the `.zip`
   only the updater downloads, per architecture) are made on a Mac.
 
