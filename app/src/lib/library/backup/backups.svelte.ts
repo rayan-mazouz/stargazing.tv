@@ -130,7 +130,13 @@ export class Backups {
 		const { library, backupSettings } = this.#context;
 		const answered = backupSettings.current.restoreOfferAnswered;
 		if (!isFreshLibrary(library) || answered || !backupSettings.usable) return;
-		const found = await this.#context.findEarlierBackup(backupSettings.current.deviceId);
+		let found: ListedBackup | undefined;
+		try {
+			found = await this.#context.findEarlierBackup(backupSettings.current.deviceId);
+		} catch {
+			// Its code couldn't load (a lost connection to the app's files): nothing is offered.
+			return;
+		}
 		// The library may have changed while the folder was read.
 		if (found === undefined || !isFreshLibrary(library)) return;
 		this.offer = found;
@@ -201,7 +207,12 @@ export class Backups {
 	#request(): Promise<BackupOutcome> {
 		const current = this.#current;
 		if (current === undefined) return this.#start();
-		this.#next ??= current.then(() => {
+		// The next backup starts whatever the outcome of the current one, so the queue never sticks.
+		const settled = current.then(
+			() => undefined,
+			() => undefined
+		);
+		this.#next ??= settled.then(() => {
 			this.#next = undefined;
 			return this.#start();
 		});
@@ -227,12 +238,18 @@ export class Backups {
 		if (!readable) return this.#failed('libraryUnread');
 		await this.#nextSecond();
 		this.#changedDuringRun = false;
-		const runBackup = await this.#context.loadRunBackup();
-		const result = await runBackup({
-			library: { ...library.entries(), settings: settings.librarySettings() },
-			deviceId: backupSettings.current.deviceId,
-			keep: backupSettings.current.keep
-		});
+		let result: Result<BackupMade, BackupError>;
+		try {
+			const runBackup = await this.#context.loadRunBackup();
+			result = await runBackup({
+				library: { ...library.entries(), settings: settings.librarySettings() },
+				deviceId: backupSettings.current.deviceId,
+				keep: backupSettings.current.keep
+			});
+		} catch {
+			// The code that writes backups couldn't load, or failed: a failed backup, recorded as any.
+			result = failure({ kind: 'failed' });
+		}
 		// A failed backup may have been named too, so its second counts as well.
 		const namedAt = result.ok ? Date.parse(result.value.madeAt) : this.#context.clock.now();
 		this.#lastNamedSecond = Math.floor(namedAt / 1000);

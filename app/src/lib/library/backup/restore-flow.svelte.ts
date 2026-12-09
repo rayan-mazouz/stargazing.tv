@@ -67,16 +67,21 @@ export class RestoreFlow {
 		if (step.kind !== 'ready' && step.kind !== 'failed') return;
 		const { backup } = step;
 		this.step = { kind: 'restoring', backup };
-		const restored = await restoreBackup(
-			{ backup, mode, backUpFirst: backUpFirst && this.#context.canBackUpFirst() },
-			this.#context
-		);
-		if (!restored.ok) {
-			this.step = { kind: 'failed', backup, error: restored.error };
-			return;
+		// Unless the restore ends, the dialog goes back to where it was, so it never sticks on
+		// "Restoring…" and the user may try again.
+		let next: RestoreStep = step;
+		try {
+			const restored = await restoreBackup(
+				{ backup, mode, backUpFirst: backUpFirst && this.#context.canBackUpFirst() },
+				this.#context
+			);
+			next = restored.ok ? { kind: 'closed' } : { kind: 'failed', backup, error: restored.error };
+		} catch {
+			// A bug: the library is left as restoring left it, and the dialog lets the user try again.
+		} finally {
+			this.step = next;
 		}
-		this.step = { kind: 'closed' };
-		this.#context.restored();
+		if (next.kind === 'closed') this.#context.restored();
 	}
 
 	/** Closes the dialog; a read still running is dropped. */

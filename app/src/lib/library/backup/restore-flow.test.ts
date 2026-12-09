@@ -81,4 +81,15 @@ describe('RestoreFlow', () => {
 		expect(attempts).toEqual([]);
 		expect(restored).toEqual(['restored']);
 	});
+
+	it('goes back to where it was when restoring throws, never sticking on restoring', async () => {
+		const { flow, library, restored } = await flowWith(
+			() => Promise.reject(new Error('a bug')),
+			true
+		);
+		await flow.restore('replace');
+		expect(flow.step).toEqual({ kind: 'ready', backup: BACKUP });
+		expect(library.watchlist).toEqual([]);
+		expect(restored).toEqual([]);
+	});
 });

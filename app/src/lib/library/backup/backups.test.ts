@@ -143,6 +143,55 @@ describe('Backups', () => {
 		expect(backups.running).toBe(false);
 	});
 
+	it('records a backup that throws as failed, and goes on with the next one', async () => {
+		const { backupSettings, runner, backups } = await setUp();
+		const original = runner.answer;
+		let reject: ((error: Error) => void) | undefined;
+		runner.answer = () =>
+			new Promise((_, rejectWith) => {
+				reject = rejectWith;
+			});
+		const first = backups.backUpNow();
+		await settle();
+		const second = backups.backUpNow();
+		runner.answer = original;
+		reject?.(new Error('a bug'));
+		expect(await first).toEqual(failure('failed'));
+		expect(backupSettings.current).toMatchObject({
+			lastFailure: { problem: 'failed' },
+			failuresInARow: 1
+		});
+		await vi.advanceTimersByTimeAsync(1000);
+		expect((await second).ok).toBe(true);
+		expect(runner.requests).toHaveLength(2);
+		expect(backups.running).toBe(false);
+		const third = backups.backUpNow();
+		await vi.advanceTimersByTimeAsync(1000);
+		expect((await third).ok).toBe(true);
+	});
+
+	it('records a backup whose code couldn’t load as failed', async () => {
+		const database = new MemoryDatabase();
+		const [library, settings, backupSettings] = await Promise.all([
+			LibraryState.open(success(database)),
+			SettingsState.open(success(database)),
+			BackupSettingsState.open(success(database), thisDeviceRandom)
+		]);
+		const backups = new Backups({
+			backupSettings,
+			library,
+			settings,
+			clock: systemClock,
+			timeZone: 'UTC',
+			loadRunBackup: () => Promise.reject(new Error('the chunk couldn’t load')),
+			findEarlierBackup: () => Promise.reject(new Error('the chunk couldn’t load'))
+		});
+		expect(await backups.backUpNow()).toEqual(failure('failed'));
+		expect(backups.running).toBe(false);
+		await backups.lookForEarlierBackups();
+		expect(backups.offer).toBeUndefined();
+	});
+
 	it('backs up automatically a few minutes after the last change', async () => {
 		const { library, backupSettings, runner, backups } = await setUp();
 		backups.setAutomatic(true);
