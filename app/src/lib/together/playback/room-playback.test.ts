@@ -170,6 +170,40 @@ describe('RoomPlayback', () => {
 		expect([player.speed, engines.at(-1)?.provider]).toEqual([1.5, 'Nebula']);
 	});
 
+	it("keeps off the room's provider that failed here, until the room or the user picks one", async () => {
+		const { playback, player, open, engines, requests } = inRoom();
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(movie);
+		engines[0]?.fail();
+		await settle();
+		expect([player.stream?.provider, playback.ownProvider]).toEqual(['Nebula', 'Nebula']);
+		playback.receive(revised(2, { provider: 'Light', playing: false, position: 101 }), false);
+		playback.receive(revised(3, { provider: 'Light', playing: true, position: 101 }), false);
+		expect(engines.map((engine) => engine.provider)).toEqual(['Light', 'Nebula']);
+		expect(playback.ownProvider).toBe('Nebula');
+
+		playback.receive(revised(4, { provider: 'Nebula' }), false);
+		expect(engines).toHaveLength(2);
+		expect(playback.ownProvider).toBeUndefined();
+		playback.receive(revised(5, { provider: 'Light' }), false);
+		expect(engines.map((engine) => engine.provider)).toEqual(['Light', 'Nebula', 'Light']);
+		expect(playback.ownProvider).toBeUndefined();
+
+		engines[2]?.fail();
+		await settle();
+		requests.length = 0;
+		player.switchProvider('Light');
+		expect(engines.map((engine) => engine.provider)).toEqual([
+			'Light',
+			'Nebula',
+			'Light',
+			'Nebula',
+			'Light'
+		]);
+		expect(playback.ownProvider).toBeUndefined();
+		expect(requests).toEqual([{ kind: 'provider', provider: 'Light' }]);
+	});
+
 	it("turns the user's commands into requests, applied at once", async () => {
 		const { playback, player, requests, open } = inRoom();
 		playback.receive(revised(1, { provider: 'Light' }), true);

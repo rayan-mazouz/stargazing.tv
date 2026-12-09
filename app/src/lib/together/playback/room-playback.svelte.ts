@@ -15,7 +15,8 @@
  *   `local-pause.ts`), with "Catch up".
  * - **The provider**: everyone plays the room's. The first stream of a movie or episode sets it.
  *   A participant whose stream of the room's provider fails moves to another on its own, and is
- *   told that sync may be off.
+ *   told that sync may be off; it tries the room's again only once the room picks another
+ *   provider, or the user picks one, never on each new state.
  * @module
  */
 
@@ -60,6 +61,8 @@ export class RoomPlayback implements NowPlayingRoom {
 	#localPause = $state(false);
 	/** The provider the player had to fall back to, when the room's failed here. */
 	#ownProvider = $state<string | undefined>();
+	/** The room's provider last applied to the movie or episode open. */
+	#appliedProvider: string | undefined;
 	#nudging = false;
 	#seekTimer: ReturnType<typeof setTimeout> | undefined;
 	#stops: (() => void)[] = [];
@@ -214,16 +217,28 @@ export class RoomPlayback implements NowPlayingRoom {
 		const state = this.#state;
 		const { player } = this.#context;
 		if (state === undefined || player.status !== 'playing') return;
-		if (state.provider !== undefined && player.stream?.provider !== state.provider) {
-			this.#ownProvider = player.applyProvider(state.provider)
-				? undefined
-				: player.stream?.provider;
-		}
+		this.#applyProvider(state.provider);
 		const speed = playbackSpeedOf(state.speed);
 		if (speed !== undefined && player.speed !== speed) player.applySpeed(speed);
 		if (state.playing && player.paused) player.applyPlay();
 		if (!state.playing && !player.paused) player.applyPause();
 		this.#correct();
+	}
+
+	/**
+	 * Plays the room's provider, unless its stream already failed here and the room still names
+	 * it: the room picking another provider is what makes it worth trying again.
+	 */
+	#applyProvider(provider: string | undefined): void {
+		const { player } = this.#context;
+		const picked = provider !== this.#appliedProvider;
+		this.#appliedProvider = provider;
+		if (provider === undefined || player.stream?.provider === provider) {
+			this.#ownProvider = undefined;
+			return;
+		}
+		if (!picked && player.providerFailed(provider)) return;
+		this.#ownProvider = player.applyProvider(provider) ? undefined : player.stream?.provider;
 	}
 
 	/** Corrects the drift against where the room says playback should be now. */
@@ -270,6 +285,7 @@ export class RoomPlayback implements NowPlayingRoom {
 			case 'opened':
 				this.#nudging = false;
 				this.#ownProvider = undefined;
+				this.#appliedProvider = undefined;
 				return;
 			case 'subtitlesListed':
 			case 'playing':

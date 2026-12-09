@@ -532,6 +532,11 @@ export class PlayerState {
 		return true;
 	}
 
+	/** Whether the stream of the provider `name` failed to play here, for the video open. */
+	providerFailed(name: string): boolean {
+		return this.#session?.failed.has(name) ?? false;
+	}
+
 	/** Looks the streams up and starts the first; skip times and subtitles come alongside. */
 	async #start(session: PlayerSession, startPosition: Seconds): Promise<void> {
 		this.#services ??= this.#loadServices();
