@@ -6,7 +6,7 @@
  * make one backup. Each outcome is kept in the backup settings: the last success, or the failure
  * and how many came in a row, for the status and the banner.
  *
- * On a first launch with an empty library, it looks for a backup an earlier install left in the
+ * On a first launch with an empty library (one read from the device), it looks for a backup an earlier install left in the
  * backup folder (Android without a folder picker), and offers to restore it.
  *
  * This is the small part, loaded with the app: the scheduler, the queue and the offer. Writing a
@@ -49,6 +49,14 @@ export interface BackupsContext {
 	readonly loadRunBackup: () => Promise<RunBackup>;
 	/** The newest backup an earlier install left (not `thisDevice`), if this app can see one. */
 	readonly findEarlierBackup: (thisDevice: DeviceId) => Promise<ListedBackup | undefined>;
+}
+
+/**
+ * Whether a backup an earlier install left may be offered, and restored: the library on the device
+ * was read, and holds nothing. A library that only failed to load is never offered one.
+ */
+export function isFreshLibrary(library: LibraryState): boolean {
+	return mayWrite(library.storage) && library.isEmpty;
 }
 
 /** How a backup the user asked for went. */
@@ -120,12 +128,11 @@ export class Backups {
 	 */
 	async lookForEarlierBackups(): Promise<void> {
 		const { library, backupSettings } = this.#context;
-		if (!library.isEmpty || backupSettings.current.restoreOfferAnswered || !backupSettings.usable) {
-			return;
-		}
+		const answered = backupSettings.current.restoreOfferAnswered;
+		if (!isFreshLibrary(library) || answered || !backupSettings.usable) return;
 		const found = await this.#context.findEarlierBackup(backupSettings.current.deviceId);
 		// The library may have changed while the folder was read.
-		if (found === undefined || !this.#context.library.isEmpty) return;
+		if (found === undefined || !isFreshLibrary(library)) return;
 		this.offer = found;
 		this.offered = true;
 	}

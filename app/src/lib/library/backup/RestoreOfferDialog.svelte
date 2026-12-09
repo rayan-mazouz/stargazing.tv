@@ -2,8 +2,9 @@
 @component
 The offer to restore a backup an earlier install left (AGENTS.md, Backups): on a launch with an
 empty library, on Android without a folder picker, the newest backup found in
-Documents/stargazing.tv. Restore reads it, validates it in full and makes it the library (there is
-nothing to merge with); Not now, or closing, declines. Either way the offer isn't made again.
+Documents/stargazing.tv. Restore checks again that the library was read and is still empty, reads
+the backup, validates it in full and merges it into the library (a merge, which refuses a library
+that couldn't be read, so nothing saved is ever overwritten); Not now, or closing, declines. Either way the offer isn't made again.
 Loaded on demand by the root layout once an offer is made, then kept mounted so it closes as any
 dialog does.
 -->
@@ -15,7 +16,7 @@ dialog does.
 	import { getSettings } from '../settings-state.svelte.ts';
 	import { backupTime, readErrorMessage } from './backup-messages.ts';
 	import { readFolderBackup, restoreBackup, type ListedBackup } from './backup-restore.ts';
-	import { getBackups } from './backups.svelte.ts';
+	import { getBackups, isFreshLibrary } from './backups.svelte.ts';
 
 	const backups = getBackups();
 	/**
@@ -30,26 +31,37 @@ dialog does.
 	let failure = $state<string | undefined>();
 
 	async function restore(offer: ListedBackup): Promise<void> {
-		restoring = true;
-		failure = undefined;
-		const folder = await shellBackupFolder();
-		const read =
-			folder === undefined
-				? ({ ok: false, error: { kind: 'noFolder' } } as const)
-				: await readFolderBackup(folder, offer.name);
-		if (!read.ok) {
-			restoring = false;
-			failure = m.backups_offer_failed({ reason: readErrorMessage(read.error) });
+		if (!isFreshLibrary(library)) {
+			failure = m.backups_offer_failed({ reason: m.backups_offer_library_in_use() });
 			return;
 		}
-		const restored = await restoreBackup(
-			{ backup: read.value, mode: 'replace', backUpFirst: false },
-			{ library, settings, backUpNow: () => backups.backUpNow() }
-		);
-		restoring = false;
-		if (!restored.ok) {
-			failure = m.backups_offer_failed({ reason: m.backups_restore_settings_unread() });
-			return;
+		restoring = true;
+		failure = undefined;
+		try {
+			const folder = await shellBackupFolder();
+			const read =
+				folder === undefined
+					? ({ ok: false, error: { kind: 'noFolder' } } as const)
+					: await readFolderBackup(folder, offer.name);
+			if (!read.ok) {
+				failure = m.backups_offer_failed({ reason: readErrorMessage(read.error) });
+				return;
+			}
+			const restored = await restoreBackup(
+				{ backup: read.value, mode: 'merge', backUpFirst: false },
+				{ library, settings, backUpNow: () => backups.backUpNow() }
+			);
+			if (!restored.ok) {
+				failure = m.backups_offer_failed({
+					reason:
+						restored.error.kind === 'settingsUnread'
+							? m.backups_restore_settings_unread()
+							: m.backups_offer_library_in_use()
+				});
+				return;
+			}
+		} finally {
+			restoring = false;
 		}
 		backups.answerOffer();
 	}

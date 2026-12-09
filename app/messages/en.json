@@ -424,5 +424,6 @@
 	"backups_offer_title": "Restore your library?",
 	"backups_offer_description": "A backup of {time} is in Documents/stargazing.tv. Restore it to bring back your watch progress, watchlist and settings.",
 	"backups_offer_restore": "Restore",
-	"backups_offer_failed": "The backup couldn't be restored: {reason}"
+	"backups_offer_failed": "The backup couldn't be restored: {reason}",
+	"backups_offer_library_in_use": "your library isn't empty, or couldn't be read. Restore the backup from the settings instead."
 }

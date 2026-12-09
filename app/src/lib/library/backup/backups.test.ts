@@ -56,9 +56,9 @@ const EARLIER_BACKUP: ListedBackup = {
 	deviceId: OTHER_DEVICE
 };
 
-async function setUp(database = new MemoryDatabase()) {
+async function setUp(database = new MemoryDatabase(), libraryDatabase = database) {
 	const [library, settings, backupSettings] = await Promise.all([
-		LibraryState.open(success(database)),
+		LibraryState.open(success(libraryDatabase)),
 		SettingsState.open(success(database)),
 		BackupSettingsState.open(success(database), thisDeviceRandom)
 	]);
@@ -251,5 +251,16 @@ describe('Backups', () => {
 		library.setInWatchlist(title('tv', 1396), true);
 		await backups.lookForEarlierBackups();
 		expect(backups.offer).toBeUndefined();
+	});
+
+	it('offers no backup when the library only failed to load', async () => {
+		const failing = new MemoryDatabase();
+		failing.failReads = true;
+		const { library, backups } = await setUp(new MemoryDatabase(), failing);
+		expect(library.storage).toEqual({ kind: 'unread' });
+		expect(library.isEmpty).toBe(true);
+		await backups.lookForEarlierBackups();
+		expect(backups.offer).toBeUndefined();
+		expect(backups.offered).toBe(false);
 	});
 });
