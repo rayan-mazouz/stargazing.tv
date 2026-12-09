@@ -155,7 +155,10 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   loaded, replacing the page in the history; its own load finds the item cached and the player
   already on it, so the player opens once. A newer switch begun before that page arrives keeps
   loading when it does (the page is the earlier one's), and its own page follows. While it loads, the player says so; one that can't
-  load says why, with "Try again", and the player never goes back to the one before.
+  load says why, with "Try again", and the player never goes back to the one before. Closing
+  the picture-in-picture window during a switch pauses too, though no video plays to pause: in a
+  playing room, the room's movie or episode then opens paused, with "Catch up". The element
+  says only that picture-in-picture ended, so "Back to tab" during a switch pauses the same way.
 - **Layout.** `PlayerHost` sits at the top of the page's `<main>` on the player's page (the
   picture, then the page's text below), fills the window in cinema mode (`NowPlaying.cinema`,
   the app's frame hiding around it) and on a phone held sideways (a short landscape viewport), and

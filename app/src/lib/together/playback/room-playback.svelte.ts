@@ -20,7 +20,8 @@
  *   choice: the drift isn't corrected, and the room's states apply all but their position. While
  *   the connection is down, the commands act here only. While the player switches to the room's
  *   movie or episode, nothing reaches the room: a pause becomes a local pause while the room
- *   plays (the room's then opens paused), play ends it, and seeks and speeds are dropped.
+ *   plays (the room's then opens paused), as does the picture-in-picture window closing, play
+ *   ends it, and seeks and speeds are dropped.
  * - **Buffering** is reported to the room only once playback has waited for data for a second
  *   (a quick seek's wait, or a run of seeks, never is), and its end once it plays again.
  * - **The local pause**: a pause the player didn't command is the participant's own (see
@@ -447,18 +448,32 @@ export class RoomPlayback implements NowPlayingRoom {
 				this.#ownProvider = undefined;
 				this.#appliedProvider = undefined;
 				return;
+			case 'leftPictureInPicture':
+				this.#leftPictureInPicture();
+				return;
 			case 'subtitlesListed':
 			case 'playing':
 			case 'paused':
 			case 'ended':
 			case 'failed':
-			case 'leftPictureInPicture':
 				return;
 			default: {
 				const unhandled: never = event;
 				throw new Error(`Unhandled player event: ${String(unhandled)}`);
 			}
 		}
+	}
+
+	/**
+	 * Closing the picture-in-picture window pauses playback (AGENTS.md, Player). While the player
+	 * switches, no video plays to pause: the pause is held for the room's movie or episode, which
+	 * opens paused, with "Catch up". Leaving it for the player's page ("Back to tab") does the
+	 * same, since the two can't be told apart.
+	 */
+	#leftPictureInPicture(): void {
+		const { player, nowPlaying } = this.#context;
+		const switching = player.media === undefined && nowPlaying.media !== undefined;
+		if (switching && this.#state?.playing === true) this.#localPause = true;
 	}
 
 	/** Tells the room of buffering once the wait lasts, and of its end if it was told. */

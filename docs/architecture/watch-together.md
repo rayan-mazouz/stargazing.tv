@@ -102,7 +102,7 @@ of the device's time never moves the estimate.
   so the seek is never undone on its way (a pause made just before it included). Rejoining ends
   the wait: the room's state then is the room's as of now. While the player switches to the
   room's movie or episode (below), it plays none, and the user's commands reach nothing the room
-  plays: nothing goes to the room. A pause becomes a local pause while the room plays, so the room's opens paused
+  plays: nothing goes to the room. A pause, or the picture-in-picture window closing, becomes a local pause while the room plays, so the room's opens paused
   (with "Catch up"), and play ends it; seeks and speeds are dropped, since they would apply to a
   position the user hasn't seen. A request held for the movie or episode the room left, or a
   seek's request still waiting, is dropped with it.

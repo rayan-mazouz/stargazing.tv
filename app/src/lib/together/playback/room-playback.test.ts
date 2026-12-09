@@ -323,6 +323,25 @@ describe('RoomPlayback', () => {
 		expect(requests).toEqual([]);
 	});
 
+	it('holds a pause as picture-in-picture ends during the switch, in a playing room only', async () => {
+		for (const playing of [true, false]) {
+			const { playback, player, video, nowPlaying, loads, open } = inRoom();
+			playback.receive(revised(1, { provider: 'Light' }), true);
+			await open(movie);
+			video.dispatchEvent(new Event('enterpictureinpicture'));
+			nowPlaying.navigated(undefined);
+			playback.receive(
+				revised(2, { media: { kind: 'movie', id: 551 }, provider: 'Light', position: 0, playing }),
+				false
+			);
+			// The window closes: no video plays, so no pause event comes.
+			video.dispatchEvent(new Event('leavepictureinpicture'));
+			expect(playback.localPause).toBe(playing);
+			await loads[0]?.finish(success(item(otherMovie)));
+			expect([player.media, player.paused]).toEqual([otherMovie, true]);
+		}
+	});
+
 	it('ends a local pause on play during the switch, the new media opening playing', async () => {
 		const { playback, player, video, requests, loads, open } = inRoom();
 		playback.receive(revised(1, { provider: 'Light' }), true);
