@@ -60,7 +60,10 @@ times counts as unreachable. While the connection is down, the user's actions ap
 player only; the `welcome` on rejoining brings the room's state back.
 
 Starting a room creates it (`POST /v0/rooms`), then joins it like any invite. Joining always ends
-with a press (Join), so the shells may start media without another gesture. The display name is a
+with a press (Join), so the shells may start media without another gesture. Join and Start are off
+(and say so) while a room is being created or joined; of two joins at once all the same (an
+invite link opened meanwhile), or a join and a leave, only the latest ends in a room: the room
+loads on demand, and a join superseded meanwhile never connects. The display name is a
 library setting, asked for the first time it is needed.
 
 ## The clock

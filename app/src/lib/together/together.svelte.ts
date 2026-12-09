@@ -16,7 +16,7 @@ import type { NowPlaying } from '#lib/player/now-playing.svelte.ts';
 import type { PlayerState } from '#lib/player/player-state.svelte.ts';
 import { watchHref } from '#lib/player/watch-links.ts';
 import type { Room } from './room/room.svelte.ts';
-import type { RoomEnd } from './socket/room-connection.ts';
+import type { RoomEnd, RoomSocketLike, SocketHandlers } from './socket/room-connection.ts';
 
 /** What went wrong last. */
 export type TogetherProblem =
@@ -27,11 +27,13 @@ export type TogetherProblem =
 
 /** What watch together works with. */
 export interface TogetherOptions {
-	readonly settings: SettingsState;
+	readonly settings: Pick<SettingsState, 'displayName'>;
 	readonly player: PlayerState;
-	readonly nowPlaying: NowPlaying;
+	readonly nowPlaying: Pick<NowPlaying, 'joinRoom' | 'onPlayerPage'>;
 	readonly backendOrigin: string;
 	readonly websiteOrigin: string;
+	/** Opens a room's socket; the DOM's `WebSocket` outside tests. */
+	readonly openSocket?: (url: URL, handlers: SocketHandlers) => RoomSocketLike;
 }
 
 /** Watch together for the whole app. */
@@ -42,6 +44,12 @@ export class Together {
 	#joins = $state(0);
 	#problem = $state.raw<TogetherProblem | undefined>();
 	#creation: AbortController | undefined;
+	/**
+	 * Increases with each join and each leave: a join whose room loads on demand checks it is still
+	 * the latest once loaded, so of two joins at once, or a join and a leave, only the latest ends
+	 * in a room.
+	 */
+	#generation = 0;
 
 	constructor(options: TogetherOptions) {
 		this.#options = options;
@@ -55,9 +63,13 @@ export class Together {
 	get busy(): boolean {
 		return this.#busy;
 	}
+	/** Whether a room is being created or joined. */
+	get entering(): boolean {
+		return this.#busy || this.#joins > 0;
+	}
 	/** Whether the user is in a room, or on the way into one (creating it or joining it). */
 	get roomOpen(): boolean {
-		return this.#room !== undefined || this.#busy || this.#joins > 0;
+		return this.#room !== undefined || this.entering;
 	}
 	/** What went wrong last, until dismissed or the next room. */
 	get problem(): TogetherProblem | undefined {
@@ -100,18 +112,21 @@ export class Together {
 		const displayName = this.#options.settings.displayName;
 		if (displayName === undefined || this.#room?.code === code) return;
 		this.leave();
+		const generation = this.#generation;
 		this.#problem = undefined;
 		this.#joins += 1;
 		try {
-			await this.#enter(code, displayName);
+			await this.#enter(code, displayName, generation);
 		} finally {
 			this.#joins -= 1;
 		}
 	}
 
-	async #enter(code: RoomCode, displayName: DisplayName): Promise<void> {
+	async #enter(code: RoomCode, displayName: DisplayName, generation: number): Promise<void> {
 		const { Room } = await import('./room/room.svelte.ts');
-		const { player, nowPlaying, backendOrigin, websiteOrigin } = this.#options;
+		// Another join, or a leave, came while the room loaded: this one never connects.
+		if (generation !== this.#generation) return;
+		const { player, nowPlaying, backendOrigin, websiteOrigin, openSocket } = this.#options;
 		const room: Room = new Room({
 			code,
 			displayName,
@@ -119,6 +134,7 @@ export class Together {
 			websiteOrigin,
 			player,
 			nowPlaying,
+			...(openSocket === undefined ? {} : { openSocket }),
 			openPage: (media) => {
 				void goto(watchHref(media), { replace: nowPlaying.onPlayerPage });
 			},
@@ -134,6 +150,7 @@ export class Together {
 
 	/** Leaves the room the user is in; the player plays on, on its own. */
 	leave(): void {
+		this.#generation++;
 		this.#creation?.abort();
 		const room = this.#room;
 		this.#room = undefined;
