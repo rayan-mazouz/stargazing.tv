@@ -3,7 +3,8 @@
 The player's page under the player (the root layout's): the page's title, the heading with the
 movie's or episode's name, its synopsis, "Start over" when it resumed saved progress, and the
 way back to the title's page. None of it while the player switches to a watch-together room's
-movie or episode, whose page then replaces this one: the page's title says it loads, or can't.
+movie or episode, whose page then replaces this one: the page's title and its heading (for
+assistive technologies; the player shows it over the picture) say it loads, or can't.
 -->
 <script lang="ts">
 	import { Button, buttonVariants } from 'horizon-design';
@@ -75,4 +76,6 @@ movie or episode, whose page then replaces this one: the page's title says it lo
 			</a>
 		</div>
 	</section>
+{:else}
+	<h1 class="sr-only">{pageTitle}</h1>
 {/if}
