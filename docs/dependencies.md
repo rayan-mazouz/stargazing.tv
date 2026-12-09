@@ -43,14 +43,15 @@ template's, and Kotlin is compiled by the Android Gradle plugin.
 
 ## The desktop app
 
-| Package            | Why                                                                                                                                                                  |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `electron`         | The desktop shell. Its binary is downloaded on first use                                                                                                             |
-| `electron-builder` | Packages the desktop app for each platform and flips Electron's fuses. Its `electron-winstaller` (for Squirrel.Windows, which we don't build) runs no install script |
+| Package            | Why                                                                                                                                                                          |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `electron`         | The desktop shell. Its binary is downloaded on first use                                                                                                                     |
+| `electron-builder` | Packages the desktop app for each platform and flips Electron's fuses. Its `electron-winstaller` (for Squirrel.Windows, which we don't build) runs no install script         |
+| `electron-updater` | The desktop app's updates: reads the feeds, downloads and checks the SHA-512, installs on quit (NSIS, Squirrel.Mac, `.deb`, `.rpm`). Kept on electron-builder's release line |
 
 The desktop shell also uses `vite` (bundling the main process and the preload), `valibot` (the
 bridge's schemas), `horizon-design` (the window's background colour) and Playwright (the smoke
-test). `electron-updater` comes with updates (M9).
+test).
 
 ## Security overrides
 

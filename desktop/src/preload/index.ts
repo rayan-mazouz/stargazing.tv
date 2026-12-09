@@ -8,8 +8,9 @@
  * starts, which may be after the link that launched it arrived). It asks the main process to
  * clear the trailer player's data and for operations on the backup folder, and waits for them.
  * It relays the download messages, answering each with the main process's answer once validated
- * (a failure otherwise). When the app is closing, it lets the app's listener finish, then tells
- * the main process the page is ready to close.
+ * (a failure otherwise). It passes the app's update requests on, and the update download's
+ * progress back, validated. When the app is closing, it lets the app's listener finish, then
+ * tells the main process the page is ready to close.
  * @module
  */
 
@@ -39,6 +40,12 @@ import {
 	type WriteDownloadFileMessage
 } from '@stargazing/bridge/downloads';
 import type { ClearTrailerDataMessage } from '@stargazing/bridge/trailers';
+import {
+	updateProgressMessageSchema,
+	type CheckForUpdateMessage,
+	type DownloadUpdateMessage,
+	type InstallUpdateMessage
+} from '@stargazing/bridge/updates';
 import { contextBridge, ipcRenderer } from 'electron';
 import * as v from 'valibot';
 
@@ -77,6 +84,14 @@ async function askMain(channel: string, message: unknown): Promise<DownloadAnswe
 		return FAILED;
 	}
 }
+
+const progressListeners = new Set<(fraction: number) => void>();
+
+ipcRenderer.on(CHANNELS.updateProgress, (_event, message: unknown) => {
+	const result = v.safeParse(updateProgressMessageSchema, message);
+	if (!result.success) return;
+	for (const listener of progressListeners) listener(result.output.fraction);
+});
 
 const bridge: DesktopBridge = {
 	version: BRIDGE_VERSION,
@@ -153,6 +168,31 @@ const bridge: DesktopBridge = {
 		return () => {
 			closingListeners.delete(listener);
 		};
+	},
+	async checkForUpdate() {
+		const message: CheckForUpdateMessage = { type: 'checkForUpdate', version: BRIDGE_VERSION };
+		// The app validates the reply; a rejection reaches it as nothing, which it refuses.
+		const reply: unknown = await ipcRenderer
+			.invoke(CHANNELS.checkForUpdate, message)
+			.catch(() => undefined);
+		return reply;
+	},
+	async downloadUpdate() {
+		const message: DownloadUpdateMessage = { type: 'downloadUpdate', version: BRIDGE_VERSION };
+		const reply: unknown = await ipcRenderer
+			.invoke(CHANNELS.downloadUpdate, message)
+			.catch(() => undefined);
+		return reply;
+	},
+	listenToUpdateProgress(listener) {
+		progressListeners.add(listener);
+		return () => {
+			progressListeners.delete(listener);
+		};
+	},
+	installUpdate() {
+		const message: InstallUpdateMessage = { type: 'installUpdate', version: BRIDGE_VERSION };
+		ipcRenderer.send(CHANNELS.installUpdate, message);
 	}
 };
 

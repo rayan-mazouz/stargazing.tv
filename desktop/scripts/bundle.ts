@@ -1,13 +1,18 @@
 /**
  * Bundles the shell's own code into `dist/`: the main process (an ES module) and the preload
  * (CommonJS, the only format a sandboxed preload can be), each by Vite with its dependencies,
- * and the `package.json` Electron reads. `build.ts` adds the app's files for a build; `dev.ts`
+ * and the `package.json` Electron and electron-builder read, with the app's version. With
+ * `DOWNLOAD_APP_PATH` set (the release's build), it also writes the app path, validated, into
+ * `download.json`, where the updater finds its feeds (`src/main/download-origin.ts`); a build
+ * without it has no updates. `build.ts` adds the app's files for a build; `dev.ts`
  * runs the shell against Vite's dev server without them.
  * @module
  */
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { appPathSchema } from '@stargazing/releases/app-path';
+import { versionSchema } from '@stargazing/releases/version';
 import * as v from 'valibot';
 import { build, type InlineConfig } from 'vite';
 
@@ -20,11 +25,16 @@ export const distFolder = fileURLToPath(new URL('../dist/', import.meta.url));
 /** The fields of `desktop/package.json` the built app's `package.json` carries. */
 const manifestSchema = v.object({
 	productName: v.string(),
-	version: v.string(),
 	description: v.string(),
 	homepage: v.string(),
 	author: v.string()
 });
+
+/**
+ * The app's version, from `app/package.json`: the one source of every build's version, which the
+ * release recipe sets (`scripts/release/release.ts set-version`).
+ */
+const appManifestSchema = v.object({ version: versionSchema });
 
 /**
  * Electron's Node version is far newer; this target only keeps the output plain modern
@@ -59,9 +69,14 @@ export async function bundleShell(): Promise<void> {
 		manifestSchema,
 		JSON.parse(readFileSync(`${desktopFolder}package.json`, 'utf8'))
 	);
+	const { version } = v.parse(
+		appManifestSchema,
+		JSON.parse(readFileSync(`${desktopFolder}../app/package.json`, 'utf8'))
+	);
 	const packageJson = {
 		name: 'stargazing',
 		...manifest,
+		version,
 		// Linux matches the running window to the app's launcher by this name (its WM_CLASS).
 		desktopName: 'stargazing.desktop',
 		type: 'module',
@@ -69,4 +84,13 @@ export async function bundleShell(): Promise<void> {
 	};
 	mkdirSync(distFolder, { recursive: true });
 	writeFileSync(`${distFolder}package.json`, `${JSON.stringify(packageJson, null, '\t')}\n`);
+	const appPath = process.env['DOWNLOAD_APP_PATH'];
+	if (appPath !== undefined && appPath !== '') {
+		// Never v.parse: its error would print the secret it refused.
+		if (!v.is(appPathSchema, appPath)) {
+			throw new Error('DOWNLOAD_APP_PATH is not an app path (32 to 128 letters, digits, - or _)');
+		}
+		const download = { appPath };
+		writeFileSync(`${distFolder}download.json`, `${JSON.stringify(download)}\n`);
+	}
 }
