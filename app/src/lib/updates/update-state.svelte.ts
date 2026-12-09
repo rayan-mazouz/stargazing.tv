@@ -34,6 +34,8 @@ export type UpdateStatus =
 	| { readonly kind: 'ready'; readonly release: string }
 	/** Handed to the system's installer (Android). */
 	| { readonly kind: 'installing'; readonly release: string }
+	/** Android's confirmation of the installation waits for the app to be in front. */
+	| { readonly kind: 'confirming'; readonly release: string }
 	/** The last step failed; `release` is set when one was found, so the update can be retried. */
 	| { readonly kind: 'failed'; readonly error: UpdateError; readonly release?: string };
 
@@ -43,7 +45,8 @@ const SETTLED_KINDS: ReadonlySet<UpdateStatus['kind']> = new Set([
 	'checking',
 	'downloading',
 	'ready',
-	'installing'
+	'installing',
+	'confirming'
 ]);
 
 /** The app's updates. Create one per app and share it by context. */
@@ -80,10 +83,18 @@ export class UpdateState {
 				return;
 			}
 			this.#shell = shell;
-			const stopListening = shell.listenToInstallFailures(() => {
-				const status = this.status;
-				if (status.kind === 'installing') {
-					this.status = { kind: 'failed', error: 'install', release: status.release };
+			const stopListening = shell.listenToInstallation({
+				failed: () => {
+					const status = this.status;
+					if (status.kind === 'installing' || status.kind === 'confirming') {
+						this.status = { kind: 'failed', error: 'install', release: status.release };
+					}
+				},
+				waitingForConfirmation: () => {
+					const status = this.status;
+					if (status.kind === 'installing') {
+						this.status = { kind: 'confirming', release: status.release };
+					}
 				}
 			});
 			const stopChecking = scheduleUpdateChecks(() => this.#check());

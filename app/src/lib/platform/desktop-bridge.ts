@@ -130,7 +130,7 @@ export function desktopShell(host: object): DesktopShell | undefined {
 				}
 			},
 			// Restarting is the installation: nothing can fail after it.
-			listenToInstallFailures: () => () => undefined
+			listenToInstallation: () => () => undefined
 		}
 	};
 }

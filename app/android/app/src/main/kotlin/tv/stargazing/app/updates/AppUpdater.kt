@@ -6,7 +6,8 @@
  * and hands the verified APK to Android's PackageInstaller, asking it not to require the user's
  * confirmation where Android allows that (Android 12 and later, once this app installed the
  * version that runs). Android then checks the APK is signed with the same key as the installed
- * app. The installer's outcome comes back to InstallStatusReceiver.
+ * app. The installer's outcome comes back to InstallStatusReceiver. The app decides when to
+ * install (only while nothing plays, `app/src/lib/updates/`).
  *
  * Every method blocks: the plugin calls them on a background thread, one at a time.
  */
@@ -117,12 +118,12 @@ class AppUpdater(private val context: Context) {
     fun install(): UpdateAnswer {
         val release = available ?: return UpdateAnswer.Failed("install")
         val apk = downloaded?.takeIf { it.isFile } ?: return UpdateAnswer.Failed("install")
-        if (apk.length() != release.size || sha256Of(apk) != release.sha256) {
-            apk.delete()
-            downloaded = null
-            return UpdateAnswer.Failed("download")
-        }
         return try {
+            if (apk.length() != release.size || sha256Of(apk) != release.sha256) {
+                apk.delete()
+                downloaded = null
+                return UpdateAnswer.Failed("download")
+            }
             commit(apk)
             UpdateAnswer.Installing
         } catch (_: IOException) {

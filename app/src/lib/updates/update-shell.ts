@@ -24,6 +24,12 @@ export type UpdateDownloadResult =
 export type UpdateInstallResult =
 	{ readonly kind: 'installing' } | { readonly kind: 'failed'; readonly error: UpdateError };
 
+/** What happens to an installation after the shell started it. */
+export interface InstallationListeners {
+	readonly failed: () => void;
+	readonly waitingForConfirmation: () => void;
+}
+
 /** A shell that updates the app. */
 export interface UpdateShell {
 	/**
@@ -38,8 +44,9 @@ export interface UpdateShell {
 	/** Installs the downloaded release (on desktop, restarting the app). Never rejects. */
 	readonly install: () => Promise<UpdateInstallResult>;
 	/**
-	 * Calls `listener` when an installation the shell started fails later (the user declined
-	 * Android's confirmation). Returns the function that stops listening.
+	 * Calls `listeners.failed` when an installation the shell started fails later (the user
+	 * declined Android's confirmation), and `listeners.waitingForConfirmation` when Android's
+	 * confirmation waits for the app to be in front. Returns the function that stops listening.
 	 */
-	readonly listenToInstallFailures: (listener: () => void) => () => void;
+	readonly listenToInstallation: (listeners: InstallationListeners) => () => void;
 }

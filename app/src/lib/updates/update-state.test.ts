@@ -1,12 +1,13 @@
 /**
  * Tests of the app's update steps against a fake shell: automatic and announced updates, on
- * desktop (installed on restart) and Android (installed once downloaded), failures, and builds
- * without updates.
+ * desktop (installed on restart) and Android (installed once downloaded, the confirmation Android
+ * makes wait), failures, and builds without updates.
  * @module
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
+	InstallationListeners,
 	UpdateCheckResult,
 	UpdateDownloadResult,
 	UpdateInstallResult,
@@ -21,18 +22,22 @@ interface FakeShell {
 	download: UpdateDownloadResult;
 	install: UpdateInstallResult;
 	failInstallLater: () => void;
+	waitForConfirmation: () => void;
 }
 
 function fakeShell(installs: UpdateShell['installs']): FakeShell {
 	const calls: string[] = [];
-	const installFailureListeners = new Set<() => void>();
+	const installationListeners = new Set<InstallationListeners>();
 	const fake: FakeShell = {
 		calls,
 		check: { kind: 'available', release: '1.4.2' },
 		download: { kind: 'downloaded' },
 		install: { kind: 'installing' },
 		failInstallLater: () => {
-			for (const listener of installFailureListeners) listener();
+			for (const listeners of installationListeners) listeners.failed();
+		},
+		waitForConfirmation: () => {
+			for (const listeners of installationListeners) listeners.waitingForConfirmation();
 		},
 		shell: {
 			installs,
@@ -49,9 +54,9 @@ function fakeShell(installs: UpdateShell['installs']): FakeShell {
 				calls.push('install');
 				return Promise.resolve(fake.install);
 			},
-			listenToInstallFailures: (listener) => {
-				installFailureListeners.add(listener);
-				return () => installFailureListeners.delete(listener);
+			listenToInstallation: (listeners) => {
+				installationListeners.add(listeners);
+				return () => installationListeners.delete(listeners);
 			}
 		}
 	};
@@ -99,6 +104,16 @@ describe('UpdateState', () => {
 		expect(updates.status).toEqual({ kind: 'failed', error: 'install', release: '1.4.2' });
 		await updates.update();
 		expect(fake.calls).toEqual(['check', 'download', 'install', 'download', 'install']);
+		stop();
+	});
+
+	it("says when Android's confirmation waits, and when it is declined (Android)", async () => {
+		const fake = fakeShell('whenDownloaded');
+		const { updates, stop } = await started(fake.shell, true);
+		fake.waitForConfirmation();
+		expect(updates.status).toEqual({ kind: 'confirming', release: '1.4.2' });
+		fake.failInstallLater();
+		expect(updates.status).toEqual({ kind: 'failed', error: 'install', release: '1.4.2' });
 		stop();
 	});
 

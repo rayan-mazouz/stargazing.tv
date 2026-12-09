@@ -1,7 +1,8 @@
 /**
  * The Android shell's updater, as the app sees it: our plugin reads the Android feed natively
  * (the page never calls the download origin), downloads and verifies the APK, and hands it to
- * Android's installer, which asks the user to confirm unless Android lets the app update itself.
+ * Android's installer, which asks the user to confirm unless Android lets the app update itself
+ * (the plugin shows that confirmation once the app is in front, and says when it waits for that).
  * Every answer the plugin gives is validated here before the app sees it.
  * @module
  */
@@ -54,7 +55,7 @@ async function answer<Output>(
  */
 function listen(
 	plugin: AndroidShellPlugin,
-	event: 'updateProgress' | 'updateInstallFailed',
+	event: 'updateProgress' | 'updateConfirmationWaiting' | 'updateInstallFailed',
 	listener: (data: unknown) => void
 ): () => void {
 	let stopped = false;
@@ -81,9 +82,17 @@ export function androidUpdateShell(plugin: AndroidShellPlugin): UpdateShell {
 			return result;
 		},
 		install: () => answer(() => plugin.installUpdate(), installSchema),
-		listenToInstallFailures: (listener) =>
-			listen(plugin, 'updateInstallFailed', () => {
-				listener();
-			})
+		listenToInstallation(listeners) {
+			const stopFailures = listen(plugin, 'updateInstallFailed', () => {
+				listeners.failed();
+			});
+			const stopConfirmations = listen(plugin, 'updateConfirmationWaiting', () => {
+				listeners.waitingForConfirmation();
+			});
+			return () => {
+				stopFailures();
+				stopConfirmations();
+			};
+		}
 	};
 }

@@ -106,18 +106,25 @@ describe('androidUpdateShell', () => {
 		expect(await shell.install()).toEqual({ kind: 'failed', error: 'unavailable' });
 	});
 
-	it('reports installations Android failed later, until stopped', async () => {
+	it('reports installations Android failed later or waits to confirm, until stopped', async () => {
 		const fake = fakePlugin({});
-		let failures = 0;
-		const stop = androidUpdateShell(fake.plugin).listenToInstallFailures(() => {
-			failures += 1;
+		const events: string[] = [];
+		const stop = androidUpdateShell(fake.plugin).listenToInstallation({
+			failed: () => {
+				events.push('failed');
+			},
+			waitingForConfirmation: () => {
+				events.push('waiting');
+			}
 		});
 		await Promise.resolve();
+		fake.emit('updateConfirmationWaiting', {});
 		fake.emit('updateInstallFailed', {});
 		stop();
 		await Promise.resolve();
 		await Promise.resolve();
+		fake.emit('updateConfirmationWaiting', {});
 		fake.emit('updateInstallFailed', {});
-		expect(failures).toBe(1);
+		expect(events).toEqual(['waiting', 'failed']);
 	});
 });

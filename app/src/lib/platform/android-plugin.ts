@@ -52,11 +52,13 @@ export interface AndroidShellPlugin {
 	/** Hands the downloaded APK to Android's installer. */
 	readonly installUpdate: () => Promise<unknown>;
 	/**
-	 * Listens to the plugin's update events: the download's progress (`updateProgress`), and an
-	 * installation Android reported as failed or declined (`updateInstallFailed`).
+	 * Listens to the plugin's update events: the download's progress (`updateProgress`), Android's
+	 * confirmation of an installation waiting for the app to be in front
+	 * (`updateConfirmationWaiting`), and an installation Android reported as failed or declined
+	 * (`updateInstallFailed`).
 	 */
 	readonly addListener: (
-		event: 'updateProgress' | 'updateInstallFailed',
+		event: 'updateProgress' | 'updateConfirmationWaiting' | 'updateInstallFailed',
 		listener: (data: unknown) => void
 	) => Promise<PluginListenerHandle>;
 }

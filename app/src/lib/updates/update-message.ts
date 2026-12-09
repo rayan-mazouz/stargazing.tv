@@ -50,6 +50,8 @@ export function updateMessage(status: UpdateStatus): string | undefined {
 			return m.updates_ready({ release: status.release });
 		case 'installing':
 			return m.updates_installing({ release: status.release });
+		case 'confirming':
+			return m.updates_confirming({ release: status.release });
 		case 'failed':
 			return errorMessage(status.error);
 		default: {
