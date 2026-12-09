@@ -10,18 +10,18 @@ is the app's side; the messages are in `packages/room-protocol/`.
 Every message is JSON, `{ type, ... }`, at most 16 KiB, validated on arrival on both sides
 (`readParticipantMessage`, `readRoomMessage`); an invalid one is dropped and counted.
 
-| From        | Message        | What it carries                                                                                  |
-| ----------- | -------------- | ------------------------------------------------------------------------------------------------ |
-| participant | `join`         | The protocol version, the display name, and to come back after a drop, the id and rejoin token   |
-| participant | `request`      | A change: `play`, `pause` (at a position), `seek`, `speed`, `provider`, `firstProvider`, `media` |
-| participant | `clockSample`  | An id, to pair with its reply                                                                    |
-| participant | `status`       | Buffering, and the provider played                                                               |
-| participant | `leave`        |                                                                                                  |
-| room        | `welcome`      | The participant's id and rejoin token, the room state, the participants                          |
-| room        | `state`        | Each new room state, with its revision, who asked and the kind of change                         |
-| room        | `participants` | Who is in the room, in the order they joined, with their status                                  |
-| room        | `clockReply`   | The room's clock when the sample arrived                                                         |
-| room        | `error`        | A frozen code, just before the room closes the socket (see [The backend](backend.md))            |
+| From        | Message        | What it carries                                                                                                          |
+| ----------- | -------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| participant | `join`         | The protocol version, the display name, and to come back after a drop, the id and rejoin token                           |
+| participant | `request`      | A change: `play`, `pause` (at a position), `seek`, `speed`, `provider`, `firstProvider`, `media`, and its request number |
+| participant | `clockSample`  | An id, to pair with its reply                                                                                            |
+| participant | `status`       | Buffering, and the provider played                                                                                       |
+| participant | `leave`        |                                                                                                                          |
+| room        | `welcome`      | The participant's id and rejoin token, the room state, the participants                                                  |
+| room        | `state`        | Each new room state, with its revision, who asked, the kind of change and its request's number                           |
+| room        | `participants` | Who is in the room, in the order they joined, with their status                                                          |
+| room        | `clockReply`   | The room's clock when the sample arrived                                                                                 |
+| room        | `error`        | A frozen code, just before the room closes the socket (see [The backend](backend.md))                                    |
 
 The **room state** is what plays (a movie or an episode, none until someone picks one), the
 provider everyone plays, the speed, playing or paused, and the position at a moment of the room's
@@ -33,6 +33,15 @@ every 20 s, and drops a socket once two in a row went unanswered (nothing at all
 room). It counts at each keep-alive rather than timing apart: in a hidden window, Chromium runs
 timers at most once a minute, which delays the keep-alive and the check alike, so a reply that
 comes after a late keep-alive is never mistaken for none.
+
+Each `request` carries a **request number**, increasing for as long as the participant is in the
+room (across its sockets), and the `state` a request made carries that number back. The room
+applies one socket's requests in arrival order, so a state answering request `n` tells the
+participant that every earlier request of its own was processed too, applied or changing nothing
+(a request that changes nothing gets no state of its own: no extra message is ever sent). Only
+the requests still unanswered when the socket drops may have been lost. Two cases make a processed
+request look lost, which only costs a needless notice: its answer was lost in the drop, or it
+changed nothing and no later request of the participant's was answered before the drop.
 
 ## Joining, dropping, coming back
 
@@ -115,7 +124,9 @@ of the device's time never moves the estimate.
   change of the user's that the room couldn't store, which the room's `unavailable` says, is lost:
   one notice says so as the participant rejoins, in place of "Back in the room"; a request the app
   sent on its own, lost the same way, needs no word), show at the bottom for a few seconds and are
-  announced through a live region.
+  announced through a live region. A change of the user's is one of their commands, or a movie or
+  episode they open; the app's own are the first stream's provider and what the player plays,
+  offered to a room that plays nothing on joining.
 - In a room, the Back that would leave the player's page, or the app (Android's Back from the
   home page), asks first; confirming leaves the room, then goes on.
 

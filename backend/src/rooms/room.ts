@@ -7,8 +7,9 @@
  *
  * Only created rooms exist: a socket to any other code is told `roomNotFound` without anything
  * being written. A participant joins with its display name and the protocol version (or comes
- * back with its rejoin token), then sends requests the room applies in arrival order, sending
- * each new state, with the next revision, to everyone. The alarm, every minute, checks presence
+ * back with its rejoin token), then sends numbered requests the room applies in arrival order,
+ * sending each new state, with the next revision and the number of the request that made it, to
+ * everyone. The alarm, every minute, checks presence
  * and ends the room once it has been empty for a minute or has lived 24 hours; ending closes every
  * socket and deletes everything stored. Nothing about a room is ever logged.
  *
@@ -40,7 +41,6 @@ import {
 	type ParticipantMessage,
 	type RejoinToken,
 	type RevisedState,
-	type RoomChange,
 	type RoomErrorCode,
 	type RoomMessage,
 	type RoomParticipant
@@ -287,7 +287,7 @@ export class Room extends DurableObject<Env> {
 	): Promise<void> {
 		switch (message.type) {
 			case 'request':
-				await this.#request(socket, attachment.participant.id, message.change);
+				await this.#request(socket, attachment.participant.id, message);
 				return;
 			case 'clockSample':
 				send(socket, { type: 'clockReply', id: message.id, roomTime: Date.now() });
@@ -370,7 +370,16 @@ export class Room extends DurableObject<Env> {
 		this.#broadcastParticipants(connected, socket);
 	}
 
-	async #request(socket: WebSocket, participant: ParticipantId, change: RoomChange): Promise<void> {
+	/**
+	 * Applies a request, sending the new state with the request's number, which tells its
+	 * participant that this request and every earlier one of its socket were processed. A request
+	 * that changes nothing sends nothing: a later one's state answers it.
+	 */
+	async #request(
+		socket: WebSocket,
+		participant: ParticipantId,
+		{ change, requestNumber }: Extract<ParticipantMessage, { readonly type: 'request' }>
+	): Promise<void> {
 		const current = this.#revised;
 		if (current === undefined) return;
 		const state = applyChange(current.state, change, Date.now());
@@ -379,6 +388,7 @@ export class Room extends DurableObject<Env> {
 			revision: current.revision + 1,
 			changedBy: participant,
 			change: change.kind,
+			requestNumber,
 			state
 		};
 		try {

@@ -150,6 +150,7 @@ describe('requests', () => {
 		const sam = await RoomSocket.join(code, address(), 'Sam');
 		alex.socket.send({
 			type: 'request',
+			requestNumber: 0,
 			change: { kind: 'media', media: { kind: 'movie', id: 550 }, playing: false, position: 12 }
 		});
 		for (const socket of [alex.socket, sam.socket]) {
@@ -158,6 +159,7 @@ describe('requests', () => {
 				revision: 1,
 				changedBy: alex.welcome.participantId,
 				change: 'media',
+				requestNumber: 0,
 				state: {
 					media: { kind: 'movie', id: 550 },
 					speed: 1,
@@ -167,21 +169,23 @@ describe('requests', () => {
 				}
 			});
 		}
-		sam.socket.send({ type: 'request', change: { kind: 'play' } });
-		sam.socket.send({ type: 'request', change: { kind: 'pause', position: 30 } });
+		sam.socket.send({ type: 'request', requestNumber: 4, change: { kind: 'play' } });
+		sam.socket.send({ type: 'request', requestNumber: 5, change: { kind: 'pause', position: 30 } });
 		const played = await alex.socket.next('state');
 		const paused = await alex.socket.next('state');
-		expect([played.revised.revision, played.revised.change, played.revised.state.playing]).toEqual([
-			2,
-			'play',
-			true
-		]);
+		expect([
+			played.revised.revision,
+			played.revised.change,
+			played.revised.requestNumber,
+			played.revised.state.playing
+		]).toEqual([2, 'play', 4, true]);
 		expect([
 			paused.revised.revision,
 			paused.revised.changedBy,
+			paused.revised.requestNumber,
 			paused.revised.state.playing,
 			paused.revised.state.position
-		]).toEqual([3, sam.welcome.participantId, false, 30]);
+		]).toEqual([3, sam.welcome.participantId, 5, false, 30]);
 	});
 
 	it('sends nothing for a request that changes nothing', async () => {
@@ -189,16 +193,41 @@ describe('requests', () => {
 		const { socket } = await RoomSocket.join(code, address());
 		socket.send({
 			type: 'request',
+			requestNumber: 0,
 			change: { kind: 'firstProvider', media: { kind: 'movie', id: 1 }, provider: 'Light' }
 		});
 		socket.send({ type: 'clockSample', id: 1 });
 		expect((await socket.next('clockReply')).id).toBe(1);
 	});
 
+	it('answers a request that changed nothing with the number of the next one that did', async () => {
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		socket.send({ type: 'request', requestNumber: 0, change: { kind: 'play' } });
+		socket.send({ type: 'request', requestNumber: 1, change: { kind: 'play' } });
+		socket.send({ type: 'request', requestNumber: 2, change: { kind: 'speed', speed: 1.5 } });
+		const first = await socket.next('state');
+		const second = await socket.next('state');
+		expect([first.revised.revision, first.revised.requestNumber]).toEqual([1, 0]);
+		expect([second.revised.revision, second.revised.change, second.revised.requestNumber]).toEqual([
+			2,
+			'speed',
+			2
+		]);
+	});
+
+	it('refuses a request without its number as invalid', async () => {
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		for (let index = 0; index < 10; index++)
+			socket.send({ type: 'request', change: { kind: 'play' } });
+		expect(await socket.refusal()).toEqual({ code: 'invalidMessages', closeCode: 4007 });
+	});
+
 	it('gives a new joiner the latest state', async () => {
 		const code = await createRoom(address());
 		const { socket } = await RoomSocket.join(code, address());
-		socket.send({ type: 'request', change: { kind: 'speed', speed: 1.5 } });
+		socket.send({ type: 'request', requestNumber: 0, change: { kind: 'speed', speed: 1.5 } });
 		await socket.next('state');
 		const late = await RoomSocket.join(code, address(), 'Late');
 		expect(late.welcome.revised.revision).toBe(1);
@@ -234,7 +263,7 @@ describe('requests', () => {
 		const code = await createRoom(address());
 		const socket = await RoomSocket.open(code, address());
 		for (let index = 0; index < 10; index++)
-			socket.send({ type: 'request', change: { kind: 'play' } });
+			socket.send({ type: 'request', requestNumber: index, change: { kind: 'play' } });
 		expect(await socket.refusal()).toEqual({ code: 'invalidMessages', closeCode: 4007 });
 	});
 });
@@ -356,11 +385,11 @@ describe('hibernation', () => {
 		const alex = await RoomSocket.join(code, address(), 'Alex');
 		const sam = await RoomSocket.join(code, address(), 'Sam');
 		await alex.socket.next('participants');
-		alex.socket.send({ type: 'request', change: { kind: 'seek', position: 42 } });
+		alex.socket.send({ type: 'request', requestNumber: 0, change: { kind: 'seek', position: 42 } });
 		await sam.socket.next('state');
 		await alex.socket.next('state');
 		await evictDurableObject(roomStub(code));
-		sam.socket.send({ type: 'request', change: { kind: 'play' } });
+		sam.socket.send({ type: 'request', requestNumber: 0, change: { kind: 'play' } });
 		const { revised } = await alex.socket.next('state');
 		expect([revised.revision, revised.changedBy, revised.state.position]).toEqual([
 			2,
@@ -484,7 +513,7 @@ describe('storage failing', () => {
 		const alex = await RoomSocket.join(code, address(), 'Alex');
 		const sam = await RoomSocket.join(code, address(), 'Sam');
 		await failStorage(code, 'put');
-		alex.socket.send({ type: 'request', change: { kind: 'play' } });
+		alex.socket.send({ type: 'request', requestNumber: 0, change: { kind: 'play' } });
 		for (const socket of [alex.socket, sam.socket]) {
 			expect(await socket.refusal()).toEqual({ code: 'capacityExhausted', closeCode: 4004 });
 		}

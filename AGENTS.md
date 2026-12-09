@@ -363,8 +363,8 @@ A room lets a few people watch the same movie or episode in sync, each on their 
 **Protocol over the room socket** (`packages/room-protocol/`)
 
 - Every message is `{ type, ... }`, validated by its schema on arrival on either side; an invalid message is dropped and counted, and a socket that keeps sending them is closed.
-- Participant to room: `join` (display name, protocol version, or a rejoin token), `request` (play, pause, seek, change of title, episode, provider or speed), `clockSample`, `status` (buffering, provider used), `leave`.
-- Room to participants: `welcome` (the participant's id and rejoin token, the room state and the participants), `state` (each new room state, with a `revision` that only increases and the participant whose request made it), `participants`, `clockReply` (the room's clock when the sample arrived), `error` (a stable code, before the room closes the socket).
+- Participant to room: `join` (display name, protocol version, or a rejoin token), `request` (play, pause, seek, change of title, episode, provider or speed, numbered by the participant in increasing order), `clockSample`, `status` (buffering, provider used), `leave`.
+- Room to participants: `welcome` (the participant's id and rejoin token, the room state and the participants), `state` (each new room state, with a `revision` that only increases, the participant whose request made it and that request's number, which tells the participant that request and every earlier one of its own were processed), `participants`, `clockReply` (the room's clock when the sample arrived), `error` (a stable code, before the room closes the socket).
 
 **Playback sync** (`app/src/lib/together/playback/`)
 

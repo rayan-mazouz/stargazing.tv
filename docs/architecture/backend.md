@@ -99,8 +99,10 @@ Hibernation API: an idle room is evicted from memory and costs no duration.
   the new `participants` to everyone else.
 - **Requests** are applied in arrival order, from where playback stands when each arrives
   (`room-changes.ts`), each new state stored and sent to everyone with the next revision, the
-  participant who asked and the kind of change. A request that changes nothing (a play while
-  playing, a `firstProvider` once the room has a provider) sends nothing.
+  participant who asked, the kind of change and the request's number (chosen by the participant,
+  echoed as is: it tells the participant this request and every earlier one of its socket were
+  processed). A request that changes nothing (a play while playing, a `firstProvider` once the
+  room has a provider) sends nothing; the next state the participant's requests make answers it.
 - **Limits**: each message is at most 16 KiB (refused before it is parsed); each socket has a
   budget of 30 messages at once, then 3 a second (`message-budget.ts`; the keep-alive never
   reaches it); 10 invalid messages close the socket. The keep-alive string is outside the

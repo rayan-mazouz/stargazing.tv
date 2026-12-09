@@ -44,6 +44,14 @@ export type RejoinToken = v.InferOutput<typeof rejoinTokenSchema>;
 const sampleIdSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 
 /**
+ * Validates a request's number: the participant numbers its requests, increasing on each socket,
+ * and the room echoes the number in the state the request made. Since the room applies one
+ * socket's requests in order, a state answering request `n` tells the participant that every
+ * earlier request of its own was processed (applied, or changing nothing).
+ */
+export const requestNumberSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+
+/**
  * Validates a change a participant asks for:
  * - `play` from where the room is paused (it carries no position);
  * - `pause` at the requester's position;
@@ -104,7 +112,11 @@ export const participantMessageSchema = v.variant('type', [
 			v.strictObject({ participantId: participantIdSchema, token: rejoinTokenSchema })
 		)
 	}),
-	v.strictObject({ type: v.literal('request'), change: roomChangeSchema }),
+	v.strictObject({
+		type: v.literal('request'),
+		requestNumber: requestNumberSchema,
+		change: roomChangeSchema
+	}),
 	v.strictObject({ type: v.literal('clockSample'), id: sampleIdSchema }),
 	v.strictObject({
 		type: v.literal('status'),
@@ -139,6 +151,8 @@ export const revisedStateSchema = v.strictObject({
 	changedBy: v.optional(participantIdSchema),
 	/** The kind of request that made it, absent for the room's first state. */
 	change: v.optional(v.picklist(ROOM_CHANGE_KINDS)),
+	/** The number of the request that made it, as its participant sent it. */
+	requestNumber: v.optional(requestNumberSchema),
 	state: roomStateSchema
 });
 

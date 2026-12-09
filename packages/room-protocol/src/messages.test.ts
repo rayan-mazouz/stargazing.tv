@@ -38,13 +38,20 @@ describe('readParticipantMessage', () => {
 				rejoin: { participantId: PARTICIPANT, token: TOKEN }
 			})
 		).toBe('join');
-		expect(fromParticipant({ type: 'request', change: { kind: 'play' } })).toBe('request');
-		expect(fromParticipant({ type: 'request', change: { kind: 'pause', position: 12.5 } })).toBe(
+		expect(fromParticipant({ type: 'request', requestNumber: 0, change: { kind: 'play' } })).toBe(
 			'request'
 		);
 		expect(
 			fromParticipant({
 				type: 'request',
+				requestNumber: 7,
+				change: { kind: 'pause', position: 12.5 }
+			})
+		).toBe('request');
+		expect(
+			fromParticipant({
+				type: 'request',
+				requestNumber: Number.MAX_SAFE_INTEGER,
 				change: { kind: 'media', media: { kind: 'episode', seriesId: 1, season: 0, episode: 3 } }
 			})
 		).toBe('request');
@@ -81,15 +88,28 @@ describe('readParticipantMessage', () => {
 		['an extra field', JSON.stringify({ type: 'leave', extra: 1 })],
 		[
 			'a negative position',
-			JSON.stringify({ type: 'request', change: { kind: 'seek', position: -1 } })
+			JSON.stringify({ type: 'request', requestNumber: 0, change: { kind: 'seek', position: -1 } })
 		],
 		[
 			'a position that is not finite',
-			'{"type":"request","change":{"kind":"seek","position":1e400}}'
+			'{"type":"request","requestNumber":0,"change":{"kind":"seek","position":1e400}}'
 		],
 		[
 			'a speed not offered',
-			JSON.stringify({ type: 'request', change: { kind: 'speed', speed: 3 } })
+			JSON.stringify({ type: 'request', requestNumber: 0, change: { kind: 'speed', speed: 3 } })
+		],
+		['a request without its number', JSON.stringify({ type: 'request', change: { kind: 'play' } })],
+		[
+			'a negative request number',
+			JSON.stringify({ type: 'request', requestNumber: -1, change: { kind: 'play' } })
+		],
+		[
+			'a request number that is not an integer',
+			JSON.stringify({ type: 'request', requestNumber: 1.5, change: { kind: 'play' } })
+		],
+		[
+			'a request number beyond the safe integers',
+			JSON.stringify({ type: 'request', requestNumber: 2 ** 53, change: { kind: 'play' } })
 		],
 		['an empty display name', JSON.stringify({ type: 'join', version: 0, displayName: '​' })],
 		[
@@ -105,6 +125,7 @@ describe('readParticipantMessage', () => {
 			'a movie id of 0',
 			JSON.stringify({
 				type: 'request',
+				requestNumber: 0,
 				change: { kind: 'media', media: { kind: 'movie', id: 0 } }
 			})
 		],
@@ -146,7 +167,7 @@ describe('readRoomMessage', () => {
 		expect(
 			fromRoom({
 				type: 'state',
-				revised: { revision: 4, changedBy: PARTICIPANT, change: 'pause', state }
+				revised: { revision: 4, changedBy: PARTICIPANT, change: 'pause', requestNumber: 2, state }
 			})
 		).toBe('state');
 		expect(fromRoom({ type: 'participants', participants: [] })).toBe('participants');
@@ -189,7 +210,9 @@ describe('ROOM_CHANGE_KINDS', () => {
 			{ kind: 'media', media: movie, position: 10, playing: false, provider: 'Nebula' }
 		];
 		for (const change of changes) {
-			expect(fromParticipant({ type: 'request', change }), change.kind).toBe('request');
+			expect(fromParticipant({ type: 'request', requestNumber: 0, change }), change.kind).toBe(
+				'request'
+			);
 		}
 		expect(changes.map((change) => change.kind)).toEqual(ROOM_CHANGE_KINDS);
 	});

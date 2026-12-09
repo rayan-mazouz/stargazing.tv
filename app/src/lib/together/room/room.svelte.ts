@@ -69,7 +69,7 @@ export interface RoomOptions {
 
 /** A request sent that no state of the room has answered yet. */
 interface SentRequest {
-	readonly kind: RoomChange['kind'];
+	readonly requestNumber: number;
 	readonly origin: RequestOrigin;
 }
 
@@ -93,9 +93,15 @@ export class Room {
 	#notice = $state.raw<RoomNotice | undefined>();
 	#everJoined = false;
 	/**
-	 * The requests sent since the room last answered one of this participant's, in order: the
-	 * room applies them in that order, so a state made by this participant answers the first of
-	 * its kind, and those before it changed nothing. Cleared at each join.
+	 * The number of the next request: increasing for as long as the participant is in the room,
+	 * across its sockets, so a state answering a request of an earlier socket never answers one of
+	 * the current socket's.
+	 */
+	#nextRequestNumber = 0;
+	/**
+	 * The requests sent that no state of the room has answered yet, in order. The room applies a
+	 * socket's requests in that order, so a state answering request `n` means every earlier one
+	 * was processed too (applied, or changing nothing). Cleared at each join.
 	 */
 	#unanswered: SentRequest[] = [];
 	/** Whether the room dropped the connection having lost a change the user made. */
@@ -178,9 +184,12 @@ export class Room {
 
 	/** Asks the room for `change`: `false` while not joined (it then acts here only). */
 	request(change: RoomChange, origin: RequestOrigin): boolean {
-		const sent = this.#connection.send({ type: 'request', change });
-		if (sent) this.#unanswered.push({ kind: change.kind, origin });
-		return sent;
+		const requestNumber = this.#nextRequestNumber;
+		const sent = this.#connection.send({ type: 'request', requestNumber, change });
+		if (!sent) return false;
+		this.#nextRequestNumber++;
+		this.#unanswered.push({ requestNumber, origin });
+		return true;
 	}
 
 	#onConnectionEvent(event: ConnectionEvent): void {
@@ -212,8 +221,10 @@ export class Room {
 				this.#status = 'reconnecting';
 				this.#stopSampling();
 				// The room closes a joined socket with `unavailable` when it can't store a request:
-				// that one and those sent after it are lost. Said once back in the room, and only
-				// when one was the user's: the app's own need no word, as it follows the room.
+				// that one and those sent after it are lost, and are among those unanswered. Said once
+				// back in the room, and only when one was the user's: the app's own need no word, as
+				// it follows the room. An unanswered request may also have been processed (one that
+				// changed nothing, with no later one answered), which the notice then says wrongly.
 				this.#userChangeLost ||=
 					event.code === 'unavailable' &&
 					this.#unanswered.some((request) => request.origin === 'user');
@@ -318,11 +329,11 @@ export class Room {
 		this.#statusSentAt = Date.now();
 	}
 
-	/** Forgets the requests a state made by this participant answers. */
+	/** Forgets the requests a state made by this participant answers: its own and every earlier one. */
 	#answered(revised: RevisedState): void {
-		if (revised.changedBy === undefined || revised.changedBy !== this.#self) return;
-		const index = this.#unanswered.findIndex((request) => request.kind === revised.change);
-		if (index >= 0) this.#unanswered = this.#unanswered.slice(index + 1);
+		const { changedBy, requestNumber } = revised;
+		if (changedBy === undefined || changedBy !== this.#self || requestNumber === undefined) return;
+		this.#unanswered = this.#unanswered.filter((request) => request.requestNumber > requestNumber);
 	}
 
 	/** Says what another participant changed. */

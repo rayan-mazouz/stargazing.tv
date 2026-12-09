@@ -50,8 +50,9 @@ export const SEEK_REQUEST_DELAY_MS = 300;
 export const BUFFERING_REPORT_DELAY_MS = 1000;
 
 /**
- * Who a request comes from: the user's own command, or the app on its own (the first stream's
- * provider, what the player plays offered to a room that plays nothing, a movie or episode opened).
+ * Who a request comes from: the user's own command (a movie or episode the user opened included),
+ * or the app on its own (the first stream's provider, what the player plays offered to a room
+ * that plays nothing).
  */
 export type RequestOrigin = 'user' | 'app';
 
@@ -204,7 +205,7 @@ export class RoomPlayback implements NowPlayingRoom {
 			};
 		}
 		// The user's own choice: the room plays it, from its start, for everyone.
-		this.#context.request({ kind: 'media', media: roomMediaOf(item.media) }, 'app');
+		this.#context.request({ kind: 'media', media: roomMediaOf(item.media) }, 'user');
 		return { position: seconds(0), paused: this.#localPause };
 	}
 

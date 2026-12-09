@@ -4,8 +4,9 @@
  * come closer than their interval, so the room's message budget (30 at once, then 3 a second) is
  * never spent by playback alone. The room answers clock samples at once, its clock at 1000 as the
  * participant joins, so the drift is corrected as in a real room: the user's own seek holds until
- * the room's state follows it. A change the room couldn't store is said once, back in the room,
- * when it was the user's.
+ * the room's state follows it. Requests are numbered, and a state answering one answers every
+ * earlier one too. A change the room couldn't store is said once, back in the room, when it was
+ * the user's.
  * @module
  */
 
@@ -18,6 +19,7 @@ import type { NowPlayingRoom } from '#lib/player/now-playing.svelte.ts';
 import { PlayerState } from '#lib/player/player-state.svelte.ts';
 import { seconds } from '#lib/seconds.ts';
 import { playable } from '#lib/streams/fixtures/streams.ts';
+import type { WatchItem } from '#lib/player/watch-item.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import type { SocketHandlers } from '../socket/room-connection.ts';
 import { Room } from './room.svelte.ts';
@@ -108,12 +110,13 @@ async function playingInRoom() {
 	// Past the clock samples of the join.
 	await vi.advanceTimersByTimeAsync(2000);
 	sent.length = 0;
-	/** A state from the room, made by `changedBy`'s `change`. */
+	/** A state from the room, made by `changedBy`'s `change`, its request numbered `requestNumber`. */
 	function receiveState(
 		revision: number,
 		changedBy: string,
 		change: string,
-		state: { readonly position: number; readonly at: number }
+		state: { readonly position: number; readonly at: number },
+		requestNumber = 0
 	): void {
 		const message = {
 			type: 'state',
@@ -121,6 +124,7 @@ async function playingInRoom() {
 				revision,
 				changedBy,
 				change,
+				requestNumber,
 				state: { ...welcome.revised.state, ...state }
 			}
 		};
@@ -132,6 +136,45 @@ async function playingInRoom() {
 		return handlers;
 	}
 	return { room, player, video, sent, roomTime, receiveState, server };
+}
+
+/** The room's welcome when it plays nothing yet. */
+const emptyRoomWelcome = {
+	...welcome,
+	revised: { revision: 1, state: { speed: 1, playing: false, position: 0, at: 1000 } }
+};
+
+/** A movie the room doesn't play. */
+const another: WatchItem = {
+	media: { kind: 'movie', id: v.parse(tmdbIdSchema, 551) },
+	title: { kind: 'movie', id: v.parse(tmdbIdSchema, 551), name: 'Another' },
+	runtime: seconds(6000),
+	seasonEpisodes: []
+};
+
+/**
+ * The room can't store a request: it closes the socket with `unavailable`; the participant comes
+ * back at its first retry (within 1.2 s: 1 s, give or take its jitter) and is welcomed with
+ * `roomWelcome`.
+ */
+async function dropAndRejoin(server: () => SocketHandlers, roomWelcome: object): Promise<void> {
+	server().message(JSON.stringify({ type: 'error', code: 'unavailable' }));
+	server().close(4012);
+	await vi.advanceTimersByTimeAsync(1200);
+	server().open();
+	server().message(JSON.stringify(roomWelcome));
+}
+
+/** Whether `message` is a request the participant sent. */
+function isRequest(message: unknown): message is { readonly requestNumber: number } {
+	return (
+		typeof message === 'object' &&
+		message !== null &&
+		'type' in message &&
+		message.type === 'request' &&
+		'requestNumber' in message &&
+		typeof message.requestNumber === 'number'
+	);
 }
 
 /** Whether `message` is a clock sample the participant sent. */
@@ -190,7 +233,7 @@ describe('Room', () => {
 		await holdSeekKey(player, video, 3000, 20);
 		await vi.advanceTimersByTimeAsync(5000);
 		expect(sent).toEqual([
-			{ type: 'request', change: { kind: 'seek', position: player.position } }
+			{ type: 'request', requestNumber: 0, change: { kind: 'seek', position: player.position } }
 		]);
 	});
 
@@ -202,7 +245,7 @@ describe('Room', () => {
 		await vi.advanceTimersByTimeAsync(5000);
 		expect(sent).toEqual([
 			{ type: 'status', buffering: true, provider: 'Light' },
-			{ type: 'request', change: { kind: 'seek', position: player.position } },
+			{ type: 'request', requestNumber: 0, change: { kind: 'seek', position: player.position } },
 			{ type: 'status', buffering: false, provider: 'Light' }
 		]);
 	});
@@ -217,11 +260,13 @@ describe('Room', () => {
 		receiveState(2, OTHER, 'speed', { position: 102.1, at: 3100 });
 		expect(player.position).toBe(400.1);
 		await vi.advanceTimersByTimeAsync(200);
-		expect(sent).toEqual([{ type: 'request', change: { kind: 'seek', position: 400 } }]);
+		expect(sent).toEqual([
+			{ type: 'request', requestNumber: 0, change: { kind: 'seek', position: 400 } }
+		]);
 		video.playTo(400.3);
 		expect(player.position).toBe(400.3);
 		// The room follows the seek at 3300: 400 then, 405 five seconds on.
-		receiveState(3, PARTICIPANT, 'seek', { position: 400, at: 3300 });
+		receiveState(3, PARTICIPANT, 'seek', { position: 400, at: 3300 }, 0);
 		await vi.advanceTimersByTimeAsync(5000);
 		video.playTo(400.3);
 		expect(player.position).toBe(405);
@@ -230,7 +275,9 @@ describe('Room', () => {
 	it("tells the user once back in the room that their change didn't reach it", async () => {
 		const { room, player, sent, server } = await playingInRoom();
 		player.pause();
-		expect(sent).toEqual([{ type: 'request', change: { kind: 'pause', position: 100 } }]);
+		expect(sent).toEqual([
+			{ type: 'request', requestNumber: 0, change: { kind: 'pause', position: 100 } }
+		]);
 		server().message(JSON.stringify({ type: 'error', code: 'unavailable' }));
 		server().close(4012);
 		expect(room.status).toBe('reconnecting');
@@ -248,25 +295,55 @@ describe('Room', () => {
 		expect(room.notice?.id).toBe(2);
 	});
 
-	it('says only that the user is back when the change lost was one the app sent', async () => {
+	it("says so when the movie or episode the user opened didn't reach the room", async () => {
 		const { room, player, sent, receiveState, server } = await playingInRoom();
 		player.pause();
-		receiveState(2, PARTICIPANT, 'pause', { position: 100, at: 3000 });
-		room.playback.opening({
-			media: { kind: 'movie', id: v.parse(tmdbIdSchema, 551) },
-			title: { kind: 'movie', id: v.parse(tmdbIdSchema, 551), name: 'Another' },
-			runtime: seconds(6000),
-			seasonEpisodes: []
-		});
+		receiveState(2, PARTICIPANT, 'pause', { position: 100, at: 3000 }, 0);
+		room.playback.opening(another);
 		expect(sent).toEqual([
-			{ type: 'request', change: { kind: 'pause', position: 100 } },
-			{ type: 'request', change: { kind: 'media', media: { kind: 'movie', id: 551 } } }
+			{ type: 'request', requestNumber: 0, change: { kind: 'pause', position: 100 } },
+			{
+				type: 'request',
+				requestNumber: 1,
+				change: { kind: 'media', media: { kind: 'movie', id: 551 } }
+			}
 		]);
-		server().message(JSON.stringify({ type: 'error', code: 'unavailable' }));
-		server().close(4012);
-		await vi.advanceTimersByTimeAsync(1200);
-		server().open();
-		server().message(JSON.stringify(welcome));
+		await dropAndRejoin(server, welcome);
+		expect(room.notice?.text).toBe(
+			"Your change didn't reach the room. You're following the room again."
+		);
+	});
+
+	it('says only that the user is back when the change lost was one the app sent', async () => {
+		const { room, sent, server } = await playingInRoom();
+		// The room plays nothing as the participant comes back: the app offers what it plays.
+		await dropAndRejoin(server, emptyRoomWelcome);
+		expect(room.notice?.text).toBe('Back in the room');
+		expect(sent.filter(isRequest)).toEqual([
+			{
+				type: 'request',
+				requestNumber: 0,
+				change: {
+					kind: 'media',
+					media: { kind: 'movie', id: 550 },
+					position: 100,
+					playing: true,
+					provider: 'Light'
+				}
+			}
+		]);
+		await dropAndRejoin(server, emptyRoomWelcome);
+		expect(room.notice?.text).toBe('Back in the room');
+	});
+
+	it('takes a state answering a request as the answer to every earlier one', async () => {
+		const { room, player, sent, receiveState, server } = await playingInRoom();
+		player.pause();
+		player.pause();
+		expect(sent.filter(isRequest).map((message) => message.requestNumber)).toEqual([0, 1]);
+		// No state answers the first, as for a request that changed nothing; the second's does.
+		receiveState(2, PARTICIPANT, 'pause', { position: 100, at: 3000 }, 1);
+		await dropAndRejoin(server, welcome);
 		expect(room.notice?.text).toBe('Back in the room');
 	});
 
