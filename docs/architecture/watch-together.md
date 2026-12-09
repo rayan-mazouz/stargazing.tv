@@ -133,7 +133,9 @@ of the device's time never moves the estimate.
 - `/together` shows the room the user is in (its code, the invite link with its QR code, who is
   in it, Leave) or the form that joins one; `/together/{code}` is where invite links land (the
   shells' deep links open it).
-- Over the player: paused out of sync with "Catch up", reconnecting, sync may be off. In the
+- Over the player: paused out of sync with "Catch up", reconnecting, sync may be off, and once
+  out of the room, what went wrong (the room ended, refused the participant, or couldn't be
+  created), which fullscreen, cinema mode and a phone in landscape would otherwise hide. In the
   app's frame away from the player: a bar back to the room, and what went wrong.
 - Notices of what others change ("Alex paused"), who joins and leaves, and the connection (a
   change of the user's that the room couldn't store, which the room's `unavailable` says, is lost:

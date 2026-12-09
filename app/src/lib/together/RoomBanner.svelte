@@ -1,9 +1,9 @@
 <!--
 @component
-Watch together in the app's frame: what went wrong last, and, while the user is in a room away
-from its player and from the watch-together page (which shows it all), a bar with the room's
-code, who is in it, the way back to the player and to the room's page. Hidden with the rest of
-the frame in cinema mode.
+Watch together in the app's frame: what went wrong last (over the player on its page, see
+`RoomPlayerStatus`), and, while the user is in a room away from its player and from the
+watch-together page (which shows it all), a bar with the room's code, who is in it, the way back
+to the player and to the room's page. Hidden with the rest of the frame in cinema mode.
 -->
 <script lang="ts">
 	import { buttonVariants } from 'horizon-design';
@@ -25,7 +25,7 @@ the frame in cinema mode.
 
 {#if !nowPlaying.immersive}
 	<div class="flex flex-col gap-2 px-4 pt-2 empty:hidden sm:px-8">
-		{#if together.problem !== undefined && !onTogetherPage}
+		{#if together.problem !== undefined && !onTogetherPage && !nowPlaying.onPlayerPage}
 			<TogetherProblem />
 		{/if}
 		{#if room !== undefined && !nowPlaying.onPlayerPage && !onTogetherPage}
