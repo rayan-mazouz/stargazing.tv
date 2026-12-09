@@ -114,7 +114,8 @@ of the device's time never moves the estimate.
   the room's; its watch item loads through the same loader as the player's pages
   (`load-watch-item.ts`), into the same `<video>` element, so the picture-in-picture window stays
   open (desktop's on the element, Android's on the activity). On the player's page, the page
-  follows once the item loaded (replacing it in the history), and opens nothing again. One that
+  follows once the item loaded (replacing it in the history), and opens nothing again (a switch
+  that began before that page arrived keeps loading, and its own page follows). One that
   can't load (the catalog failing) shows why over the player, with "Try again", and the room's
   bar says so away from the player, as it does when no stream plays (none found, or placeholders
   only); the player never goes back to the one before, and the room's next change of movie or

@@ -153,7 +153,8 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   `<video>` element (Chromium keeps the picture-in-picture window on the element while its source
   changes, as it does for the next episode). On the player's page, the page follows once it
   loaded, replacing the page in the history; its own load finds the item cached and the player
-  already on it, so the player opens once. While it loads, the player says so; one that can't
+  already on it, so the player opens once. A newer switch begun before that page arrives keeps
+  loading when it does (the page is the earlier one's), and its own page follows. While it loads, the player says so; one that can't
   load says why, with "Try again", and the player never goes back to the one before.
 - **Layout.** `PlayerHost` sits at the top of the page's `<main>` on the player's page (the
   picture, then the page's text below), fills the window in cinema mode (`NowPlaying.cinema`,

@@ -202,6 +202,36 @@ describe('NowPlaying', () => {
 			expect(engines).toHaveLength(2);
 		});
 
+		it('keeps a newer switch when the page following an earlier one arrives', async () => {
+			const { player, nowPlaying, loads, opened } = await playingEpisodeOne();
+			const openings: StreamMedia[] = [];
+			nowPlaying.joinRoom({
+				opening: (item) => {
+					openings.push(item.media);
+					return { position: seconds(0), paused: false };
+				}
+			});
+			const third = watchItem(episode(3)).media;
+			nowPlaying.switchTo(second);
+			await loads[0]?.finish(success(watchItem(episode(2))));
+			nowPlaying.switchTo(third);
+			vi.mocked(goto).mockClear();
+			// The page of episode 2, which the first switch's completion navigated to, arrives.
+			nowPlaying.navigated(watchItem(episode(2)));
+			await settle();
+			expect(nowPlaying.switching).toEqual({ media: third });
+			expect(player.media).toBeUndefined();
+			expect(openings).toEqual([second]);
+			await loads[1]?.finish(success(watchItem(episode(3))));
+			expect(player.media).toEqual(third);
+			expect(openings).toEqual([second, third]);
+			expect(opened).toEqual([watchItem(episode(1)).media, second, third]);
+			expect(goto).toHaveBeenCalledExactlyOnceWith('/watch/series/1396/1/3', {
+				replace: true,
+				reset: false
+			});
+		});
+
 		it("says so when it can't load, never going back to the one before, until tried again", async () => {
 			const { player, nowPlaying, loads } = await playingEpisodeOne();
 			nowPlaying.switchTo(second);

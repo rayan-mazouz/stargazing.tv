@@ -72,6 +72,8 @@ export class NowPlaying {
 	#loading: AbortController | undefined;
 	#item = $state.raw<WatchItem | undefined>();
 	#switch = $state.raw<PlayerSwitch | undefined>();
+	/** The movie or episode whose page the player's page is on its way to, after a switch. */
+	#following: StreamMedia | undefined;
 	#onPlayerPage = $state(false);
 	#startPosition = $state<Seconds | undefined>();
 	#fullscreen = $state(false);
@@ -149,7 +151,8 @@ export class NowPlaying {
 	 * page). The player opens it, unless it holds it already (back from picture-in-picture);
 	 * leaving the player's page closes the player, unless it plays in picture-in-picture. An
 	 * episode loading for picture-in-picture keeps loading as the user browses other pages: only
-	 * reaching a player's page, or the player closing, cancels it.
+	 * reaching a player's page, or the player closing, cancels it. The page following a switch
+	 * that arrives after a newer one began leaves that one loading.
 	 */
 	navigated(watch: WatchItem | undefined): void {
 		this.#onPlayerPage = watch !== undefined;
@@ -160,7 +163,21 @@ export class NowPlaying {
 			this.#player.close();
 			this.#item = undefined;
 			this.#switch = undefined;
+			this.#following = undefined;
 			this.cinema = false;
+			return;
+		}
+		const following = this.#following;
+		this.#following = undefined;
+		// The page following a switch arrives once a newer switch, to another movie or episode,
+		// began: that one keeps loading, and its page follows once it opens.
+		const switching = this.#switch;
+		if (
+			following !== undefined &&
+			sameMedia(following, watch.media) &&
+			switching !== undefined &&
+			!sameMedia(switching.media, watch.media)
+		) {
 			return;
 		}
 		// A switch to this page's movie or episode ends here: the page loaded it.
@@ -233,7 +250,9 @@ export class NowPlaying {
 			this.#item = result.value;
 			this.#resume(result.value);
 			// The page's own load finds the item cached, and the player open on it: it opens once.
-			if (this.#onPlayerPage) void goto(watchHref(media), { replace: true, reset: false });
+			if (!this.#onPlayerPage) return;
+			this.#following = media;
+			void goto(watchHref(media), { replace: true, reset: false });
 		});
 	}
 
