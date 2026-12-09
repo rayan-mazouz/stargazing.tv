@@ -4,8 +4,8 @@
  * revisions, clock replies, statuses, rejoining and being replaced, leaving, the keep-alive kept
  * outside the protocol, limits (invalid messages, flooding, size), hibernation and waking, the
  * alarm (presence, the empty-room end, the 24-hour end, everything deleted), and storage failing
- * (the day's allowance spent, or anything else): refusals the app can read, and an end that is
- * done again until everything is deleted.
+ * (the day's allowance spent, or anything else): refusals the app can read, an end that is done
+ * again until everything is deleted, and a lost alarm restored.
  * @module
  */
 
@@ -528,6 +528,37 @@ describe('storage failing', () => {
 		expect(
 			await runInDurableObject(roomStub(code), (_room, state) => state.storage.getAlarm())
 		).toBeNull();
+	});
+
+	it('restores a lost alarm when a socket opens, so the room ends as usual', async () => {
+		const code = await createRoom(address());
+		await runInDurableObject(roomStub(code), (_room, state) => state.storage.deleteAlarm());
+		await rewriteLife(code, { occupied: true, lastConnectedAt: Date.now() - 3_600_000 });
+		const { socket } = await RoomSocket.join(code, address());
+		const alarm = await runInDurableObject(roomStub(code), (_room, state) =>
+			state.storage.getAlarm()
+		);
+		expect(alarm).toBeGreaterThan(Date.now());
+		expect(alarm).toBeLessThanOrEqual(Date.now() + 60_000);
+		socket.close();
+		await socket.closed;
+		await rewriteLife(code, { lastConnectedAt: Date.now() - 60_000 });
+		expect(await runDurableObjectAlarm(roomStub(code))).toBe(true);
+		expect((await stored(code)).size).toBe(0);
+		expect(
+			await runInDurableObject(roomStub(code), (_room, state) => state.storage.getAlarm())
+		).toBeNull();
+	});
+
+	it('keeps the scheduled alarm when a socket opens', async () => {
+		const code = await createRoom(address());
+		const scheduled = await runInDurableObject(roomStub(code), (_room, state) =>
+			state.storage.getAlarm()
+		);
+		await RoomSocket.join(code, address());
+		expect(
+			await runInDurableObject(roomStub(code), (_room, state) => state.storage.getAlarm())
+		).toBe(scheduled);
 	});
 
 	it('ends a room that is over on a socket or a message, its alarm lost', async () => {

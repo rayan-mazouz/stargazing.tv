@@ -17,10 +17,13 @@
  * midnight UTC, or `unavailable` for anything else), and the room's end stays recoverable. The
  * next alarm is scheduled before anything else is written, ending schedules one before it deletes
  * anything, and an end whose deletion failed is done again by that alarm; a socket or a message
- * ends a room that is over, should its alarm have been lost. So everything is deleted when the
- * room ends, or once storage allows again, with one exception: when the day's storage-write
- * allowance is spent and even scheduling an alarm fails past Cloudflare's retries, a room's display
- * names and rejoin tokens remain until someone opens a socket to its code.
+ * ends a room that is over, and a socket restores the alarm of a living room, should it have been
+ * lost. So everything is deleted when the room ends, or once storage allows again, with one
+ * exception: while writes are refused (the day's storage-write allowance spent), the alarm can be
+ * lost past Cloudflare's retries and nothing deleted, so a room's display names and rejoin tokens
+ * may remain, a room ending meanwhile included. They are deleted once the room is woken again
+ * after the allowance resets (the next socket to its code ends it, or restores its alarm), and
+ * remain if nobody opens its code again.
  * @module
  */
 
@@ -137,6 +140,7 @@ export class Room extends DurableObject<Env> {
 			closeWithError(server, 'roomNotFound');
 			return new Response(null, { status: 101, webSocket: client });
 		}
+		await this.#restoreAlarm();
 		this.ctx.acceptWebSocket(server);
 		const attachment: SocketAttachment = { connectedAt: Date.now(), invalidMessages: 0 };
 		server.serializeAttachment(attachment);
@@ -453,6 +457,18 @@ export class Room extends DurableObject<Env> {
 		if (life !== undefined && roomIsOver(life, this.#joinedSockets().length, Date.now())) {
 			await this.#end();
 		}
+	}
+
+	/**
+	 * Schedules the alarm again if it was lost (scheduling it failed past the runtime's retries,
+	 * the day's storage-write allowance spent): a living room never stays without one. Written only
+	 * when missing.
+	 */
+	async #restoreAlarm(): Promise<void> {
+		await this.#tolerate('restoring the alarm', async () => {
+			if ((await this.ctx.storage.getAlarm()) !== null) return;
+			await this.ctx.storage.setAlarm(Date.now() + ALARM_INTERVAL_MS);
+		});
 	}
 
 	/**

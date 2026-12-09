@@ -110,7 +110,8 @@ Hibernation API: an idle room is evicted from memory and costs no duration.
   creation, or once nobody has been connected for 60 seconds (the last departure writes the time;
   a creator who never connects counts from the creation; sockets lost without a close event, as on
   a runtime restart, are noticed by the alarm, which then starts the minute). Ending tells every
-  socket `roomEnded`, closes it, and deletes the alarm and everything stored.
+  socket `roomEnded`, closes it, and deletes the alarm and everything stored. A socket opening to
+  a living room without an alarm (its scheduling failed) schedules it again.
 
 ## The kill switch
 
@@ -163,10 +164,16 @@ deleted as soon as storage allows: the alarm schedules the next one before it wr
 else, ending the room schedules one before it deletes anything (whatever ended it), an alarm that
 finds the room already ended deletes whatever is left, and a socket or a message that reaches a
 room that is over (past its 24 hours, or empty for a minute) ends it, in case its alarm was lost.
-When even scheduling the alarm fails, the alarm fails, and the runtime retries it a few times.
-Normally everything is deleted when the room ends; only when the day's storage-write allowance is
-spent and even scheduling an alarm fails past Cloudflare's retries can a room's display names and
-rejoin tokens remain until someone opens a socket to that code.
+When even scheduling the alarm fails, the alarm fails, and the runtime retries it a few times;
+a socket opening to a living room that has no alarm schedules it again.
+
+So everything is deleted when the room ends, with one exception, accepted by the owner: while
+writes are refused (the day's storage-write allowance spent), the alarm can be lost past
+Cloudflare's retries and nothing can be deleted, so a room's display names and rejoin tokens may
+remain, a room that ends meanwhile included (its deletion is refused too). They are deleted once
+the room is woken again after the allowance resets at midnight UTC: the next socket to that code
+ends a room that is over, and otherwise restores its alarm, which ends it as usual. A code nobody
+opens again keeps them.
 
 ## The free plan's budget
 
