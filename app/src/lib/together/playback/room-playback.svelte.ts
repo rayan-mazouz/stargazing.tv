@@ -49,12 +49,18 @@ export const SEEK_REQUEST_DELAY_MS = 300;
 /** How long playback waits for data before the room is told this participant is buffering. */
 export const BUFFERING_REPORT_DELAY_MS = 1000;
 
+/**
+ * Who a request comes from: the user's own command, or the app on its own (the first stream's
+ * provider, what the player plays offered to a room that plays nothing, a movie or episode opened).
+ */
+export type RequestOrigin = 'user' | 'app';
+
 /** What the room's playback works with. */
 export interface RoomPlaybackContext {
 	readonly player: PlayerState;
 	readonly nowPlaying: Pick<NowPlaying, 'joinRoom'>;
 	/** Sends a request to the room: `false` while not joined. */
-	readonly request: (change: RoomChange) => boolean;
+	readonly request: (change: RoomChange, origin: RequestOrigin) => boolean;
 	/** Tells the room this participant's status. */
 	readonly reportStatus: (buffering: boolean, provider: string | undefined) => void;
 	/** The room's clock now, once estimated. */
@@ -112,7 +118,7 @@ export class RoomPlayback implements NowPlayingRoom {
 				},
 				pause: () => {
 					player.applyPause();
-					this.#context.request({ kind: 'pause', position: player.position });
+					this.#context.request({ kind: 'pause', position: player.position }, 'user');
 				},
 				seek: (position) => {
 					player.applySeek(position);
@@ -120,12 +126,12 @@ export class RoomPlayback implements NowPlayingRoom {
 				},
 				setSpeed: (speed) => {
 					player.applySpeed(speed);
-					this.#context.request({ kind: 'speed', speed });
+					this.#context.request({ kind: 'speed', speed }, 'user');
 				},
 				switchProvider: (name) => {
 					if (!player.applyProvider(name)) return;
 					this.#ownProvider = undefined;
-					this.#context.request({ kind: 'provider', provider: name });
+					this.#context.request({ kind: 'provider', provider: name }, 'user');
 				}
 			}),
 			nowPlaying.joinRoom(this),
@@ -198,7 +204,7 @@ export class RoomPlayback implements NowPlayingRoom {
 			};
 		}
 		// The user's own choice: the room plays it, from its start, for everyone.
-		this.#context.request({ kind: 'media', media: roomMediaOf(item.media) });
+		this.#context.request({ kind: 'media', media: roomMediaOf(item.media) }, 'app');
 		return { position: seconds(0), paused: this.#localPause };
 	}
 
@@ -206,13 +212,16 @@ export class RoomPlayback implements NowPlayingRoom {
 	#offerPlaying(media: StreamMedia): void {
 		const { player } = this.#context;
 		const provider = player.stream?.provider;
-		this.#context.request({
-			kind: 'media',
-			media: roomMediaOf(media),
-			position: player.position,
-			playing: !player.paused,
-			...(provider === undefined ? {} : { provider })
-		});
+		this.#context.request(
+			{
+				kind: 'media',
+				media: roomMediaOf(media),
+				position: player.position,
+				playing: !player.paused,
+				...(provider === undefined ? {} : { provider })
+			},
+			'app'
+		);
 	}
 
 	/** Play pressed: catch up first, then ask the room to play if it is paused. */
@@ -221,7 +230,7 @@ export class RoomPlayback implements NowPlayingRoom {
 		if (press.catchUp) this.catchUp();
 		if (!press.requestPlay) return;
 		this.#context.player.applyPlay();
-		this.#context.request({ kind: 'play' });
+		this.#context.request({ kind: 'play' }, 'user');
 	}
 
 	/**
@@ -233,7 +242,7 @@ export class RoomPlayback implements NowPlayingRoom {
 		this.#stopNudging();
 		this.#seekTimer = setTimeout(() => {
 			this.#seekTimer = undefined;
-			if (this.#context.request({ kind: 'seek', position: target })) this.#awaitedSeeks++;
+			if (this.#context.request({ kind: 'seek', position: target }, 'user')) this.#awaitedSeeks++;
 		}, SEEK_REQUEST_DELAY_MS);
 	}
 
@@ -410,7 +419,7 @@ export class RoomPlayback implements NowPlayingRoom {
 			return;
 		}
 		if (state.provider === undefined) {
-			this.#context.request({ kind: 'firstProvider', media: state.media, provider });
+			this.#context.request({ kind: 'firstProvider', media: state.media, provider }, 'app');
 		}
 		if (!this.#localPause) this.#apply();
 	}

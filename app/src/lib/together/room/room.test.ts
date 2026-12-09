@@ -4,7 +4,8 @@
  * come closer than their interval, so the room's message budget (30 at once, then 3 a second) is
  * never spent by playback alone. The room answers clock samples at once, its clock at 1000 as the
  * participant joins, so the drift is corrected as in a real room: the user's own seek holds until
- * the room's state follows it.
+ * the room's state follows it. A change the room couldn't store is said once, back in the room,
+ * when it was the user's.
  * @module
  */
 
@@ -125,7 +126,12 @@ async function playingInRoom() {
 		};
 		handlers?.message(JSON.stringify(message));
 	}
-	return { room, player, video, sent, roomTime, receiveState, handlers };
+	/** The room's side of the participant's current socket. */
+	function server(): SocketHandlers {
+		if (handlers === undefined) throw new Error('No socket open');
+		return handlers;
+	}
+	return { room, player, video, sent, roomTime, receiveState, server };
 }
 
 /** Whether `message` is a clock sample the participant sent. */
@@ -221,14 +227,47 @@ describe('Room', () => {
 		expect(player.position).toBe(405);
 	});
 
-	it("tells the user their change didn't reach the room when the room couldn't store it", async () => {
-		const { room, player, sent, handlers } = await playingInRoom();
+	it("tells the user once back in the room that their change didn't reach it", async () => {
+		const { room, player, sent, server } = await playingInRoom();
 		player.pause();
 		expect(sent).toEqual([{ type: 'request', change: { kind: 'pause', position: 100 } }]);
-		handlers?.message(JSON.stringify({ type: 'error', code: 'unavailable' }));
-		handlers?.close(4012);
+		server().message(JSON.stringify({ type: 'error', code: 'unavailable' }));
+		server().close(4012);
 		expect(room.status).toBe('reconnecting');
-		expect(room.notice?.text).toBe("Your change didn't reach the room. Reconnecting…");
+		expect(room.notice).toEqual({ text: 'Connection to the room lost. Reconnecting…', id: 1 });
+		// The first retry comes within 1.2 s (1 s, give or take its jitter).
+		await vi.advanceTimersByTimeAsync(1200);
+		server().open();
+		server().message(JSON.stringify(welcome));
+		expect(room.status).toBe('joined');
+		expect(room.notice).toEqual({
+			text: "Your change didn't reach the room. You're following the room again.",
+			id: 2
+		});
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(room.notice?.id).toBe(2);
+	});
+
+	it('says only that the user is back when the change lost was one the app sent', async () => {
+		const { room, player, sent, receiveState, server } = await playingInRoom();
+		player.pause();
+		receiveState(2, PARTICIPANT, 'pause', { position: 100, at: 3000 });
+		room.playback.opening({
+			media: { kind: 'movie', id: v.parse(tmdbIdSchema, 551) },
+			title: { kind: 'movie', id: v.parse(tmdbIdSchema, 551), name: 'Another' },
+			runtime: seconds(6000),
+			seasonEpisodes: []
+		});
+		expect(sent).toEqual([
+			{ type: 'request', change: { kind: 'pause', position: 100 } },
+			{ type: 'request', change: { kind: 'media', media: { kind: 'movie', id: 551 } } }
+		]);
+		server().message(JSON.stringify({ type: 'error', code: 'unavailable' }));
+		server().close(4012);
+		await vi.advanceTimersByTimeAsync(1200);
+		server().open();
+		server().message(JSON.stringify(welcome));
+		expect(room.notice?.text).toBe('Back in the room');
 	});
 
 	it('keeps statuses apart by their interval, sending the latest', async () => {

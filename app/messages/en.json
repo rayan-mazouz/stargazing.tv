@@ -503,7 +503,7 @@
 	"together_notice_joined": "{name} joined",
 	"together_notice_left": "{name} left",
 	"together_notice_reconnecting": "Connection to the room lost. Reconnecting…",
-	"together_notice_change_lost": "Your change didn't reach the room. Reconnecting…",
+	"together_notice_change_lost": "Your change didn't reach the room. You're following the room again.",
 	"together_notice_reconnected": "Back in the room",
 	"together_unavailable": "Watch together is unavailable right now. Check your connection, or try again later.",
 	"together_rate_limited": "Too many rooms were started from your network lately. Try again in a minute.",

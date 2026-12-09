@@ -24,7 +24,7 @@ import type { PlayerState } from '#lib/player/player-state.svelte.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import { JOIN_SAMPLES, JOIN_SAMPLE_SPACING_MS, SAMPLE_INTERVAL_MS } from '../clock/clock-offset.ts';
 import { ClockSampler } from '../clock/clock-sampler.ts';
-import { RoomPlayback } from '../playback/room-playback.svelte.ts';
+import { RoomPlayback, type RequestOrigin } from '../playback/room-playback.svelte.ts';
 import { streamMediaOf } from '../room-media.ts';
 import { inviteLink, roomArrivals } from './room-arrivals.ts';
 import {
@@ -67,6 +67,12 @@ export interface RoomOptions {
 	readonly openSocket?: (url: URL, handlers: SocketHandlers) => RoomSocketLike;
 }
 
+/** A request sent that no state of the room has answered yet. */
+interface SentRequest {
+	readonly kind: RoomChange['kind'];
+	readonly origin: RequestOrigin;
+}
+
 /** What the room was told of this participant. */
 interface ParticipantStatus {
 	readonly buffering: boolean;
@@ -86,6 +92,14 @@ export class Room {
 	#self = $state<ParticipantId | undefined>();
 	#notice = $state.raw<RoomNotice | undefined>();
 	#everJoined = false;
+	/**
+	 * The requests sent since the room last answered one of this participant's, in order: the
+	 * room applies them in that order, so a state made by this participant answers the first of
+	 * its kind, and those before it changed nothing. Cleared at each join.
+	 */
+	#unanswered: SentRequest[] = [];
+	/** Whether the room dropped the connection having lost a change the user made. */
+	#userChangeLost = false;
 	#sampleTimers: ReturnType<typeof setTimeout>[] = [];
 	#sampleInterval: ReturnType<typeof setInterval> | undefined;
 	#reported: ParticipantStatus | undefined;
@@ -108,7 +122,7 @@ export class Room {
 		this.playback = new RoomPlayback({
 			player: options.player,
 			nowPlaying: options.nowPlaying,
-			request: (change) => this.request(change),
+			request: (change, origin) => this.request(change, origin),
 			reportStatus: (buffering, provider) => {
 				this.#reportStatus(buffering, provider);
 			},
@@ -163,8 +177,10 @@ export class Room {
 	}
 
 	/** Asks the room for `change`: `false` while not joined (it then acts here only). */
-	request(change: RoomChange): boolean {
-		return this.#connection.send({ type: 'request', change });
+	request(change: RoomChange, origin: RequestOrigin): boolean {
+		const sent = this.#connection.send({ type: 'request', change });
+		if (sent) this.#unanswered.push({ kind: change.kind, origin });
+		return sent;
 	}
 
 	#onConnectionEvent(event: ConnectionEvent): void {
@@ -177,7 +193,14 @@ export class Room {
 				this.#pendingStatus ??= this.#reported;
 				this.#reported = undefined;
 				this.#sendStatus();
-				if (this.#everJoined) this.#announce(m.together_notice_reconnected());
+				// The room's state as of now: requests sent before it either made it or were lost.
+				this.#unanswered = [];
+				if (this.#everJoined) {
+					this.#announce(
+						this.#userChangeLost ? m.together_notice_change_lost() : m.together_notice_reconnected()
+					);
+				}
+				this.#userChangeLost = false;
 				this.#everJoined = true;
 				this.playback.receive(event.welcome.revised, true);
 				this.#sampleClock();
@@ -188,12 +211,13 @@ export class Room {
 			case 'reconnecting':
 				this.#status = 'reconnecting';
 				this.#stopSampling();
-				// The room closes a joined socket with `unavailable` when it can't store a request.
-				this.#announce(
-					event.code === 'unavailable'
-						? m.together_notice_change_lost()
-						: m.together_notice_reconnecting()
-				);
+				// The room closes a joined socket with `unavailable` when it can't store a request:
+				// that one and those sent after it are lost. Said once back in the room, and only
+				// when one was the user's: the app's own need no word, as it follows the room.
+				this.#userChangeLost ||=
+					event.code === 'unavailable' &&
+					this.#unanswered.some((request) => request.origin === 'user');
+				this.#announce(m.together_notice_reconnecting());
 				return;
 			case 'ended':
 				this.#status = 'ended';
@@ -213,6 +237,7 @@ export class Room {
 	#onMessage(message: Extract<ConnectionEvent, { type: 'message' }>['message']): void {
 		switch (message.type) {
 			case 'state':
+				this.#answered(message.revised);
 				this.#noticeChange(message.revised);
 				this.playback.receive(message.revised, false);
 				return;
@@ -291,6 +316,13 @@ export class Room {
 		this.#reported = status;
 		this.#pendingStatus = undefined;
 		this.#statusSentAt = Date.now();
+	}
+
+	/** Forgets the requests a state made by this participant answers. */
+	#answered(revised: RevisedState): void {
+		if (revised.changedBy === undefined || revised.changedBy !== this.#self) return;
+		const index = this.#unanswered.findIndex((request) => request.kind === revised.change);
+		if (index >= 0) this.#unanswered = this.#unanswered.slice(index + 1);
 	}
 
 	/** Says what another participant changed. */

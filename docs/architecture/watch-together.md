@@ -113,7 +113,8 @@ of the device's time never moves the estimate.
   app's frame away from the player: a bar back to the room, and what went wrong.
 - Notices of what others change ("Alex paused"), who joins and leaves, and the connection (a
   change of the user's that the room couldn't store, which the room's `unavailable` says, is lost:
-  the notice says so as the participant rejoins), show at the bottom for a few seconds and are
+  one notice says so as the participant rejoins, in place of "Back in the room"; a request the app
+  sent on its own, lost the same way, needs no word), show at the bottom for a few seconds and are
   announced through a live region.
 - In a room, the Back that would leave the player's page, or the app (Android's Back from the
   home page), asks first; confirming leaves the room, then goes on.
