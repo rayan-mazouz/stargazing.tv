@@ -1,7 +1,8 @@
 /**
  * Tests of which navigations to a player's page are the user's choice, known as they start:
  * links and the app's start are, a navigation the app makes is only when it chooses, and history
- * never is, even when SvelteKit starts it without telling (another navigation under way).
+ * never is, even when SvelteKit starts it without telling (another navigation under way); loading
+ * a page again repeats its navigation's choice.
  * @module
  */
 
@@ -54,6 +55,37 @@ describe('WatchChoices', () => {
 		choices.historyTraversed(page);
 		expect(choices.chosen(page)).toBe(false);
 		// The link still under way loads as the user's choice.
+		expect(choices.chosen(otherPage)).toBe(true);
+	});
+
+	it('loads a page again as the navigation that reached it was: a choice, or not', async () => {
+		const choices = new WatchChoices();
+		const options = { replace: true, reset: false };
+		// The app's start is a choice.
+		choices.navigationEnded();
+		await choices.retry(page);
+		expect(goto).toHaveBeenLastCalledWith('https://localhost/watch/movie/550', options);
+		choices.navigationStarts('goto', page);
+		expect(choices.chosen(page)).toBe(true);
+		choices.navigationEnded();
+		// History never is, even to a page once chosen.
+		choices.navigationStarts('popstate', page);
+		choices.navigationEnded();
+		await choices.retry(page);
+		choices.navigationStarts('goto', page);
+		expect(choices.chosen(page)).toBe(false);
+		choices.navigationEnded();
+		// A link is, and a choice the app made.
+		choices.navigationStarts('link', page);
+		choices.navigationEnded();
+		void choices.retry(page);
+		choices.navigationStarts('goto', page);
+		expect(choices.chosen(page)).toBe(true);
+		choices.historyTraversed(otherPage);
+		void choices.choose('/watch/movie/551');
+		choices.navigationEnded();
+		void choices.retry(otherPage);
+		choices.navigationStarts('goto', otherPage);
 		expect(choices.chosen(otherPage)).toBe(true);
 	});
 

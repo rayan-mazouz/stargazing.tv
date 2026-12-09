@@ -13,25 +13,29 @@
 import { createContext } from 'svelte';
 import { goto, type BeforeNavigate } from '$app/navigation';
 
+/** How a navigation to a page goes: in place of the page shown, and keeping scroll and focus. */
+interface NavigationOptions {
+	readonly replace?: boolean;
+	readonly reset?: boolean;
+}
+
 /** The navigations to the player's pages, as they start: the user's choices, or not. */
 export class WatchChoices {
 	/** The address {@link WatchChoices.choose} goes to, until its navigation starts. */
 	#choosing: string | undefined;
 	/** The address of the navigation under way, when it isn't the user's choice. */
 	#unchosen: string | undefined;
+	/** Whether the navigation under way is the user's choice. */
+	#navigationChosen = true;
+	/** Whether the last navigation that ended was the user's choice (the app's start is). */
+	#lastChosen = true;
 
 	/**
 	 * Goes to the player's page `href` (resolved, from `watch-links.ts`), as the user's choice of
 	 * its movie or episode.
 	 */
-	choose(
-		href: string,
-		options: { readonly replace?: boolean; readonly reset?: boolean } = {}
-	): Promise<void> {
-		this.#choosing = href;
-		if (this.#unchosen === href) this.#unchosen = undefined;
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- `href` is resolved by its caller (see above)
-		return goto(href, options);
+	choose(href: string, options: NavigationOptions = {}): Promise<void> {
+		return this.#choose(href, href, options);
 	}
 
 	/** A navigation of `type` to `to` starts (the root layout's `beforeNavigate`). */
@@ -39,6 +43,7 @@ export class WatchChoices {
 		const path = to?.pathname;
 		const chosen = type === 'link' || (type === 'goto' && path === this.#choosing);
 		this.#choosing = undefined;
+		this.#navigationChosen = chosen;
 		this.#unchosen = chosen ? undefined : path;
 	}
 
@@ -48,6 +53,7 @@ export class WatchChoices {
 	 * twice quickly does.
 	 */
 	historyTraversed(url: URL): void {
+		this.#navigationChosen = false;
 		this.#unchosen = url.pathname;
 	}
 
@@ -67,7 +73,29 @@ export class WatchChoices {
 
 	/** The navigation ended (the root layout's `afterNavigate`). */
 	navigationEnded(): void {
+		this.#lastChosen = this.#navigationChosen;
 		this.#unchosen = undefined;
+	}
+
+	/**
+	 * Loads `url`, the page shown (which SvelteKit resolved), again in its place: as the user's
+	 * choice when the navigation that reached it was one (a player's page that failed to load then
+	 * still asks the room for its movie or episode, and history still gives way to the room's).
+	 */
+	retry(url: Pick<URL, 'href' | 'pathname'>): Promise<void> {
+		const options = { replace: true, reset: false };
+		if (this.#lastChosen) return this.#choose(url.href, url.pathname, options);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- see above
+		return goto(url.href, options);
+	}
+
+	/** Goes to `href`, whose path is `path`, as the user's choice. */
+	#choose(href: string, path: string, options: NavigationOptions): Promise<void> {
+		this.#choosing = path;
+		this.#navigationChosen = true;
+		if (this.#unchosen === path) this.#unchosen = undefined;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by the callers (see `choose`, `retry`)
+		return goto(href, options);
 	}
 
 	/**

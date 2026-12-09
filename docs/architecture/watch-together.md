@@ -141,7 +141,8 @@ of the device's time never moves the estimate.
   load as the user browses, and their content filters, or a failing network, would turn it into
   the error page. Whether a navigation is a choice is known as it starts (`watch-choice.ts`): a
   link, the app's start, or the app's navigation for a choice (`WatchChoices.choose`); history
-  and the app's own navigations never are. History is also told as the browser traverses it
+  and the app's own navigations never are, and the error page's "Try again" repeats the failed
+  navigation's choice (`WatchChoices.retry`). History is also told as the browser traverses it
   (a capturing `popstate` listener), since SvelteKit calls no `beforeNavigate` for a navigation
   that starts while another is under way (Back pressed twice quickly). A redirect during Back or
   Forward leaves that history entry at its own address (SvelteKit writes the redirect's address
