@@ -4,8 +4,8 @@
  * come closer than their interval, so the room's message budget (30 at once, then 3 a second) is
  * never spent by playback alone. The room answers clock samples at once, its clock at 1000 as the
  * participant joins, so the drift is corrected as in a real room: the user's own seek holds until
- * the room's state follows it. Requests are numbered, and a state answering one answers every
- * earlier one too. A change the room couldn't store is said once, back in the room, when it was
+ * the room's state follows it. Requests are numbered across the participant's sockets, and a
+ * state answering one answers every earlier one too. A change the room couldn't store is said once, back in the room, when it was
  * the user's.
  * @module
  */
@@ -334,6 +334,25 @@ describe('Room', () => {
 		]);
 		await dropAndRejoin(server, emptyRoomWelcome);
 		expect(room.notice?.text).toBe('Back in the room');
+	});
+
+	it('keeps numbering requests across sockets, so a late state answers none sent since', async () => {
+		const { room, player, sent, receiveState, server } = await playingInRoom();
+		await dropAndRejoin(server, emptyRoomWelcome);
+		await dropAndRejoin(server, emptyRoomWelcome);
+		expect(sent.filter(isRequest).map((message) => message.requestNumber)).toEqual([0, 1]);
+		// The room plays the movie again: nothing is offered, and the user's pause is the first
+		// request of this socket.
+		await dropAndRejoin(server, welcome);
+		sent.length = 0;
+		player.pause();
+		expect(sent.filter(isRequest).map((message) => message.requestNumber)).toEqual([2]);
+		// A state the first socket's request made, arriving late: it answers that one only.
+		receiveState(1, PARTICIPANT, 'media', { position: 100, at: 1000 }, 0);
+		await dropAndRejoin(server, welcome);
+		expect(room.notice?.text).toBe(
+			"Your change didn't reach the room. You're following the room again."
+		);
 	});
 
 	it('takes a state answering a request as the answer to every earlier one', async () => {
