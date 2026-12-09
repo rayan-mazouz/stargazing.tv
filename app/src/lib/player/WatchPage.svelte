@@ -3,7 +3,7 @@
 The player's page under the player (the root layout's): the page's title, the heading with the
 movie's or episode's name, its synopsis, "Start over" when it resumed saved progress, and the
 way back to the title's page. None of it while the player switches to a watch-together room's
-movie or episode, whose page then replaces this one.
+movie or episode, whose page then replaces this one: the page's title says it loads, or can't.
 -->
 <script lang="ts">
 	import { Button, buttonVariants } from 'horizon-design';
@@ -30,10 +30,17 @@ movie or episode, whose page then replaces this one.
 	const pageName = $derived(
 		episodeLabel === undefined ? watch.title.name : `${watch.title.name} · ${episodeLabel}`
 	);
+	const pageTitle = $derived.by(() => {
+		const switching = nowPlaying.switching;
+		if (switching === undefined) return m.player_page_title({ name: pageName });
+		return switching.error === undefined
+			? m.together_room_media_loading_page_title()
+			: m.together_room_media_failed_page_title();
+	});
 </script>
 
 <svelte:head>
-	<title>{m.page_title({ page: m.player_page_title({ name: pageName }) })}</title>
+	<title>{m.page_title({ page: pageTitle })}</title>
 </svelte:head>
 
 {#if nowPlaying.switching === undefined}

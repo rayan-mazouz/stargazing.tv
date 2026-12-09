@@ -490,6 +490,8 @@
 	"together_banner": "Watching together in room {code} ({count} in the room)",
 	"together_room_media_loading": "Loading what the room plays…",
 	"together_room_media_failed": "What the room plays can't be loaded here.",
+	"together_room_media_loading_page_title": "Loading what the room plays",
+	"together_room_media_failed_page_title": "What the room plays can't be loaded",
 	"together_local_pause": "You're paused. The room plays on.",
 	"together_catch_up": "Catch up",
 	"together_own_provider": "Playing from {provider}: the room's provider failed here, so you may be out of sync.",
