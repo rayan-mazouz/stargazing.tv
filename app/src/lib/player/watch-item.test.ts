@@ -49,7 +49,8 @@ function season(number: number, numbers: readonly number[]): Season {
 			seasonNumber: seasonNumber(number),
 			episodeNumber: episodeNumber(each),
 			name: `Episode ${String(each)}`,
-			runtimeMinutes: index === 0 ? undefined : 50
+			runtimeMinutes: index === 0 ? undefined : 50,
+			browsable: true
 		}))
 	};
 }
@@ -82,6 +83,8 @@ describe('movieWatchItem', () => {
 			name: 'Fight Club',
 			browsable: false
 		});
+		expect(movieWatchItem(movie).browsable).toBe(false);
+		expect(movieWatchItem({ ...movie, browsable: true }).browsable).toBe(true);
 	});
 });
 
@@ -94,6 +97,22 @@ describe('episodeWatchItem', () => {
 			name: 'Breaking Bad',
 			browsable: false
 		});
+	});
+
+	it('shows to the user browsing only when its series and the episode both do', () => {
+		const hidden = { ...series, browsable: false };
+		const withSecondHidden = (each: Season): Season => ({
+			...each,
+			episodes: each.episodes.map((entry) =>
+				entry.episodeNumber === 2 ? { ...entry, browsable: false } : entry
+			)
+		});
+		const browsable = (of: SeriesDetails, number: number) =>
+			episodeWatchItem(of, withSecondHidden(season(1, [1, 2])), episodeNumber(number), undefined)
+				?.browsable;
+		expect(browsable(series, 1)).toBe(true);
+		expect(browsable(series, 2)).toBe(false);
+		expect(browsable(hidden, 1)).toBe(false);
 	});
 
 	it('offers the next episode of the season, with the episode’s runtime', () => {

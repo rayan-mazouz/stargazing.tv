@@ -67,7 +67,8 @@ describe('season', () => {
 			stillPath: '/egBHU73t79tMg2qrqj3aJof1ibS.jpg',
 			airDate: '2022-09-13',
 			runtimeMinutes: 26,
-			rating: { average: 8.8, voteCount: 216 }
+			rating: { average: 8.8, voteCount: 216 },
+			browsable: true
 		});
 	});
 
@@ -123,5 +124,22 @@ describe('season', () => {
 			[1, '2026-12-08'],
 			[2, undefined]
 		]);
+	});
+
+	it("says which of a room's episodes the user browsing sees", () => {
+		const episodes = [episode(1, '2026-12-07'), episode(2, '2026-12-08'), episode(3, null)];
+		const browsable = (seasonNumber: number, showSpecials: boolean) => {
+			const result = season(
+				handWritten(episodes, seasonNumber),
+				seriesId,
+				rulesOn('2026-12-07', { showSpecials }),
+				'room'
+			);
+			return result.ok && result.value.episodes.map((entry) => entry.browsable);
+		};
+		// Only the first has aired by 7 December 2026; the specials show only while shown.
+		expect(browsable(2, false)).toEqual([true, false, false]);
+		expect(browsable(0, true)).toEqual([true, false, false]);
+		expect(browsable(0, false)).toEqual([false, false, false]);
 	});
 });

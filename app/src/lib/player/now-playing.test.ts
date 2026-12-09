@@ -7,7 +7,8 @@
  * away mid-switch, or while the page of its switch is on its way, closes the player, its page
  * giving way to the title's (or to the home page, when that title is hidden from the user), its
  * picture-in-picture window closing, unless the user left the player's page before the switch's
- * page arrived.
+ * page arrived; and so does the room going away while the player holds a movie or episode the
+ * user browsing on their own doesn't see.
  * @module
  */
 
@@ -37,12 +38,20 @@ function episode(number: number): Episode {
 		seriesId,
 		seasonNumber: v.parse(seasonNumberSchema, 1),
 		episodeNumber: v.parse(episodeNumberSchema, number),
-		name: `Episode ${String(number)}`
+		name: `Episode ${String(number)}`,
+		browsable: true
 	};
 }
 
-/** The watch item of episode `of`, whose series' page shows to the user browsing if `browsable`. */
-function watchItem(of: Episode, browsable = true): WatchItem {
+/**
+ * The watch item of episode `of`, which shows to the user browsing if its series' page does
+ * (`browsable.title`) and the episode does (`browsable.episode`).
+ */
+function watchItem(
+	of: Episode,
+	browsable: { readonly title?: boolean; readonly episode?: boolean } = {}
+): WatchItem {
+	const title = browsable.title ?? true;
 	return {
 		media: {
 			kind: 'episode',
@@ -50,7 +59,8 @@ function watchItem(of: Episode, browsable = true): WatchItem {
 			season: of.seasonNumber,
 			episode: of.episodeNumber
 		},
-		title: { kind: 'tv', id: seriesId, name: 'Breaking Bad', browsable },
+		title: { kind: 'tv', id: seriesId, name: 'Breaking Bad', browsable: title },
+		browsable: title && (browsable.episode ?? true),
 		episode: of,
 		runtime: seconds(2820),
 		seasonEpisodes: [episode(1), episode(2)]
@@ -152,7 +162,7 @@ describe('NowPlaying', () => {
 
 	describe('switchTo', () => {
 		/** A player whose loads wait for `finish`, playing episode 1 on its page. */
-		async function playingEpisodeOne() {
+		async function playingEpisodeOne(first: WatchItem = watchItem(episode(1))) {
 			const fake = fakeServices([playable('Light', 1080)]);
 			const player = new PlayerState(() => Promise.resolve(fake.services));
 			const video = new FakeVideo();
@@ -180,7 +190,7 @@ describe('NowPlaying', () => {
 			player.onEvent((event) => {
 				if (event.type === 'opened') opened.push(event.media);
 			});
-			nowPlaying.navigated(watchItem(episode(1)));
+			nowPlaying.navigated(first);
 			await settle();
 			vi.mocked(goto).mockClear();
 			return { player, video, nowPlaying, loads, opened, engines: fake.engines, fake };
@@ -315,7 +325,7 @@ describe('NowPlaying', () => {
 		it('goes home as the room goes away mid-switch on the page of a title hidden from the user', async () => {
 			const { nowPlaying } = await playingEpisodeOne();
 			// The room's series, which the user's content filters hide, or not aired yet.
-			nowPlaying.navigated(watchItem(episode(1), false));
+			nowPlaying.navigated(watchItem(episode(1), { title: false }));
 			await settle();
 			const leave = nowPlaying.joinRoom({ opening: vi.fn() });
 			nowPlaying.switchTo(second);
@@ -405,6 +415,59 @@ describe('NowPlaying', () => {
 			await settle();
 			expect(player.media).toEqual(watchItem(episode(1)).media);
 			expect([fake.pictureInPicture.exits, vi.mocked(goto).mock.calls]).toEqual([0, []]);
+		});
+
+		it('keeps playing in picture-in-picture as the room goes away, on what the user sees', async () => {
+			const { player, video, nowPlaying, fake } = await playingEpisodeOne();
+			video.dispatchEvent(new Event('enterpictureinpicture'));
+			nowPlaying.navigated(undefined);
+			const leave = nowPlaying.joinRoom({ opening: vi.fn() });
+			leave();
+			await settle();
+			expect([player.media, nowPlaying.media]).toEqual([
+				watchItem(episode(1)).media,
+				watchItem(episode(1)).media
+			]);
+			expect([fake.pictureInPicture.exits, vi.mocked(goto).mock.calls]).toEqual([0, []]);
+		});
+
+		it('closes the player in picture-in-picture as the room goes away, on what the user doesn’t see', async () => {
+			// The room's special, while "Show specials" is off.
+			const { player, video, nowPlaying, fake } = await playingEpisodeOne(
+				watchItem(episode(1), { episode: false })
+			);
+			video.dispatchEvent(new Event('enterpictureinpicture'));
+			nowPlaying.navigated(undefined);
+			const leave = nowPlaying.joinRoom({ opening: vi.fn() });
+			leave();
+			await settle();
+			expect([player.status, player.media, nowPlaying.media, nowPlaying.item]).toEqual([
+				'idle',
+				undefined,
+				undefined,
+				undefined
+			]);
+			expect(fake.pictureInPicture.exits).toBe(1);
+			// The page shown stays.
+			expect(goto).not.toHaveBeenCalled();
+		});
+
+		it("leaves the player's page of what the user doesn't see as the room goes away", async () => {
+			// The room's episode, not aired yet, of a series that has.
+			const { player, nowPlaying, fake } = await playingEpisodeOne(
+				watchItem(episode(1), { episode: false })
+			);
+			const leave = nowPlaying.joinRoom({ opening: vi.fn() });
+			nowPlaying.cinema = true;
+			leave();
+			await settle();
+			expect([player.media, nowPlaying.media, nowPlaying.cinema]).toEqual([
+				undefined,
+				undefined,
+				false
+			]);
+			expect(fake.pictureInPicture.exits).toBe(0);
+			expect(goto).toHaveBeenCalledExactlyOnceWith('/series/1396', { replace: true });
 		});
 
 		it('drops a switch overtaken by another, or by the user leaving the player', async () => {

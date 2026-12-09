@@ -28,6 +28,11 @@ export interface WatchItem {
 		readonly name: string;
 		readonly browsable: boolean;
 	};
+	/**
+	 * Whether its player's page shows to the user browsing on their own: its title's page does, and
+	 * for an episode, the episode (see `Episode.browsable`). A room's may not.
+	 */
+	readonly browsable: boolean;
 	/** The episode, for a series. */
 	readonly episode?: Episode | undefined;
 	/** Its runtime on TMDB. */
@@ -51,6 +56,7 @@ export function movieWatchItem(movie: MovieDetails): WatchItem {
 	return {
 		media: { kind: 'movie', id: movie.id },
 		title: { kind: 'movie', id: movie.id, name: movie.name, browsable: movie.browsable },
+		browsable: movie.browsable,
 		runtime: runtimeOf(movie.runtimeMinutes),
 		overview: movie.overview,
 		backdropPath: movie.backdropPath,
@@ -105,6 +111,7 @@ export function episodeWatchItem(
 			episode: episodeNumber
 		},
 		title: { kind: 'tv', id: series.id, name: series.name, browsable: series.browsable },
+		browsable: series.browsable && episode.browsable,
 		episode,
 		runtime: runtimeOf(episode.runtimeMinutes ?? series.episodeRuntimeMinutes),
 		overview: episode.overview ?? series.overview,

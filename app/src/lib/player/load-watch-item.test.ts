@@ -48,7 +48,8 @@ function season(number: number): Season {
 			seriesId,
 			seasonNumber: seasonNumber(number),
 			episodeNumber: episodeNumber(each),
-			name: `Episode ${String(each)}`
+			name: `Episode ${String(each)}`,
+			browsable: true
 		}))
 	};
 }

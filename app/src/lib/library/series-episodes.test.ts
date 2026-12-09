@@ -49,7 +49,8 @@ function season(number: SeasonNumber): Season {
 				seriesId,
 				seasonNumber: number,
 				episodeNumber: v.parse(episodeNumberSchema, 1),
-				name: 'Episode 1'
+				name: 'Episode 1',
+				browsable: true
 			}
 		]
 	};

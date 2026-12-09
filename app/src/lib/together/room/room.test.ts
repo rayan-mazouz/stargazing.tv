@@ -124,6 +124,7 @@ async function playingInRoom() {
 	nowPlaying.navigated({
 		media: movie,
 		title: { kind: 'movie', id: movieId, name: 'Fight Club', browsable: true },
+		browsable: true,
 		runtime: seconds(8340),
 		seasonEpisodes: []
 	});
@@ -191,6 +192,7 @@ const emptyRoomWelcome = {
 const another: WatchItem = {
 	media: { kind: 'movie', id: v.parse(tmdbIdSchema, 551) },
 	title: { kind: 'movie', id: v.parse(tmdbIdSchema, 551), name: 'Another', browsable: true },
+	browsable: true,
 	runtime: seconds(6000),
 	seasonEpisodes: []
 };
@@ -421,6 +423,7 @@ describe('Room', () => {
 		const opening = room.playback.opening({
 			media: movie,
 			title: { kind: 'movie', id: movieId, name: 'Fight Club', browsable: true },
+			browsable: true,
 			runtime: seconds(8340),
 			seasonEpisodes: []
 		});

@@ -46,6 +46,7 @@ function item(media: StreamMedia): WatchItem {
 	return {
 		media,
 		title: { kind: 'movie', id: movieId, name: 'Fight Club', browsable: true },
+		browsable: true,
 		runtime: seconds(8340),
 		seasonEpisodes: []
 	};

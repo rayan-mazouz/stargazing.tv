@@ -31,7 +31,7 @@ import {
 } from './tmdb-fields.ts';
 import type { TmdbRequest } from './tmdb-request.ts';
 
-/** An episode that has aired. */
+/** An episode that has aired (in a room's season, any episode). */
 export interface Episode {
 	readonly seriesId: TmdbId;
 	readonly seasonNumber: SeasonNumber;
@@ -43,6 +43,11 @@ export interface Episode {
 	readonly airDate?: CalendarDate | undefined;
 	readonly runtimeMinutes?: number | undefined;
 	readonly rating?: Rating | undefined;
+	/**
+	 * Whether it shows to the user browsing on their own: it has aired, and its season shows (the
+	 * specials only while "Show specials" is on). Always, except in a room's season.
+	 */
+	readonly browsable: boolean;
 }
 
 /** A season with its aired episodes. */
@@ -95,13 +100,12 @@ export function season(
 	audience: TitleAudience
 ): CatalogResult<Season> {
 	const forRoom = audience === 'room';
-	if (!forRoom && response.season_number === 0 && !rules.filters.showSpecials) {
-		return failure({ kind: 'notFound' });
-	}
+	const seasonShown = response.season_number !== 0 || rules.filters.showSpecials;
+	if (!forRoom && !seasonShown) return failure({ kind: 'notFound' });
 	const episodes = response.episodes
 		.flatMap((episode): Episode[] => {
-			const airDate = forRoom ? episode.air_date : airedDate(episode.air_date, rules.today);
-			if (!forRoom && airDate === undefined) return [];
+			const aired = airedDate(episode.air_date, rules.today) !== undefined;
+			if (!forRoom && !aired) return [];
 			return [
 				{
 					seriesId,
@@ -110,9 +114,10 @@ export function season(
 					name: episode.name,
 					overview: episode.overview,
 					stillPath: episode.still_path,
-					airDate,
+					airDate: episode.air_date,
 					runtimeMinutes: episode.runtime === 0 ? undefined : episode.runtime,
-					rating: ratingOf(episode.vote_average, episode.vote_count)
+					rating: ratingOf(episode.vote_average, episode.vote_count),
+					browsable: seasonShown && aired
 				}
 			];
 		})
