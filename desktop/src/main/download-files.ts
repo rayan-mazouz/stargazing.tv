@@ -3,10 +3,11 @@
  * only writes it where the user chose. Choosing opens the system's save dialog and remembers the
  * folder and name under a random target id; the page then names only the target, never a path,
  * so it can't write anywhere else. The extension comes from a fixed list once the app knows the
- * stream's container. Chunks go to `<name>.<extension>.partial`, cut at their offset first so an
- * interrupted download resumes cleanly; once whole, the file takes its name (numbered, never
- * overwriting a file), with its subtitles beside it. Targets are kept in `download-targets.json`
- * in the app's data folder, so a download resumes after a restart. Every failure is an answer.
+ * stream's container. Chunks go to a partial file of its own (`<name>.<extension>.partial`,
+ * numbered when two downloads share a name), cut at their offset first so an interrupted
+ * download resumes cleanly; once whole, the file takes its name (numbered, never overwriting a
+ * file), with its subtitles beside it. Targets are kept in `download-targets.json` in the app's
+ * data folder, so a download resumes after a restart. Every failure is an answer.
  * @module
  */
 
@@ -43,11 +44,19 @@ const MAXIMUM_COPY_NUMBER = 99;
 /** The extensions the dialog's name may end with, which the download's own replaces. */
 const TYPED_EXTENSION = /\.(?:mp4|ts|m4v|mkv)$/i;
 
+/** A partial file's name: a plain name in the target's folder, never a path. */
+const PARTIAL_NAME = /^[^/\\]+\.(?:mp4|ts)\.partial$/;
+
 const targetSchema = v.strictObject({
 	target: v.pipe(v.string(), v.uuid()),
 	folder: v.pipe(v.string(), v.minLength(1)),
 	name: v.pipe(v.string(), v.minLength(1)),
-	extension: v.optional(v.picklist(['mp4', 'ts']))
+	file: v.optional(
+		v.strictObject({
+			extension: v.picklist(['mp4', 'ts']),
+			partial: v.pipe(v.string(), v.regex(PARTIAL_NAME))
+		})
+	)
 });
 
 const targetsFileSchema = v.strictObject({
@@ -56,7 +65,10 @@ const targetsFileSchema = v.strictObject({
 	targets: v.pipe(v.array(targetSchema), v.maxLength(MAXIMUM_TARGETS))
 });
 
-/** A place the user chose: the folder, the name without extension, and the extension once known. */
+/**
+ * A place the user chose: the folder and the name without extension, and once the extension is
+ * known, the partial file being written.
+ */
 type Target = v.InferOutput<typeof targetSchema>;
 
 /** What the writer needs from Electron, apart so tests run without it. */
@@ -77,8 +89,7 @@ function failed(error: DownloadFileErrorKind): DownloadAnswer {
 
 /** The answer a file system error comes to. */
 function answerFor(error: unknown): DownloadAnswer {
-	const code = error instanceof Error && 'code' in error ? error.code : undefined;
-	switch (code) {
+	switch (codeOf(error)) {
 		case 'ENOENT':
 		case 'ENOTDIR':
 			return failed('missing');
@@ -96,6 +107,11 @@ function answerFor(error: unknown): DownloadAnswer {
 	}
 }
 
+/** The code of a file system error, if it has one. */
+function codeOf(error: unknown): unknown {
+	return error instanceof Error && 'code' in error ? error.code : undefined;
+}
+
 /** Whether something exists at `path` (a broken link counts). */
 async function exists(path: string): Promise<boolean> {
 	try {
@@ -106,9 +122,18 @@ async function exists(path: string): Promise<boolean> {
 	}
 }
 
-/** The partial file of `target`, which has its extension. */
-function partialPath(target: Target, extension: VideoExtension): string {
-	return join(target.folder, `${target.name}.${extension}.partial`);
+/** `name`, or its copy `number` ("Name (2)") past the first. */
+function numbered(name: string, number: number): string {
+	return number === 1 ? name : `${name} (${String(number)})`;
+}
+
+/** Deletes `path`, if it is there. */
+async function deleteIfThere(path: string): Promise<void> {
+	try {
+		await unlink(path);
+	} catch (error) {
+		if (codeOf(error) !== 'ENOENT') throw error;
+	}
 }
 
 /** Writes `text` to `path` whole or not at all: a `.partial` file, then renamed. */
@@ -171,20 +196,30 @@ export class DownloadFiles {
 	}
 
 	/**
-	 * Gets the partial file of `id` ready for `extension`: kept when it has it, otherwise the
-	 * other one is deleted and an empty one created.
+	 * Gets the partial file of `id` ready for `extension`: kept when it has it and is still there,
+	 * otherwise the other one is deleted and a new, empty one created under a name no other file
+	 * has.
 	 */
 	async openFile(id: string, extension: VideoExtension): Promise<DownloadAnswer> {
 		const target = this.#target(id);
 		if (target === undefined) return failed('missing');
 		try {
-			if (target.extension !== undefined && target.extension !== extension) {
-				await unlink(partialPath(target, target.extension)).catch(() => undefined);
+			const file = target.file;
+			if (file?.extension === extension && (await exists(join(target.folder, file.partial)))) {
+				return DONE;
 			}
-			this.#replace({ ...target, extension });
-			await this.#save();
-			const handle = await open(partialPath(target, extension), 'a');
-			await handle.close();
+			if (file !== undefined) await deleteIfThere(join(target.folder, file.partial));
+			const partial = await this.#createPartial(target, extension);
+			if (partial === undefined) return failed('failed');
+			this.#replace({ ...target, file: { extension, partial } });
+			try {
+				await this.#save();
+			} catch (error) {
+				// Not remembered, the file would be lost on the next launch: no file without it.
+				this.#replace({ target: target.target, folder: target.folder, name: target.name });
+				await deleteIfThere(join(target.folder, partial)).catch(() => undefined);
+				throw error;
+			}
 			return DONE;
 		} catch (error) {
 			return answerFor(error);
@@ -194,10 +229,10 @@ export class DownloadFiles {
 	/** Cuts the partial file of `id` at `offset`, then writes `bytes` there. */
 	async write(id: string, offset: number, bytes: Uint8Array): Promise<DownloadAnswer> {
 		const target = this.#target(id);
-		if (target?.extension === undefined) return failed('missing');
+		if (target?.file === undefined) return failed('missing');
 		try {
 			// Opened without creating it: a partial file that disappeared is missing, not empty.
-			const handle = await open(partialPath(target, target.extension), constants.O_RDWR);
+			const handle = await open(join(target.folder, target.file.partial), constants.O_RDWR);
 			try {
 				const { size } = await handle.stat();
 				if (size < offset) return failed('shorter');
@@ -228,20 +263,21 @@ export class DownloadFiles {
 	 */
 	async finish(id: string, subtitles: DownloadSubtitles | undefined): Promise<DownloadAnswer> {
 		const target = this.#target(id);
-		if (target?.extension === undefined) return failed('missing');
-		const extension = target.extension;
+		if (target?.file === undefined) return failed('missing');
+		const { folder } = target;
+		const { extension, partial } = target.file;
 		try {
 			const stem = await this.#freeStem(target, extension, subtitles?.language);
 			if (stem === undefined) return failed('failed');
 			if (subtitles !== undefined) {
-				const path = join(target.folder, `${stem}.${subtitles.language}.srt`);
+				const path = join(folder, `${stem}.${subtitles.language}.srt`);
 				// Subtitles that can't be written leave the video without them, nothing more.
 				await writeAtomically(path, subtitles.text).catch((error: unknown) => {
 					logError('could not save the subtitles of a download', error);
 				});
 			}
 			const name = `${stem}.${extension}`;
-			await rename(partialPath(target, extension), join(target.folder, name));
+			await rename(join(folder, partial), join(folder, name));
 			await this.#forget(id);
 			return { type: 'downloadDone', version: BRIDGE_VERSION, value: name };
 		} catch (error) {
@@ -254,16 +290,30 @@ export class DownloadFiles {
 		const target = this.#target(id);
 		if (target === undefined) return DONE;
 		try {
-			if (target.extension !== undefined) {
-				await unlink(partialPath(target, target.extension)).catch((error: unknown) => {
-					if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
-				});
-			}
+			if (target.file !== undefined) await deleteIfThere(join(target.folder, target.file.partial));
 			await this.#forget(id);
 			return DONE;
 		} catch (error) {
 			return answerFor(error);
 		}
+	}
+
+	/**
+	 * Creates an empty partial file of `target` for `extension`, under the first numbered name no
+	 * file has (two downloads saved under one name write apart). Answers its name.
+	 */
+	async #createPartial(target: Target, extension: VideoExtension): Promise<string | undefined> {
+		for (let number = 1; number <= MAXIMUM_COPY_NUMBER; number += 1) {
+			const name = `${numbered(target.name, number)}.${extension}.partial`;
+			try {
+				const handle = await open(join(target.folder, name), 'wx');
+				await handle.close();
+				return name;
+			} catch (error) {
+				if (codeOf(error) !== 'EEXIST') throw error;
+			}
+		}
+		return undefined;
 	}
 
 	/** The first stem whose video (and subtitles of `language`) names are free. */
@@ -273,7 +323,7 @@ export class DownloadFiles {
 		language: string | undefined
 	): Promise<string | undefined> {
 		for (let number = 1; number <= MAXIMUM_COPY_NUMBER; number += 1) {
-			const stem = number === 1 ? target.name : `${target.name} (${String(number)})`;
+			const stem = numbered(target.name, number);
 			const taken =
 				(await exists(join(target.folder, `${stem}.${extension}`))) ||
 				(language !== undefined && (await exists(join(target.folder, `${stem}.${language}.srt`))));

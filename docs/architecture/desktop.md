@@ -171,9 +171,10 @@ save a name it built (checked again against `@stargazing/bridge/download-names`)
 opens in the Downloads folder, and the folder and name the user chose are kept under a random
 target id in `download-targets.json` (format `stargazing-download-targets`, version 0), validated on
 reading. Every other message (`downloads:open`, `:write`, `:finish`, `:discard`) names the target,
-never a path, and the main process writes only `<name>.<extension>.partial` and, once whole, the
-first free `<name>.<extension>` and `<name>.<language>.srt` in that folder: never another file,
-never over an existing one. File system failures come back as `missing`, `shorter`, `full`,
+never a path, and the main process writes only a partial file of the target's own (the first
+`<name>.<extension>.partial` no file has, created exclusively, so two downloads saved under one
+name write apart) and, once whole, the first free `<name>.<extension>` and
+`<name>.<language>.srt` in that folder: never another file, never over an existing one. File system failures come back as `missing`, `shorter`, `full`,
 `denied` or `failed`.
 
 ## Building and packaging

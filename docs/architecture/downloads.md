@@ -74,9 +74,10 @@ container, from a fixed list.
   yet: the shell adds the extension, replacing one typed in the dialog). The main process keeps
   the folder and name under a random target id, in `download-targets.json` (format
   `stargazing-download-targets`, version 0, at most 200) in the app's data folder, so a download
-  resumes after a restart; the page only ever names the target. Chunks go to
-  `<name>.<extension>.partial`; finishing renames it to the first free name of "Name", "Name (2)",
-  … (never overwriting a file), with the subtitles beside it as `<name>.<language>.srt`. Chunks
+  resumes after a restart; the page only ever names the target. Chunks go to a partial file of
+  the target's own (`<name>.<extension>.partial`, numbered when taken); finishing gives it the
+  first free name of "Name", "Name (2)", … (never replacing a file), with the subtitles beside it
+  as `<name>.<language>.srt`. Chunks
   cross IPC as bytes (Electron copies a `Uint8Array` as it is), 4 MiB at most.
 - **Android** (`ShellPlugin.kt`, `downloads/`): see [The Android app](android.md). Into
   `Download/stargazing.tv/`, a pending `MediaStore` item on Android 10 and later, a `.partial` file

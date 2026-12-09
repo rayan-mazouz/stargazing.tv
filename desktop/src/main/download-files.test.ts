@@ -1,8 +1,7 @@
 /**
  * Tests of the download writer over a temporary folder: the save dialog's choice, writing at
- * offsets (cutting what follows, refusing to leave a gap), changing extension, finishing under a
- * free name with the subtitles beside it, discarding, targets kept across launches, and the
- * targets the page can't use.
+ * offsets (cutting what follows, refusing to leave a gap), changing extension, two downloads under
+ * one name, finishing under a free name with the subtitles beside it, discarding, targets kept across launches, and the targets the page can't use.
  * @module
  */
 
@@ -113,6 +112,27 @@ describe('DownloadFiles', () => {
 		await files.write(target, 0, bytes(5, 6));
 		await files.openFile(target, 'mp4');
 		expect([...(await readFile(join(downloads, 'Movie.mp4.partial')))]).toStrictEqual([5, 6]);
+	});
+
+	it('writes two downloads saved under one name apart', async () => {
+		const files = await writer();
+		const first = await chosen(files, join(downloads, 'Movie.mp4'));
+		const second = await chosen(files, join(downloads, 'Movie.mp4'));
+		await files.openFile(first, 'mp4');
+		await files.openFile(second, 'mp4');
+		await files.write(first, 0, bytes(1, 1));
+		await files.write(second, 0, bytes(2));
+		expect((await readdir(downloads)).toSorted()).toStrictEqual([
+			'Movie (2).mp4.partial',
+			'Movie.mp4.partial'
+		]);
+		// Opened again (a resume), each keeps its own partial file.
+		await files.openFile(second, 'mp4');
+		await files.write(second, 1, bytes(2));
+		expect((await files.finish(second, undefined)).type).toBe('downloadDone');
+		expect((await files.finish(first, undefined)).type).toBe('downloadDone');
+		expect([...(await readFile(join(downloads, 'Movie.mp4')))]).toStrictEqual([2, 2]);
+		expect([...(await readFile(join(downloads, 'Movie (2).mp4')))]).toStrictEqual([1, 1]);
 	});
 
 	it('finishes under a free name, never overwriting, with the subtitles beside it', async () => {
