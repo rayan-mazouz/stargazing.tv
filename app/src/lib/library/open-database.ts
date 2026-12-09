@@ -49,7 +49,11 @@ export async function openDatabase<Schema extends DBSchema>(
 					upgrade(database);
 				} catch {
 					// A store that can't be created fails the open instead of escaping the event handler.
-					transaction.abort();
+					try {
+						transaction.abort();
+					} catch {
+						// `InvalidStateError`: the browser already aborted the upgrade, which fails the open.
+					}
 				}
 			}
 		});

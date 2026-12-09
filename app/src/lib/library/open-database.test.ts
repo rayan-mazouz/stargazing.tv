@@ -25,6 +25,7 @@ class FakeDatabase extends EventTarget {
 
 class FakeTransaction extends EventTarget {
 	readonly #request: FakeOpenRequest;
+	aborted = false;
 
 	constructor(request: FakeOpenRequest) {
 		super();
@@ -32,6 +33,8 @@ class FakeTransaction extends EventTarget {
 	}
 
 	abort(): void {
+		if (this.aborted) throw new DOMException('Already aborted.', 'InvalidStateError');
+		this.aborted = true;
 		this.dispatchEvent(new Event('abort'));
 		this.#request.fail(new DOMException('The upgrade was aborted.', 'AbortError'));
 	}
@@ -162,6 +165,25 @@ describe('openDatabase', () => {
 			throw new DOMException('full', 'QuotaExceededError');
 		});
 		expect(opened).toEqual({ ok: false, error: { kind: 'unavailable' } });
+	});
+
+	it('is unavailable when the browser already aborted the upgrade a store failed in', async () => {
+		let pending: FakeOpenRequest | undefined;
+		fakeIndexedDb({
+			onOpen: (request) => {
+				pending = request;
+				queueMicrotask(() => {
+					request.upgrade(new FakeDatabase());
+				});
+			}
+		});
+		const opened = await openDatabase<TestSchema>('test', 1, () => {
+			// The browser aborted the upgrade, so creating a store throws.
+			pending?.transaction?.abort();
+			throw new DOMException('aborted', 'TransactionInactiveError');
+		});
+		expect(opened).toEqual({ ok: false, error: { kind: 'unavailable' } });
+		expect(pending?.transaction?.aborted).toBe(true);
 	});
 
 	it('is unavailable when opening takes too long, and closes a late connection', async () => {
