@@ -53,21 +53,21 @@ and close codes are frozen the same way (`ROOM_ERROR_CLOSE_CODES`, pinned by its
 app reading a newer backend's refusal must still understand it, and the `/v0/` socket route is
 kept, once later versions exist, to tell `/v0/` apps to update (`versionMismatch`).
 
-| Code                | Close | Sent by | When                                                 |
-| ------------------- | ----- | ------- | ---------------------------------------------------- |
-| `roomNotFound`      | 4000  | both    | The code was never a room's, or the room ended       |
-| `roomFull`          | 4001  | room    | 8 participants are in it                             |
-| `versionMismatch`   | 4002  | room    | The `join` carries another protocol version          |
-| `rateLimited`       | 4003  | Worker  | Too many sockets from this network                   |
-| `capacityExhausted` | 4004  | both    | The day's Durable Objects allowance is spent         |
-| `roomEnded`         | 4005  | room    | The room ended (empty for a minute, or 24 hours old) |
-| `rejoinRefused`     | 4006  | room    | The rejoin token doesn't match                       |
-| `invalidMessages`   | 4007  | room    | 10 invalid messages on this socket                   |
-| `tooManyMessages`   | 4008  | room    | The socket's message budget is spent                 |
-| `joinTimeout`       | 4009  | room    | No `join` within 30 s                                |
-| `presenceTimeout`   | 4010  | room    | No keep-alive for 90 s                               |
-| `replaced`          | 4011  | room    | The same participant rejoined on another socket      |
-| `unavailable`       | 4012  | both    | The room couldn't be reached, or couldn't store      |
+| Code                | Close | Sent by | When                                                                        |
+| ------------------- | ----- | ------- | --------------------------------------------------------------------------- |
+| `roomNotFound`      | 4000  | both    | The code was never a room's, or the room ended                              |
+| `roomFull`          | 4001  | room    | 8 participants are in it                                                    |
+| `versionMismatch`   | 4002  | room    | The `join` carries another protocol version                                 |
+| `rateLimited`       | 4003  | Worker  | Too many sockets from this network                                          |
+| `capacityExhausted` | 4004  | both    | The day's Durable Objects allowance is spent                                |
+| `roomEnded`         | 4005  | room    | The room ended (empty for a minute, or 24 hours old)                        |
+| `rejoinRefused`     | 4006  | room    | The rejoin token doesn't match                                              |
+| `invalidMessages`   | 4007  | room    | 10 invalid messages on this socket                                          |
+| `tooManyMessages`   | 4008  | room    | A budget is spent: the socket's messages or requests, or the room's changes |
+| `joinTimeout`       | 4009  | room    | No `join` within 30 s                                                       |
+| `presenceTimeout`   | 4010  | room    | No keep-alive for 90 s                                                      |
+| `replaced`          | 4011  | room    | The same participant rejoined on another socket                             |
+| `unavailable`       | 4012  | both    | The room couldn't be reached, or couldn't store                             |
 
 A room that doesn't exist refuses without writing anything: the object reads its (empty) storage
 and answers.
@@ -78,7 +78,8 @@ A SQLite-backed class (`new_sqlite_classes` in `wrangler.jsonc`'s migration), us
 Hibernation API: an idle room is evicted from memory and costs no duration.
 
 - **Storage**: `life` (created at, ends at, the last time a participant was connected, whether one
-  is), `state` (the room state with its revision, who changed it and how), and one
+  is), `state` (the room state with its revision, who changed it and how, and what is left of the
+  room's change budget, in the same row), and one
   `participant:{id}` per participant it knows (display name, rejoin token, last join), at most 32,
   the oldest gone ones forgotten. Each is validated when it is read back; a room whose records
   can't be read ends.
@@ -103,10 +104,20 @@ Hibernation API: an idle room is evicted from memory and costs no duration.
   echoed as is: it tells the participant this request and every earlier one of its socket were
   processed). A request that changes nothing (a play while playing, a `firstProvider` once the
   room has a provider) sends nothing; the next state the participant's requests make answers it.
-- **Limits**: each message is at most 16 KiB (refused before it is parsed); each socket has a
-  budget of 30 messages at once, then 3 a second (`message-budget.ts`; the keep-alive never
-  reaches it); 10 invalid messages close the socket. The keep-alive string is outside the
-  protocol on both sides and never counted as invalid.
+- **Limits**: each message is at most 16 KiB (refused before it is parsed); 10 invalid messages
+  close the socket. The keep-alive string is outside the protocol on both sides and never counted
+  as invalid. Budgets (`budgets.ts`, token buckets: a burst, then one more each interval) keep
+  valid traffic from spending the day's free allowances (see The free plan's budget); spending one
+  closes the socket with `tooManyMessages`, so the change it carried is lost and the participant
+  rejoins and follows the room. Every budget outlives hibernation (a socket's in its attachment,
+  the room's in its `state` row), so a room that goes quiet for a moment never gets a fresh one.
+
+  | Budget              | Burst | Then         | Why this much                                                                                                                                                                                   |
+  | ------------------- | ----- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | A socket's messages | 30    | 1 a second   | A join, its 5 clock samples, a status and the first requests fit the burst; the app then sends a status at most every 2 s, a clock sample every 3 minutes, and requests under their own budget  |
+  | A socket's requests | 20    | 1 every 2 s  | The app sends a run of seeks as one request; 20 still cover taps on seek forward a third of a second apart, or pause and play pressed again and again, for several seconds                      |
+  | The room's changes  | 100   | 1 every 10 s | Only changes that are stored count (a request that changes nothing doesn't). A busy room of 8 makes a few dozen an hour; 100 cover everyone picking a title, its episode and a provider at once |
+
 - **The alarm**, every minute from the room's creation to its end: closes sockets that never
   joined (30 s) and participants without keep-alives (90 s); ends the room 24 hours after its
   creation, or once nobody has been connected for 60 seconds (the last departure writes the time;
@@ -206,6 +217,21 @@ Durable Object requests run out first, at roughly 850 room-hours a day, followed
 written; the minute alarm is about half of each. Each route's CPU time stays far under the 10 ms
 limit: no route does more than parse a small JSON message and read or write a few rows.
 
+What one network can spend with valid traffic alone, at the limits above:
+
+- **A socket** at its message budget: 1 message a second, about 4,300 Durable Object requests a
+  day (messages count 20 to a request); a full room of 8, about 35,000.
+- **A room** at its change budget: about 8,700 rows written a day (100, then one every 10 s, for
+  its 24 hours), whatever its participants send.
+- **Room creation** at its limit: 5 rooms a minute, each about 7 rows written even if nobody joins,
+  about 50,000 rows a day if kept up around the clock.
+
+So spending a day's allowance takes a dozen rooms held at their budgets all day, or room creation
+at its limit all day, where a single room's 8 sockets used to spend it in about 70 minutes. Floods
+of requests are stopped before the Worker by the zone's rate limiting rule (see The rate limiting
+rule); anything slower that still runs away shows in Cloudflare's analytics, and the kill switch
+stops it.
+
 ## Privacy
 
 The backend logs only its own errors (`log.ts`: the error's name and message), never request data:
@@ -227,9 +253,11 @@ it (README, Setting up a new environment).
 `just test` runs `backend/`'s tests in the Workers runtime with real local Durable Objects
 (Cloudflare's Vitest integration): every route and what it refuses, and every room rule over real
 sockets (joining and its refusals, requests and revisions, clock replies, statuses, rejoining,
-leaving, the keep-alive, invalid messages, flooding, hibernation and waking, presence, the
-room's end). Time-dependent rules are tested by ageing the stored life and the sockets'
-attachments, then running the alarm. The per-network limits are tested through a stand-in for the
-binding that counts each key for as long as it lives: the runtime's own starts counting again at
-each period of the wall clock, which a test could cross. The pure rules (changes, lifetime, message budget, network
-keys, code drawing) have unit tests beside their code.
+leaving, the keep-alive, invalid messages, flooding, the budgets, hibernation and waking,
+presence, the room's end). Time-dependent rules are tested by ageing the stored life and the
+sockets' attachments, then running the alarm; the budgets, by stopping the clock the room reads
+(Vitest's fake `Date`, which the Durable Objects share with the tests) and moving it on. The
+per-network limits are tested through a stand-in for the binding that counts each key for as long
+as it lives: the runtime's own starts counting again at each period of the wall clock, which a
+test could cross. The pure rules (changes, lifetime, budgets, network keys, code drawing) have
+unit tests beside their code.

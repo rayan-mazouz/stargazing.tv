@@ -38,7 +38,7 @@ import {
 } from '../socket/room-connection.ts';
 
 /**
- * The shortest time between two statuses sent to the room: well under its message budget (3 a
+ * The shortest time between two statuses sent to the room: under its message budget (1 a
  * second), whatever the player does. A status that comes sooner waits, replaced by any newer one.
  */
 export const STATUS_INTERVAL_MS = 2000;

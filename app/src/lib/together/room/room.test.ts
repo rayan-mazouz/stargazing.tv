@@ -1,7 +1,7 @@
 /**
  * Tests of what a participant sends its room while playback moves: a run of seeks (a key held)
  * makes one request and no status, buffering is reported only once it lasts, and statuses never
- * come closer than their interval, so the room's message budget (30 at once, then 3 a second) is
+ * come closer than their interval, so the room's message budget (30 at once, then 1 a second) is
  * never spent by playback alone. The room answers clock samples at once, its clock at 1000 as the
  * participant joins, so the drift is corrected as in a real room: the user's own seek holds until
  * the room's state follows it. Requests are numbered across the participant's sockets, and a

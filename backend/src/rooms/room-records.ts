@@ -1,7 +1,7 @@
 /**
- * What a room keeps, and its schemas: its life, its state, the participants it has known (for
- * rejoining) in its storage; and on each socket, in its attachment (which survives hibernation),
- * who joined on it and their status. Everything read back is validated, as any input is. The
+ * What a room keeps, and its schemas: its life, its state with its change budget, the
+ * participants it has known (for rejoining) in its storage; and on each socket, in its attachment
+ * (which survives hibernation), who joined on it and their status, and its budgets. Everything read back is validated, as any input is. The
  * room stores nothing else, and deletes it all when it ends.
  * @module
  */
@@ -18,7 +18,7 @@ import * as v from 'valibot';
 /** The storage key of the room's life (`RoomLife`). */
 export const LIFE_KEY = 'life';
 
-/** The storage key of the room's state (`RevisedState`). */
+/** The storage key of the room's state (`StoredState`). */
 export const STATE_KEY = 'state';
 
 /** The prefix of each known participant's key. */
@@ -29,6 +29,12 @@ export const MAX_KNOWN_PARTICIPANTS = 32;
 
 const timeSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 
+/** Validates a budget (`budgets.ts`). */
+const budgetSchema = v.strictObject({
+	tokens: v.pipe(v.number(), v.finite(), v.minValue(0)),
+	updatedAt: timeSchema
+});
+
 /** Validates the room's life. */
 export const roomLifeSchema = v.strictObject({
 	createdAt: timeSchema,
@@ -37,8 +43,17 @@ export const roomLifeSchema = v.strictObject({
 	occupied: v.boolean()
 });
 
-/** Validates the room's state. */
-export const storedStateSchema = revisedStateSchema;
+/**
+ * Validates the room's state, stored with what is left of its change budget: one row, written at
+ * each change, so the budget costs no write of its own and outlives hibernation.
+ */
+export const storedStateSchema = v.strictObject({
+	revised: revisedStateSchema,
+	changes: budgetSchema
+});
+
+/** The room's state as stored. */
+export type StoredState = v.InferOutput<typeof storedStateSchema>;
 
 /** Validates a participant the room knows. */
 export const knownParticipantSchema = v.strictObject({
@@ -64,7 +79,11 @@ export const socketAttachmentSchema = v.strictObject({
 			provider: v.optional(providerNameSchema)
 		})
 	),
-	invalidMessages: v.pipe(v.number(), v.safeInteger(), v.minValue(0))
+	invalidMessages: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+	/** What is left of its message budget. */
+	messages: budgetSchema,
+	/** What is left of its request budget. */
+	requests: budgetSchema
 });
 
 /** What a socket keeps across hibernation. */

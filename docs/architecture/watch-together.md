@@ -99,7 +99,7 @@ of the device's time never moves the estimate.
 - **Status.** Each participant tells the room whether it is buffering and which provider it
   plays. Buffering counts once playback has waited for data for a second, so a quick seek, or a
   key held on seek, never reports it; and statuses are at least 2 s apart (the latest is sent
-  when the interval ends), far under the room's message budget whatever the player does.
+  when the interval ends), under the room's message budget whatever the player does.
 - **The provider.** The first stream of a movie or episode sets the room's provider
   (`firstProvider`, ignored once the room has one). A participant whose stream of the room's
   provider fails falls back to another on its own, and is told that sync may be off; it tries the

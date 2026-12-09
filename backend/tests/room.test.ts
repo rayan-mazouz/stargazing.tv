@@ -2,7 +2,8 @@
  * Tests of the Room Durable Object over real sockets: joining and what it refuses (a room that
  * doesn't exist, another protocol version, a full room, a bad rejoin token), requests ordered with
  * revisions, clock replies, statuses, rejoining and being replaced, leaving, the keep-alive kept
- * outside the protocol, limits (invalid messages, flooding, size), hibernation and waking (a state
+ * outside the protocol, limits (invalid messages, flooding, size, the budgets of a socket and of
+ * the room, kept across hibernation), hibernation and waking (a state
  * stored half-filled ends the room), the alarm (presence, the empty-room end, the 24-hour end,
  * everything deleted), and storage failing (the day's allowance spent, or anything else): refusals
  * the app can read, an end that is done again until everything is deleted, and a lost alarm
@@ -12,8 +13,9 @@
 
 import { MAX_PARTICIPANTS, ROOM_ERROR_CLOSE_CODES } from '@stargazing/room-protocol';
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
+import * as v from 'valibot';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LIFE_KEY, STATE_KEY } from '../src/rooms/room-records.ts';
+import { LIFE_KEY, STATE_KEY, storedStateSchema } from '../src/rooms/room-records.ts';
 import { createRoom, RoomSocket, roomStub } from './backend-client.ts';
 
 /** Vitest's matchers, typed as what they match. */
@@ -68,7 +70,28 @@ async function failStorage(
 
 afterEach(() => {
 	vi.restoreAllMocks();
+	vi.useRealTimers();
 });
+
+/** Stops the clock the room reads at the current time, until `advance` moves it or the test ends. */
+function freezeTime(): { advance: (milliseconds: number) => void } {
+	vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+	return {
+		advance: (milliseconds) => {
+			vi.setSystemTime(Date.now() + milliseconds);
+		}
+	};
+}
+
+/** A request that seeks to `position`: a change each time `position` is new. */
+function seek(requestNumber: number, position: number): Record<string, unknown> {
+	return { type: 'request', requestNumber, change: { kind: 'seek', position } };
+}
+
+/** Waits until `socket` received the state of `revision`. */
+async function untilRevision(socket: RoomSocket, revision: number): Promise<void> {
+	while ((await socket.next('state')).revised.revision < revision);
+}
 
 /** Everything the room stores. */
 async function stored(code: string): Promise<Map<string, unknown>> {
@@ -365,6 +388,81 @@ describe('limits', () => {
 		expect(await socket.refusal()).toEqual({ code: 'invalidMessages', closeCode: 4007 });
 	});
 
+	it("keeps a socket's message budget across hibernation, filling it again at 1 a second", async () => {
+		const time = freezeTime();
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		// The join was the first of 30.
+		for (let index = 0; index < 29; index++) socket.send({ type: 'clockSample', id: index });
+		for (let index = 0; index < 29; index++) await socket.next('clockReply');
+		await evictDurableObject(roomStub(code));
+		time.advance(1000);
+		socket.send({ type: 'clockSample', id: 100 });
+		expect((await socket.next('clockReply')).id).toBe(100);
+		socket.send({ type: 'clockSample', id: 101 });
+		expect(await socket.refusal()).toEqual({ code: 'tooManyMessages', closeCode: 4008 });
+	});
+
+	it('closes a socket that spends its request budget, kept across hibernation', async () => {
+		const time = freezeTime();
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		for (let index = 0; index < 20; index++) socket.send(seek(index, index + 1));
+		await untilRevision(socket, 20);
+		await evictDurableObject(roomStub(code));
+		time.advance(2000);
+		socket.send(seek(20, 100));
+		expect((await socket.next('state')).revised.revision).toBe(21);
+		socket.send(seek(21, 200));
+		expect(await socket.refusal()).toEqual({ code: 'tooManyMessages', closeCode: 4008 });
+	});
+
+	it("closes the socket whose change finds the room's change budget spent", async () => {
+		const time = freezeTime();
+		const code = await createRoom(address());
+		const participants: RoomSocket[] = [];
+		for (let index = 0; index < 5; index++) {
+			const { socket } = await RoomSocket.join(code, address(), `P${String(index)}`);
+			participants.push(socket);
+		}
+		for (const [participant, socket] of participants.entries()) {
+			for (let index = 0; index < 20; index++)
+				socket.send(seek(index, participant * 100 + index + 1));
+			await untilRevision(socket, (participant + 1) * 20);
+		}
+		await evictDurableObject(roomStub(code));
+		const late = await RoomSocket.join(code, address(), 'Late');
+		late.socket.send(seek(0, 1000));
+		expect(await late.socket.refusal()).toEqual({ code: 'tooManyMessages', closeCode: 4008 });
+		time.advance(10_000);
+		const later = await RoomSocket.join(code, address(), 'Later');
+		later.socket.send(seek(0, 2000));
+		expect((await later.socket.next('state')).revised).toMatchObject({
+			revision: 101,
+			state: { position: 2000 }
+		});
+	});
+
+	it("spends nothing of the room's change budget on a request that changes nothing", async () => {
+		freezeTime();
+		const code = await createRoom(address());
+		const first = await RoomSocket.join(code, address(), 'Alex');
+		const second = await RoomSocket.join(code, address(), 'Sam');
+		// The room plays nothing yet: a first provider changes nothing.
+		const firstProvider = (requestNumber: number): Record<string, unknown> => ({
+			type: 'request',
+			requestNumber,
+			change: { kind: 'firstProvider', media: { kind: 'movie', id: 1 }, provider: 'Light' }
+		});
+		for (let index = 0; index < 20; index++) first.socket.send(firstProvider(index));
+		for (let index = 0; index < 20; index++) second.socket.send(firstProvider(index));
+		second.socket.send({ type: 'clockSample', id: 1 });
+		expect((await second.socket.next('clockReply')).id).toBe(1);
+		const state = v.parse(storedStateSchema, (await stored(code)).get(STATE_KEY));
+		expect(state.revised.revision).toBe(0);
+		expect(state.changes.tokens).toBe(100);
+	});
+
 	it('closes a socket that floods the room', async () => {
 		const code = await createRoom(address());
 		const { socket } = await RoomSocket.join(code, address());
@@ -407,9 +505,9 @@ describe('hibernation', () => {
 		const { welcome } = await RoomSocket.join(code, address());
 		const stub = roomStub(code);
 		await runInDurableObject(stub, async (_room, state) => {
-			const revised: unknown = await state.storage.get(STATE_KEY);
-			if (typeof revised !== 'object' || revised === null) throw new Error('no state stored');
-			await state.storage.put(STATE_KEY, { ...revised, changedBy: welcome.participantId });
+			const stored = v.parse(storedStateSchema, await state.storage.get(STATE_KEY));
+			const revised = { ...stored.revised, changedBy: welcome.participantId };
+			await state.storage.put(STATE_KEY, { ...stored, revised });
 		});
 		await evictDurableObject(stub);
 		const late = await RoomSocket.open(code, address());

@@ -9,7 +9,8 @@
  * being written. A participant joins with its display name and the protocol version (or comes
  * back with its rejoin token), then sends numbered requests the room applies in arrival order,
  * sending each new state, with the next revision and the number of the request that made it, to
- * everyone. The alarm, every minute, checks presence
+ * everyone. Budgets bound what a socket sends and what the room stores (`budgets.ts`): a socket
+ * that spends one is closed with `tooManyMessages`. The alarm, every minute, checks presence
  * and ends the room once it has been empty for a minute or has lived 24 hours; ending closes every
  * socket and deletes everything stored. Nothing about a room is ever logged.
  *
@@ -52,7 +53,14 @@ import { DurableObject } from 'cloudflare:workers';
 import * as v from 'valibot';
 import { logError } from '../log.ts';
 import { isCapacityExhausted } from './capacity.ts';
-import { fullBudget, spendMessage, type MessageBudget } from './message-budget.ts';
+import {
+	fullBudget,
+	MESSAGE_RATE,
+	REQUEST_RATE,
+	ROOM_CHANGE_RATE,
+	spend,
+	type Budget
+} from './budgets.ts';
 import { applyChange } from './room-changes.ts';
 import {
 	ALARM_INTERVAL_MS,
@@ -73,7 +81,8 @@ import {
 	STATE_KEY,
 	storedStateSchema,
 	type KnownParticipant,
-	type SocketAttachment
+	type SocketAttachment,
+	type StoredState
 } from './room-records.ts';
 import { closeWithError } from './refuse-socket.ts';
 
@@ -96,9 +105,9 @@ export class Room extends DurableObject<Env> {
 	/** The room's life; `undefined` for a room never created, or ended. */
 	#life: RoomLife | undefined;
 	#revised: RevisedState | undefined;
+	/** What is left of the room's change budget, stored with its state. */
+	#changes: Budget | undefined;
 	readonly #known = new Map<string, KnownParticipant>();
-	/** Each socket's message budget, in memory only: hibernating gives a socket a fresh one. */
-	readonly #budgets = new WeakMap<WebSocket, MessageBudget>();
 	/**
 	 * The sockets whose departure was handled already (the room closed them, then their close
 	 * handshake arrives), so the others hear of it once.
@@ -121,12 +130,16 @@ export class Room extends DurableObject<Env> {
 		if (this.#life !== undefined) return false;
 		const now = Date.now();
 		const life = newRoomLife(now);
-		const revised: RevisedState = { revision: 0, state: initialRoomState(now) };
+		const stored: StoredState = {
+			revised: { revision: 0, state: initialRoomState(now) },
+			changes: fullBudget(ROOM_CHANGE_RATE, now)
+		};
 		// First: should the records fail, the alarm finds no room and deletes whatever was written.
 		await this.ctx.storage.setAlarm(now + ALARM_INTERVAL_MS);
-		await this.ctx.storage.put({ [LIFE_KEY]: life, [STATE_KEY]: revised });
+		await this.ctx.storage.put({ [LIFE_KEY]: life, [STATE_KEY]: stored });
 		this.#life = life;
-		this.#revised = revised;
+		this.#revised = stored.revised;
+		this.#changes = stored.changes;
 		return true;
 	}
 
@@ -145,24 +158,33 @@ export class Room extends DurableObject<Env> {
 		}
 		await this.#restoreAlarm();
 		this.ctx.acceptWebSocket(server);
-		const attachment: SocketAttachment = { connectedAt: Date.now(), invalidMessages: 0 };
+		const now = Date.now();
+		const attachment: SocketAttachment = {
+			connectedAt: now,
+			invalidMessages: 0,
+			messages: fullBudget(MESSAGE_RATE, now),
+			requests: fullBudget(REQUEST_RATE, now)
+		};
 		server.serializeAttachment(attachment);
 		return new Response(null, { status: 101, webSocket: client });
 	}
 
 	override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
 		await this.#endIfOver();
-		const attachment = readAttachment(socket);
-		if (attachment === undefined || this.#life === undefined) {
+		const received = readAttachment(socket);
+		if (received === undefined || this.#life === undefined) {
 			closeWithError(socket, this.#life === undefined ? 'roomEnded' : 'unavailable');
 			return;
 		}
 		// Outside the protocol: never counted, even if it reaches us.
 		if (message === KEEP_ALIVE_MESSAGE) return;
-		if (!this.#spend(socket)) {
+		const messages = spend(MESSAGE_RATE, received.messages, Date.now());
+		if (messages === undefined) {
 			await this.#close(socket, 'tooManyMessages');
 			return;
 		}
+		const attachment: SocketAttachment = { ...received, messages };
+		socket.serializeAttachment(attachment);
 		const read = typeof message === 'string' ? readParticipantMessage(message) : undefined;
 		switch (read?.kind) {
 			case 'keepAlive':
@@ -249,18 +271,19 @@ export class Room extends DurableObject<Env> {
 		const stored = await this.ctx.storage.get([LIFE_KEY, STATE_KEY]);
 		if (!stored.has(LIFE_KEY)) return;
 		const life = v.safeParse(roomLifeSchema, stored.get(LIFE_KEY));
-		const revised = v.safeParse(storedStateSchema, stored.get(STATE_KEY));
+		const state = v.safeParse(storedStateSchema, stored.get(STATE_KEY));
 		const known = await this.ctx.storage.list({ prefix: PARTICIPANT_PREFIX });
 		const participants = [...known].map(
 			([key, value]) =>
 				[key.slice(PARTICIPANT_PREFIX.length), v.safeParse(knownParticipantSchema, value)] as const
 		);
-		if (!life.success || !revised.success || participants.some(([, result]) => !result.success)) {
+		if (!life.success || !state.success || participants.some(([, result]) => !result.success)) {
 			await this.#end();
 			return;
 		}
 		this.#life = life.output;
-		this.#revised = revised.output;
+		this.#revised = state.output.revised;
+		this.#changes = state.output.changes;
 		for (const [id, result] of participants) {
 			if (result.success) this.#known.set(id, result.output);
 		}
@@ -290,7 +313,7 @@ export class Room extends DurableObject<Env> {
 	): Promise<void> {
 		switch (message.type) {
 			case 'request':
-				await this.#request(socket, attachment.participant.id, message);
+				await this.#request(socket, attachment, message);
 				return;
 			case 'clockSample':
 				send(socket, { type: 'clockReply', id: message.id, roomTime: Date.now() });
@@ -376,31 +399,48 @@ export class Room extends DurableObject<Env> {
 	/**
 	 * Applies a request, sending the new state with the request's number, which tells its
 	 * participant that this request and every earlier one of its socket were processed. A request
-	 * that changes nothing sends nothing: a later one's state answers it.
+	 * that changes nothing sends nothing: a later one's state answers it. A socket whose request
+	 * budget is spent, or whose change finds the room's change budget spent, is closed with
+	 * `tooManyMessages`: the change is lost, and the participant rejoins and follows the room.
 	 */
 	async #request(
 		socket: WebSocket,
-		participant: ParticipantId,
+		attachment: JoinedAttachment,
 		{ change, requestNumber }: Extract<ParticipantMessage, { readonly type: 'request' }>
 	): Promise<void> {
 		const current = this.#revised;
-		if (current === undefined) return;
-		const state = applyChange(current.state, change, Date.now());
+		const roomBudget = this.#changes;
+		if (current === undefined || roomBudget === undefined) return;
+		const now = Date.now();
+		const requests = spend(REQUEST_RATE, attachment.requests, now);
+		if (requests === undefined) {
+			await this.#close(socket, 'tooManyMessages');
+			return;
+		}
+		socket.serializeAttachment({ ...attachment, requests });
+		const state = applyChange(current.state, change, now);
 		if (state === undefined) return;
+		const changes = spend(ROOM_CHANGE_RATE, roomBudget, now);
+		if (changes === undefined) {
+			await this.#close(socket, 'tooManyMessages');
+			return;
+		}
 		const revised: RevisedState = {
 			revision: current.revision + 1,
-			changedBy: participant,
+			changedBy: attachment.participant.id,
 			change: change.kind,
 			requestNumber,
 			state
 		};
+		const stored: StoredState = { revised, changes };
 		try {
-			await this.ctx.storage.put(STATE_KEY, revised);
+			await this.ctx.storage.put(STATE_KEY, stored);
 		} catch (error) {
 			await this.#refuseRequest(socket, storageRefusal('storing a state', error));
 			return;
 		}
 		this.#revised = revised;
+		this.#changes = changes;
 		const message: RoomMessage = { type: 'state', revised };
 		for (const other of this.#joinedSockets()) send(other, message);
 	}
@@ -502,6 +542,7 @@ export class Room extends DurableObject<Env> {
 		for (const socket of openSockets(this.ctx.getWebSockets())) closeWithError(socket, 'roomEnded');
 		this.#life = undefined;
 		this.#revised = undefined;
+		this.#changes = undefined;
 		this.#known.clear();
 		await this.#tolerate('scheduling the deletion', () =>
 			this.ctx.storage.setAlarm(Date.now() + ALARM_INTERVAL_MS)
@@ -545,14 +586,6 @@ export class Room extends DurableObject<Env> {
 	async #close(socket: WebSocket, code: RoomErrorCode): Promise<void> {
 		closeWithError(socket, code);
 		await this.#departed(socket);
-	}
-
-	#spend(socket: WebSocket): boolean {
-		const now = Date.now();
-		const budget = spendMessage(this.#budgets.get(socket) ?? fullBudget(now), now);
-		if (budget === undefined) return false;
-		this.#budgets.set(socket, budget);
-		return true;
 	}
 
 	/** The open sockets whose participant joined. */
