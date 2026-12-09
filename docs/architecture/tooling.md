@@ -175,22 +175,26 @@ all of it with `full`, which also makes room on the runner and logs its resource
 
 ### The runner
 
-`just full` runs on GitHub's standard Linux runner for private repositories: 2 CPUs, 8 GB of
-memory, and only 14 GB of free disk guaranteed (the public repositories' runner has twice the
-CPUs and memory). The first run there lost contact with GitHub after 65 minutes, which leaves no
-log at all; measured on 2 CPUs, `just full` overran both its disk and, at times, its memory:
+`just full` runs on GitHub's standard Linux runner for private repositories: 2 CPUs, 7.6 GB of
+memory, a 3 GB swap file, and only 14 GB of free disk guaranteed (the public repositories' runner
+has twice the CPUs and memory). Its first run there lost contact with GitHub after 65 minutes,
+which leaves no log at all. The run's resources, measured there since:
 
-- **Disk**: `just full` writes more than 14 GB, most of it in the desktop packages' stage
-  (electron-builder's image, about 6.5 GB once pulled, Wine's prefix, Electron's downloads, and
-  the packages of both architectures, about 2 GB). So the setup first removes the toolchains the
-  runner image preinstalls and nothing here uses (.NET, GHC, Swift, Boost, CodeQL and the Android
-  NDKs: the app has no native code), as GitHub advises (actions/runner-images#2840): `full`, and
+- **Memory**: two peaks. ESLint's typed linting takes about 3.7 GB (with a 3 GiB heap it runs
+  out); the Windows installer's two 7-Zip processes (x64 and arm64, compressing at the highest
+  level) take about 5 GB together, and with the rest bring the runner to 6.6 GB used and 1.1 GB
+  of swap. Gradle's daemon and Kotlin's, about 2.7 GB together, stayed up from the Android lint
+  to the end of the run, which brought that peak to the limit of the memory and the swap together,
+  where the runner thrashes: the likely cause of the lost runner. Kotlin now compiles inside
+  Gradle's daemon, which in CI stops with each build. Vitest and Playwright
+  size their workers to the CPUs (one each), and the desktop suites run one at a time.
+- **Disk**: `just full` writes about 11.5 GB (the dependencies, Chromium, electron-builder's
+  image, about 6.5 GB once pulled, Wine's prefix, Electron's downloads, and the packages of both
+  architectures, about 2 GB), close to the 14 GB guaranteed (the image had 15.6 GB free). So the
+  setup first removes the toolchains the runner image preinstalls and nothing here uses (.NET,
+  GHC, Swift, Boost, CodeQL and the Android NDKs: the app has no native code), as GitHub advises
+  (actions/runner-images#2840): about 20 GB more, in 40 seconds. `full` asks for it, and
   `free-disk` for the release's Linux packages.
-- **Memory**: ESLint's typed linting peaks at about 4 GiB (with 3 GiB it runs out), alone.
-  Gradle's daemon and Kotlin's, about 2.7 GB together, stayed up from the Android lint to the end
-  of the run, through the suites, Lighthouse and Wine; Kotlin now compiles inside Gradle's daemon,
-  which in CI stops with each build. Vitest and Playwright size their workers to the CPUs (one
-  each), and the desktop suites run one at a time.
 - **Evidence**: from the setup on, memory, swap and free disk are logged every 10 seconds; the
   `Resources` step closing each `just full` job (`.github/actions/report-resources`, even when it
   fails) prints the peaks and any process the kernel killed for memory, and keeps the log as the
@@ -206,24 +210,24 @@ macOS minute counts as ten and a Windows minute as two. Measured or estimated pe
 
 | Run                                     | Runner         | Minutes | Billed |
 | --------------------------------------- | -------------- | ------- | ------ |
-| `just full` (a pull request's push)     | Linux          | ~35     | 35     |
+| `just full` (a pull request's push)     | Linux          | ~27     | 27     |
 | macOS packages (a push to `main`)       | macOS          | ~10     | 100    |
 | Windows installer smoke test (a push)   | Windows        | ~8      | 16     |
 | APK smoke test, phone and TV (a push)   | Linux          | ~12     | 12     |
 | Deploy (a push to `main`)               | Linux          | ~3      | 3      |
 | Daily maintenance's daily jobs          | Linux          | ~8      | 8      |
-| The weekly update, and CI it dispatches | Linux, Windows | ~86     | 106    |
+| The weekly update, and CI it dispatches | Linux, Windows | ~70     | 90     |
 
-`just full`'s minutes, measured on a 16-core machine and scaled to the runner's 4 cores: setup
-3 (dependencies, Chromium, JDK), lint 4.5, check 1.5, test 2, the builds and the app's and
-website's suites 3, the budgets 2, the desktop suite 1, the desktop packages 14 (pulling
-electron-builder's image, then the Linux and Windows packages of both architectures, their
-check and the packaged app's smoke test), the APK 3.
+`just full`'s minutes, measured on the runner: setup 2 (the toolchains removed, dependencies,
+Chromium, JDK), lint 3.5 (ESLint 1, the audit and the Android lint 2), check 0.5, test 1, the
+builds and the app's and website's suites 3.5, the budgets 1.5, the desktop suite 0.5, the
+desktop packages 12 (pulling electron-builder's image, then the Linux and Windows packages of
+both architectures, their check and the packaged app's smoke test), the APK 1.5.
 
-A month: Daily maintenance takes about 240 (daily) and 455 (weekly, the smoke tests of the CI
-run it dispatches on `main` included) minutes, and each milestone merged to `main` about 170 (its
+A month: Daily maintenance takes about 240 (daily) and 390 (weekly, the smoke tests of the CI
+run it dispatches on `main` included) minutes, and each milestone merged to `main` about 160 (its
 push's `just full`, macOS packages, smoke tests and deploy). With four merges a month, that
-leaves about 625 minutes, some 18 pushes to pull requests. Releases come on top, each with its
+leaves about 730 minutes, some 27 pushes to pull requests. Releases come on top, each with its
 smoke tests (about 28 billed minutes), and an automatic one with its update tests. When the
 month runs short, the pushes to pull requests are what to spend less of: push a branch once its
 local checks pass, and let the cancelled runs of a pull request (each new push cancels the one
