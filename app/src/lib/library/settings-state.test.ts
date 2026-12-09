@@ -74,7 +74,7 @@ class FakeStore implements SettingsStore {
 }
 
 async function openWith(store: FakeStore): Promise<SettingsState> {
-	return SettingsState.open(() => Promise.resolve(success(store)));
+	return SettingsState.open(success(store));
 }
 
 /** Lets the state's queued writes run. */

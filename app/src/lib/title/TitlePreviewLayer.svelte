@@ -1,22 +1,40 @@
 <!--
 @component
 Draws the open title preview above the page: the backdrop, the name, the facts line, the genres
-and the start of the synopsis, with a link to the title page. It is placed from the card's box (see
+and the start of the synopsis, with its actions: Play (or Resume), Add to or Remove from the
+watchlist, and Details, the link to the title page. It is placed from the card's box (see
 `preview-placement`): over the card for the pointer, which can move onto it, and beside the card
 for focus, which it never hides. The preview repeats what the title page shows: it is hidden from
 assistive technology and out of the Tab order and of spatial navigation, and closes on Back (see
 `title-preview`), or when the page scrolls.
 -->
 <script lang="ts">
-	import { buttonVariants } from 'horizon-design';
+	import { Button, buttonVariants } from 'horizon-design';
+	import AddIcon from '~icons/mingcute/add-line';
+	import CheckIcon from '~icons/mingcute/check-line';
+	import PlayIcon from '~icons/mingcute/play-fill';
+	import type { TitleSummary } from '#lib/catalog/title-summary.ts';
 	import TmdbImage from '#lib/catalog/TmdbImage.svelte';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { getLibrary } from '#lib/library/library-state.svelte.ts';
+	import { isStarted } from '#lib/library/watch-progress.ts';
+	import { movieWatchHref, seriesWatchHref } from '#lib/player/watch-links.ts';
 	import TitleFacts from './TitleFacts.svelte';
 	import { previewPlacement, previewWidth } from './preview-placement.ts';
 	import { titleHref } from './title-links.ts';
 	import { getTitlePreview } from './title-preview.svelte.ts';
 
 	const preview = getTitlePreview();
+	const library = getLibrary();
+
+	/** Whether playing `title` resumes it: a started movie, or a series' started episode. */
+	function resumes(title: TitleSummary): boolean {
+		if (title.kind === 'movie') {
+			return library.savedPosition({ kind: 'movie', id: title.id }) !== undefined;
+		}
+		const pick = library.pickFor(title);
+		return pick?.kind === 'episode' && isStarted(pick.entry);
+	}
 
 	let height = $state(0);
 	let viewportWidth = $state(0);
@@ -47,6 +65,7 @@ assistive technology and out of the Tab order and of spatial navigation, and clo
 measured all the same, so its placement never flips back and forth. -->
 {#if preview.current !== undefined}
 	{@const title = preview.current.title}
+	{@const inWatchlist = library.isInWatchlist(title)}
 	<div
 		aria-hidden="true"
 		bind:clientHeight={height}
@@ -84,14 +103,41 @@ measured all the same, so its placement never flips back and forth. -->
 			{#if overview !== undefined}
 				<p class="line-clamp-3 text-sm text-fg-2">{overview}</p>
 			{/if}
-			<a
-				href={titleHref(title.kind, title.id)}
-				tabindex="-1"
-				class={buttonVariants({ variant: 'primary', size: 'md', className: 'self-start' })}
-				onclick={preview.close}
-			>
-				{m.action_details()}
-			</a>
+			<div class="flex flex-wrap gap-2">
+				<a
+					href={title.kind === 'movie' ? movieWatchHref(title.id) : seriesWatchHref(title.id)}
+					tabindex="-1"
+					class={buttonVariants({ variant: 'primary', size: 'md' })}
+					onclick={preview.close}
+				>
+					<PlayIcon aria-hidden="true" />
+					{resumes(title) ? m.action_resume() : m.action_play()}
+				</a>
+				<Button
+					variant="tint"
+					size="md"
+					tabindex={-1}
+					onclick={() => {
+						library.setInWatchlist(title, !inWatchlist);
+					}}
+				>
+					{#if inWatchlist}
+						<CheckIcon aria-hidden="true" />
+						{m.action_remove_from_watchlist()}
+					{:else}
+						<AddIcon aria-hidden="true" />
+						{m.action_add_to_watchlist()}
+					{/if}
+				</Button>
+				<a
+					href={titleHref(title.kind, title.id)}
+					tabindex="-1"
+					class={buttonVariants({ variant: 'tint', size: 'md' })}
+					onclick={preview.close}
+				>
+					{m.action_details()}
+				</a>
+			</div>
 		</div>
 	</div>
 {/if}

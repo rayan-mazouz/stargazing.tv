@@ -1,6 +1,7 @@
 /**
- * The library's IndexedDB database, through `idb`: opening it, and reading and writing one record
- * by key. Every failure (no IndexedDB, a blocked or corrupted profile, a full disk) is returned
+ * The library's IndexedDB database, through `idb`: opening it, reading and writing the settings'
+ * records by key, and reading and changing the entries of the watch progress and the watchlist,
+ * many at once in one transaction, so a change is stored whole or not at all. Every failure (no IndexedDB, a blocked or corrupted profile, a full disk) is returned
  * as a {@link StorageError}, never thrown, so the app stays usable without storage (AGENTS.md,
  * Library). Records are `unknown` here: each one's owner validates what it reads.
  * @module
@@ -13,7 +14,7 @@ import { failure, success, type Result } from '#lib/result.ts';
 export const LIBRARY_DATABASE_NAME = 'stargazing';
 
 /** The database's schema version: its object stores. */
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 
 /**
  * How long opening the database may take. Opening waits while another connection blocks an
@@ -33,9 +34,28 @@ export type StorageError =
 /** The keys of the `settings` store's records. */
 export type SettingsRecordKey = 'settings' | 'device';
 
+/** The stores holding one record per entry: watch progress, and the watchlist. */
+export type EntryStore = 'progress' | 'watchlist';
+
+/** A stored entry: its key in its store, and its record, unvalidated. */
+export interface StoredEntry {
+	readonly key: string;
+	readonly record: unknown;
+}
+
+/** A change to one entry store: the entries to write, and the keys to delete. */
+export interface EntryChange {
+	readonly put: readonly StoredEntry[];
+	readonly delete: readonly string[];
+}
+
 interface LibrarySchema extends DBSchema {
 	settings: { key: SettingsRecordKey; value: unknown };
+	progress: { key: string; value: unknown };
+	watchlist: { key: string; value: unknown };
 }
+
+const STORES = ['settings', 'progress', 'watchlist'] as const;
 
 function storageError(error: unknown): StorageError {
 	return error instanceof DOMException && error.name === 'QuotaExceededError'
@@ -71,8 +91,8 @@ export class LibraryDatabase {
 		if (typeof indexedDB === 'undefined') return failure({ kind: 'unavailable' });
 		const opening = openDB<LibrarySchema>(LIBRARY_DATABASE_NAME, DATABASE_VERSION, {
 			upgrade(database) {
-				if (!database.objectStoreNames.contains('settings')) {
-					database.createObjectStore('settings');
+				for (const store of STORES) {
+					if (!database.objectStoreNames.contains(store)) database.createObjectStore(store);
 				}
 			}
 		});
@@ -111,6 +131,54 @@ export class LibraryDatabase {
 	): Promise<Result<undefined, StorageError>> {
 		try {
 			await this.#database.put('settings', record, key);
+			return success(undefined);
+		} catch (error) {
+			return failure(storageError(error));
+		}
+	}
+
+	/** Every entry of `store`, in key order. */
+	async readEntries(store: EntryStore): Promise<Result<readonly StoredEntry[], StorageError>> {
+		try {
+			const transaction = this.#database.transaction(store);
+			const [keys, records] = await Promise.all([
+				transaction.store.getAllKeys(),
+				transaction.store.getAll(),
+				transaction.done
+			]);
+			return success(keys.map((key, index) => ({ key, record: records[index] })));
+		} catch (error) {
+			return failure(storageError(error));
+		}
+	}
+
+	/** Applies `change` to `store` in one transaction: all of it, or nothing. */
+	async changeEntries(
+		store: EntryStore,
+		change: EntryChange
+	): Promise<Result<undefined, StorageError>> {
+		try {
+			const transaction = this.#database.transaction(store, 'readwrite');
+			const writes = [
+				...change.put.map((entry) => transaction.store.put(entry.record, entry.key)),
+				...change.delete.map((key) => transaction.store.delete(key))
+			];
+			await Promise.all([...writes, transaction.done]);
+			return success(undefined);
+		} catch (error) {
+			return failure(storageError(error));
+		}
+	}
+
+	/** Deletes every entry of the watch progress and the watchlist, in one transaction. */
+	async clearEntries(): Promise<Result<undefined, StorageError>> {
+		try {
+			const transaction = this.#database.transaction(['progress', 'watchlist'], 'readwrite');
+			await Promise.all([
+				transaction.objectStore('progress').clear(),
+				transaction.objectStore('watchlist').clear(),
+				transaction.done
+			]);
 			return success(undefined);
 		} catch (error) {
 			return failure(storageError(error));

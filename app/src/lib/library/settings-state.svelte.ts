@@ -14,7 +14,7 @@ import type { ContentFilters } from '#lib/catalog/content-rules.ts';
 import { playerSettingsOf, type PlayerSettings } from '#lib/player/player-settings.ts';
 import { subtitleSettingsOf, type SubtitleSettings } from '#lib/player/subtitles/subtitle-style.ts';
 import type { Result } from '#lib/result.ts';
-import { LibraryDatabase, type SettingsRecordKey, type StorageError } from './library-database.ts';
+import type { SettingsRecordKey, StorageError } from './library-database.ts';
 import {
 	DEFAULT_DEVICE_SETTINGS,
 	DEFAULT_SETTINGS,
@@ -24,24 +24,13 @@ import {
 	type DeviceSettings,
 	type Settings
 } from './settings.ts';
+import { mayWrite, type StorageStatus } from './storage-status.ts';
 import {
 	readStoredRecord,
 	storedRecord,
 	type RecordFormat,
 	type StoredDataError
 } from './stored-record.ts';
-
-/** Whether the settings are saved, and why not when they aren't. */
-export type SettingsStorage =
-	| { readonly kind: 'saving' }
-	/** No storage: changes last until the app closes. */
-	| { readonly kind: 'unavailable' }
-	/** The last write failed; the next change tries again. */
-	| { readonly kind: 'failing'; readonly error: StorageError }
-	/** Storage failed reading the settings; nothing is saved until they are read again or reset. */
-	| { readonly kind: 'unread' }
-	/** The stored settings are invalid; nothing is saved until the user resets them. */
-	| { readonly kind: 'unreadable'; readonly error: StoredDataError };
 
 /** The storage the settings are kept in: the library database, or a fake one in tests. */
 export interface SettingsStore {
@@ -100,7 +89,7 @@ export class SettingsState {
 	/** The player's volume on this device: change it with {@link SettingsState.rememberVolume}. */
 	volume = $state(DEFAULT_DEVICE_SETTINGS.volume);
 	muted = $state(DEFAULT_DEVICE_SETTINGS.muted);
-	storage: SettingsStorage = $state({ kind: 'saving' });
+	storage: StorageStatus = $state({ kind: 'saving' });
 
 	readonly #database: SettingsStore | undefined;
 	/** Writes run one after another, so the last change is always the one stored. */
@@ -113,12 +102,9 @@ export class SettingsState {
 	/**
 	 * The settings stored on the device, or the defaults when there are none or no storage.
 	 *
-	 * @param openStore Opens the storage: the library database, or a fake one in tests.
+	 * @param opened The storage, as opening it went: the library database, or a fake one in tests.
 	 */
-	static async open(
-		openStore: () => Promise<Result<SettingsStore, StorageError>> = () => LibraryDatabase.open()
-	): Promise<SettingsState> {
-		const opened = await openStore();
+	static async open(opened: Result<SettingsStore, StorageError>): Promise<SettingsState> {
 		if (!opened.ok) {
 			const state = new SettingsState(undefined);
 			state.storage = { kind: 'unavailable' };
@@ -243,20 +229,15 @@ export class SettingsState {
 		};
 	}
 
-	/** Whether the stored settings may be overwritten: only once they were read. */
-	#mayWrite(): boolean {
-		return this.storage.kind !== 'unread' && this.storage.kind !== 'unreadable';
-	}
-
 	#save(): void {
 		const database = this.#database;
-		if (database === undefined || !this.#mayWrite()) return;
+		if (database === undefined || !mayWrite(this.storage)) return;
 		const settings = storedRecord(SETTINGS_FORMAT, this.#settings());
 		const device = storedRecord(DEVICE_SETTINGS_FORMAT, this.#deviceSettings());
 		this.#writes = this.#writes.then(async () => {
 			const written = await database.writeSettings('settings', settings);
 			const deviceWritten = written.ok ? await database.writeSettings('device', device) : written;
-			if (!this.#mayWrite()) return;
+			if (!mayWrite(this.storage)) return;
 			this.storage = deviceWritten.ok
 				? { kind: 'saving' }
 				: { kind: 'failing', error: deviceWritten.error };

@@ -3,26 +3,30 @@
 A title's page (AGENTS.md, What the interface shows): the hero with the trailer and the IMDb link,
 who directed or created it, the cast, the seasons and episodes of a series (`children`), the
 collection a movie belongs to, the key crew, and recommendations. Sections without data are left
-out. Play starts a movie, or a series from its first episode. Download, the watchlist, watched
-marks and Watch together arrive with the milestones that build them.
+out. The library's actions come first (see `TitleLibraryActions`). Download and Watch together
+arrive with the milestones that build them.
 -->
 <script lang="ts">
 	import { buttonVariants } from 'horizon-design';
 	import type { Snippet } from 'svelte';
 	import ExternalIcon from '~icons/mingcute/external-link-line';
-	import PlayIcon from '~icons/mingcute/play-fill';
 	import type { TitleDetails } from '#lib/catalog/title-details.ts';
 	import TmdbImage from '#lib/catalog/TmdbImage.svelte';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import PersonRow from '#lib/person/PersonRow.svelte';
-	import { movieWatchHref, seriesWatchHref } from '#lib/player/watch-links.ts';
+	import type { LibraryCatalog } from '#lib/library/library-titles.ts';
 	import TrailerButton from '#lib/trailers/TrailerButton.svelte';
 	import { PagedList } from './paged-list.svelte.ts';
 	import TitleHero from './TitleHero.svelte';
+	import TitleLibraryActions from './TitleLibraryActions.svelte';
 	import TitleRow from './TitleRow.svelte';
 	import { personHref } from './title-links.ts';
 
-	let { details, children }: { details: TitleDetails; children?: Snippet } = $props();
+	let {
+		details,
+		catalog,
+		children
+	}: { details: TitleDetails; catalog: LibraryCatalog; children?: Snippet } = $props();
 
 	const makers = $derived(details.kind === 'movie' ? details.directors : details.creators);
 	const makersLabel = $derived(
@@ -49,13 +53,7 @@ marks and Watch together arrive with the milestones that build them.
 <article class="flex flex-col gap-10 pb-12">
 	<TitleHero title={details} {details} headingLevel={1} showTagline>
 		{#snippet actions()}
-			<a
-				href={details.kind === 'movie' ? movieWatchHref(details.id) : seriesWatchHref(details.id)}
-				class={buttonVariants({ variant: 'primary', size: 'lg' })}
-			>
-				<PlayIcon aria-hidden="true" />
-				{m.action_play()}
-			</a>
+			<TitleLibraryActions {details} {catalog} />
 			{#if details.trailer !== undefined}
 				<TrailerButton trailer={details.trailer} titleName={details.name} />
 			{/if}

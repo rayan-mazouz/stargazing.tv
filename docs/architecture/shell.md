@@ -110,7 +110,9 @@ Each is one record in a format with a name and a version (`stored-record.ts`); a
 another version, or one that fails its schema, isn't overwritten: the settings fall back to their
 defaults and the storage notice offers to reset them. Without storage (no IndexedDB, a blocked or
 corrupted profile, opening slower than 3 s) the settings live in memory and the notice says so; a
-failed write (a full disk) shows the notice until the next write succeeds.
+failed write (a full disk) shows the notice until the next write succeeds. The watch progress
+and the watchlist follow the same rules in their own state class (see [the library](library.md)),
+with their own notice.
 
 ## Text
 

@@ -114,8 +114,9 @@ asked for is the system's (audio focus, headphones, the picture-in-picture windo
 sets `pausedBySystem` and emits `pausedBySystem`. The end of the video, and the source being
 replaced (until the new one can play), are no pauses.
 
-**Events**: `opened`, `timeUpdated`, `subtitlesListed`, `streamStarted` (with `first`,
-`fallback` or `chosen`), `pausedBySystem`, `ended`, `failed`, `leftPictureInPicture`. The screen
+**Events**: `opened`, `timeUpdated`, `playing` (the video really plays, not only seeks),
+`subtitlesListed`, `streamStarted` (with `first`, `fallback` or `chosen`), `paused`,
+`pausedBySystem`, `ended`, `closing`, `failed`, `leftPictureInPicture`. The screen
 wake lock is held while the video plays.
 
 ## The player's page and its interface
@@ -133,7 +134,10 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   season's last). After each navigation the root layout hands `page.data.watch` to `NowPlaying`,
   which opens it (unless the player holds it already) or, on any other page, closes the player
   unless it plays in picture-in-picture. Leaving picture-in-picture from another page leads back
-  to the player's page. `/watch/series/[id]` only redirects to the first aired episode.
+  to the player's page. A video opens 5 s before where its saved progress stopped (the library's
+  `savedPosition`), and the page offers "Start over". `/watch/series/[id]` redirects to the
+  episode the library goes on with (see [the library](library.md)), otherwise to the first aired
+  episode.
 - **The view outlives its page.** `PlayerView` (and its `PlayerScreen`) stays mounted, out of
   sight, while `NowPlaying` holds an item, so what belongs to the video (the subtitles and their
   offset, the parts skipped, the next-episode card) is still there when picture-in-picture leads

@@ -4,8 +4,9 @@ The root layout: loads the app's stylesheet, starts horizon-design's theme contr
 follows the OS until a mode is chosen, and keeps `data-theme` on `<html>` in step) and the
 density (see `density`), connects the shell the app runs in (Android's Back button and invite
 links, the desktop app's invite links; each does nothing outside its shell), provides the
-settings, the visual effects, the input, the screen border, the title preview and the player to
-every page, and wraps every page in the app's frame, with the player above the page. Around each
+settings, the library, the visual effects, the input, the screen border, the title preview and
+the player to every page, saves the player's watch progress into the library (also as the page
+is hidden), and wraps every page in the app's frame, with the player above the page. Around each
 navigation it closes the preview, keeps focus where SvelteKit puts it, gives focus back near
 where it was on going back to a page, and opens the player's page's movie or episode, or closes
 the player on leaving it (unless it plays in picture-in-picture). Back closes the preview, or the
@@ -20,6 +21,9 @@ once.
 	import { page } from '$app/state';
 	import { setVisualEffects, VisualEffects } from '#lib/effects/visual-effects.svelte.ts';
 	import { InputController, setInput } from '#lib/input/input-controller.ts';
+	import { systemClock } from '#lib/clock.ts';
+	import { setLibrary } from '#lib/library/library-state.svelte.ts';
+	import { ProgressRecorder } from '#lib/library/progress-recorder.ts';
 	import { setSettings } from '#lib/library/settings-state.svelte.ts';
 	import { attachAndroidShell } from '#lib/platform/android-shell.ts';
 	import { attachDesktopShell } from '#lib/platform/desktop-shell.ts';
@@ -46,6 +50,7 @@ once.
 	const input = new InputController();
 	const screenBorder = new ScreenBorder(services.settings, input);
 	setSettings(services.settings);
+	setLibrary(services.library);
 	setVisualEffects(visualEffects);
 	setTitlePreview(preview);
 	setInput(input);
@@ -74,15 +79,19 @@ once.
 		}
 	});
 	const player = new PlayerState();
-	const nowPlaying = new NowPlaying(player, (episode, signal) =>
-		loadEpisodeWatchItem(
-			services.catalog,
-			episode.seriesId,
-			episode.seasonNumber,
-			episode.episodeNumber,
-			{ fetch, signal }
-		)
+	const nowPlaying = new NowPlaying(
+		player,
+		(episode, signal) =>
+			loadEpisodeWatchItem(
+				services.catalog,
+				episode.seriesId,
+				episode.seasonNumber,
+				episode.episodeNumber,
+				{ fetch, signal }
+			),
+		(media) => services.library.savedPosition(media)
 	);
+	const recorder = new ProgressRecorder(player, services.library, systemClock);
 	setPlayer(player);
 	setNowPlaying(nowPlaying);
 
@@ -98,9 +107,16 @@ once.
 	});
 </script>
 
+<svelte:document
+	onvisibilitychange={() => {
+		if (document.visibilityState === 'hidden') recorder.save();
+	}}
+/>
+
 <div
 	class="contents"
 	{@attach () => theme.initialize()}
+	{@attach recorder.attach}
 	{@attach attachDensity}
 	{@attach visualEffects.attach}
 	{@attach input.attach}

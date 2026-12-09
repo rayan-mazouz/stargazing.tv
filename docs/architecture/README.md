@@ -17,8 +17,9 @@ in the same commit as the code it describes.
 | [The desktop app](desktop.md)                      | Electron, the `app` scheme, the stream proxy, security, deep links     |
 | [The stream proxy's rules](stream-proxy.md)        | The rules both proxies share, and how each is held to them             |
 | [Streams and the player](player.md)                | Stream lookup and choice, the playback engine, the player and its page |
+| [The library](library.md)                          | Watch progress, the watchlist, continue watching, storage, the merge   |
 
 The overall picture (the app in its desktop and Android shells, TMDB, telescope and the stream
 proxy, the player, the website and the backend Worker) is in `AGENTS.md`, Architecture.
-Pages for the library, backups, distribution, the backend and watch together come with the
+Pages for backups, distribution, the backend and watch together come with the
 milestones that build them.
