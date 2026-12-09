@@ -1,8 +1,9 @@
 /**
  * Smoke test of the built desktop app: it starts, shows the home page under the content
  * security policy, exposes only the bridge, keeps its window on the app, fetches through the
- * stream proxy from a real host (redirects and no CORS headers included), and hands the app the
- * `stargazing://` link a second launch hands to the running instance. (The link the app was
+ * stream proxy from a real host (redirects and no CORS headers included), backs up into the
+ * folder the user picked (by hand, and as the window closes when a backup is due), and hands the app the `stargazing://` link a second launch hands to the
+ * running instance. (The link the app was
  * launched with is taken by the app itself before a test can listen: the unit tests of
  * `deep-links.ts` cover it, and the room page it opens comes with watch together, M10.)
  *
@@ -12,7 +13,7 @@
  */
 
 import { execFile } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -105,6 +106,46 @@ test('exposes the bridge and nothing of Node', async () => {
 		require: 'undefined',
 		process: 'undefined'
 	});
+});
+
+/** A backup folder, remembered as the system's picker would have left it. */
+function pickBackupFolder(): string {
+	const folder = join(dataFolder, 'Backups');
+	mkdirSync(folder);
+	writeFileSync(
+		join(dataFolder, 'backup-folder.json'),
+		JSON.stringify({ format: 'stargazing-backup-folder', version: 0, path: folder })
+	);
+	return folder;
+}
+
+test('backs up into the folder the user picked', async () => {
+	const folder = pickBackupFolder();
+	const page = await launch();
+	await page.getByRole('link', { name: 'Settings' }).first().click();
+	const section = page.locator('#backups');
+	await expect(section.getByText(folder, { exact: true })).toBeVisible();
+	await section.getByRole('button', { name: 'Back up now' }).click();
+	await expect(section.getByRole('status').first()).toContainText('Backed up at');
+	const names = readdirSync(folder);
+	expect(names).toHaveLength(1);
+	expect(names[0]).toMatch(
+		/^stargazing-backup-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z-[0-9a-z]{8}\.json$/
+	);
+	const backup: unknown = JSON.parse(readFileSync(join(folder, names[0] ?? ''), 'utf8'));
+	expect(backup).toMatchObject({ format: 'stargazing.backup', version: 0 });
+	await expect(section.getByText('This device', { exact: false })).toBeVisible();
+});
+
+test('makes a backup that is due as the window closes', async () => {
+	const folder = pickBackupFolder();
+	const page = await launch();
+	await page.getByRole('link', { name: 'Settings' }).first().click();
+	await page.locator('#backups').getByText('Back up automatically').click();
+	await page.getByText('Show specials').click();
+	expect(readdirSync(folder)).toEqual([]);
+	await application.close();
+	expect(readdirSync(folder)).toHaveLength(1);
 });
 
 test('refuses navigation away from the app and new windows', async () => {
