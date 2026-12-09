@@ -1,8 +1,9 @@
 /**
  * What a room keeps, and its schemas: its life, its state with its change budget, the
  * participants it has known (for rejoining) in its storage; and on each socket, in its attachment
- * (which survives hibernation), who joined on it and their status, and its budgets. Everything read back is validated, as any input is. The
- * room stores nothing else, and deletes it all when it ends.
+ * (which survives hibernation), who joined on it and their status, and its budgets. Everything
+ * read back is validated, as any input is. The room stores nothing else, and deletes it all when
+ * it ends.
  * @module
  */
 
