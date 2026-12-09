@@ -96,9 +96,10 @@ To run the instrumented tests or try the app on an emulator, create one with the
   AndroidX adds its own signature-level `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, which no
   other app can hold and the user never sees.
 - **App Links.** An `autoVerify` intent filter for `https://stargazing.tv/together/*`. Android
-  verifies it against the website's `/.well-known/assetlinks.json`, which lists the release
-  key's fingerprint, which the owner gives once the key exists; until then Android shows the
-  usual chooser.
+  verifies it against the website's `/.well-known/assetlinks.json`
+  (`website/static/.well-known/`), which names the package and the release key's SHA-256
+  fingerprint: only an app signed with that key opens the links. A debug build isn't, so Android
+  shows it the usual chooser.
 
 ## The stream proxy
 

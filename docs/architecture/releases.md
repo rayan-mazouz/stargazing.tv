@@ -242,7 +242,5 @@ checks the apps by hand, M11's device testing).
 
 ## Not yet
 
-- **`/.well-known/assetlinks.json`** for Android App Links needs the release key's SHA-256
-  fingerprint, which the owner gives once the key exists.
 - **The first release** is the owner's: set every secret above, run the Invite code workflow,
   then push the tag.

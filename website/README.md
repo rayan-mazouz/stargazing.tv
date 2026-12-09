@@ -15,8 +15,8 @@ message catalogs. Cloudflare Pages serves it as static files. How it works and w
 | `/together/{code}`, `/fr/together/{code}` | The invite page: the room code, a button that opens the desktop app, the way to the downloads                      |
 | Any other address                         | The not-found page (`404.html`, `fr/404.html`), with the status 404                                                |
 
-`/.well-known/assetlinks.json` (Android
-App Links) comes once the Android release key exists (its fingerprint).
+`/.well-known/assetlinks.json` (`static/.well-known/`) lets the Android app open invite links
+(App Links): it names the app's package and its release key's SHA-256 fingerprint.
 
 ## Layout
 

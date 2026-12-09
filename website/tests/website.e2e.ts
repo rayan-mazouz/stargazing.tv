@@ -367,6 +367,24 @@ test('every page comes with the security headers', async ({ page }) => {
 	}
 });
 
+test('the App Links statement names the Android app and its release key', async ({ request }) => {
+	const response = await request.get('/.well-known/assetlinks.json', { maxRedirects: 0 });
+	expect(response.status()).toBe(200);
+	expect(response.headers()['content-type']).toMatch(/^application\/json/);
+	expect(await response.json()).toEqual([
+		{
+			relation: ['delegate_permission/common.handle_all_urls'],
+			target: {
+				namespace: 'android_app',
+				package_name: 'tv.stargazing.app',
+				sha256_cert_fingerprints: [
+					'67:A2:08:81:08:C6:B0:A9:EA:06:D6:65:11:8A:C7:67:6B:CF:E7:17:ED:50:B5:53:01:17:81:19:33:42:5A:9A'
+				]
+			}
+		}
+	]);
+});
+
 test('the short links open the download page at their platform', async ({ request }) => {
 	const expected = {
 		'/apk': '/download#platform=android',

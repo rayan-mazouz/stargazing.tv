@@ -230,12 +230,10 @@ chosen.
   before the code, every build after it, a wrong and a malformed code, no release yet, a link
   carrying the code, a fragment changed on the page, and only the code's SHA-256 read); the invite page with valid codes (canonical, grouped, lower case, look-alike
   letters), invalid ones, the copy button, and a browser that prefers French; the 404 status; the
-  response headers; the short links and the code field they bring forward; the skip link. Every test fails on a policy violation, an uncaught exception
+  response headers; the App Links statement; the short links and the code field they bring forward; the skip link. Every test fails on a policy violation, an uncaught exception
   or a console error. Another suite reads every built page and checks the exact policy, before
   every resource, and that no page holds an inline `style` attribute.
 
 ## Not yet
 
-- **`/.well-known/assetlinks.json`** (Android App Links for `/together/*`) needs the Android
-  release key's certificate fingerprint, which the owner gives once the key exists.
 - **Screenshots** of the app, once it has screens worth showing.
