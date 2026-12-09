@@ -4,9 +4,9 @@ The root layout: loads the app's stylesheet, starts horizon-design's theme contr
 follows the OS until a mode is chosen, and keeps `data-theme` on `<html>` in step) and the
 density (see `density`), connects the shell the app runs in (Android's Back button and invite
 links, the desktop app's invite links; each does nothing outside its shell), starts the update
-checks (an Android update installs only while no video is open, or a paused one in the
-background), provides the settings, the library, the downloads (and the live region announcing
-them), the backups, whether storage came back after the app went on without it, the updates, the
+checks (an Android update installs only while no room is open, and no video either but a paused
+one in the background), provides the settings, the library, the downloads (and the live region
+announcing them), the backups, whether storage came back after the app went on without it, the updates, the
 visual effects, the input, the screen border, the title preview, the player and watch together to
 every page, saves the player's watch progress into the library (also as the page is hidden), runs
 automatic backups (one that is due runs as the page is hidden, or as the desktop app closes),
@@ -133,7 +133,11 @@ once.
 
 	/** Whether installing an Android update now interrupts nothing (`install-gate.ts`). */
 	function updateMayInstall(): boolean {
-		return mayInstallUpdate(player, document.visibilityState === 'hidden');
+		return mayInstallUpdate({
+			player,
+			roomOpen: together.room !== undefined,
+			hidden: document.visibilityState === 'hidden'
+		});
 	}
 
 	beforeNavigate(() => {
