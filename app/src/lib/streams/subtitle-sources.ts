@@ -77,6 +77,18 @@ export function subtitleSources(
 	return [...sources.values()];
 }
 
+/**
+ * The file picked for the preferred language (the settings'): the first of `language` in
+ * `sources`, so the provider's captions first; none without a preferred language.
+ */
+export function preferredSource(
+	sources: readonly SubtitleSource[],
+	language: string | undefined
+): SubtitleSource | undefined {
+	if (language === undefined) return undefined;
+	return sources.find((source) => source.language === language);
+}
+
 /** `sources` grouped by language, each language where its first file came in the list. */
 export function groupByLanguage(sources: readonly SubtitleSource[]): readonly SubtitleLanguage[] {
 	const groups = new Map<string | undefined, SubtitleSource[]>();

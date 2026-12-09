@@ -8,7 +8,7 @@
  */
 
 import { seconds, type Seconds } from '#lib/seconds.ts';
-import type { SubtitleSource } from '#lib/streams/subtitle-sources.ts';
+import { preferredSource, type SubtitleSource } from '#lib/streams/subtitle-sources.ts';
 import type { SubtitleCue } from './subtitle-cues.ts';
 import {
 	fetchSubtitleFile,
@@ -32,15 +32,6 @@ export type SubtitleStatus =
 	| { readonly kind: 'failed'; readonly error: SubtitleFileError };
 
 const OFF: SubtitleChoice = { kind: 'off' };
-
-/** The first file of `language` in `sources` (the provider's captions come first). */
-export function preferredSource(
-	sources: readonly SubtitleSource[],
-	language: string | undefined
-): SubtitleSource | undefined {
-	if (language === undefined) return undefined;
-	return sources.find((source) => source.language === language);
-}
 
 /** The current video's subtitles. */
 export class SubtitleTrack {
