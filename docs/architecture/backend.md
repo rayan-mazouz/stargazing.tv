@@ -186,8 +186,8 @@ else, ending the room schedules one before it deletes anything (whatever ended i
 finds the room already ended deletes whatever is left, and a socket or a message that reaches a
 room that is over (past its 24 hours, or empty for a minute) ends it, in case its alarm was lost.
 When even scheduling the alarm fails, the alarm fails, and the runtime retries it a few times;
-a socket opening to a living room that has no alarm, or its last participant leaving, schedules it
-again.
+a socket opening to a living room that has no alarm, or any of its sockets closing (every
+departure, not only the last one out's), schedules it again.
 
 So everything is deleted when the room ends, with one exception, accepted by the owner: while
 writes are refused (the day's storage-write allowance spent), the alarm can be lost past
