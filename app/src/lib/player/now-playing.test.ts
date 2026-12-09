@@ -6,7 +6,8 @@
  * can't load says so until it is tried again, never going back to the one before; the room going
  * away mid-switch, or while the page of its switch is on its way, closes the player, its page
  * giving way to the title's (or to the home page, when that title is hidden from the user), its
- * picture-in-picture window closing.
+ * picture-in-picture window closing, unless the user left the player's page before the switch's
+ * page arrived.
  * @module
  */
 
@@ -373,6 +374,28 @@ describe('NowPlaying', () => {
 				undefined
 			]);
 			expect(room.opening).not.toHaveBeenCalled();
+		});
+
+		it('keeps the player playing as the room goes away after the user left the page of its switch', async () => {
+			const { player, video, nowPlaying, loads, fake } = await playingEpisodeOne();
+			const room = {
+				opening: vi.fn(() => ({ position: seconds(0), paused: false }))
+			};
+			video.dispatchEvent(new Event('enterpictureinpicture'));
+			const leave = nowPlaying.joinRoom(room);
+			nowPlaying.switchTo(second);
+			await loads[0]?.finish(success(watchItem(episode(2))));
+			expect(goto).toHaveBeenCalledExactlyOnceWith('/watch/series/1396/1/2', {
+				replace: true,
+				reset: false
+			});
+			// The user pressed Back while episode 2's page was on its way: another page shows.
+			nowPlaying.navigated(undefined);
+			vi.mocked(goto).mockClear();
+			leave();
+			await settle();
+			expect([player.media, player.paused, nowPlaying.media]).toEqual([second, false, second]);
+			expect([fake.pictureInPicture.exits, vi.mocked(goto).mock.calls]).toEqual([0, []]);
 		});
 
 		it('leaves the player and its page alone as the room goes away outside a switch', async () => {

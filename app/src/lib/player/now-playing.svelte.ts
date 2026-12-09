@@ -193,6 +193,10 @@ export class NowPlaying {
 	 * page following a switch that arrives after a newer one began leaves that one loading.
 	 */
 	navigated(watch: WatchItem | undefined): void {
+		// Whichever page arrived, the one following a switch no longer can: the user's own
+		// navigation (Back, a link) overtook it, even one that keeps picture-in-picture open.
+		const following = this.#following;
+		this.#following = undefined;
 		this.#onPlayerPage = watch !== undefined;
 		this.#page = watch;
 		if (watch === undefined) {
@@ -202,12 +206,9 @@ export class NowPlaying {
 			this.#player.close();
 			this.#item = undefined;
 			this.#switch = undefined;
-			this.#following = undefined;
 			this.cinema = false;
 			return;
 		}
-		const following = this.#following;
-		this.#following = undefined;
 		// The page following a switch arrives once a newer switch, to another movie or episode,
 		// began: that one keeps loading, and its page follows once it opens.
 		const switching = this.#switch;
