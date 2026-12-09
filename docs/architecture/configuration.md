@@ -63,15 +63,16 @@ The website (`website/`) has its own, in `website/.env` and `website/.env.produc
 the same way by `website/src/env.ts` (schemas in
 `website/src/lib/configuration/website-configuration.ts`):
 
-| Variable                 | Production                       | Local                   | Used for                                                                                               |
-| ------------------------ | -------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| `PUBLIC_WEBSITE_ORIGIN`  | `https://stargazing.tv`          | `http://localhost:5174` | Canonical and alternate-language links, the deploy's custom domain                                     |
-| `PUBLIC_DOWNLOAD_ORIGIN` | `https://download.stargazing.tv` | the same                | The R2 bucket of the latest release: download links, the manifest the build reads, the bucket's domain |
+| Variable                 | Production                       | Local                   | Used for                                                                                                                                                           |
+| ------------------------ | -------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PUBLIC_WEBSITE_ORIGIN`  | `https://stargazing.tv`          | `http://localhost:5174` | Canonical and alternate-language links, the deploy's custom domain                                                                                                 |
+| `PUBLIC_DOWNLOAD_ORIGIN` | `https://download.stargazing.tv` | the same                | The R2 bucket of the latest release: the invite pointers and the manifest the download page reads, download links, the policy's `connect-src`, the bucket's domain |
 
-The download origin must be a bare `https:` origin in every environment. `RELEASE_MANIFEST`, a
-build-time file path, hands the build a release manifest instead of the bucket's: `just build`
-and `just website` set it to the tests' fixture, and `just deploy` never does (see
-[The website](website.md#the-release-manifest)).
+The download origin must be a bare `https:` origin in every environment, with a dotted host (the
+content security policy names it). The app path under it and the invite code are not
+configuration: the download page finds the app path from the code the visitor types (see
+[The website](website.md#the-download-page-unlisted-behind-an-invite-code)), so the website's build
+needs neither.
 
 ## Decisions
 

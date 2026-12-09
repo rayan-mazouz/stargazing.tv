@@ -92,7 +92,6 @@ export default defineConfig(
 			'website/scripts/**',
 			'website/*.config.{js,ts}',
 			'website/src/env.ts',
-			'website/src/lib/releases/latest-release-plugin.ts',
 			'packages/*/*.config.ts',
 			'desktop/**'
 		],

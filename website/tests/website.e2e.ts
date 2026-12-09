@@ -1,14 +1,15 @@
 /**
  * End-to-end tests of the website as Cloudflare Pages serves it: every page in English and
  * French, in both themes, renders with its heading, title and language and passes axe; the
- * language switcher; the download page with the tests' release (`fixtures/release.json`, which
- * `just build` builds the website with); the invite page with valid and
+ * language switcher; the theme switch; the download page's invite code, against a fake download
+ * bucket serving the tests' release (`fixtures/release.json`); the invite page with valid and
  * invalid room codes, and in the browser's language; the not-found page and its status; the
  * short links; and the response headers.
  * @module
  */
 
 import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
 import releaseFixture from './fixtures/release.json' with { type: 'json' };
 import { expect, test } from './page-health.ts';
 
@@ -158,21 +159,127 @@ test('the links between pages stay in the page language', async ({ page }) => {
 	await expect(page).toHaveURL('/fr');
 });
 
-test('the download page lists every build of the release, and how to install', async ({ page }) => {
-	const releases = 'https://download.stargazing.tv/1.4.0';
-	await page.goto('/download');
-	await expect(page.getByText('Version 1.4.0')).toBeVisible();
-	const allPlatforms = page.getByRole('region', { name: 'All platforms' });
-	await expect(allPlatforms.getByRole('link')).toHaveCount(releaseFixture.builds.length);
-	for (const build of releaseFixture.builds) {
-		await expect(allPlatforms.locator(`a[href="${releases}/${build.file}"]`)).toHaveCount(1);
-	}
-	await expect(
-		page.getByRole('region', { name: 'Android' }).getByRole('link', { name: /^APK/ })
-	).toHaveAttribute('href', `${releases}/stargazing-1.4.0.apk`);
-	await expect(page.getByText(/select “More info”, then “Run anyway”/)).toBeVisible();
-	await expect(page.getByText(/Privacy & Security, and select “Open Anyway”/)).toBeVisible();
-	await expect(page.getByText(/install a downloader app from the Play Store/)).toBeVisible();
+/** The fake bucket's app path, and the address of its release's builds. */
+const APP_PATH = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+const BUILDS = `https://download.stargazing.tv/${APP_PATH}/${releaseFixture.release}`;
+
+/** The pointer of the invite code `STARGAZING2026`: `printf STARGAZING2026 | sha256sum`. */
+const POINTER_PATH =
+	'/invite/ed14e6455e47b29a3592161154887ebc915bfe7097bc4eef8436ab1e7d1495e1.json';
+
+/**
+ * Serves the download bucket as R2 would, from the pointer of `STARGAZING2026` and the tests'
+ * release (none with `release: false`), with the bucket's CORS header for the website. Returns
+ * the addresses the page asked for.
+ */
+async function fakeBucket(page: Page, { release = true } = {}): Promise<string[]> {
+	const requests: string[] = [];
+	await page.route('https://download.stargazing.tv/**', async (route) => {
+		const url = new URL(route.request().url());
+		requests.push(url.href);
+		const files: Record<string, unknown> = {
+			[POINTER_PATH]: { format: 'stargazing-invite', version: 0, appPath: APP_PATH },
+			...(release ? { [`/${APP_PATH}/release.json`]: releaseFixture } : {})
+		};
+		const file = files[url.pathname];
+		await route.fulfill({
+			status: file === undefined ? 404 : 200,
+			headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' },
+			body: file === undefined ? '' : JSON.stringify(file)
+		});
+	});
+	return requests;
+}
+
+test.describe('the download page', () => {
+	test.use({ locale: 'en-US' });
+
+	test('shows no build before the code, then every build of the release and how to install', async ({
+		page
+	}) => {
+		const requests = await fakeBucket(page);
+		await page.goto('/download');
+		const allPlatforms = page.getByRole('region', { name: 'All platforms' });
+		await expect(page.getByText(/select “More info”, then “Run anyway”/)).toBeVisible();
+		await expect(allPlatforms.getByRole('link')).toHaveCount(0);
+
+		await page.getByLabel('Invite code').fill(' stargazing-2026 ');
+		await page.getByRole('button', { name: 'Show the downloads' }).click();
+		await expect(page.getByRole('status')).toHaveText('Version 1.4.0: the downloads are below.');
+		await expect(allPlatforms.getByRole('link')).toHaveCount(releaseFixture.builds.length);
+		for (const build of releaseFixture.builds) {
+			await expect(allPlatforms.locator(`a[href="${BUILDS}/${build.file}"]`)).toHaveCount(1);
+		}
+		await expect(
+			page.getByRole('region', { name: 'Android' }).getByRole('link', { name: /^APK/ })
+		).toHaveAttribute('href', `${BUILDS}/stargazing-1.4.0.apk`);
+		await expect(page.getByText(/Privacy & Security, and select “Open Anyway”/)).toBeVisible();
+		await expect(page.getByText(/install a downloader app from the Play Store/)).toBeVisible();
+		await expect(page.getByLabel('Link to the downloads')).toHaveValue(
+			'https://stargazing.tv/download#code=STARGAZING2026'
+		);
+
+		// Only the code's SHA-256 reaches the bucket, never the code.
+		expect(requests.map((url) => new URL(url).pathname)).toEqual([
+			POINTER_PATH,
+			`/${APP_PATH}/release.json`
+		]);
+		expect(requests.join()).not.toMatch(/2026/);
+
+		const results = await new AxeBuilder({ page }).analyze();
+		expect(results.violations).toEqual([]);
+	});
+
+	test('refuses a wrong code, and an empty one', async ({ page }) => {
+		await fakeBucket(page);
+		await page.goto('/download');
+		const code = page.getByLabel('Invite code');
+		await page.getByRole('button', { name: 'Show the downloads' }).click();
+		await expect(page.getByRole('status')).toHaveText(
+			'An invite code is 8 to 64 letters and digits: check the one you typed.'
+		);
+		await code.fill('not the code');
+		await code.press('Enter');
+		await expect(page.getByRole('status')).toHaveText(
+			"This invite code doesn't work. Check it, or ask the person who gave it to you."
+		);
+		await expect(code).toHaveAttribute('aria-invalid', 'true');
+		await expect(page.getByRole('link', { name: /^APK/ })).toHaveCount(0);
+	});
+
+	test('says the first release is coming when the code works before it', async ({ page }) => {
+		await fakeBucket(page, { release: false });
+		await page.goto('/download');
+		await page.getByLabel('Invite code').fill('STARGAZING2026');
+		await page.getByRole('button', { name: 'Show the downloads' }).click();
+		await expect(page.getByText('The first release is coming soon')).toBeVisible();
+		await expect(page.getByRole('link', { name: /^APK/ })).toHaveCount(0);
+	});
+
+	test('opens the downloads from a link carrying the code, its platform first', async ({
+		page
+	}) => {
+		await fakeBucket(page);
+		await page.goto('/fr/download#code=stargazing-2026&platform=android');
+		await expect(page.getByLabel("Code d'invitation")).toHaveValue('stargazing-2026');
+		const suggested = page.getByRole('region', { name: 'Pour votre appareil' });
+		await expect(suggested.getByRole('link', { name: /^APK/ })).toHaveAttribute(
+			'href',
+			`${BUILDS}/stargazing-1.4.0.apk`
+		);
+		await expect(page.getByLabel('Lien vers les téléchargements')).toHaveValue(
+			'https://stargazing.tv/fr/download#code=STARGAZING2026'
+		);
+	});
+
+	test('reads a code from a link opened on the page already shown', async ({ page }) => {
+		await fakeBucket(page);
+		await page.goto('/download');
+		await page.evaluate(() => {
+			location.hash = 'code=STARGAZING2026';
+		});
+		await expect(page.getByRole('status')).toHaveText('Version 1.4.0: the downloads are below.');
+	});
 });
 
 test.describe('the invite page', () => {
@@ -212,7 +319,7 @@ test.describe('the invite page', () => {
 
 	test('links to the downloads in the page language', async ({ page }) => {
 		await page.goto(`/together/${CODE}`);
-		await page.getByRole('link', { name: 'All downloads' }).click();
+		await page.getByRole('link', { name: 'Go to the downloads' }).click();
 		await expect(page).toHaveURL('/download');
 	});
 });
@@ -260,20 +367,25 @@ test('every page comes with the security headers', async ({ page }) => {
 	}
 });
 
-test('the short links lead to the latest builds and to the download page', async ({ request }) => {
-	const releases = `https://download.stargazing.tv/${releaseFixture.release}`;
+test('the short links open the download page at their platform', async ({ request }) => {
 	const expected = {
-		'/apk': `${releases}/stargazing-1.4.0.apk`,
-		'/android': `${releases}/stargazing-1.4.0.apk`,
-		'/windows': `${releases}/stargazing-1.4.0-windows-setup.exe`,
-		'/mac': '/download#macos',
-		'/linux': '/download#linux'
+		'/apk': '/download#platform=android',
+		'/android': '/download#platform=android',
+		'/windows': '/download#platform=windows',
+		'/mac': '/download#platform=macos',
+		'/linux': '/download#platform=linux'
 	};
 	for (const [path, target] of Object.entries(expected)) {
 		const response = await request.get(path, { maxRedirects: 0 });
 		expect(response.status()).toBe(302);
 		expect(response.headers()['location']).toBe(target);
 	}
+});
+
+test('a short link brings the code field forward', async ({ page }) => {
+	await page.goto('/apk');
+	await expect(page).toHaveURL('/download#platform=android');
+	await expect(page.getByLabel('Invite code')).toBeFocused();
 });
 
 test('the skip link moves focus to the main content', async ({ page }) => {

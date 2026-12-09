@@ -66,20 +66,21 @@ style, or any new inline script or style, is caught.
 ## The website
 
 The website (`website/`, see [The website](website.md)) shows only its own pages, styles, fonts
-and images, and loads nothing from another origin.
+and images, and loads nothing from another origin; its download page reads two small JSON files
+from the download bucket.
 
 **Its policy** (`website/src/lib/configuration/content-security-policy.ts`), a `<meta>` tag in
 every prerendered page and in the invite shell, in hash mode:
 
-| Directive                               | Value                           | Why                                                               |
-| --------------------------------------- | ------------------------------- | ----------------------------------------------------------------- |
-| `default-src`                           | `'none'`                        | Everything not listed is refused                                  |
-| `script-src`                            | `'self'` and SvelteKit's hashes | Our bundles and the theme script; no `'wasm-unsafe-eval'`         |
-| `style-src`                             | `'self'`                        | Our stylesheets only                                              |
-| `style-src-attr`                        | `'unsafe-hashes'` and one hash  | SvelteKit's route announcer, as in the app                        |
-| `connect-src`                           | `'self'`                        | SvelteKit's version check after a failed navigation; nothing else |
-| `img-src`, `font-src`                   | `'self'`                        | The icon, `horizon-design`'s fonts                                |
-| `object-src`, `base-uri`, `form-action` | `'none'`                        | No plugins, no `<base>`, no form submissions                      |
+| Directive                               | Value                           | Why                                                                                                                                                               |
+| --------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `default-src`                           | `'none'`                        | Everything not listed is refused                                                                                                                                  |
+| `script-src`                            | `'self'` and SvelteKit's hashes | Our bundles and the theme script; no `'wasm-unsafe-eval'`                                                                                                         |
+| `style-src`                             | `'self'`                        | Our stylesheets only                                                                                                                                              |
+| `style-src-attr`                        | `'unsafe-hashes'` and one hash  | SvelteKit's route announcer, as in the app                                                                                                                        |
+| `connect-src`                           | `'self'`, the download origin   | SvelteKit's version check after a failed navigation; the download page's invite pointer and release manifest (`PUBLIC_DOWNLOAD_ORIGIN`, the policy built from it) |
+| `img-src`, `font-src`                   | `'self'`                        | The icon, `horizon-design`'s fonts                                                                                                                                |
+| `object-src`, `base-uri`, `form-action` | `'none'`                        | No plugins, no `<base>`, no form submissions                                                                                                                      |
 
 The pages are prerendered, so a `style` attribute in a component's markup would land in the
 HTML and be blocked: the website's components never write one. The end-to-end suite
@@ -106,9 +107,19 @@ response:
 suite, which serves the build with wrangler's emulation of Pages, checks every page is served
 with them.
 
-**Links built from outside data.** The download links come from the release manifest, read at
-build time: the website builds each from the configured download origin, the release's version
-and the validated file name, never from a URL in the manifest. The invite page's room code is
+**Unlisted downloads.** The builds live under the bucket's app path, which nothing lists, and
+the download page finds it through the invite code's pointer
+([The website](website.md#the-download-page-unlisted-behind-an-invite-code)). That keeps them from
+being found, not from being downloaded: anyone with the code, a link carrying it, or a build's
+direct link can download, which the owner accepts. The code never leaves the browser (only its
+SHA-256 is in an address), is stored nowhere, and travels in links only in the fragment, which
+browsers never send. Neither the code nor the app path is in the repository or a log. The bucket's
+CORS policy lets only the website's origin read it from a page (`scripts/download-cors.ts`).
+
+**Links built from outside data.** The download links come from the release manifest, read in
+the browser: the website builds each from the configured download origin, the pointer's validated
+app path, the release's version and the validated file name, each segment percent-encoded, never
+from a URL in the manifest. The invite page's room code is
 validated by `parseRoomCode` before it reaches the page, which renders it as text and puts its
 canonical form (8 symbols of Crockford base32) in the `stargazing://` link.
 

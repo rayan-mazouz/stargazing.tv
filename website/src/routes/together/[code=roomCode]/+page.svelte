@@ -5,8 +5,6 @@ already read the code into its canonical form. Never listed by search engines: t
 room's.
 -->
 <script lang="ts">
-	import { latestRelease } from 'virtual:latest-release';
-	import { PUBLIC_DOWNLOAD_ORIGIN } from '$app/env/public';
 	import PageHead from '#lib/frame/PageHead.svelte';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import InvitePage from '#lib/invite/InvitePage.svelte';
@@ -16,4 +14,4 @@ room's.
 </script>
 
 <PageHead title={m.invite_title()} indexed={false} />
-<InvitePage code={params.code} origin={PUBLIC_DOWNLOAD_ORIGIN} release={latestRelease} />
+<InvitePage code={params.code} />

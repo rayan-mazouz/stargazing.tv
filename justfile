@@ -3,8 +3,6 @@
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# The release manifest the website lists outside deploys: the end-to-end suite's fixture
-release_fixture := justfile_directory() / "website/tests/fixtures/release.json"
 # The Android SDK: $ANDROID_HOME, or Android Studio's default folder on Linux
 android_home := env('ANDROID_HOME', home_directory() / 'Android' / 'Sdk')
 # electron-builder's build image (Wine and rpm), pinned by digest
@@ -51,7 +49,7 @@ android: build (android-gradle "sync" "installDebug")
 [private]
 full-without-audit: generate format eslint conventions android-lint check test build e2e budgets e2e-desktop package-desktop android-apk
 
-# Build the website with the latest release and deploy it to production (CI runs it on every merge to main)
+# Build the website and deploy it to production (CI runs it on every merge to main)
 deploy: generate
     node scripts/deploy-website.ts
 
@@ -59,10 +57,10 @@ deploy: generate
 release version folder:
     node scripts/release/release.ts publish {{version}} {{folder}}
 
-# Run the website's development server (local environment), with the tests' release
+# Run the website's development server (local environment)
 [private]
 website:
-    RELEASE_MANIFEST="{{release_fixture}}" pnpm --dir website exec vite dev
+    pnpm --dir website exec vite dev
 
 # Generate what the code imports but git ignores: SvelteKit's types and tsconfig, Paraglide's messages
 [private]
@@ -91,11 +89,11 @@ conventions:
 audit:
     pnpm audit --audit-level low
 
-# The production builds; the website's lists the tests' release (only `just deploy` reads the bucket's)
+# The production builds of the app and the website
 [private]
 build:
     pnpm --dir app exec vite build
-    RELEASE_MANIFEST="{{release_fixture}}" pnpm --dir website exec vite build
+    pnpm --dir website exec vite build
 
 [private]
 e2e:
@@ -198,7 +196,7 @@ release-check version:
 release-version version:
     node scripts/release/release.ts set-version {{version}}
 
-# Delete every release's files but the published one's, once the website lists it
+# Delete every release's files but the published one's and the one before it
 [private]
 release-delete-older:
     node scripts/release/release.ts delete-older

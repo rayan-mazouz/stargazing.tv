@@ -1,22 +1,26 @@
 /**
- * Tests of the content security policy's directives and of the route announcer's style hash.
+ * Tests of the content security policy's directives, for the production download origin, and of
+ * the route announcer's style hash.
  * @module
  */
 
+import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import {
-	CONTENT_SECURITY_POLICY_DIRECTIVES,
+	contentSecurityPolicyDirectives,
 	ROUTE_ANNOUNCER_STYLE_HASH
 } from './content-security-policy.ts';
+import { downloadOriginSchema } from './website-configuration.ts';
 
-describe('CONTENT_SECURITY_POLICY_DIRECTIVES', () => {
-	it('allows nothing from another origin, and no WebAssembly', () => {
-		expect(CONTENT_SECURITY_POLICY_DIRECTIVES).toEqual({
+describe('contentSecurityPolicyDirectives', () => {
+	it('allows no other origin than the download bucket, for reading only, and no WebAssembly', () => {
+		const origin = v.parse(downloadOriginSchema, 'https://download.stargazing.tv');
+		expect(contentSecurityPolicyDirectives(origin)).toEqual({
 			'default-src': ['none'],
 			'script-src': ['self'],
 			'style-src': ['self'],
 			'style-src-attr': ['unsafe-hashes', 'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='],
-			'connect-src': ['self'],
+			'connect-src': ['self', 'https://download.stargazing.tv'],
 			'img-src': ['self'],
 			'font-src': ['self'],
 			'object-src': ['none'],

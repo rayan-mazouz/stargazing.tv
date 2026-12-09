@@ -21,10 +21,12 @@ export const test = base.extend<{ health: PageHealth }>({
 			page.on('pageerror', (error) => problems.push(`uncaught: ${error.message}`));
 			page.on('console', (message) => {
 				if (message.type() !== 'error') return;
-				// The not-found page comes with the status 404, which Chromium logs.
+				// Chromium logs a 404: the not-found page's own, and the download bucket's for a wrong
+				// invite code or before the first release, which the download page expects.
 				if (
 					message.text().startsWith('Failed to load resource') &&
-					message.location().url === page.url()
+					(message.location().url === page.url() ||
+						message.location().url.startsWith('https://download.stargazing.tv/'))
 				)
 					return;
 				problems.push(`console: ${message.text()}`);
