@@ -227,6 +227,26 @@ describe('lookUpStreams', () => {
 		]);
 	});
 
+	it('never probes again the variant telescope probed, checking it with the assumed codecs', async () => {
+		const probed: string[] = [];
+		const probe: ProbeVariant = (owner, variant) => {
+			probed.push(variant.url);
+			return unreadable(owner, variant);
+		};
+		const { lookup, queue } = await start(undefined, undefined, probe);
+		// telescope couldn't read the best variant's media: its codecs stay unknown.
+		const stream = {
+			...telescopeStream('Nebula', [telescopeVariant(1080), telescopeVariant(720)]),
+			probedVariantUrl: 'https://cdn.example.com/1080.m3u8'
+		};
+		queue.send(available(stream));
+		queue.send({ provider: 'Light', status: 'notFound', reason: '404' });
+		const picked = await lookup.pick(new Set());
+		expect(probed).toEqual(['https://cdn.example.com/720.m3u8']);
+		// Checked as H.264 High and AAC-LC, what the providers serve.
+		expect(picked.ok && picked.value.startVariant.url).toBe('https://cdn.example.com/1080.m3u8');
+	});
+
 	it('hands out the next stream after a failure, then says every one failed', async () => {
 		const { lookup, queue } = await start();
 		queue.send(available(telescopeStream('Light', [telescopeVariant(2160)])));

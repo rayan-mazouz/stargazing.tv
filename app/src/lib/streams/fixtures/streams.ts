@@ -32,6 +32,7 @@ export function telescopeStream(provider: string, variants: readonly Variant[]):
 		url: `https://${provider.toLowerCase()}.example.com/master.m3u8`,
 		headers: {},
 		variants,
+		probedVariantUrl: undefined,
 		audioRenditions: [],
 		duration: 3600,
 		container: 'fragmentedMp4',

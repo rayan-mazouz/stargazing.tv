@@ -26,7 +26,8 @@ player state class, never bundles telescope.
 
 - **Probing.** Nebula's and Polaris's playlists declare no `CODECS`, and Nebula's `RESOLUTION`
   is a label (its "1080p" measures from 1920×802 to 2592×1080). telescope probes the best
-  variant during the lookup; `stream-lookup.ts` probes every other variant whose codecs are
+  variant during the lookup (`probedVariantUrl`: never probed again, even when its media
+  couldn't be read); `stream-lookup.ts` probes every other variant whose codecs are
   unknown (`probeVariant`, through the proxy, in parallel) before checking it, so each is checked,
   ranked and named as its media really is. A variant whose media can't be read is checked as its
   playlist describes it, with H.264 High and AAC-LC assumed (what both serve) as a last resort.

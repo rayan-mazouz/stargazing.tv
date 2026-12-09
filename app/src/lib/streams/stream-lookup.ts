@@ -181,17 +181,22 @@ export class StreamLookup {
 
 	/**
 	 * `variant` as its media describes it, when this device decodes it: probed first when its
-	 * playlist leaves its codecs out (telescope probes only the best variant during the lookup).
-	 * A variant whose media can't be read is checked as its playlist describes it, with the
-	 * codecs the providers serve assumed (`decoding.ts`).
+	 * playlist leaves its codecs out, unless telescope probed it already during the lookup (the
+	 * best one). A variant whose media can't be read is checked as its playlist describes it,
+	 * with the codecs the providers serve assumed (`decoding.ts`).
 	 */
 	async #decodable(stream: Stream, variant: Variant): Promise<Variant | undefined> {
+		if (variant.url === stream.probedVariantUrl) return this.#checked(variant);
 		const probed = await this.#probe(stream, variant, {
 			fetch: this.#options.fetch,
 			signal: this.#options.signal
 		});
-		const described = probed.ok ? probed.value : variant;
-		return (await decodes(described, this.#options.support)) ? described : undefined;
+		return this.#checked(probed.ok ? probed.value : variant);
+	}
+
+	/** `variant`, when this device decodes it as described. */
+	async #checked(variant: Variant): Promise<Variant | undefined> {
+		return (await decodes(variant, this.#options.support)) ? variant : undefined;
 	}
 
 	#set(state: ProviderState): void {

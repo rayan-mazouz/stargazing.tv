@@ -26,7 +26,7 @@ import type { Stream } from './streams.ts';
  * Costs two requests (the variant's media playlist, then the first `MEDIA_HEAD_LENGTH` bytes of
  * its init segment or first segment), and two more when its audio is a separate rendition not
  * probed yet. Call it before playing a variant whose `codecs` are `undefined`: the lookup only
- * probes the best one.
+ * probes the best one (`Stream.probedVariantUrl`), which is never worth probing again.
  *
  * Fails like `getThumbnails` when a request fails, and with `invalidResponse` when the media
  * can't be read (malformed, a codec this library can't describe, or an init segment that is a
