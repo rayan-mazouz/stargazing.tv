@@ -91,6 +91,10 @@ the picture (paused out of sync, with "Catch up").
 	]}
 	{@attach () => screen.attach(host)}
 	{@attach handleActions}
+	{@attach () =>
+		together.onRoomGone(() => {
+			screen.roomGone();
+		})}
 >
 	<SubtitleOverlay {screen} />
 

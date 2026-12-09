@@ -1,6 +1,7 @@
 /**
  * Tests of watch together as the app holds it: of two joins at once, or a join and a leave, only
- * the latest ends in a room, and a superseded one never opens its socket.
+ * the latest ends in a room, and a superseded one never opens its socket; what shows the room is
+ * told when it goes away.
  * @module
  */
 
@@ -10,6 +11,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fakeServices } from '#lib/player/fixtures/fake-player.ts';
 import { PlayerState } from '#lib/player/player-state.svelte.ts';
 import { playable } from '#lib/streams/fixtures/streams.ts';
+import type { SocketHandlers } from './socket/room-connection.ts';
 import { Together } from './together.svelte.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -21,18 +23,26 @@ const SECOND = v.parse(roomCodeSchema, 'ABCD1234');
 function together() {
 	const fake = fakeServices([playable('Light', 1080)]);
 	const opened: string[] = [];
+	let handlers: SocketHandlers | undefined;
 	const instance = new Together({
 		settings: { displayName: v.parse(displayNameSchema, 'Alex') },
 		player: new PlayerState(() => Promise.resolve(fake.services)),
 		nowPlaying: { joinRoom: () => () => undefined, onPlayerPage: false },
 		backendOrigin: 'https://api.stargazing.tv',
 		websiteOrigin: 'https://stargazing.tv',
-		openSocket: (url) => {
+		openSocket: (url, socketHandlers) => {
 			opened.push(url.pathname);
+			handlers = socketHandlers;
 			return { send: () => undefined, close: () => undefined };
 		}
 	});
-	return { together: instance, opened };
+	/** The room ends: it refuses the socket with `roomEnded`. */
+	function roomEnds(): void {
+		handlers?.open();
+		handlers?.message(JSON.stringify({ type: 'error', code: 'roomEnded' }));
+		handlers?.close(4000);
+	}
+	return { together: instance, opened, roomEnds };
 }
 
 describe('Together', () => {
@@ -55,5 +65,24 @@ describe('Together', () => {
 		expect(instance.room).toBeUndefined();
 		expect(opened).toEqual([]);
 		expect(instance.roomOpen).toBe(false);
+	});
+
+	it('tells its listeners when the room goes away: left, or ended', async () => {
+		const { together: instance, roomEnds } = together();
+		let gone = 0;
+		const stop = instance.onRoomGone(() => {
+			gone++;
+		});
+		await instance.join(FIRST);
+		instance.leave();
+		instance.leave();
+		expect(gone).toBe(1);
+		await instance.join(SECOND);
+		roomEnds();
+		expect([gone, instance.room, instance.problem?.kind]).toEqual([2, undefined, 'ended']);
+		stop();
+		await instance.join(FIRST);
+		instance.leave();
+		expect(gone).toBe(2);
 	});
 });

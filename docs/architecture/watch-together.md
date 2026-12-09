@@ -126,7 +126,8 @@ of the device's time never moves the estimate.
 
 - A title's page has **Watch together** (outside a room), which starts a room and opens the
   player; the player has the same button, which makes what plays the room's, and in a room, the
-  room's panel.
+  room's panel. The panel closes when the room goes away (Leave, or the room ending), and the
+  focus goes to the button that starts a room in its place.
 - `/together` shows the room the user is in (its code, the invite link with its QR code, who is
   in it, Leave) or the form that joins one; `/together/{code}` is where invite links land (the
   shells' deep links open it).

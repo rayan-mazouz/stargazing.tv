@@ -423,6 +423,22 @@ export class PlayerScreen {
 		this.player.seek(skip.end);
 	}
 
+	/**
+	 * The user's watch-together room went away (left from its panel, or ended): its panel closes
+	 * with it, and the focus it held goes to the button that starts a room in its place.
+	 */
+	roomGone(): void {
+		if (this.panel !== 'room') return;
+		this.panel = undefined;
+		const host = this.#host;
+		if (host === undefined) return;
+		// Once the button has replaced the panel's trigger.
+		void tick().then(() => {
+			const start = host.querySelector('[data-player-room] button');
+			if (start instanceof HTMLElement) start.focus({ preventScroll: true });
+		});
+	}
+
 	/** Plays the next episode in place of this one (see `NowPlaying.playEpisode`). */
 	playNextEpisode(): void {
 		const next = this.item?.next;

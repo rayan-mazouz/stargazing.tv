@@ -50,6 +50,7 @@ export class Together {
 	 * in a room.
 	 */
 	#generation = 0;
+	#roomGoneListeners: readonly (() => void)[] = [];
 
 	constructor(options: TogetherOptions) {
 		this.#options = options;
@@ -142,6 +143,7 @@ export class Together {
 				if (this.#room !== room) return;
 				this.#room = undefined;
 				if (end.kind !== 'left') this.#problem = { kind: 'ended', end };
+				this.#roomGone();
 			}
 		});
 		this.#room = room;
@@ -153,8 +155,25 @@ export class Together {
 		this.#generation++;
 		this.#creation?.abort();
 		const room = this.#room;
+		if (room === undefined) return;
 		this.#room = undefined;
-		room?.leave();
+		room.leave();
+		this.#roomGone();
+	}
+
+	/**
+	 * Calls `listener` each time the room the user is in goes away (left, or ended for them),
+	 * until the returned function is called: what shows the room closes with it.
+	 */
+	onRoomGone(listener: () => void): () => void {
+		this.#roomGoneListeners = [...this.#roomGoneListeners, listener];
+		return () => {
+			this.#roomGoneListeners = this.#roomGoneListeners.filter((each) => each !== listener);
+		};
+	}
+
+	#roomGone(): void {
+		for (const listener of this.#roomGoneListeners) listener();
 	}
 
 	/** Forgets what went wrong last. */
