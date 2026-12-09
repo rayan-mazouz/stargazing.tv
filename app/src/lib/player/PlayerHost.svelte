@@ -38,6 +38,7 @@ watch-together room switches it to, while it loads).
 		const stopListening = player.onEvent((event) => {
 			const media = nowPlaying.media;
 			if (event.type !== 'leftPictureInPicture' || media === undefined) return;
+			// "Back to tab" is the user's own action: it goes at once, whatever navigation is under way.
 			if (!nowPlaying.onPlayerPage) void watchChoices.follow(watchHref(media));
 		});
 		return () => {

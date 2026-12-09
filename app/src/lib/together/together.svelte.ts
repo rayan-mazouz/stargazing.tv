@@ -13,8 +13,6 @@ import type { BackendError } from '#lib/backend/backend-error.ts';
 import type { SettingsState } from '#lib/library/settings-state.svelte.ts';
 import type { NowPlaying } from '#lib/player/now-playing.svelte.ts';
 import type { PlayerState } from '#lib/player/player-state.svelte.ts';
-import type { WatchChoices } from '#lib/player/watch-choice.ts';
-import { watchHref } from '#lib/player/watch-links.ts';
 import type { Room } from './room/room.svelte.ts';
 import type { RoomEnd, RoomSocketLike, SocketHandlers } from './socket/room-connection.ts';
 
@@ -29,9 +27,7 @@ export type TogetherProblem =
 export interface TogetherOptions {
 	readonly settings: Pick<SettingsState, 'displayName'>;
 	readonly player: PlayerState;
-	readonly nowPlaying: Pick<NowPlaying, 'joinRoom' | 'switchTo' | 'media'>;
-	/** Makes the app's own navigations, which are no choice of the user's. */
-	readonly choices: Pick<WatchChoices, 'follow'>;
+	readonly nowPlaying: Pick<NowPlaying, 'joinRoom' | 'switchTo' | 'media' | 'openPage'>;
 	readonly backendOrigin: string;
 	readonly websiteOrigin: string;
 	/** Opens a room's socket; the DOM's `WebSocket` outside tests. */
@@ -141,7 +137,7 @@ export class Together {
 		const { Room } = await import('./room/room.svelte.ts');
 		// Another join, or a leave, came while the room loaded: this one never connects.
 		if (generation !== this.#generation) return;
-		const { player, nowPlaying, choices, backendOrigin, websiteOrigin, openSocket } = this.#options;
+		const { player, nowPlaying, backendOrigin, websiteOrigin, openSocket } = this.#options;
 		const room: Room = new Room({
 			code,
 			displayName,
@@ -151,7 +147,7 @@ export class Together {
 			nowPlaying,
 			...(openSocket === undefined ? {} : { openSocket }),
 			openPage: (media) => {
-				void choices.follow(watchHref(media));
+				nowPlaying.openPage(media);
 			},
 			onEnded: (end) => {
 				if (this.#room !== room) return;

@@ -87,7 +87,10 @@ export interface RoomOptions {
 	readonly websiteOrigin: string;
 	readonly player: PlayerState;
 	readonly nowPlaying: Pick<NowPlaying, 'joinRoom' | 'switchTo' | 'media'>;
-	/** Opens the player's page of `media`, while the player is closed. */
+	/**
+	 * Opens the player's page of `media`, while the player is closed (`NowPlaying.openPage`, once
+	 * the user's navigation under way is over).
+	 */
 	readonly openPage: (media: StreamMedia) => void;
 	/** The room ended for this participant (left, refused, unreachable). */
 	readonly onEnded: (end: RoomEnd) => void;

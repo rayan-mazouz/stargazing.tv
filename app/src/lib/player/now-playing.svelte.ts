@@ -12,9 +12,10 @@
  * menus and dialogs, which horizon-design places at the end of `<body>`, then show in fullscreen
  * too. Light, and in the root layout: the controls and the rest of the player load on demand. In
  * a watch-together room, the room decides where and how each movie or episode opens (see
- * {@link NowPlayingRoom}). The page changes the player makes on its own (following a switch, or
- * leaving a page the room's going away emptied) wait for the user's navigation under way: the page
- * it reaches decides, and they are made only if it is cancelled.
+ * {@link NowPlayingRoom}). The page changes the player makes on its own (following a switch,
+ * leaving a page the room's going away emptied, opening the room's page with the player closed)
+ * wait for the user's navigation under way: the page it reaches decides, and they are made only if
+ * it is cancelled.
  * @module
  */
 
@@ -334,6 +335,14 @@ export class NowPlaying {
 	}
 
 	/**
+	 * Opens the player's page of `media`, a watch-together room's while the player is closed: the
+	 * player's own page change, which waits for the user's navigation under way (see `#navigate`).
+	 */
+	openPage(media: StreamMedia): void {
+		this.#navigate(watchHref(media), {});
+	}
+
+	/**
 	 * Tries again what couldn't open: the item, from where it stood, after nothing could play; or
 	 * the room's movie or episode the player couldn't switch to.
 	 */
@@ -360,11 +369,14 @@ export class NowPlaying {
 		void this.#choices.follow(href, options);
 	}
 
-	/** The user's navigation under way was cancelled: the page change waiting for it is made. */
+	/**
+	 * The user's navigation under way was cancelled: the page change waiting for it is made (the
+	 * page it was made from still shows, since any page arriving drops it).
+	 */
 	#navigationCancelled(): void {
 		const waiting = this.#waiting;
 		this.#waiting = undefined;
-		if (waiting === undefined || !this.#onPlayerPage) return;
+		if (waiting === undefined) return;
 		void this.#choices.follow(waiting.href, waiting.options);
 	}
 

@@ -659,6 +659,36 @@ describe('NowPlaying', () => {
 			});
 		});
 
+		it('opens the room’s page with the player closed only once the user’s navigation is over', async () => {
+			const choices = new WatchChoices(() => false);
+			const nowPlaying = new NowPlaying(
+				new PlayerState(() => Promise.resolve(fakeServices([]).services)),
+				() => new Promise(() => undefined),
+				() => undefined,
+				choices,
+				today
+			);
+			vi.mocked(goto).mockClear();
+			nowPlaying.openPage(second);
+			expect(goto).toHaveBeenCalledExactlyOnceWith('/watch/series/1396/1/2', {});
+			vi.mocked(goto).mockClear();
+			// A link the user clicked loads: the page it reaches decides.
+			choices.navigationStarts('link', seriesPage, underWay);
+			nowPlaying.openPage(second);
+			choices.navigationEnded('link', seriesPage);
+			nowPlaying.navigated(undefined);
+			await settle();
+			expect(goto).not.toHaveBeenCalled();
+			// Cancelled, it leaves the page shown, which gives way to the room's.
+			const link = cancellable();
+			choices.navigationStarts('link', seriesPage, link.complete);
+			nowPlaying.openPage(second);
+			expect(goto).not.toHaveBeenCalled();
+			link.cancel();
+			await settle();
+			expect(goto).toHaveBeenCalledExactlyOnceWith('/watch/series/1396/1/2', {});
+		});
+
 		it('leaves the player’s page as the room goes away only once the user’s navigation is cancelled', async () => {
 			const { nowPlaying, choices } = await playingEpisodeOne();
 			const leave = nowPlaying.joinRoom({ opening: vi.fn() });

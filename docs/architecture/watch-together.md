@@ -145,7 +145,11 @@ estimate.
   going away closing the player takes the activity out of picture-in-picture mode, and closing
   its picture-in-picture window pauses. With the player
   closed, the room changing its movie or episode (or the one it plays when the participant first
-  joins) opens its player's page. Either
+  joins) opens its player's page. The app's own page changes for the room (following a switch,
+  leaving the player's page as the room goes away, opening the room's page) all wait for the
+  user's navigation under way, whose page decides, and are made only if it is cancelled (or
+  dropped, as above); "Back to tab" in picture-in-picture, the user's own action, goes to the
+  player's page at once. Either
   way, the player asks the room where to start (`NowPlaying`'s room hook): the room's position
   now, paused if the room is or a local pause holds. On the one the player plays, the room's
   provider, speed and playing or paused are applied, then the drift is corrected. A participant
