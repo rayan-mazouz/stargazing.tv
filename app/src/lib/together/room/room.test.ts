@@ -6,8 +6,9 @@
  * participant joins, so the drift is corrected as in a real room: the user's own seek holds until
  * the room's state follows it. Requests are numbered across the participant's sockets, and a
  * state answering one answers every earlier one too. Requests beyond the room's budget are held
- * back, a held seek taking the latest target. A change the room couldn't store, or one held back
- * as the connection dropped, is said once, back in the room, when it was the user's.
+ * back, a held seek taking the latest target. A change the room couldn't store or dropped for a
+ * spent budget, or one held back as the connection dropped, is said once, back in the room, when
+ * it was the user's.
  * @module
  */
 
@@ -491,6 +492,19 @@ describe('Room', () => {
 		);
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(sent.filter(isRequest)).toHaveLength(18);
+	});
+
+	it('says so when the room dropped a change of the user for a spent budget', async () => {
+		const { room, player, server } = await playingInRoom();
+		player.pause();
+		server().message(JSON.stringify({ type: 'error', code: 'tooManyMessages' }));
+		server().close(4008);
+		await vi.advanceTimersByTimeAsync(1200);
+		server().open();
+		server().message(JSON.stringify(welcome));
+		expect(room.notices.at(-1)?.text).toBe(
+			"Your change didn't reach the room. You're following the room again."
+		);
 	});
 
 	it("moves the player to a paused room's position on rejoining", async () => {

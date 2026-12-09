@@ -141,8 +141,9 @@ of the device's time never moves the estimate.
   created), which fullscreen, cinema mode and a phone in landscape would otherwise hide. In the
   app's frame away from the player: a bar back to the room, and what went wrong.
 - Notices of what others change ("Alex paused"), who joins and leaves, and the connection (a
-  change of the user's that the room couldn't store, which the room's `unavailable` says, is lost:
-  one notice says so as the participant rejoins, in place of "Back in the room"; a request the app
+  change of the user's that the room couldn't store or dropped for a spent budget, which the
+  room's `unavailable` or `tooManyMessages` says, or one still held back for the budget as the
+  connection dropped, is lost: one notice says so as the participant rejoins, in place of "Back in the room"; a request the app
   sent on its own, lost the same way, needs no word), show at the bottom for a few seconds and are
   announced through a live region. The last three are kept, one below the other, so notices that
   come together all show and are all read; those who join (or leave) at once are named in one

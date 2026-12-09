@@ -303,14 +303,16 @@ export class Room {
 			case 'reconnecting':
 				this.#status = 'reconnecting';
 				this.#stopSampling();
-				// The room closes a joined socket with `unavailable` when it can't store a request:
-				// that request and those sent after it are lost, and are among those unanswered; those
-				// held back are lost on any drop. Said once back in the room, and only when one was the
-				// user's: the app's own need no word, as it follows the room. An unanswered request may
-				// also have been processed (one that changed nothing, with no later one answered), which
-				// the notice then says wrongly.
+				// The room closes a joined socket with `unavailable` when it can't store a request, or
+				// with `tooManyMessages` when a budget is spent: that request and those sent after it
+				// are lost, and are among those unanswered; those held back are lost on any drop. Said
+				// once back in the room, and only when one was the user's: the app's own need no word,
+				// as it follows the room. An unanswered request may also have been processed (one that
+				// changed nothing, with no later one answered), which the notice then says wrongly.
 				this.#userChangeLost ||= [
-					...(event.code === 'unavailable' ? this.#unanswered : []),
+					...(event.code === 'unavailable' || event.code === 'tooManyMessages'
+						? this.#unanswered
+						: []),
 					...this.#held
 				].some((request) => request.origin === 'user');
 				this.#dropHeld();
