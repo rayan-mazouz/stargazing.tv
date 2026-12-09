@@ -115,14 +115,14 @@ describe('POST /v0/rooms', () => {
 		expect((await postRoom('10.0.1.2', { environment })).status).toBe(201);
 	});
 
-	it('counts an IPv6 network by its /64 prefix', async () => {
-		const environment = { ...env, ROOM_CREATION_LIMIT: countingLimit(20) };
-		for (let index = 0; index < 20; index++) {
-			const address = `2001:db8:1:2::${String(index + 1)}`;
+	it('counts an IPv6 network by its /56 prefix', async () => {
+		const environment = { ...env, ROOM_CREATION_LIMIT: countingLimit(5) };
+		for (let index = 0; index < 5; index++) {
+			const address = `2001:db8:1:${String(index + 1)}::1`;
 			expect((await postRoom(address, { environment })).status).toBe(201);
 		}
-		await expectError(await postRoom('2001:db8:1:2:ffff::1', { environment }), 'rateLimited');
-		expect((await postRoom('2001:db8:1:3::1', { environment })).status).toBe(201);
+		await expectError(await postRoom('2001:db8:1:ff::1', { environment }), 'rateLimited');
+		expect((await postRoom('2001:db8:1:100::1', { environment })).status).toBe(201);
 	});
 
 	it('refuses to create rooms while the kill switch is off, and keeps open rooms working', async () => {

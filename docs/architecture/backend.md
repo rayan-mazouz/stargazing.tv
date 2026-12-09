@@ -137,8 +137,10 @@ the Worker show whether usage is running away, which the kill switch then stops.
 ## Limits per network
 
 Creating rooms and opening room sockets count per network through Cloudflare's rate limiting
-binding (`ratelimits` in `wrangler.jsonc`): the client's IPv4 address, or the /64 of its IPv6
-address (one subscriber's whole block). The key is only counted by the binding, never stored or
+binding (`ratelimits` in `wrangler.jsonc`): the client's IPv4 address, or the /56 of its IPv6
+address. Home and hosted subscribers get a /56 or a /48, so keying on a /64 would let one of them
+count as 256 networks or more; a mobile carrier gives each device its own /64, so a /56 groups at
+most a few devices. The key is only counted by the binding, never stored or
 logged. The binding's counters are per Cloudflare location and approximate, which is enough to
 stop a flood or code guessing.
 
