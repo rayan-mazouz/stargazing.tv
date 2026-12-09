@@ -8,7 +8,8 @@
  * giving way to the title's (or to the home page, when that title is hidden from the user), its
  * picture-in-picture window closing, unless the user left the player's page before the switch's
  * page arrived; and so does the room going away while the player holds a movie or episode the
- * user browsing on their own doesn't see.
+ * user browsing on their own doesn't see. The player's own page changes wait for the user's
+ * navigation under way, whose page decides, and are made once it is cancelled.
  * @module
  */
 
@@ -29,7 +30,8 @@ import { PlayerState } from './player-state.svelte.ts';
 import type { WatchItem } from './watch-item.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+// SvelteKit's `goto` settles once its navigation ended, which the tests tell themselves.
+vi.mock('$app/navigation', () => ({ goto: vi.fn(() => new Promise<void>(() => undefined)) }));
 
 const seriesId = tmdbId(1396);
 
@@ -164,6 +166,7 @@ describe('NowPlaying', () => {
 		/** A player whose loads wait for `finish`, playing episode 1 on its page. */
 		async function playingEpisodeOne(first: WatchItem = watchItem(episode(1))) {
 			const fake = fakeServices([playable('Light', 1080)]);
+			const choices = new WatchChoices(() => false);
 			const player = new PlayerState(() => Promise.resolve(fake.services));
 			const video = new FakeVideo();
 			player.attach(video);
@@ -184,7 +187,7 @@ describe('NowPlaying', () => {
 						});
 					}),
 				() => undefined,
-				new WatchChoices()
+				choices
 			);
 			const opened: StreamMedia[] = [];
 			player.onEvent((event) => {
@@ -193,10 +196,24 @@ describe('NowPlaying', () => {
 			nowPlaying.navigated(first);
 			await settle();
 			vi.mocked(goto).mockClear();
-			return { player, video, nowPlaying, loads, opened, engines: fake.engines, fake };
+			return { player, video, nowPlaying, choices, loads, opened, engines: fake.engines, fake };
 		}
 
 		const second = watchItem(episode(2)).media;
+
+		/** A navigation's `complete`, which `cancel` rejects as SvelteKit does a cancelled one's. */
+		function cancellable() {
+			let cancel: () => void = () => undefined;
+			const complete = new Promise<void>((_resolve, reject) => {
+				cancel = () => {
+					reject(new Error('navigation cancelled'));
+				};
+			});
+			return { complete, cancel };
+		}
+		const seriesPage = new URL('https://localhost/series/1396');
+		/** A navigation's `complete`, while it is under way. */
+		const underWay = new Promise<void>(() => undefined);
 
 		it('does nothing while the player is closed', () => {
 			const player = new PlayerState(() => Promise.resolve(fakeServices([]).services));
@@ -467,6 +484,71 @@ describe('NowPlaying', () => {
 				false
 			]);
 			expect(fake.pictureInPicture.exits).toBe(0);
+			expect(goto).toHaveBeenCalledExactlyOnceWith('/series/1396', { replace: true });
+		});
+
+		it('never follows a switch while the user goes back, the page reached deciding', async () => {
+			const { player, nowPlaying, choices, loads } = await playingEpisodeOne();
+			nowPlaying.switchTo(second);
+			// Back, pressed as the room's episode loads: the series' page loads.
+			choices.navigationStarts('popstate', seriesPage, underWay);
+			await loads[0]?.finish(success(watchItem(episode(2))));
+			expect(player.media).toEqual(second);
+			expect(goto).not.toHaveBeenCalled();
+			choices.navigationEnded('popstate', seriesPage);
+			nowPlaying.navigated(undefined);
+			await settle();
+			expect([player.media, nowPlaying.media]).toEqual([undefined, undefined]);
+			expect(goto).not.toHaveBeenCalled();
+		});
+
+		it('never follows a switch while a link loads, the page reached deciding', async () => {
+			const { player, nowPlaying, choices, loads, opened } = await playingEpisodeOne();
+			const third = watchItem(episode(3)).media;
+			const thirdPage = new URL('https://localhost/watch/series/1396/1/3');
+			nowPlaying.switchTo(second);
+			// The user picks episode 3 in the player's list as the room's episode loads.
+			choices.navigationStarts('link', thirdPage, underWay);
+			await loads[0]?.finish(success(watchItem(episode(2))));
+			expect(goto).not.toHaveBeenCalled();
+			choices.navigationEnded('link', thirdPage);
+			nowPlaying.navigated(watchItem(episode(3)));
+			await settle();
+			expect(player.media).toEqual(third);
+			expect(opened).toEqual([watchItem(episode(1)).media, second, third]);
+			expect(goto).not.toHaveBeenCalled();
+		});
+
+		it('follows a switch once the user’s navigation under way is cancelled', async () => {
+			const { player, nowPlaying, choices, loads, opened } = await playingEpisodeOne();
+			const link = cancellable();
+			nowPlaying.switchTo(second);
+			choices.navigationStarts('link', seriesPage, link.complete);
+			await loads[0]?.finish(success(watchItem(episode(2))));
+			expect(goto).not.toHaveBeenCalled();
+			link.cancel();
+			await settle();
+			expect(goto).toHaveBeenCalledExactlyOnceWith('/watch/series/1396/1/2', {
+				replace: true,
+				reset: false
+			});
+			nowPlaying.navigated(watchItem(episode(2)));
+			await settle();
+			expect(player.media).toEqual(second);
+			expect(opened).toEqual([watchItem(episode(1)).media, second]);
+		});
+
+		it('leaves the player’s page as the room goes away only once the user’s navigation is cancelled', async () => {
+			const { nowPlaying, choices } = await playingEpisodeOne();
+			const leave = nowPlaying.joinRoom({ opening: vi.fn() });
+			nowPlaying.switchTo(second);
+			const link = cancellable();
+			choices.navigationStarts('link', seriesPage, link.complete);
+			leave();
+			expect(nowPlaying.media).toBeUndefined();
+			expect(goto).not.toHaveBeenCalled();
+			link.cancel();
+			await settle();
 			expect(goto).toHaveBeenCalledExactlyOnceWith('/series/1396', { replace: true });
 		});
 

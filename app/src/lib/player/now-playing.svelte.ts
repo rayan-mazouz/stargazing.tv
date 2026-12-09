@@ -12,7 +12,9 @@
  * menus and dialogs, which horizon-design places at the end of `<body>`, then show in fullscreen
  * too. Light, and in the root layout: the controls and the rest of the player load on demand. In
  * a watch-together room, the room decides where and how each movie or episode opens (see
- * {@link NowPlayingRoom}).
+ * {@link NowPlayingRoom}). The page changes the player makes on its own (following a switch, or
+ * leaving a page the room's going away emptied) wait for the user's navigation under way: the page
+ * it reaches decides, and they are made only if it is cancelled.
  * @module
  */
 
@@ -25,7 +27,7 @@ import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import { titleHref } from '#lib/title/title-links.ts';
 import type { PlayerState } from './player-state.svelte.ts';
 import { resumePosition } from './resume-position.ts';
-import type { WatchChoices } from './watch-choice.ts';
+import type { NavigationOptions, WatchChoices } from './watch-choice.ts';
 import { sameMedia, type WatchItem } from './watch-item.ts';
 import { episodeWatchHref, watchHref } from './watch-links.ts';
 
@@ -77,6 +79,11 @@ export class NowPlaying {
 	#switch = $state.raw<PlayerSwitch | undefined>();
 	/** The movie or episode whose page the player's page is on its way to, after a switch. */
 	#following: StreamMedia | undefined;
+	/**
+	 * The page change the player makes if the user's navigation under way is cancelled (dropped as
+	 * a page arrives).
+	 */
+	#waiting: { readonly href: string; readonly options: NavigationOptions } | undefined;
 	/** The player's page shown, if it is. */
 	#page: WatchItem | undefined;
 	#onPlayerPage = $state(false);
@@ -96,6 +103,9 @@ export class NowPlaying {
 		this.#loadItem = loadItem;
 		this.#savedPosition = savedPosition;
 		this.#choices = choices;
+		choices.onCancelled(() => {
+			this.#navigationCancelled();
+		});
 	}
 
 	/** The movie or episode open (`undefined` while the player switches, and once it closed). */
@@ -159,7 +169,7 @@ export class NowPlaying {
 			if (!this.#onPlayerPage || page === undefined) return;
 			if (this.#fullscreen) exitFullscreen();
 			const { title } = page;
-			void this.#choices.follow(title.browsable ? titleHref(title.kind, title.id) : resolve('/'), {
+			this.#navigate(title.browsable ? titleHref(title.kind, title.id) : resolve('/'), {
 				replace: true
 			});
 		};
@@ -198,6 +208,7 @@ export class NowPlaying {
 		// navigation (Back, a link) overtook it, even one that keeps picture-in-picture open.
 		const following = this.#following;
 		this.#following = undefined;
+		this.#waiting = undefined;
 		this.#onPlayerPage = watch !== undefined;
 		this.#page = watch;
 		if (watch === undefined) {
@@ -277,6 +288,7 @@ export class NowPlaying {
 		this.#player.close();
 		this.#item = undefined;
 		this.#startPosition = undefined;
+		this.#waiting = undefined;
 		this.#switch = { media };
 		const controller = new AbortController();
 		this.#loading = controller;
@@ -293,7 +305,7 @@ export class NowPlaying {
 			// The page's own load finds the item cached, and the player open on it: it opens once.
 			if (!this.#onPlayerPage) return;
 			this.#following = media;
-			void this.#choices.follow(watchHref(media), { replace: true, reset: false });
+			this.#navigate(watchHref(media), { replace: true, reset: false });
 		});
 	}
 
@@ -309,6 +321,27 @@ export class NowPlaying {
 		}
 		const item = this.#item;
 		if (item !== undefined) this.#open(item, this.#player.position);
+	}
+
+	/**
+	 * Goes to `href`, the player's own page change, unless the user's navigation (Back, a link) is
+	 * under way: the page it reaches then decides instead (see `navigated`), and the change is made
+	 * only if that navigation is cancelled, the page shown staying.
+	 */
+	#navigate(href: string, options: NavigationOptions): void {
+		if (this.#choices.navigating) {
+			this.#waiting = { href, options };
+			return;
+		}
+		void this.#choices.follow(href, options);
+	}
+
+	/** The user's navigation under way was cancelled: the page change waiting for it is made. */
+	#navigationCancelled(): void {
+		const waiting = this.#waiting;
+		this.#waiting = undefined;
+		if (waiting === undefined || !this.#onPlayerPage) return;
+		void this.#choices.follow(waiting.href, waiting.options);
 	}
 
 	#cancelLoading(): void {

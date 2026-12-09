@@ -116,18 +116,23 @@ estimate.
   (`load-watch-item.ts`), into the same `<video>` element, so the picture-in-picture window stays
   open (desktop's, which Chromium keeps on the element). On the player's page, the page
   follows once the item loaded (replacing it in the history), and opens nothing again (a switch
-  that began before that page arrived keeps loading, and its own page follows). One that
+  that began before that page arrived keeps loading, and its own page follows). The page never
+  follows while the user's own navigation (Back, a link) is under way
+  (`WatchChoices.navigating`): the page it reaches decides (another page leaves the player, or
+  keeps it in picture-in-picture), and only if it is cancelled does the page follow. One that
   can't load (the catalog failing) shows why over the player, with "Try again", and the room's
   bar says so away from the player, as it does when no stream plays (none found, or placeholders
   only); the player never goes back to the one before, and the room's next change of movie or
   episode, or "Try again", tries again. The room going away (left, or ended) leaves the player
   playing, unless what it holds loads only for the room, whatever the user's content filters and
-  the unaired rule: a switch loading, failed, or open while its page is on the way, or a movie
-  or episode open that the user browsing on their own doesn't see (its watch item says so, from
-  the catalog's rules as it loaded: its title, and for an episode its air date and its season,
-  the specials only while "Show specials" is on). The player then closes, so "Back to tab" never leads to a
+  the unaired rule: a switch loading, failed, or open while the player's page hasn't reached it
+  yet (its page on the way, or waiting for the user's navigation), or a movie or episode open
+  that the user browsing on their own doesn't see (its watch item says so, from the catalog's
+  rules as it loaded: its title, and for an episode its air date and its season, the specials
+  only while "Show specials" is on). The player then closes, so "Back to tab" never leads to a
   page that can't load: the player's page gives way to its title's page (never reopening the one
-  it showed), or to the home page when that title is hidden from the user too, and the
+  it showed), or to the home page when that title is hidden from the user too, once any
+  navigation of the user's under way is over (the page it reaches decides), and the
   picture-in-picture window closes. A switch whose page the user left before it arrived is open
   like any other: it plays on if the user sees it. The Android activity's picture-in-picture
   isn't built yet (the manifest only declares `supportsPictureInPicture`); once it is, it
@@ -221,9 +226,10 @@ estimate.
 Unit tests cover the clock estimator, drift correction (at speeds other than 1), the local
 pause's rules, the connection (joining, the keep-alive, refusals, reconnection, rejoining,
 leaving), the room's playback on the real player state class and `NowPlaying` with a fake video
-(the switch in place, in picture-in-picture or with the page following once, a switch that
-can't load, the room going away during one or on what the user doesn't see, and the commands
-during a switch), which navigations are the user's choice, and what a
+(the switch in place, in picture-in-picture or with the page following once, never while the
+user's navigation is under way, a switch that can't load, the room going away during one or on
+what the user doesn't see, and the commands during a switch), which navigations are the user's
+choice and when the user's navigation is under way, and what a
 participant sends while playback moves (a key held on seek, buffering, the status interval, the
 user's seek against a room whose clock is known). The backend's
 tests cover the room's side. The end-to-end suite with two and three instances against the local

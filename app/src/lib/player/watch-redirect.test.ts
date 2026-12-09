@@ -17,6 +17,8 @@ import { watchRedirect } from './watch-redirect.ts';
 const movie: StreamMedia = { kind: 'movie', id: v.parse(tmdbIdSchema, 550) };
 const roomMovie: StreamMedia = { kind: 'movie', id: v.parse(tmdbIdSchema, 551) };
 const page = new URL('https://localhost/watch/movie/550');
+/** A navigation's `complete`, while it is under way. */
+const underWay = new Promise<void>(() => undefined);
 
 /** The app's services, in a room playing `roomMovie`, with nothing started yet. */
 function inRoom() {
@@ -31,7 +33,7 @@ function inRoom() {
 describe('watchRedirect', () => {
 	it("leads a page reached through history to the room's", () => {
 		const services = inRoom();
-		services.watchChoices.navigationStarts('popstate', page);
+		services.watchChoices.navigationStarts('popstate', page, underWay);
 		expect(watchRedirect(page, movie, services)).toBe('/watch/movie/551');
 	});
 
@@ -39,15 +41,16 @@ describe('watchRedirect', () => {
 		const services = inRoom();
 		services.watchChoices.navigationStarts(
 			'popstate',
-			new URL('https://localhost/watch/movie/551')
+			new URL('https://localhost/watch/movie/551'),
+			underWay
 		);
 		expect(
 			watchRedirect(new URL('https://localhost/watch/movie/551'), roomMovie, services)
 		).toBeUndefined();
-		services.watchChoices.navigationStarts('link', page);
+		services.watchChoices.navigationStarts('link', page, underWay);
 		expect(watchRedirect(page, movie, services)).toBeUndefined();
 		const alone = { watchChoices: new WatchChoices(), roomAudience: new RoomAudience() };
-		alone.watchChoices.navigationStarts('popstate', page);
+		alone.watchChoices.navigationStarts('popstate', page, underWay);
 		expect(watchRedirect(page, movie, alone)).toBeUndefined();
 	});
 });

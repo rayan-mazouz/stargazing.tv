@@ -137,7 +137,11 @@ once.
 	}
 
 	beforeNavigate((navigation) => {
-		services.watchChoices.navigationStarts(navigation.type, navigation.to?.url);
+		services.watchChoices.navigationStarts(
+			navigation.type,
+			navigation.to?.url,
+			navigation.complete
+		);
 		services.navigation.begin();
 		preview.close();
 		input.navigationStarts();
@@ -145,7 +149,7 @@ once.
 
 	afterNavigate((navigation) => {
 		input.navigationEnded();
-		services.watchChoices.navigationEnded(navigation.type);
+		services.watchChoices.navigationEnded(navigation.type, navigation.to?.url);
 		nowPlaying.navigated(page.data.watch);
 	});
 </script>
