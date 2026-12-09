@@ -17,7 +17,7 @@
  */
 
 import * as v from 'valibot';
-import { ANDROID_FEED_FILE_NAME } from './android-feed.ts';
+import { ANDROID_FEED_FILE_NAME, parseAndroidFeed } from './android-feed.ts';
 import { DESKTOP_FEED_FILE_NAMES } from './desktop-feeds.ts';
 import {
 	parseReleaseManifest,
@@ -90,31 +90,32 @@ export async function latestPublishedRelease(
 		: { ok: false, error: `${RELEASE_MANIFEST_FILE_NAME}: ${manifest.error}` };
 }
 
-/** Each feed, with the field that names its version (electron-updater's, then Android's). */
-const FEED_VERSION_FIELDS: readonly (readonly [string, 'version' | 'versionName'])[] = [
-	...DESKTOP_FEED_FILE_NAMES.map((name) => [name, 'version'] as const),
-	[ANDROID_FEED_FILE_NAME, 'versionName']
-];
+/** A desktop feed, as far as the version it names: electron-updater reads its `version`. */
+const desktopFeedVersionSchema = v.object({ version: versionSchema });
 
-const feedVersionSchema = v.object({
-	version: v.optional(versionSchema),
-	versionName: v.optional(versionSchema)
-});
-
-/** The version the feed `name` names in `field`, `undefined` when there is no such feed. */
+/**
+ * The version the feed `name` names, `undefined` when there is no such feed: a desktop feed's
+ * `version`, or the Android feed's `versionName` (its `version` is the feed format's), validated
+ * in full against the folder at `base`.
+ */
 async function feedVersion(
 	base: string,
 	name: string,
-	field: 'version' | 'versionName',
 	fetchFunction: Fetch
 ): Promise<PublishedResult<Version | undefined>> {
 	const document = await readDocument(base, name, fetchFunction);
 	if (!document.ok) return document;
 	if (document.value === undefined) return { ok: true, value: undefined };
-	const parsed = v.safeParse(feedVersionSchema, document.value);
-	const version = parsed.success ? parsed.output[field] : undefined;
-	if (version === undefined) return { ok: false, error: `${name}: names no version` };
-	return { ok: true, value: version };
+	if (name === ANDROID_FEED_FILE_NAME) {
+		const feed = parseAndroidFeed(document.value, base);
+		return feed.ok
+			? { ok: true, value: feed.value.versionName }
+			: { ok: false, error: `${name}: ${feed.error}` };
+	}
+	const parsed = v.safeParse(desktopFeedVersionSchema, document.value);
+	return parsed.success
+		? { ok: true, value: parsed.output.version }
+		: { ok: false, error: `${name}: names no version` };
 }
 
 /** What the bucket publishes: the latest release's manifest, and the highest version named. */
@@ -134,7 +135,9 @@ export async function publishedVersions(
 ): Promise<PublishedResult<Published>> {
 	const [manifest, ...feeds] = await Promise.all([
 		latestPublishedRelease(base, fetchFunction),
-		...FEED_VERSION_FIELDS.map(([name, field]) => feedVersion(base, name, field, fetchFunction))
+		...[...DESKTOP_FEED_FILE_NAMES, ANDROID_FEED_FILE_NAME].map((name) =>
+			feedVersion(base, name, fetchFunction)
+		)
 	]);
 	if (!manifest.ok) return manifest;
 	const versions: Version[] = manifest.value === undefined ? [] : [manifest.value.release];

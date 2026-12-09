@@ -39,7 +39,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ANDROID_FEED_FILE_NAME } from '@stargazing/releases/android-feed';
+import { ANDROID_FEED_FILE_NAME, androidFeedText } from '@stargazing/releases/android-feed';
 import { DESKTOP_FEED_FILE_NAMES, desktopFeedText } from '@stargazing/releases/desktop-feeds';
 import { publishedVersions } from '@stargazing/releases/published-release';
 import { RELEASE_MANIFEST_FILE_NAME } from '@stargazing/releases/release-manifest';
@@ -200,7 +200,7 @@ async function stage(
 		...DESKTOP_FEED_FILE_NAMES.map(
 			(name) => [name, desktopFeedText(documents.desktopFeeds[name])] as const
 		),
-		[ANDROID_FEED_FILE_NAME, `${JSON.stringify(documents.androidFeed, null, '\t')}\n`],
+		[ANDROID_FEED_FILE_NAME, androidFeedText(documents.androidFeed)],
 		// Last: the manifest is what the website, the next release and maintenance read.
 		[RELEASE_MANIFEST_FILE_NAME, `${JSON.stringify(documents.manifest, null, '\t')}\n`]
 	];

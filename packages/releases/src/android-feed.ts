@@ -73,6 +73,11 @@ export function androidFeed(
 	return result.value;
 }
 
+/** A feed's text, as the release recipe uploads it. */
+export function androidFeedText(feed: AndroidFeed): string {
+	return `${JSON.stringify(feed, null, '\t')}\n`;
+}
+
 /** The result of {@link parseAndroidFeed}. */
 export type AndroidFeedResult =
 	| { readonly ok: true; readonly value: AndroidFeed }

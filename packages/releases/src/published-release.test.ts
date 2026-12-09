@@ -6,8 +6,17 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { androidFeed as androidFeedOf, androidFeedText } from './android-feed.ts';
+import {
+	DESKTOP_FEED_FILE_NAMES,
+	desktopFeeds,
+	desktopFeedText,
+	type DesktopFeedFileName,
+	type DesktopPackage
+} from './desktop-feeds.ts';
 import releaseFixture from './fixtures/release.json' with { type: 'json' };
 import { latestPublishedRelease, publishedVersions, type Fetch } from './published-release.ts';
+import { parseVersion } from './version.ts';
 
 const base = 'https://download.stargazing.tv/0123456789abcdef0123456789abcdef';
 const MANIFEST_URL = 'https://download.stargazing.tv/0123456789abcdef0123456789abcdef/release.json';
@@ -96,8 +105,47 @@ function fakeBucket(files: Readonly<Record<string, string>>): Fetch {
 	};
 }
 
-const desktopFeed = (version: string): string => JSON.stringify({ version, files: [] });
-const androidFeed = (versionName: string): string => JSON.stringify({ versionName });
+/** A package of release `version`, as the feeds list it. */
+function measuredPackage(version: string, name: string): DesktopPackage {
+	return { file: `stargazing-${version}-${name}`, size: 1000, sha512: 'c2hhNTEy' };
+}
+
+/** The text of the desktop feed `name` of release `version`, as the release recipe writes it. */
+function desktopFeed(version: string, name: DesktopFeedFileName = 'latest.yml'): string {
+	const parsed = parseVersion(version);
+	if (parsed === undefined) throw new Error(`not a version: ${version}`);
+	const feeds = desktopFeeds(parsed, '2026-12-09T10:00:00.000Z', {
+		windowsInstaller: measuredPackage(version, 'windows-setup.exe'),
+		macosZip: {
+			x64: measuredPackage(version, 'macos-x64.zip'),
+			arm64: measuredPackage(version, 'macos-arm64.zip')
+		},
+		linux: {
+			x64: {
+				deb: measuredPackage(version, 'linux-amd64.deb'),
+				rpm: measuredPackage(version, 'linux-x86_64.rpm')
+			},
+			arm64: {
+				deb: measuredPackage(version, 'linux-arm64.deb'),
+				rpm: measuredPackage(version, 'linux-aarch64.rpm')
+			}
+		}
+	});
+	return desktopFeedText(feeds[name]);
+}
+
+/** The text of the Android feed of release `version`, as the release recipe writes it. */
+function androidFeed(version: string): string {
+	const parsed = parseVersion(version);
+	if (parsed === undefined) throw new Error(`not a version: ${version}`);
+	return androidFeedText(
+		androidFeedOf(base, parsed, {
+			file: `stargazing-${version}.apk`,
+			size: 1000,
+			sha256: 'a'.repeat(64)
+		})
+	);
+}
 
 describe('publishedVersions', () => {
 	it('finds nothing in an empty bucket', async () => {
@@ -107,10 +155,12 @@ describe('publishedVersions', () => {
 		});
 	});
 
-	it("gives the manifest's version when the feeds name the same", async () => {
+	it("gives the manifest's version when every feed names the same, as after a release", async () => {
 		const bucket = fakeBucket({
 			'release.json': JSON.stringify(releaseFixture),
-			'latest.yml': desktopFeed('1.4.0'),
+			...Object.fromEntries(
+				DESKTOP_FEED_FILE_NAMES.map((name) => [name, desktopFeed('1.4.0', name)])
+			),
 			'android.json': androidFeed('1.4.0')
 		});
 		expect(await publishedVersions(base, bucket)).toEqual({
@@ -122,7 +172,7 @@ describe('publishedVersions', () => {
 	it('gives a higher version a feed names, after a release that stopped before its manifest', async () => {
 		const bucket = fakeBucket({
 			'release.json': JSON.stringify(releaseFixture),
-			'latest-mac.yml': desktopFeed('1.4.1'),
+			'latest-mac.yml': desktopFeed('1.4.1', 'latest-mac.yml'),
 			'android.json': androidFeed('1.4.0')
 		});
 		const result = await publishedVersions(base, bucket);
@@ -140,7 +190,7 @@ describe('publishedVersions', () => {
 	it('compares versions as numbers', async () => {
 		const bucket = fakeBucket({
 			'latest.yml': desktopFeed('1.10.0'),
-			'latest-linux.yml': desktopFeed('1.9.0')
+			'latest-linux.yml': desktopFeed('1.9.0', 'latest-linux.yml')
 		});
 		const result = await publishedVersions(base, bucket);
 		expect(result.ok && result.value.highest).toBe('1.10.0');
@@ -149,7 +199,15 @@ describe('publishedVersions', () => {
 	it.each([
 		['a feed naming no version', { 'latest.yml': JSON.stringify({ files: [] }) }],
 		['a feed that is not JSON', { 'latest-linux-arm64.yml': 'version: 1.0.0' }],
-		['an invalid version', { 'android.json': androidFeed('1.0') }]
+		['an invalid version', { 'latest.yml': JSON.stringify({ version: '1.0', files: [] }) }],
+		[
+			'an Android feed of another format version',
+			{ 'android.json': androidFeed('1.0.0').replace('"version": 0', '"version": 1') }
+		],
+		[
+			'an Android feed whose APK is elsewhere',
+			{ 'android.json': androidFeed('1.0.0').replace(base, 'https://example.com') }
+		]
 	])('fails on %s', async (_case, files) => {
 		const result = await publishedVersions(base, fakeBucket(files));
 		expect(result.ok).toBe(false);
