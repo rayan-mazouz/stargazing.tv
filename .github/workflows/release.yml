@@ -1,12 +1,17 @@
 # Publishes a release (AGENTS.md, Distribution and updates; docs/architecture/releases.md): the
 # owner pushes a version tag (`v1.4.0`) on a commit of main, or Daily maintenance calls this
 # workflow for an automatic release (with the update test first). It refuses a version not greater
-# than the published one, builds every package with the version stamped in (Linux and Windows on
-# Linux, macOS on macOS, the APK on Linux), signed with the project's keys, then publishes: the new
-# version's files, then the feeds and release.json (all under the secret app path), then the edge
-# cache purged; then, in the same job so no other release runs meanwhile, deletes the files of
-# every release but this one and the one before it. The website needs no deploy: its download page reads the release in the visitor's browser. A failure
-# at any point leaves the published release as it was. Secrets reach only the steps that use them, and are never printed.
+# than every version the bucket names (release.json's and each feed's), builds every package with
+# the version stamped in (Linux and Windows on Linux, macOS on macOS, the APK on Linux), signed
+# with the project's keys, then publishes: the new version's files, then the feeds and
+# release.json (all under the secret app path), then the edge cache purged; then, in the same job
+# so no other release runs meanwhile, deletes the files of every release but this one and the one
+# before it. The website needs no deploy: its download page reads the release in the visitor's
+# browser. A failure before release.json is uploaded leaves the published release as it was; once
+# it is, the release is tagged `v<version>` (if the owner's tag isn't already there) and the
+# workflow's `published` output names the version, even if a later step fails. The caller grants
+# `contents: write`, which only the tag job uses. Secrets reach only the steps that use them, and
+# are never printed.
 name: Release
 
 on:
@@ -26,6 +31,10 @@ on:
         description: Whether an older build must update itself to this one before publishing
         type: boolean
         default: true
+    outputs:
+      published:
+        description: The version published, once release.json names it (empty otherwise)
+        value: ${{ jobs.publish.outputs.published }}
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
@@ -293,6 +302,8 @@ jobs:
     concurrency:
       group: release-publish
       cancel-in-progress: false
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -313,8 +324,44 @@ jobs:
       # In this job, so it runs in the release-publish group: no other release publishes meanwhile.
       # It deletes nothing if the bucket no longer publishes this version.
       - name: Delete older releases' files
+        if: ${{ !cancelled() && steps.publish.outputs.published == needs.prepare.outputs.version }}
         run: just release-delete-older "${{ needs.prepare.outputs.version }}"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
+
+  # Tags the released commit `v<version>` as soon as release.json names it, even if a later step of
+  # the publish failed: Daily maintenance finds what a release shipped through its tag. Runs only
+  # git, never the workspace's code, so it alone holds write access. A tag the owner pushed is
+  # already there.
+  tag:
+    name: Tag the release
+    needs: [prepare, publish]
+    if: ${{ !cancelled() && needs.publish.outputs.published == needs.prepare.outputs.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+      - env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          COMMIT: ${{ needs.prepare.outputs.ref }}
+        run: |
+          # An annotated tag lists its commit as the peeled `^{}` entry, a lightweight one directly.
+          peeled="$(git ls-remote origin "refs/tags/v$VERSION^{}" | cut -f 1)"
+          plain="$(git ls-remote origin "refs/tags/v$VERSION" | cut -f 1)"
+          existing="${peeled:-$plain}"
+          if [ -n "$existing" ]; then
+            if [ "$existing" != "$COMMIT" ]; then
+              echo "::error::The tag v$VERSION exists on another commit."
+              exit 1
+            fi
+            echo "v$VERSION is already tagged."
+            exit 0
+          fi
+          git tag "v$VERSION" "$COMMIT"
+          git push origin "refs/tags/v$VERSION"

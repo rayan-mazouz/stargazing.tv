@@ -5,9 +5,10 @@
 # `just full` (without the audit, which has its own job) without write access, and hands them as
 # patches to a job that pushes exactly that tree, or nothing. Once the owner has published the
 # first release, every day ships an unshipped crush.wasm refresh as a hotfix (the published
-# release plus the refresh, on a branch `hotfix/<version>`), and every week releases main when it
-# holds only maintenance's changes and telescope fixes; each through release.yml, with the update
-# test, then tagged `v<version>`. See docs/architecture/releases.md.
+# release plus the refresh, on a branch `hotfix/<version>`, deleted once the release has run
+# whatever its outcome), and every week releases main when it holds only maintenance's changes and
+# telescope fixes; each through release.yml, with the update test, which tags `v<version>` as soon
+# as the release is published. See docs/architecture/releases.md.
 name: Daily maintenance
 
 on:
@@ -339,8 +340,9 @@ jobs:
     name: Release the hotfix
     needs: [plan-hotfix, push-hotfix]
     if: ${{ !cancelled() && needs.push-hotfix.result == 'success' }}
+    # Only release.yml's tag job, which runs git alone, writes.
     permissions:
-      contents: read
+      contents: write
     uses: ./.github/workflows/release.yml
     with:
       ref: ${{ needs.push-hotfix.outputs.commit }}
@@ -348,10 +350,12 @@ jobs:
       update-test: true
     secrets: inherit
 
-  tag-hotfix:
-    name: Tag the hotfix
+  # The branch was only the hotfix's way to the release (the tag keeps a released commit): it goes
+  # whatever the release's outcome, so no run leaves one behind.
+  delete-hotfix-branch:
+    name: Delete the hotfix branch
     needs: [plan-hotfix, push-hotfix, release-hotfix]
-    if: ${{ !cancelled() && needs.release-hotfix.result == 'success' }}
+    if: ${{ always() && needs.push-hotfix.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -359,14 +363,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.push-hotfix.outputs.commit }}
-      # The tag keeps the commit; the branch was only its way to the release.
+          ref: main
       - env:
           VERSION: ${{ needs.plan-hotfix.outputs.version }}
-        run: |
-          git tag "v$VERSION"
-          git push origin "refs/tags/v$VERSION"
-          git push origin --delete "hotfix/$VERSION"
+        run: git push origin --delete "refs/heads/hotfix/$VERSION"
 
   plan-weekly:
     name: Plan the weekly release
@@ -418,29 +418,12 @@ jobs:
     name: Release main
     needs: [plan-weekly, verify-weekly]
     if: ${{ !cancelled() && needs.verify-weekly.result == 'success' }}
+    # Only release.yml's tag job, which runs git alone, writes.
     permissions:
-      contents: read
+      contents: write
     uses: ./.github/workflows/release.yml
     with:
       ref: ${{ needs.plan-weekly.outputs.base }}
       version: ${{ needs.plan-weekly.outputs.version }}
       update-test: true
     secrets: inherit
-
-  tag-weekly:
-    name: Tag the weekly release
-    needs: [plan-weekly, release-weekly]
-    if: ${{ !cancelled() && needs.release-weekly.result == 'success' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.plan-weekly.outputs.base }}
-      - env:
-          VERSION: ${{ needs.plan-weekly.outputs.version }}
-        run: |
-          git tag "v$VERSION"
-          git push origin "refs/tags/v$VERSION"

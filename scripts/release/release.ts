@@ -17,9 +17,10 @@
  * release, and uploads in the order that keeps the bucket consistent: the new version's files,
  * then the feeds and `release.json` (so no document names a file that isn't there yet), then
  * purges those documents and the version's files from the edge cache (a failed release may have
- * left other files under the same keys).
- * `delete-older <version>` runs right after, and deletes nothing unless the bucket still
- * publishes `<version>`. Every step but `set-version` needs
+ * left other files under the same keys). Once `release.json` is uploaded, the release is
+ * published: `publish` says so in the step's output (`published=<version>`, read by the jobs that
+ * tag it) even if the purge then fails. `delete-older <version>` runs right after, and deletes
+ * nothing unless the bucket still publishes `<version>`. Every step but `set-version` needs
  * `DOWNLOAD_APP_PATH`; `publish` and `delete-older` also need `CLOUDFLARE_API_TOKEN` and
  * `CLOUDFLARE_ACCOUNT_ID`.
  * @module
@@ -27,6 +28,7 @@
 
 import { createHash } from 'node:crypto';
 import {
+	appendFileSync,
 	copyFileSync,
 	createReadStream,
 	mkdirSync,
@@ -234,13 +236,16 @@ async function publish(candidate: string, packagesFolder: string): Promise<void>
 		step(`Uploading ${name}`);
 		await putObject(`${path}/${name}`, join(staged.folder, name), 'revalidate');
 	}
-	step('Purging its files and documents from the edge cache');
+	// From here on the release is published, whatever happens next: the jobs that tag it read this.
+	const output = process.env['GITHUB_OUTPUT'];
+	if (output !== undefined && output !== '') appendFileSync(output, `published=${version}\n`);
+	step(`Published ${version}; purging its files and documents from the edge cache`);
 	const base = releaseBaseUrl(origin, path);
 	await purgeFromEdgeCache(
 		new URL(origin).hostname,
 		[...staged.documents, ...staged.files].map((name) => `${base}/${name}`)
 	);
-	step(`Published ${version}`);
+	step(`Released ${version}`);
 }
 
 /**
