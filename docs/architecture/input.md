@@ -84,7 +84,8 @@ module that imports it. It moves real DOM focus, and components configure it wit
   from one row lands on the next row's cards, and up from the cards reaches the row's "See all".
   Cards therefore carry element ids unique in the page.
 - `data-block-exit` keeps focus in a group in some directions: a grid whose next page is coming
-  keeps `down` (`title/list-focus.ts`), and the hero's actions keep `left` and `right`.
+  keeps `down` (`title/list-focus.ts`), the hero's actions keep `left` and `right`, and the
+  header's navigation keeps `left`, so Left stays on its first link (`shell/AppFrame.svelte`).
 - `WHOLE_AREA` measures a group by its whole box: a slider, whose thumb alone is small.
 - `NOT_NAVIGABLE` (`lrud-ignore`) takes an element out: the skip link, which Tab still reaches.
 - The library counts links, buttons, inputs and elements with a `tabindex`.
