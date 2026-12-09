@@ -131,7 +131,7 @@ export function movieDetails(
 		overview: movie.overview,
 		posterPath: movie.poster_path,
 		backdropPath: movie.backdrop_path,
-		logoPath: chooseLogo(movie.images),
+		logo: chooseLogo(movie.images),
 		releaseDate: movie.release_date,
 		runtimeMinutes: movie.runtime === 0 ? undefined : movie.runtime,
 		genres: movie.genres,

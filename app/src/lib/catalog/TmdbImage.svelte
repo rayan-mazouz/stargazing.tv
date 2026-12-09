@@ -1,7 +1,8 @@
 <!--
 @component
 An image from TMDB: its URL and `srcset` built by the catalog from a validated path, with its
-intrinsic size, so the layout never shifts while it loads, and `decoding="async"`. Images below the
+intrinsic size (at the image's own aspect ratio when TMDB gives it, as for logos), so the layout
+never shifts while it loads, and `decoding="async"`. Images below the
 fold load lazily; the first screen's pass `loading="eager"`. Renders nothing without a path: the
 caller shows its own placeholder.
 -->
@@ -21,6 +22,7 @@ caller shows its own placeholder.
 		sizes,
 		loading = 'lazy',
 		fetchpriority = 'auto',
+		aspectRatio,
 		class: className = ''
 	}: {
 		path: ImagePath | undefined;
@@ -31,6 +33,8 @@ caller shows its own placeholder.
 		sizes: string;
 		loading?: 'lazy' | 'eager';
 		fetchpriority?: 'high' | 'auto';
+		/** The image's width over its height, when it differs from its kind's usual one. */
+		aspectRatio?: number | undefined;
 		class?: string;
 	} = $props();
 
@@ -43,7 +47,10 @@ caller shows its own placeholder.
 		still: [300, 169]
 	};
 
-	const dimensions = $derived(DIMENSIONS[kind]);
+	const dimensions = $derived.by((): readonly [number, number] => {
+		const [width, height] = DIMENSIONS[kind];
+		return aspectRatio === undefined ? [width, height] : [Math.round(height * aspectRatio), height];
+	});
 	/** The fallback `src`, for engines that ignore `srcset`: the middle size. */
 	const fallbackSize = $derived(IMAGE_SIZES[kind][Math.floor(IMAGE_SIZES[kind].length / 2)]);
 </script>

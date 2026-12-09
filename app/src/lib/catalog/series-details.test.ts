@@ -46,7 +46,7 @@ describe('seriesDetails', () => {
 			name: 'Cyberpunk: Edgerunners',
 			originalName: undefined,
 			tagline: 'New legends. Same Night City.',
-			logoPath: '/sNhrCQwDbvu6hGm8yKNQAh3njKf.png',
+			logo: { path: '/sNhrCQwDbvu6hGm8yKNQAh3njKf.png', aspectRatio: 4.066 },
 			firstAirDate: '2022-09-13',
 			lastAirDate: '2026-10-20',
 			status: 'returning',

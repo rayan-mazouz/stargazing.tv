@@ -252,7 +252,7 @@ export function seriesDetails(
 		overview: series.overview,
 		posterPath: series.poster_path,
 		backdropPath: series.backdrop_path,
-		logoPath: chooseLogo(series.images),
+		logo: chooseLogo(series.images),
 		firstAirDate: series.first_air_date,
 		lastAirDate: day === undefined ? series.last_air_date : airedDate(series.last_air_date, day),
 		status: series.status === undefined ? undefined : STATUSES.get(series.status),

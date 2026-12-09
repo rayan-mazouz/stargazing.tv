@@ -31,7 +31,7 @@ than jumping to the row below.
 		actions?: Snippet;
 	} = $props();
 
-	const logoPath = $derived(details?.logoPath);
+	const logo = $derived(details?.logo);
 	const backdropPath = $derived(details?.backdropPath ?? title.backdropPath);
 	const overview = $derived(details?.overview ?? title.overview);
 	const genres = $derived(details?.genres.map((genre) => genre.name).join(' · '));
@@ -60,14 +60,16 @@ than jumping to the row below.
 			this={`h${String(headingLevel)}`}
 			class="text-4xl leading-tight font-bold text-balance sm:text-display"
 		>
-			{#if logoPath !== undefined}
+			{#if logo !== undefined}
+				<!-- A fixed width and the logo's own aspect ratio size the box before the image loads. -->
 				<TmdbImage
-					path={logoPath}
+					path={logo.path}
 					kind="logo"
 					alt={title.name}
 					sizes="(min-width: 40rem) 24rem, 70vw"
 					loading="eager"
-					class="drop-shadow-lg h-auto max-h-36 w-auto max-w-[min(24rem,70vw)] object-contain object-left"
+					aspectRatio={logo.aspectRatio}
+					class="drop-shadow-lg h-auto max-h-36 w-[min(24rem,70vw)] object-contain object-left"
 				/>
 			{:else}
 				{title.name}

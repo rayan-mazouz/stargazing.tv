@@ -34,7 +34,7 @@ describe('movieDetails', () => {
 			tagline: 'Prepare to be spirited away.',
 			posterPath: '/jUo8cNmU400WtZiJss45HNXlQ2e.jpg',
 			backdropPath: '/mSDsSDwaP3E7dEfUPWy4J0djt4O.jpg',
-			logoPath: '/hkUi1Z15Ymj9GNamWQkzUhehLuy.png',
+			logo: { path: '/hkUi1Z15Ymj9GNamWQkzUhehLuy.png', aspectRatio: 3.187 },
 			releaseDate: '2001-07-20',
 			runtimeMinutes: 125,
 			contentRating: 'PG',
@@ -150,7 +150,7 @@ describe('movieDetails', () => {
 			directors: [],
 			recommendations: [],
 			trailer: undefined,
-			logoPath: undefined,
+			logo: undefined,
 			imdbLink: undefined,
 			runtimeMinutes: undefined,
 			isAnime: false
