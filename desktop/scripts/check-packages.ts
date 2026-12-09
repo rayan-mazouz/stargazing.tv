@@ -1,25 +1,38 @@
 /**
  * Checks the desktop packages `scripts/package.ts` made in `release/`, without running them (CI
- * runs no arm64 machine): each platform packaged here has its package files, and the executable
- * of each architecture's build is one for that processor, read from its header (ELF on Linux,
- * PE on Windows, Mach-O on macOS). A cross-compiled build that silently held the wrong binary
- * would install and never start.
+ * runs no arm64 machine): each platform packaged here has its package files, named exactly as the
+ * release recipe publishes them and its update feeds list them (`releaseFileNames`, for the app's
+ * version), and the executable of each architecture's build is one for that processor, read from
+ * its header (ELF on Linux, PE on Windows, Mach-O on macOS). A renamed package would fail the
+ * release instead of the pull request that renamed it, and a cross-compiled build that silently
+ * held the wrong binary would install and never start.
  *
  * Run by `just package-desktop`, after packaging, with the platforms it packaged.
  * @module
  */
 
-import { closeSync, existsSync, openSync, readSync, readdirSync, statSync } from 'node:fs';
+import {
+	closeSync,
+	existsSync,
+	openSync,
+	readFileSync,
+	readSync,
+	readdirSync,
+	statSync
+} from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { versionSchema } from '@stargazing/releases/version';
+import * as v from 'valibot';
+import { releaseFileNames, type ReleaseFileRole } from '../../scripts/release/release-files.ts';
 
 /** The architectures every platform is packaged for. */
 type Architecture = 'x64' | 'arm64';
 
 /** What a platform's packaging leaves in `release/`. */
 interface PlatformPackages {
-	/** The package files, by a pattern over their names, each expected exactly once. */
-	readonly files: readonly RegExp[];
+	/** The package files, by their role in a release. */
+	readonly files: readonly ReleaseFileRole[];
 	/**
 	 * Each architecture's executable, in the folder electron-builder unpacked its build into; or
 	 * the folder holding it alone (macOS's `Contents/MacOS`).
@@ -69,12 +82,7 @@ function macExecutables(folder: string): string {
 
 const PLATFORMS: Readonly<Record<string, PlatformPackages>> = {
 	linux: {
-		files: [
-			/-linux-amd64\.deb$/,
-			/-linux-arm64\.deb$/,
-			/-linux-x86_64\.rpm$/,
-			/-linux-aarch64\.rpm$/
-		],
+		files: ['linuxDebX64', 'linuxDebArm64', 'linuxRpmX64', 'linuxRpmArm64'],
 		executables: {
 			x64: join('linux-unpacked', 'stargazing'),
 			arm64: join('linux-arm64-unpacked', 'stargazing')
@@ -82,7 +90,7 @@ const PLATFORMS: Readonly<Record<string, PlatformPackages>> = {
 		architectureOf: elfArchitecture
 	},
 	windows: {
-		files: [/-windows-setup\.exe$/],
+		files: ['windowsInstaller'],
 		executables: {
 			x64: join('win-unpacked', 'stargazing.exe'),
 			arm64: join('win-arm64-unpacked', 'stargazing.exe')
@@ -90,7 +98,7 @@ const PLATFORMS: Readonly<Record<string, PlatformPackages>> = {
 		architectureOf: peArchitecture
 	},
 	mac: {
-		files: [/-macos-x64\.dmg$/, /-macos-arm64\.dmg$/, /-macos-x64\.zip$/, /-macos-arm64\.zip$/],
+		files: ['macosDiskImageX64', 'macosDiskImageArm64', 'macosZipX64', 'macosZipArm64'],
 		executables: { x64: macExecutables('mac'), arm64: macExecutables('mac-arm64') },
 		architectureOf: machOArchitecture
 	}
@@ -116,11 +124,9 @@ function onlyFileIn(folder: string): string | undefined {
 /** What is wrong with the packages of `name`, as messages. */
 function problemsOf(name: string, packages: PlatformPackages): string[] {
 	const problems: string[] = [];
-	const files = readdirSync(releaseFolder);
-	for (const pattern of packages.files) {
-		const found = files.filter((file) => pattern.test(file));
-		if (found.length !== 1)
-			problems.push(`${name}: ${String(found.length)} files match ${String(pattern)}`);
+	for (const role of packages.files) {
+		const file = fileNames[role];
+		if (!existsSync(join(releaseFolder, file))) problems.push(`${name}: no ${file}`);
 	}
 	for (const [expected, executable] of Object.entries(packages.executables)) {
 		const found = join(releaseFolder, executable);
@@ -138,6 +144,13 @@ function problemsOf(name: string, packages: PlatformPackages): string[] {
 	}
 	return problems;
 }
+
+/** The app's version, every build's (`app/package.json`). */
+const { version } = v.parse(
+	v.object({ version: versionSchema }),
+	JSON.parse(readFileSync(new URL('../../app/package.json', import.meta.url), 'utf8'))
+);
+const fileNames = releaseFileNames(version);
 
 const names = process.argv.slice(2);
 const unknown = names.filter((name) => !Object.hasOwn(PLATFORMS, name));
