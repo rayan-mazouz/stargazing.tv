@@ -80,6 +80,11 @@ export class Room extends DurableObject<Env> {
 	readonly #known = new Map<string, KnownParticipant>();
 	/** Each socket's message budget, in memory only: hibernating gives a socket a fresh one. */
 	readonly #budgets = new WeakMap<WebSocket, MessageBudget>();
+	/**
+	 * The sockets whose departure was handled already (the room closed them, then their close
+	 * handshake arrives), so the others hear of it once.
+	 */
+	readonly #departedSockets = new WeakSet<WebSocket>();
 
 	constructor(context: DurableObjectState, environment: Env) {
 		super(context, environment);
@@ -194,6 +199,7 @@ export class Room extends DurableObject<Env> {
 						);
 			if (expiry === undefined) continue;
 			closeWithError(socket, expiry);
+			this.#departedSockets.add(socket);
 			presenceChanged ||= attachment?.participant !== undefined;
 		}
 		const connected = this.#joinedSockets();
@@ -372,7 +378,8 @@ export class Room extends DurableObject<Env> {
 	/** A socket closed: its participant's place is free; the last one out starts the empty-room timer. */
 	async #departed(socket: WebSocket): Promise<void> {
 		const life = this.#life;
-		if (life === undefined) return;
+		if (life === undefined || this.#departedSockets.has(socket)) return;
+		this.#departedSockets.add(socket);
 		const remaining = this.#joinedSockets().filter((other) => other !== socket);
 		if (readAttachment(socket)?.participant !== undefined) this.#broadcastParticipants(remaining);
 		if (remaining.length > 0 || !life.occupied) return;

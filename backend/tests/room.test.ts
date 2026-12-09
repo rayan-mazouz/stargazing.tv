@@ -279,6 +279,10 @@ describe('rejoining and leaving', () => {
 				(participant) => participant.displayName
 			)
 		).toEqual(['Alex']);
+		// Told once, though the close handshake follows the room's own close.
+		alex.socket.send({ type: 'clockSample', id: 9 });
+		const frame: unknown = JSON.parse(await alex.socket.nextFrame());
+		expect(frame).toMatchObject({ type: 'clockReply', id: 9 });
 	});
 });
 
