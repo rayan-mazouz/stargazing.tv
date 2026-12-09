@@ -598,6 +598,30 @@ describe('storage failing', () => {
 		).toBeNull();
 	});
 
+	it('restores a lost alarm when a participant leaves while a silent one still looks connected', async () => {
+		const code = await createRoom(address());
+		const alex = await RoomSocket.join(code, address(), 'Alex');
+		// Alex's client vanished without a close: no keep-alive for longer than presence allows.
+		await ageSockets(code, 91_000);
+		const sam = await RoomSocket.join(code, address(), 'Sam');
+		await runInDurableObject(roomStub(code), (_room, state) => state.storage.deleteAlarm());
+		sam.socket.send({ type: 'leave' });
+		expect((await sam.socket.closed).code).toBe(1000);
+		const alarm = await runInDurableObject(roomStub(code), (_room, state) =>
+			state.storage.getAlarm()
+		);
+		expect(alarm).toBeGreaterThan(Date.now());
+		expect(alarm).toBeLessThanOrEqual(Date.now() + 60_000);
+		expect(await runDurableObjectAlarm(roomStub(code))).toBe(true);
+		expect(await alex.socket.refusal()).toEqual({ code: 'presenceTimeout', closeCode: 4010 });
+		await rewriteLife(code, { lastConnectedAt: Date.now() - 60_000 });
+		expect(await runDurableObjectAlarm(roomStub(code))).toBe(true);
+		expect((await stored(code)).size).toBe(0);
+		expect(
+			await runInDurableObject(roomStub(code), (_room, state) => state.storage.getAlarm())
+		).toBeNull();
+	});
+
 	it('keeps the scheduled alarm when a socket opens', async () => {
 		const code = await createRoom(address());
 		const scheduled = await runInDurableObject(roomStub(code), (_room, state) =>

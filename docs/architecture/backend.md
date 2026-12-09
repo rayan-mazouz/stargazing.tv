@@ -113,10 +113,12 @@ Hibernation API: an idle room is evicted from memory and costs no duration.
   a creator who never connects counts from the creation; sockets lost without a close event, as on
   a runtime restart, are noticed by the alarm, which then starts the minute). Ending tells every
   socket `roomEnded`, closes it, and deletes the alarm and everything stored. A socket opening to
-  a living room without an alarm (its scheduling failed), or the last participant leaving it,
-  schedules the alarm again. Until then, nothing checks presence: a participant whose connection
-  died without a close keeps its place until its app reconnects (opening a socket, which restores
-  the alarm) or the socket closes, and the room ends at its 24 hours only once something wakes it.
+  a living room without an alarm (its scheduling failed), or any of its sockets closing, schedules
+  the alarm again: every departure does, not only the last one out's, since a participant whose
+  connection died without a close still looks connected and only the alarm's presence check
+  frees its place. Until then, nothing checks presence: such a participant keeps its place until a
+  socket of the room opens or closes (its own app reconnecting, someone joining or leaving), and
+  the room ends at its 24 hours only once something wakes it.
 
 ## The kill switch
 

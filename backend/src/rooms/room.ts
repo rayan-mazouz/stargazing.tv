@@ -15,18 +15,19 @@
  *
  * Storage can fail, the day's free allowance spent above all (`capacity.ts`): a join or a request
  * that can't be stored is refused (`capacityExhausted`, which the app shows as unavailable until
- * midnight UTC, or `unavailable` for anything else), and the room's end stays recoverable. The
- * next alarm is scheduled before anything else is written, ending schedules one before it deletes
+ * midnight UTC, or `unavailable` for anything else), and the room's end stays recoverable. The next
+ * alarm is scheduled before anything else is written, ending schedules one before it deletes
  * anything, and an end whose deletion failed is done again by that alarm; a socket or a message
- * ends a room that is over, and a socket opening or the last participant leaving restores the
- * alarm of a living room, should it have been lost. So everything is deleted when the room ends,
- * or once storage allows again, with one exception: while writes are refused (the day's
- * storage-write allowance spent), the alarm can be lost past Cloudflare's retries and nothing
- * deleted, so a room's display names and rejoin tokens may remain, a room ending meanwhile
- * included (its records then read as a living room, maybe still occupied). They are deleted once
- * the room is woken again after the allowance resets and then ends: the next socket to its code
- * ends a room that is over, and otherwise brings it back with its alarm, which ends it as usual
- * once everyone has left. If nobody opens its code again, they remain.
+ * ends a room that is over, and a socket opening or closing restores the alarm of a living room,
+ * should it have been lost (every departure, not only the last one out's: a participant whose
+ * connection died without a close still looks connected until the alarm's presence check). So
+ * everything is deleted when the room ends, or once storage allows again, with one exception: while
+ * writes are refused (the day's storage-write allowance spent), the alarm can be lost past
+ * Cloudflare's retries and nothing deleted, so a room's display names and rejoin tokens may remain,
+ * a room ending meanwhile included (its records then read as a living room, maybe still occupied).
+ * They are deleted once the room is woken again after the allowance resets and then ends: the next
+ * socket to its code ends a room that is over, and otherwise brings it back with its alarm, which
+ * ends it as usual once everyone has left. If nobody opens its code again, they remain.
  * @module
  */
 
@@ -432,8 +433,11 @@ export class Room extends DurableObject<Env> {
 	}
 
 	/**
-	 * A socket closed: its participant's place is free; the last one out starts the empty-room
-	 * timer, and restores the alarm that ends the room should it have been lost meanwhile.
+	 * A socket closed: its participant's place is free, and the alarm that checks presence and ends
+	 * the room is restored should it have been lost meanwhile. Every departure restores it, not
+	 * only the last one out's: a participant whose client vanished without a close still looks
+	 * connected, and only the alarm's presence check frees its place. The last one out starts the
+	 * empty-room timer.
 	 */
 	async #departed(socket: WebSocket): Promise<void> {
 		const life = this.#life;
@@ -441,7 +445,10 @@ export class Room extends DurableObject<Env> {
 		this.#departedSockets.add(socket);
 		const remaining = this.#joinedSockets().filter((other) => other !== socket);
 		if (readAttachment(socket)?.participant !== undefined) this.#broadcastParticipants(remaining);
-		if (remaining.length > 0 || !life.occupied) return;
+		if (remaining.length > 0 || !life.occupied) {
+			await this.#restoreAlarm();
+			return;
+		}
 		// Kept in memory whatever storage does: the alarm ends the room from it.
 		const emptyLife: RoomLife = { ...life, occupied: false, lastConnectedAt: Date.now() };
 		this.#life = emptyLife;
