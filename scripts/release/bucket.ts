@@ -49,6 +49,14 @@ function authorization(): Record<string, string> {
 	return { Authorization: `Bearer ${requiredEnvironment('CLOUDFLARE_API_TOKEN')}` };
 }
 
+/**
+ * The largest file one upload through Cloudflare's API may hold: its Upload Object endpoint takes
+ * at most 300 MB in one request, and has no multipart upload (R2's S3-compatible API has one,
+ * with credentials derived from the same token; see docs/architecture/releases.md). The release
+ * refuses a larger package before uploading anything.
+ */
+export const MAX_UPLOAD_BYTES = 300 * 1000 * 1000;
+
 /** How long one object's upload may take: the largest package is a few hundred MB. */
 const UPLOAD_TIMEOUT_MS = 30 * 60_000;
 
