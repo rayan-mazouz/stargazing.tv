@@ -163,6 +163,28 @@ stop a flood or code guessing.
 The binding is generally available; Cloudflare's documentation lists no plan restriction for it.
 Whether the free plan applies it is confirmed on the first production deploy.
 
+## The rate limiting rule
+
+The zone's one rate limiting rule (Security → WAF), which `just deploy` keeps in place
+(`scripts/backend-rate-limit-rule.ts`, found by its fixed `ref`, rewritten when it differs, the
+zone's other rules never touched), blocks an address that floods the backend before its requests
+reach the Worker, whose requests are a daily free allowance. The free plan allows one such rule,
+matching on the path only, counting requests per address (and Cloudflare location) over a fixed
+10 s, and blocking for 10 s. Its figures, chosen so that no network of real users ever reaches
+them and watch together never breaks:
+
+| Setting | Value                                                     | Why                                                                                                                                                                                                                                                                                                                                        |
+| ------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Matches | `http.request.uri.path wildcard "/v0/*"`                  | The free plan can't match the host, and the website and the download bucket share the zone: the backend's version prefix is a path only the backend serves. A later version adds its prefix while the backend still answers the older one                                                                                                  |
+| Counts  | 300 requests in 10 s, per address and Cloudflare location | A room socket is one request (its messages are none). The backend's own limit admits 120 sockets a minute from a network, which could all come within 10 s, plus a few rooms and their preflights; 300 leaves room for dozens of devices behind one address (a school, a mobile carrier) retrying at once, each at most four times in 10 s |
+| Blocks  | 10 s, Cloudflare's own `429`                              | The free plan's only timeout. The block carries no CORS headers, so an app behind a blocked address reads it as a network failure and says watch together is unavailable right now, then reconnects as usual                                                                                                                               |
+
+It stops floods, not a slow drain: an address held just under it could still send the Worker far
+more than its daily allowance, and the backend's own limits and budgets bound what such traffic
+can do (see The free plan's budget). The deploy's token needs Zone › Zone WAF › Edit (README,
+Setting up a new environment); a dry run (`node scripts/deploy-backend.ts --dry-run`) reports
+what the rule needs without writing it.
+
 ## Capacity
 
 When the day's Durable Objects allowance is spent (any of its requests, duration, rows read or
@@ -246,9 +268,10 @@ ends (see Capacity for the one case where its deletion waits).
 
 `wrangler.jsonc`'s top level is the `local` environment (`wrangler dev`, which `just dev` starts
 on port 8787, and the tests); `env.production` is `api.stargazing.tv`, a custom domain the deploy
-creates with its DNS record. `just deploy` (CI, on every merge to `main`) deploys the Worker, then
-the website. The CI token's "Workers Scripts › Edit" and "Workers Routes › Edit" permissions cover
-it (README, Setting up a new environment).
+creates with its DNS record. `just deploy` (CI, on every merge to `main`) deploys the Worker and keeps the zone's rate limiting
+rule in place (`scripts/deploy-backend.ts`), then deploys the website. The CI token's "Workers
+Scripts › Edit", "Workers Routes › Edit" and "Zone WAF › Edit" permissions cover it (README,
+Setting up a new environment).
 
 ## Tests
 

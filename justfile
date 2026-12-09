@@ -52,7 +52,7 @@ full-without-audit: generate format eslint conventions android-lint check test b
 
 # Deploy the backend Worker, then build and deploy the website, to production (CI runs it on every merge to main)
 deploy: generate
-    cd backend && WRANGLER_SEND_METRICS=false pnpm exec wrangler deploy --env production
+    node scripts/deploy-backend.ts
     node scripts/deploy-website.ts
 
 # Publish release <version> from its packages in <folder> to the download bucket (CI runs it from a version tag)

@@ -77,9 +77,10 @@ JavaScript or the website's pages. See [Configuration and environments](docs/arc
 ## Setting up Cloudflare and CI from scratch
 
 Everything runs on one Cloudflare account, on the free plan. The deploy creates what it needs
-(the R2 bucket of the builds, its domain `download.stargazing.tv`, the cache rule of its update
-feeds and the CORS policy that lets the website's download page read it, the Pages project, the
-website's custom domain and its DNS record) on its first run; these are the only steps done by
+(the backend's Worker and its rate limiting rule, the R2 bucket of the builds, its domain
+`download.stargazing.tv`, the cache rule of its update feeds and the CORS policy that lets the
+website's download page read it, the Pages project, the website's custom domain and its DNS
+record) on its first run; these are the only steps done by
 hand, the dashboard-only settings among them.
 
 1. **Account and domain.** Create a Cloudflare account and add the `stargazing.tv` zone to it
@@ -120,6 +121,10 @@ hand, the dashboard-only settings among them.
    - Zone › Cache Rules › Edit: the rule that caches the download domain's `.json` and `.yml`
      files at the edge (`scripts/download-cache-rule.ts`); the deploy only ever writes that one
      rule.
+   - Zone › Zone WAF › Edit: the rate limiting rule that blocks an address flooding the backend
+     (`scripts/backend-rate-limit-rule.ts`); the deploy only ever writes that one rule. A token made
+     before this rule existed needs it added (My Profile → API Tokens → `stargazing CI` → Edit);
+     the deploy stops and names it otherwise.
 
    Account resources: the account. Zone resources: the zone `stargazing.tv` only. No IP
    filtering, since CI runners change addresses. The backend's first deploy creates the Worker,
@@ -137,7 +142,8 @@ hand, the dashboard-only settings among them.
    The token is never written in the repository, a file, or a log.
 8. **First deploy.** Merge to `main`. CI runs `just lint`, `just check` and `just test`, then
    `just deploy`, which deploys the backend Worker (`backend/wrangler.jsonc`, environment
-   `production`: the Worker, its Durable Objects and the custom domain `api.stargazing.tv`),
+   `production`: the Worker, its Durable Objects and the custom domain `api.stargazing.tv`) and
+   adds the zone's rate limiting rule for the backend,
    creates the R2 bucket `stargazing-downloads`, attaches `download.stargazing.tv` to it and
    waits until the domain is active, adds the zone's cache rule for the bucket's feeds, lets the
    website's origin read the bucket (its CORS policy), builds the website (which reads nothing
