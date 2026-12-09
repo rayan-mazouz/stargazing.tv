@@ -97,6 +97,10 @@ const DEVICES: readonly Device[] = [
 const BOOT_TIMEOUT = 900_000;
 const HOME_TIMEOUT = 180_000;
 
+/** How many times installing is tried, and how long the device may stay offline in between. */
+const INSTALL_ATTEMPTS = 3;
+const RECONNECT_TIMEOUT = 120_000;
+
 /**
  * The emulated device's memory, in MiB (the least the API 36 images take: the emulator raises
  * less to it), and its data partition's size, in MiB: room for the system and the app, within
@@ -355,10 +359,35 @@ function screenTree(port: number): string {
 	return adbIfReady(port, 'exec-out', 'uiautomator', 'dump', '/dev/tty') ?? '';
 }
 
+/**
+ * Installs `apk` on `device`. On a busy machine, adb can lose a device that just booted for a
+ * moment (`device offline`): adb then reconnects, and installing is tried again once the device is
+ * back, at most {@link INSTALL_ATTEMPTS} times.
+ */
+async function install(device: Device, apk: string): Promise<void> {
+	for (let attempt = 1; ; attempt++) {
+		try {
+			adb(device.port, 'install', apk);
+			return;
+		} catch (error) {
+			if (attempt >= INSTALL_ATTEMPTS) throw error;
+		}
+		process.stdout.write(`installing on the ${device.name} failed: trying again\n`);
+		try {
+			run(tool('platform-tools/adb'), ['reconnect', 'offline']);
+		} catch {
+			// Nothing was offline, or adb's server restarts: waiting for the device covers both.
+		}
+		await waitFor(`the ${device.name} to come back`, RECONNECT_TIMEOUT, () => {
+			return adbIfReady(device.port, 'get-state')?.trim() === 'device';
+		});
+	}
+}
+
 /** Installs and starts the app on `device`, and checks it shows the home page. */
 async function tryApp(device: Device, apk: string): Promise<void> {
 	adb(device.port, 'shell', 'cmd', 'connectivity', 'airplane-mode', 'enable');
-	adb(device.port, 'install', apk);
+	await install(device, apk);
 	const resolved = adb(
 		device.port,
 		...['shell', 'cmd', 'package', 'resolve-activity', '--brief'],
