@@ -70,8 +70,13 @@ another provider took over.
 		{/if}
 	</div>
 {:else if switching !== undefined}
-	<div class="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
-		<Spinner size="xl" label={m.together_room_media_loading()} class="text-lg text-on-art" />
+	<!-- Announced by the live region below. -->
+	<div
+		aria-hidden="true"
+		class="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 p-4 text-lg text-on-art"
+	>
+		<Spinner size="xl" />
+		<span>{m.together_room_media_loading()}</span>
 	</div>
 {:else if player.status === 'loading'}
 	<div
@@ -124,6 +129,11 @@ another provider took over.
 		<Spinner size="xl" aria-label={m.player_buffering()} class="text-on-art" />
 	</div>
 {/if}
+
+<!-- Always there while the view is, so the switch's loading is announced as it starts. -->
+<p role="status" class="sr-only">
+	{switching !== undefined && switching.error === undefined ? m.together_room_media_loading() : ''}
+</p>
 
 {#if screen.notice !== undefined}
 	<p
