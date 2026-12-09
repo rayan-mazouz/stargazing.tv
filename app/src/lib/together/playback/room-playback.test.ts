@@ -294,6 +294,20 @@ describe('RoomPlayback', () => {
 		expect(player.paused).toBe(false);
 	});
 
+	it('asks the room for no speed it already plays', async () => {
+		const { playback, player, requests, open } = inRoom();
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(movie);
+		requests.length = 0;
+		player.setSpeed(2);
+		player.setSpeed(2);
+		player.setSpeed(1);
+		expect(requests).toEqual([
+			{ kind: 'speed', speed: 2 },
+			{ kind: 'speed', speed: 1 }
+		]);
+	});
+
 	it("corrects the drift at the room's speed: a nudge, then a seek", async () => {
 		const { playback, player, video, open, clock } = inRoom();
 		playback.receive(revised(1, { provider: 'Light', speed: 2 }), true);

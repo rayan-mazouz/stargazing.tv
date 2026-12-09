@@ -262,11 +262,11 @@ export class PlayerScreen {
 	keyDown(event: KeyboardEvent): void {
 		this.input();
 		if (event.defaultPrevented || this.panel !== undefined || isEditable(event.target)) return;
-		const shortcut = playerShortcut(event);
-		if (shortcut === undefined) return;
+		const match = playerShortcut(event);
+		if (match === undefined) return;
 		if (event.key === ' ' && !isPlayerFocus(event.target)) return;
 		event.preventDefault();
-		this.run(shortcut);
+		if (match.runs) this.run(match.shortcut);
 	}
 
 	/**

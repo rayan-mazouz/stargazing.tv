@@ -6,7 +6,7 @@
  * @module
  */
 
-import type { Direction, InputAction } from './actions.ts';
+import { repeatsWhenHeld, type Direction, type InputAction } from './actions.ts';
 
 /** What a reading of a controller holds: which buttons are pressed, and where the axes are. */
 export interface GamepadState {
@@ -55,15 +55,6 @@ export const REPEAT_ACCELERATION = 0.85;
 /** The shortest time between repeats, which acceleration stops at. */
 export const MINIMUM_REPEAT_INTERVAL_MS = 50;
 
-const REPEATING: ReadonlySet<InputAction> = new Set<InputAction>([
-	'up',
-	'down',
-	'left',
-	'right',
-	'seekForward',
-	'seekBackward'
-]);
-
 /** A held action's next repeat. */
 interface Hold {
 	readonly nextRepeatAt: number;
@@ -95,7 +86,7 @@ export class GamepadReader {
 					interval: FIRST_REPEAT_INTERVAL_MS
 				});
 				actions.push(action);
-			} else if (REPEATING.has(action) && now >= hold.nextRepeatAt) {
+			} else if (repeatsWhenHeld(action) && now >= hold.nextRepeatAt) {
 				this.#holds.set(action, {
 					nextRepeatAt: now + hold.interval,
 					interval: Math.max(MINIMUM_REPEAT_INTERVAL_MS, hold.interval * REPEAT_ACCELERATION)

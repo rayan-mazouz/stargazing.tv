@@ -1,7 +1,7 @@
 /**
  * Tests of one action per press: a controller whose presses arrive both as keys and through the
  * Gamepad API, in either order, gives one action each time, and the copy does what the original
- * did; separate presses all count.
+ * did; separate presses all count. A held key repeats only directions and seeks.
  * @module
  */
 
@@ -82,6 +82,17 @@ describe('PressDeduplication', () => {
 		expect(isNew(presses.accept(press('left', 'keys', 0)))).toBe(true);
 		expect(isNew(presses.accept(press('left', 'keys', 500, true)))).toBe(true);
 		expect(isNew(presses.accept(press('left', 'keys', 533, true)))).toBe(true);
+	});
+
+	it('does nothing for the repeats of a held key whose action acts once per press', () => {
+		const presses = new PressDeduplication();
+		for (const action of ['playPause', 'select', 'back', 'menu'] as const) {
+			expect(isNew(presses.accept(press(action, 'keys', 0)))).toBe(true);
+			expect(presses.accept(press(action, 'keys', 500, true))).toEqual({ kind: 'held' });
+			expect(presses.accept(press(action, 'keys', 533, true))).toEqual({ kind: 'held' });
+		}
+		expect(isNew(presses.accept(press('seekForward', 'keys', 1000)))).toBe(true);
+		expect(isNew(presses.accept(press('seekForward', 'keys', 1500, true)))).toBe(true);
 	});
 
 	it('cancels a copy when the app did something with the original', () => {

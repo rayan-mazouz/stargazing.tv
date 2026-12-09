@@ -1,17 +1,21 @@
 /**
- * Tests of the player's keyboard shortcuts.
+ * Tests of the player's keyboard shortcuts, a held key running its shortcut once.
  * @module
  */
 
 import { describe, expect, it } from 'vitest';
 import { playerShortcut } from './player-shortcuts.ts';
 
-const press = (key: string, modifiers: { ctrlKey?: boolean; shiftKey?: boolean } = {}) => ({
+const press = (
+	key: string,
+	modifiers: { ctrlKey?: boolean; shiftKey?: boolean; repeat?: boolean } = {}
+) => ({
 	key,
 	altKey: false,
 	ctrlKey: modifiers.ctrlKey ?? false,
 	metaKey: false,
-	shiftKey: modifiers.shiftKey ?? false
+	shiftKey: modifiers.shiftKey ?? false,
+	repeat: modifiers.repeat ?? false
 });
 
 describe('playerShortcut', () => {
@@ -26,12 +30,30 @@ describe('playerShortcut', () => {
 		['p', 'pictureInPicture'],
 		['t', 'cinema']
 	])('%j: %s', (key, shortcut) => {
-		expect(playerShortcut(press(key))).toBe(shortcut);
+		expect(playerShortcut(press(key))).toEqual({ shortcut, runs: true });
 	});
 
 	it('takes < and > with the Shift they need', () => {
-		expect(playerShortcut(press('<', { shiftKey: true }))).toBe('slower');
-		expect(playerShortcut(press('>', { shiftKey: true }))).toBe('faster');
+		expect(playerShortcut(press('<', { shiftKey: true }))).toEqual({
+			shortcut: 'slower',
+			runs: true
+		});
+		expect(playerShortcut(press('>', { shiftKey: true }))).toEqual({
+			shortcut: 'faster',
+			runs: true
+		});
+	});
+
+	it("takes a held key's repeats without running them", () => {
+		expect(playerShortcut(press(' ', { repeat: true }))).toEqual({
+			shortcut: 'togglePlay',
+			runs: false
+		});
+		expect(playerShortcut(press('>', { shiftKey: true, repeat: true }))).toEqual({
+			shortcut: 'faster',
+			runs: false
+		});
+		expect(playerShortcut(press('m', { repeat: true }))).toEqual({ shortcut: 'mute', runs: false });
 	});
 
 	it('leaves presses with Ctrl, other keys, and the actions’ keys alone', () => {

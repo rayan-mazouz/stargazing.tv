@@ -132,6 +132,8 @@ export class RoomPlayback implements NowPlayingRoom {
 					this.#requestSeek(position);
 				},
 				setSpeed: (speed) => {
+					// Already the speed (a held `>` at the fastest): no request for nothing.
+					if (speed === player.speed) return;
 					player.applySpeed(speed);
 					this.#context.request({ kind: 'speed', speed }, 'user');
 				},

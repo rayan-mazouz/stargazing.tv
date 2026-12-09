@@ -252,12 +252,14 @@ export class InputController {
 
 	/**
 	 * Performs a new press, unless it is the session's first input and its listener takes it, or
-	 * does what the press a copy repeats did (see `press-deduplication`): whether the app did
+	 * does what the press a copy repeats did, or nothing for a held key's repeat of an action that
+	 * doesn't repeat (see `press-deduplication`): whether the app did
 	 * something with it, so the key it came from must do nothing else. A press the listener takes
 	 * is recorded like any other, so its copy from the other source does nothing either.
 	 */
 	#press(press: Press, key?: string): boolean {
 		const verdict = this.#presses.accept(press);
+		if (verdict.kind === 'held') return true;
 		if (verdict.kind === 'copy') return verdict.originalHandled;
 		const handled =
 			this.#takeFirstInput({ kind: press.source, action: press.action }) ||
