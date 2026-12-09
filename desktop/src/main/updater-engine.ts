@@ -14,13 +14,31 @@ import { feedProviderAt, maskedText } from './feed-provider.ts';
 import { logError, logWarning } from './log.ts';
 import type { UpdaterEngine } from './updates.ts';
 
+/**
+ * A failure of electron-updater with the app path masked out of its message, keeping its `code`
+ * (`ERR_UPDATER_…`), by which `updates.ts` tells an invalid feed from a network failure.
+ */
+class MaskedUpdaterError extends Error {
+	readonly code: string | undefined;
+
+	constructor(message: string, code: string | undefined) {
+		super(message);
+		this.name = 'MaskedUpdaterError';
+		this.code = code;
+	}
+}
+
 /** `operation`'s result, or its failure with the app path masked, for whoever logs it. */
-async function masked<T>(operation: Promise<T>, feedBase: string): Promise<T> {
+export async function masked<T>(operation: Promise<T>, feedBase: string): Promise<T> {
 	try {
 		return await operation;
 	} catch (error) {
-		// eslint-disable-next-line preserve-caught-error -- the cause quotes the app path, which this error exists to leave out
-		throw new Error(maskedText(error, feedBase));
+		const code: unknown = error instanceof Error ? Reflect.get(error, 'code') : undefined;
+		// No `cause`: it quotes the app path, which this error exists to leave out.
+		throw new MaskedUpdaterError(
+			maskedText(error, feedBase),
+			typeof code === 'string' ? code : undefined
+		);
 	}
 }
 

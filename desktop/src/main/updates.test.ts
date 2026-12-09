@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { parseVersion, type Version } from '@stargazing/releases/version';
 import { describe, expect, it } from 'vitest';
 import { DOWNLOAD_ORIGIN, updateFeedBase } from './download-origin.ts';
+import { masked } from './updater-engine.ts';
 import {
 	DesktopUpdates,
 	isReleaseFile,
@@ -164,6 +165,33 @@ describe('DesktopUpdates', () => {
 		fake.fail = new Error('sha512 checksum mismatch');
 		expect(await updates.download(() => undefined)).toEqual({ kind: 'failed', error: 'download' });
 	});
+
+	it.each([
+		[
+			'an invalid feed',
+			Object.assign(new Error(`Cannot parse update info from ${BASE}/latest.yml`), {
+				code: 'ERR_UPDATER_INVALID_UPDATE_INFO'
+			}),
+			'invalidFeed'
+		],
+		[
+			'a network failure',
+			new Error(`net::ERR_INTERNET_DISCONNECTED (${BASE}/latest.yml)`),
+			'network'
+		]
+	] as const)(
+		'reports %s as such once the engine has masked the app path',
+		async (_case, error, kind) => {
+			const failure = masked(Promise.reject(error), BASE);
+			await expect(failure).rejects.toThrow('{app path}');
+			await expect(failure).rejects.not.toThrow('0123456789abcdef0123456789abcdef');
+			const engine: UpdaterEngine = { ...fakeEngine(FEED).engine, check: () => failure };
+			expect(await new DesktopUpdates(engine, '1.4.1', BASE).check()).toEqual({
+				kind: 'failed',
+				error: kind
+			});
+		}
+	);
 
 	it('has no updates in a development build', async () => {
 		expect(await new DesktopUpdates(undefined, '0.0.0', BASE).check()).toEqual({
