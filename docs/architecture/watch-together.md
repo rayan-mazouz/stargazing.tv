@@ -70,10 +70,11 @@ library setting, asked for the first time it is needed.
 
 Each participant estimates the room's clock (`together/clock/`): a burst of 5 samples when it
 joins (250 ms apart), then one every 3 minutes. Each join, a rejoin included, starts a fresh
-estimate: after the device slept, the samples taken before are off by the sleep's length. A sample's offset assumes the reply was taken
-halfway through its round trip; the estimate is the median over the 5 shortest round trips of the
-last 12 samples. Local times come from `performance.timeOrigin + performance.now()`, so a change
-of the device's time never moves the estimate.
+estimate: after the device slept, the samples taken before are off by the sleep's length. A
+sample's offset assumes the reply was taken halfway through its round trip; the estimate is the
+median over the 5 shortest round trips of the last 12 samples. Local times come from
+`performance.timeOrigin + performance.now()`, so a change of the device's time never moves the
+estimate.
 
 ## Playback sync
 
@@ -93,19 +94,19 @@ of the device's time never moves the estimate.
   without flipping the room for everyone). Another movie or episode replaces everything held, as
   it starts afresh; and once the room plays another movie or episode than the one a held request
   was meant for (a seek or a pause carries only a position), that request is dropped, overtaken
-  rather than lost. Play always asks (outside a local pause), even
-  when the room's last state plays: the user's pause may still be on its way, and the room makes
-  no state of a play while it plays. The room's states come back through the same
-  `apply…` methods, so they are never mistaken for the user's. Until the room sends the state that
-  follows the user's seek (one this participant's seek made), the room's position is behind the
-  user's choice: the drift isn't corrected, and the room's states apply all but their position,
-  so the seek is never undone on its way (a pause made just before it included). Rejoining ends
-  the wait: the room's state then is the room's as of now. While the player switches to the
-  room's movie or episode (below), it plays none, and the user's commands reach nothing the room
-  plays: nothing goes to the room. A pause, or the picture-in-picture window closing, becomes a local pause while the room plays, so the room's opens paused
-  (with "Catch up"), and play ends it; seeks and speeds are dropped, since they would apply to a
-  position the user hasn't seen. A request held for the movie or episode the room left, or a
-  seek's request still waiting, is dropped with it.
+  rather than lost. Play always asks (outside a local pause), even when the room's last state
+  plays: the user's pause may still be on its way, and the room makes no state of a play while it
+  plays. The room's states come back through the same `apply…` methods, so they are never
+  mistaken for the user's. Until the room sends the state that follows the user's seek (one this
+  participant's seek made), the room's position is behind the user's choice: the drift isn't
+  corrected, and the room's states apply all but their position, so the seek is never undone on
+  its way (a pause made just before it included). Rejoining ends the wait: the room's state then
+  is the room's as of now. While the player switches to the room's movie or episode (below), it
+  plays none, and the user's commands reach nothing the room plays: nothing goes to the room. A
+  pause, or the picture-in-picture window closing, becomes a local pause while the room plays, so
+  the room's opens paused (with "Catch up"), and play ends it; seeks and speeds are dropped,
+  since they would apply to a position the user hasn't seen. A request held for the movie or
+  episode the room left, or a seek's request still waiting, is dropped with it.
 - **States.** Only a state newer than the last applied counts (its revision). Everyone always
   plays the room's movie or episode. An open player that holds another (the room changed it, or
   rejoining finds the user's own change lost) switches to it in place, wherever it shows
@@ -165,9 +166,9 @@ of the device's time never moves the estimate.
   to it as soon as it does.
 - **The local pause.** A pause the player didn't command (the system's) is the participant's own:
   never a request; the room plays on; states arriving meanwhile are recorded, a new movie or
-  episode loads paused (switched to in place like any other), nothing resumes playback. "Catch up", or play, applies the room's latest
-  state; play then asks the room to play only if it is paused, without a position
-  (`local-pause.ts`).
+  episode loads paused (switched to in place like any other), nothing resumes playback. "Catch
+  up", or play, applies the room's latest state; play then asks the room to play only if it is
+  paused, without a position (`local-pause.ts`).
 - **In a room**, intros aren't skipped automatically and the next-episode card never counts down;
   it shows for everyone, and anyone's press starts the next episode for the room.
 
@@ -190,14 +191,14 @@ of the device's time never moves the estimate.
 - Notices of what others change ("Alex paused"), who joins and leaves, and the connection (a
   change of the user's that the room couldn't store or dropped for a spent budget, which the
   room's `unavailable` or `tooManyMessages` says, or one still held back for the budget as the
-  connection dropped, is lost: one notice says so as the participant rejoins, in place of "Back in the room"; a request the app
-  sent on its own, lost the same way, needs no word), show at the bottom for a few seconds and are
-  announced through a live region. The last three are kept, one below the other, so notices that
-  come together all show and are all read; those who join (or leave) at once are named in one
-  notice ("Sam and Kim joined"), and back in the room after a drop, who came and went meanwhile
-  is said too. A change of the user's is one of their commands, or a movie or
-  episode they open; the app's own are the first stream's provider and what the player plays,
-  offered to a room that plays nothing on joining.
+  connection dropped, is lost: one notice says so as the participant rejoins, in place of "Back
+  in the room"; a request the app sent on its own, lost the same way, needs no word), show at the
+  bottom for a few seconds and are announced through a live region. The last three are kept, one
+  below the other, so notices that come together all show and are all read; those who join (or
+  leave) at once are named in one notice ("Sam and Kim joined"), and back in the room after a
+  drop, who came and went meanwhile is said too. A change of the user's is one of their commands,
+  or a movie or episode they open; the app's own are the first stream's provider and what the
+  player plays, offered to a room that plays nothing on joining.
 - In a room, the Back that would leave the player's page, or the app (Android's Back from the
   home page), asks first; confirming leaves the room, then goes on.
 
