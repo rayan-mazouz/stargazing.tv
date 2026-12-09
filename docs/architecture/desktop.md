@@ -138,11 +138,12 @@ sandboxed frame (AGENTS.md, Trailers). `trailers.ts`:
 - **Menu**: macOS gets its standard menus (its copy and paste shortcuts need them); Windows and
   Linux none, so no reload or DevTools shortcut.
 - **Spellchecker** (`spellchecker.ts`): off in every page, and with no language in every
-  session. On Windows and Linux, Chromium downloads its dictionaries from Google's servers
-  (`redirector.gvt1.com`) soon after a session is first used, whatever the pages' `spellcheck`;
-  an empty language list, set in the same task as the session's first use (the download starts in
-  a later one), leaves nothing to download. The packaged app's smoke test checks the app asks for
-  no host outside its services.
+  session (the page's, the stream proxy's, electron-updater's). On Windows and Linux, Chromium
+  downloads its dictionaries from Google's servers (`redirector.gvt1.com`) soon after a session
+  is first used, whatever the pages' `spellcheck`; an empty language list, set as Electron
+  announces the session (`session-created`, in the same task as its creation, while the download
+  starts in a later one), leaves nothing to download. The packaged app's smoke test checks the
+  app asks for no host outside its services.
 - **Debugging switches** (`refuse-debugging.ts`, `debugging-switches.ts`): a packaged app started
   with `--remote-debugging-port` or `--remote-debugging-pipe` (in any spelling Chromium accepts,
   which `app.commandLine.hasSwitch` sees) writes its refusal to standard error and exits with
