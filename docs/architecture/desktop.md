@@ -9,7 +9,8 @@ main process                                          renderer (sandboxed)
  ├─ app:// handler ── app files (ASAR) ─────────────▶ the app, at app://stargazing/
  │    └─ /stream ── stream proxy ── net.request ────▶ stream hosts
  ├─ navigation, permissions, request filter           preload ── contextBridge
- └─ deep links (argv, open-url) ── IPC ─────────────▶   window.stargazingDesktop
+ ├─ deep links (argv, open-url) ── IPC ─────────────▶   window.stargazingDesktop
+ └─ downloads' files (save dialog, writes) ◀── IPC ──   (downloads.md)
 ```
 
 ## The app's origin
@@ -130,7 +131,8 @@ sandboxed frame (AGENTS.md, Trailers). `trailers.ts`:
   frame away are cancelled, `<webview>` can't attach.
 - **Permissions** (`permissions.ts`): only `fullscreen` and `screen-wake-lock` are granted, to
   requests and checks; picture-in-picture needs no permission in Electron. Device pickers never
-  open, and downloads the page starts are cancelled (the shell makes them natively, M7).
+  open, and downloads the page starts are cancelled: the app's own downloads are written through
+  the bridge ([Downloads](downloads.md)).
 - **IPC** (`page-messages.ts`): every message is validated by its schema, and its sender must be
   the main frame of our window, on our page's origin.
 - **Menu**: macOS gets its standard menus (its copy and paste shortcuts need them); Windows and
@@ -153,12 +155,30 @@ exactly such a link (no user, port, query or fragment), its code through `parseR
 it can't pass for a Chromium switch; macOS and Linux get it from the package.
 
 The main process holds the newest link until the page says it is ready, and the preload holds it
-until the app listens. The bridge (`window.stargazingDesktop`: its version, `listenToDeepLinks`
-and `clearTrailerData`) is validated by the app as any input, and every link again
+until the app listens. The bridge (`window.stargazingDesktop`: its version, `listenToDeepLinks`,
+`clearTrailerData` and the download writer's functions) is validated by the app as any input, and
+every link and every answer again
 (`app/src/lib/platform/desktop-bridge.ts`); a missing or invalid bridge means the app isn't in the
 desktop shell. The app opens `/together/{code}` exactly as for Android's invite links
 (`open-room-page.ts`); the room page comes with watch together (M10), and until then the app stays
 where it is.
+
+## Downloads
+
+The app's download engine makes each file; the main process only writes it
+(`download-files.ts`, [Downloads](downloads.md)). The page asks, on `downloads:choose`, where to
+save a name it built (checked again against `@stargazing/bridge/download-names`): the save dialog
+opens in the Downloads folder, and the folder and name the user chose are kept under a random
+target id in `download-targets.json` (format `stargazing-download-targets`, version 0), validated on
+reading. Every other message (`downloads:open`, `:write`, `:finish`, `:discard`) names the target,
+never a path, and the main process writes only a partial file of the target's own (the first
+`<name>.<extension>.partial` no file has, created exclusively, so two downloads saved under one
+name write apart) and, once whole, the first free `<name>.<extension>` and
+`<name>.<language>.srt` in that folder: never another file, never over an existing one. A name
+is taken with a hard link, which fails when the name exists, so a file appearing at that moment
+is never replaced either; on a drive without hard links (FAT, exFAT), the name is checked, then
+the file renamed. File system failures come back as `missing`, `shorter`, `full`,
+`denied` or `failed`.
 
 ## Building and packaging
 

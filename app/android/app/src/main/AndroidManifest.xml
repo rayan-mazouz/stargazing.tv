@@ -3,7 +3,8 @@
 The app's manifest: one package for phones, tablets and Android TV (launcher and TV launcher
 entries, the TV banner, touchscreen and leanback both optional), picture-in-picture, any
 orientation, App Links for invite links, no cleartext traffic, no Android backup of the app's
-data. The only permission is network access; the others arrive with their features (see
+data. The permissions are network access and, on Android 9 and earlier only, the storage
+permission for downloads; the others arrive with their features (see
 docs/architecture/android.md).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -12,6 +13,12 @@ docs/architecture/android.md).
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Downloads on Android 9 and earlier, which write their files into Download/stargazing.tv/
+         directly (Android 10 and later write through MediaStore, without it); asked for only when
+         a download starts. The Documents backup folder (M8) will use it too. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
     <application
         android:allowBackup="false"

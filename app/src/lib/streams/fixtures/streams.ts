@@ -54,7 +54,8 @@ export function playableVariant(height: number | undefined): PlayableVariant {
 		nominalHeight: height,
 		bandwidth: height === undefined ? undefined : height * 5000,
 		hdr: false,
-		frameRate: undefined
+		frameRate: undefined,
+		audioPlaylistUrl: undefined
 	};
 }
 

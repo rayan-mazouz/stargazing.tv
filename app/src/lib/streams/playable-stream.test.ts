@@ -38,6 +38,36 @@ describe('playableStream', () => {
 		expect(result?.variants[1]?.height).toBe(802);
 	});
 
+	it("names each variant's audio: its group's default track, or the group's first", () => {
+		const rendition = (url: string, group: string, isDefault: boolean) => ({
+			url,
+			name: url,
+			language: undefined,
+			group,
+			isDefault,
+			channels: undefined,
+			codec: undefined
+		});
+		const separate = {
+			...telescopeStream('Light', []),
+			audioRenditions: [
+				rendition('https://a/commentary', 'main', false),
+				rendition('https://a/english', 'main', true),
+				rendition('https://a/stereo', 'low', false)
+			]
+		};
+		const result = playableStream(separate, [
+			telescopeVariant(1080, { audioGroup: 'main' }),
+			telescopeVariant(720, { audioGroup: 'low' }),
+			telescopeVariant(480)
+		]);
+		expect(result?.variants.map((variant) => variant.audioPlaylistUrl)).toEqual([
+			'https://a/english',
+			'https://a/stereo',
+			undefined
+		]);
+	});
+
 	it('gives nothing when no variant decodes', () => {
 		expect(playableStream(stream, [])).toBeUndefined();
 	});

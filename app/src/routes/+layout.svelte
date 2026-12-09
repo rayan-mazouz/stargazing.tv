@@ -4,8 +4,8 @@ The root layout: loads the app's stylesheet, starts horizon-design's theme contr
 follows the OS until a mode is chosen, and keeps `data-theme` on `<html>` in step) and the
 density (see `density`), connects the shell the app runs in (Android's Back button and invite
 links, the desktop app's invite links; each does nothing outside its shell), provides the
-settings, the library, the visual effects, the input, the screen border, the title preview and
-the player to every page, saves the player's watch progress into the library (also as the page
+settings, the library, the downloads (and the live region announcing them), the visual effects,
+the input, the screen border, the title preview and the player to every page, saves the player's watch progress into the library (also as the page
 is hidden), and wraps every page in the app's frame, with the player above the page. Around each
 navigation it closes the preview, keeps focus where SvelteKit puts it, gives focus back near
 where it was on going back to a page, and opens the player's page's movie or episode, or closes
@@ -22,6 +22,8 @@ once.
 	import { setVisualEffects, VisualEffects } from '#lib/effects/visual-effects.svelte.ts';
 	import { InputController, setInput } from '#lib/input/input-controller.ts';
 	import { systemClock } from '#lib/clock.ts';
+	import DownloadAnnouncer from '#lib/downloads/DownloadAnnouncer.svelte';
+	import { setDownloads } from '#lib/downloads/downloads-state.svelte.ts';
 	import { setLibrary } from '#lib/library/library-state.svelte.ts';
 	import { ProgressRecorder } from '#lib/library/progress-recorder.ts';
 	import { setSettings } from '#lib/library/settings-state.svelte.ts';
@@ -51,6 +53,7 @@ once.
 	const screenBorder = new ScreenBorder(services.settings, input);
 	setSettings(services.settings);
 	setLibrary(services.library);
+	setDownloads(services.downloads);
 	setVisualEffects(visualEffects);
 	setTitlePreview(preview);
 	setInput(input);
@@ -135,6 +138,7 @@ once.
 			</div>
 		</AppFrame>
 		<TitlePreviewLayer />
+		<DownloadAnnouncer />
 	</div>
 	{#if screenBorder.setupOpen}
 		<ScreenBorderSetup />

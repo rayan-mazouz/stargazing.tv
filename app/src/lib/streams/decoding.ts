@@ -126,3 +126,19 @@ export function pageMediaSupport(): MediaSupport | undefined {
 				: (configuration) => capabilities.decodingInfo(configuration)
 	};
 }
+
+/**
+ * A worker's media checks (the downloads'): Media Source Extensions where the worker has them;
+ * otherwise `navigator.mediaCapabilities` alone, which checks the video's codec with its picture,
+ * the audio being AAC on every provider. `undefined` with neither.
+ */
+export function workerMediaSupport(): MediaSupport | undefined {
+	const support = pageMediaSupport();
+	if (support !== undefined) return support;
+	if (!('mediaCapabilities' in navigator)) return undefined;
+	const capabilities = navigator.mediaCapabilities;
+	return {
+		isTypeSupported: () => true,
+		decodingInfo: (configuration) => capabilities.decodingInfo(configuration)
+	};
+}

@@ -23,7 +23,7 @@ TMDB's and telescope's origins. In production:
 | `connect-src`                           | `'self'`, TMDB's API, telescope's three services, the backend over `https:` and `wss:` | TMDB; the stream API (`api2.wing.st`), subtitles (`subs2.wing.st`), skip times (`api.theintrodb.org`); the backend and its sockets; `'self'` is the stream proxy |
 | `img-src`                               | `'self'`, `https://image.tmdb.org`                                                     | Our assets, seek-preview sprites through the stream proxy, TMDB's artwork                                                                                        |
 | `media-src`                             | `'self'`, `blob:`                                                                      | The player's media source (Media Source Extensions hands the `<video>` a `blob:` URL)                                                                            |
-| `worker-src`                            | `'self'`                                                                               | hls.js's worker, served from the app's own files                                                                                                                 |
+| `worker-src`                            | `'self'`                                                                               | hls.js's worker and the downloads worker, served from the app's own files                                                                                        |
 | `font-src`                              | `'self'`                                                                               | `horizon-design`'s fonts, bundled with the app                                                                                                                   |
 | `frame-src`                             | `https://www.youtube-nocookie.com`                                                     | The trailers' embedded player                                                                                                                                    |
 | `object-src`, `base-uri`, `form-action` | `'none'`                                                                               | No plugins, no `<base>`, no form submissions                                                                                                                     |
@@ -48,6 +48,9 @@ CSS through `style:--name={value}`, which Svelte applies through the CSSOM.
 **In the desktop app** the `app` scheme also sends the same policy as a header, plus
 `frame-ancestors 'none'`, read back from the built `index.html` at start
 ([The desktop app](desktop.md#the-apps-origin)).
+**In the Android app** every bundled file but the pages carries the same policy as a header,
+read back from the bundled `index.html` at start, so worker scripts, which take their policy from
+their own response, are held to it too ([The Android app](android.md#the-shell)).
 
 **Order in `<head>`.** A policy in a `<meta>` tag applies only to what comes after it, so
 `app/src/app.html` puts `%sveltekit.head%` (where SvelteKit writes the policy, first) before

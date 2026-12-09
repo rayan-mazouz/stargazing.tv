@@ -1,12 +1,18 @@
 /**
  * Tests of the subtitle files offered: provider captions first, the service's own files only,
- * grouped by language.
+ * grouped by language, and the preferred language's file among them.
  * @module
  */
 
 import { describe, expect, it } from 'vitest';
 import type { ProviderCaption } from './playable-stream.ts';
-import { groupByLanguage, listedSubtitlesOf, subtitleSources } from './subtitle-sources.ts';
+import {
+	groupByLanguage,
+	listedSubtitlesOf,
+	preferredSource,
+	subtitleSources,
+	type SubtitleSource
+} from './subtitle-sources.ts';
 
 const captions: readonly ProviderCaption[] = [
 	{
@@ -78,5 +84,35 @@ describe('subtitleSources and groupByLanguage', () => {
 			[undefined, ['sub-xx']],
 			['fr', ['a.srt']]
 		]);
+	});
+});
+
+function source(id: string, language: string | undefined): SubtitleSource {
+	return {
+		id,
+		origin: id.startsWith('provider') ? 'provider' : 'service',
+		url: `https://subs.example.com/${id}.srt`,
+		language,
+		name: id,
+		format: 'srt',
+		hearingImpaired: false
+	};
+}
+
+describe('preferredSource', () => {
+	const sources = [
+		source('provider-en', 'en'),
+		source('service-fr', 'fr'),
+		source('service-en', 'en')
+	];
+
+	it('takes the first file of the language, the provider’s first', () => {
+		expect(preferredSource(sources, 'en')?.id).toBe('provider-en');
+		expect(preferredSource(sources, 'fr')?.id).toBe('service-fr');
+	});
+
+	it('takes nothing without a preferred language, or without its files', () => {
+		expect(preferredSource(sources, undefined)).toBeUndefined();
+		expect(preferredSource(sources, 'de')).toBeUndefined();
 	});
 });

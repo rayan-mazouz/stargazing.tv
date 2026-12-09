@@ -1,6 +1,6 @@
 /**
- * Tests of the desktop bridge's detection and of deep links reaching the app, with the bridge
- * faked as the preload exposes it.
+ * Tests of the desktop bridge's detection, of deep links reaching the app, and of the download
+ * writer's answers, with the bridge faked as the preload exposes it.
  * @module
  */
 
@@ -9,11 +9,14 @@ import { desktopShell } from './desktop-bridge.ts';
 
 /**
  * A fake desktop bridge whose `send` delivers a link as the preload would, which counts the
- * trailer clearings it was asked for and answers them with `clearing`.
+ * trailer clearings it was asked for and answers them with `clearing`, and answers every download
+ * call with `answer` (recording the calls).
  */
 function fakeDesktop(
 	version: unknown = 0,
-	clearing: () => unknown = () => Promise.resolve()
+	clearing: () => unknown = () => Promise.resolve(),
+	answer: () => unknown = () => Promise.resolve({ type: 'downloadDone', version: 0 }),
+	calls: unknown[][] = []
 ): {
 	host: object;
 	send: (link: unknown) => void;
@@ -31,7 +34,22 @@ function fakeDesktop(
 		clearTrailerData() {
 			trailerClearings += 1;
 			return clearing();
-		}
+		},
+		...Object.fromEntries(
+			[
+				'chooseDownloadTarget',
+				'openDownloadFile',
+				'writeDownloadFile',
+				'finishDownloadFile',
+				'discardDownloadFile'
+			].map((name) => [
+				name,
+				(...args: unknown[]) => {
+					calls.push([name, ...args]);
+					return answer();
+				}
+			])
+		)
 	};
 	return {
 		host: { stargazingDesktop: bridge },
@@ -120,5 +138,79 @@ describe('clearTrailerData', () => {
 		await expect(desktopShell(failing.host)?.clearTrailerData()).resolves.toBeUndefined();
 		const odd = fakeDesktop(0, () => 'done');
 		await expect(desktopShell(odd.host)?.clearTrailerData()).resolves.toBeUndefined();
+	});
+});
+
+describe('downloadFiles', () => {
+	const TARGET = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
+	/** The download writer of a fake bridge answering `answer`, and the calls it received. */
+	function writerAnswering(answer: unknown): {
+		files: NonNullable<ReturnType<typeof desktopShell>>['downloadFiles'];
+		calls: unknown[][];
+	} {
+		const calls: unknown[][] = [];
+		const shell = desktopShell(
+			fakeDesktop(0, undefined, () => Promise.resolve(answer), calls).host
+		);
+		if (shell === undefined) throw new Error('expected the desktop shell');
+		return { files: shell.downloadFiles, calls };
+	}
+
+	it('passes the target the save dialog gave, or the cancel', async () => {
+		const chosen = writerAnswering({ type: 'downloadDone', version: 0, value: TARGET });
+		expect(await chosen.files.choose('Inception (2010)')).toEqual({ ok: true, value: TARGET });
+		expect(chosen.calls).toEqual([['chooseDownloadTarget', 'Inception (2010)']]);
+		const cancelled = writerAnswering({ type: 'downloadCancelled', version: 0 });
+		expect(await cancelled.files.choose('Inception (2010)')).toEqual({
+			ok: true,
+			value: undefined
+		});
+	});
+
+	it('writes bytes to the target, and refuses base64 text', async () => {
+		const { files, calls } = writerAnswering({ type: 'downloadDone', version: 0 });
+		const bytes = Uint8Array.of(1, 2);
+		expect(await files.write(TARGET, 10, { encoding: 'bytes', bytes })).toEqual({
+			ok: true,
+			value: undefined
+		});
+		expect(calls).toEqual([['writeDownloadFile', TARGET, 10, bytes]]);
+		expect(await files.write(TARGET, 0, { encoding: 'base64', text: 'AQI=' })).toEqual({
+			ok: false,
+			error: { kind: 'failed' }
+		});
+		expect(await files.open(TARGET, 'mp4', undefined)).toEqual({ ok: true, value: TARGET });
+	});
+
+	it('forgets a target without a file by discarding it', async () => {
+		const { files, calls } = writerAnswering({ type: 'downloadDone', version: 0 });
+		expect(await files.forget(TARGET)).toEqual({ ok: true, value: undefined });
+		expect(calls).toEqual([['discardDownloadFile', TARGET]]);
+	});
+
+	it("passes the shell's failures, and turns invalid answers into failures", async () => {
+		const full = writerAnswering({ type: 'downloadFailed', version: 0, error: 'full' });
+		expect(
+			await full.files.write(TARGET, 0, { encoding: 'bytes', bytes: Uint8Array.of(1) })
+		).toEqual({
+			ok: false,
+			error: { kind: 'full' }
+		});
+		for (const answer of [
+			{ type: 'downloadDone', version: 1 },
+			{ type: 'downloadFailed', version: 0, error: 'exploded' },
+			'done',
+			undefined
+		]) {
+			const { files } = writerAnswering(answer);
+			expect(await files.discard(TARGET)).toEqual({ ok: false, error: { kind: 'failed' } });
+		}
+		// A finished file must come with its name.
+		const nameless = writerAnswering({ type: 'downloadDone', version: 0 });
+		expect(await nameless.files.finish(TARGET, undefined)).toEqual({
+			ok: false,
+			error: { kind: 'failed' }
+		});
 	});
 });

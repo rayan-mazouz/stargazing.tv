@@ -191,6 +191,10 @@ Stream hosts expect `PLAYBACK_HEADERS` (`Origin` and `Referer` of cinejoy.pk). A
 
 Polaris hides each MPEG-TS segment in a PNG image (`segmentsWrappedInPng`). `unwrapSegment(bytes)` returns the playable data (any other segment comes back unchanged); its doc comment shows an hls.js loader that uses it.
 
+## Downloading
+
+`getSegmentList(url, options)` reads every segment of a variant's (or an audio track's) media playlist, in order: its URL and byte range, its duration, the init segment before them, and for AES-128 the key's URL and the IV of each segment (the declared one, or the media sequence number's). `groupRendition(stream.audioRenditions, variant.audioGroup)` names the audio track a variant plays by default. Fetching, unwrapping, decrypting and writing the file are the downloader's.
+
 ## Development
 
 Every command runs from the repository's root, through `just`:

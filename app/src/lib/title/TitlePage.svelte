@@ -3,14 +3,17 @@
 A title's page (AGENTS.md, What the interface shows): the hero with the trailer and the IMDb link,
 who directed or created it, the cast, the seasons and episodes of a series (`children`), the
 collection a movie belongs to, the key crew, and recommendations. Sections without data are left
-out. The library's actions come first (see `TitleLibraryActions`). Download and Watch together
-arrive with the milestones that build them.
+out. The library's actions come first (see `TitleLibraryActions`), then a movie's Download (a
+series' episodes each have theirs). Watch together arrives with the milestone that builds it.
 -->
 <script lang="ts">
 	import { buttonVariants } from 'horizon-design';
 	import type { Snippet } from 'svelte';
 	import ExternalIcon from '~icons/mingcute/external-link-line';
 	import type { TitleDetails } from '#lib/catalog/title-details.ts';
+	import DownloadButton from '#lib/downloads/DownloadButton.svelte';
+	import type { DownloadItem } from '#lib/downloads/downloads-state.svelte.ts';
+	import { seconds } from '#lib/seconds.ts';
 	import TmdbImage from '#lib/catalog/TmdbImage.svelte';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import PersonRow from '#lib/person/PersonRow.svelte';
@@ -41,6 +44,18 @@ arrive with the milestones that build them.
 		}))
 	);
 	const recommendations = $derived(new PagedList({ items: details.recommendations }));
+	const download = $derived.by((): DownloadItem | undefined => {
+		if (details.kind !== 'movie') return undefined;
+		return {
+			media: { kind: 'movie', id: details.id },
+			title: { kind: 'movie', id: details.id, name: details.name },
+			year: details.releaseDate === undefined ? undefined : Number(details.releaseDate.slice(0, 4)),
+			episodeName: undefined,
+			posterPath: details.posterPath,
+			runtime:
+				details.runtimeMinutes === undefined ? undefined : seconds(details.runtimeMinutes * 60)
+		};
+	});
 </script>
 
 <svelte:head>
@@ -54,6 +69,9 @@ arrive with the milestones that build them.
 	<TitleHero title={details} {details} headingLevel={1} showTagline>
 		{#snippet actions()}
 			<TitleLibraryActions {details} {catalog} />
+			{#if download !== undefined}
+				<DownloadButton item={download} label={m.action_download()} />
+			{/if}
 			{#if details.trailer !== undefined}
 				<TrailerButton trailer={details.trailer} titleName={details.name} />
 			{/if}

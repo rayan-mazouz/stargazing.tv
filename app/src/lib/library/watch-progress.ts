@@ -10,14 +10,9 @@
  */
 
 import * as v from 'valibot';
-import {
-	episodeNumberSchema,
-	seasonNumberSchema,
-	tmdbIdSchema,
-	type TitleKey
-} from '#lib/catalog/ids.ts';
+import type { TitleKey } from '#lib/catalog/ids.ts';
 import type { Seconds } from '#lib/seconds.ts';
-import type { StreamMedia } from '#lib/streams/stream-media.ts';
+import { streamMediaSchema, type StreamMedia } from '#lib/streams/stream-media.ts';
 import type { RecordFormat } from './stored-record.ts';
 import { timestampSchema, type Timestamp } from './timestamp.ts';
 
@@ -57,22 +52,12 @@ const positionSchema = v.pipe(v.number(), v.finite(), v.minValue(0), v.brand('Se
 /** Validates a duration: a finite, positive time in seconds. */
 const durationSchema = v.pipe(v.number(), v.finite(), v.gtValue(0), v.brand('Seconds'));
 
-const mediaSchema = v.variant('kind', [
-	v.object({ kind: v.literal('movie'), id: tmdbIdSchema }),
-	v.object({
-		kind: v.literal('episode'),
-		seriesId: tmdbIdSchema,
-		season: seasonNumberSchema,
-		episode: episodeNumberSchema
-	})
-]);
-
 /** The stored format of a progress entry. */
 export const PROGRESS_FORMAT: RecordFormat<ProgressEntry> = {
 	name: 'stargazing.progress',
 	version: 0,
 	schema: v.object({
-		media: mediaSchema,
+		media: streamMediaSchema,
 		position: positionSchema,
 		duration: v.optional(durationSchema),
 		watched: v.boolean(),

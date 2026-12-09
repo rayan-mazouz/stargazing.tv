@@ -229,6 +229,20 @@ export function unknownVariant(url: string): Variant {
 }
 
 /**
+ * The audio rendition a variant of `group` plays by default: the group's `isDefault` one, or its
+ * first; `undefined` when the variant has no separate audio (`group` is `undefined`, or names no
+ * rendition).
+ */
+export function groupRendition(
+	renditions: readonly AudioRendition[],
+	group: string | undefined
+): AudioRendition | undefined {
+	if (group === undefined) return undefined;
+	const members = renditions.filter((rendition) => rendition.group === group);
+	return members.find((member) => member.isDefault) ?? members[0];
+}
+
+/**
  * Orders variants best first: higher `nominalHeight`, then higher bandwidth. Unknown values
  * rank last.
  */
@@ -284,7 +298,7 @@ function parseKey(
  * Reads a `BYTERANGE` attribute, `<length>[@<offset>]` (RFC 8216, 4.3.2.2 and 4.3.2.5); an
  * `#EXT-X-MAP`'s range without an offset starts the file. `undefined` when there is none.
  */
-function parseByteRange(value: string | undefined): ProviderResult<ByteRange | undefined> {
+export function parseByteRange(value: string | undefined): ProviderResult<ByteRange | undefined> {
 	if (value === undefined) return { ok: true, value: undefined };
 	const [, length, offset] = /^(\d+)(?:@(\d+))?$/.exec(value) ?? [];
 	const range = { offset: Number(offset ?? 0), length: Number(length) };
@@ -299,7 +313,7 @@ function parseByteRange(value: string | undefined): ProviderResult<ByteRange | u
 }
 
 /** Resolves a playlist's URI; fails with "outdated" when it is missing or isn't `https:`. */
-function resolveUrl(uri: string | undefined, playlistUrl: string): ProviderResult<string> {
+export function resolveUrl(uri: string | undefined, playlistUrl: string): ProviderResult<string> {
 	const url = toHttpsUrl(uri, playlistUrl);
 	if (url === undefined) {
 		const reason = `playlist lists a URL that isn't https: ${String(uri).slice(0, 100)}`;
@@ -308,12 +322,12 @@ function resolveUrl(uri: string | undefined, playlistUrl: string): ProviderResul
 	return { ok: true, value: url };
 }
 
-function splitLines(text: string): string[] {
+export function splitLines(text: string): string[] {
 	return text.split(/\r?\n/).map((line) => line.trim());
 }
 
 /** Parses an HLS attribute list (`KEY=value,KEY="quoted, value"`) after the tag's colon. */
-function parseAttributes(line: string): Map<string, string> {
+export function parseAttributes(line: string): Map<string, string> {
 	const attributes = new Map<string, string>();
 	for (const [, key, value] of line
 		.slice(line.indexOf(':') + 1)

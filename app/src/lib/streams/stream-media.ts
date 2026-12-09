@@ -5,7 +5,15 @@
  */
 
 import type { Media } from '@stargazing/telescope';
-import type { EpisodeNumber, SeasonNumber, TmdbId } from '#lib/catalog/ids.ts';
+import * as v from 'valibot';
+import {
+	episodeNumberSchema,
+	seasonNumberSchema,
+	tmdbIdSchema,
+	type EpisodeNumber,
+	type SeasonNumber,
+	type TmdbId
+} from '#lib/catalog/ids.ts';
 
 /** A movie, or an episode of a series (season 0 holds the specials). */
 export type StreamMedia =
@@ -16,6 +24,17 @@ export type StreamMedia =
 			readonly season: SeasonNumber;
 			readonly episode: EpisodeNumber;
 	  };
+
+/** Validates a stored movie or episode (the library's records, downloads). */
+export const streamMediaSchema = v.variant('kind', [
+	v.object({ kind: v.literal('movie'), id: tmdbIdSchema }),
+	v.object({
+		kind: v.literal('episode'),
+		seriesId: tmdbIdSchema,
+		season: seasonNumberSchema,
+		episode: episodeNumberSchema
+	})
+]);
 
 /** `media` as telescope takes it. Its ids are validated already, so telescope never throws. */
 export function telescopeMedia(media: StreamMedia): Media {

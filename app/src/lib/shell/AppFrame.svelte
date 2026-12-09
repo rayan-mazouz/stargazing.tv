@@ -1,7 +1,8 @@
 <!--
 @component
-The app's frame around every page: a link that skips to the content, the header with the wordmark
-and the main navigation (home, the browse pages, search and the Library page; a bar at the bottom on narrow screens), the storage notice, the page in
+The app's frame around every page: a link that skips to the content, the header with the wordmark,
+the main navigation (home, the browse pages, search and the Library page; a bar at the bottom on
+narrow screens) and the links to the Downloads and Settings pages, the storage notice, the page in
 `<main>`, and a footer linking to the About page. The header is a translucent surface over the
 page's artwork. The frame keeps within the screen border (the page scrolls under the header out
 of sight, the border above it included). The skip link, which Tab reaches, stays out of spatial
@@ -22,6 +23,7 @@ the notice, the footer and the navigation are hidden.
 	import { tokenValues } from 'horizon-design/tokens';
 	import type { Snippet } from 'svelte';
 	import AnimeIcon from '~icons/mingcute/planet-line';
+	import DownloadsIcon from '~icons/mingcute/download-2-line';
 	import HomeIcon from '~icons/mingcute/home-4-line';
 	import LibraryIcon from '~icons/mingcute/bookmarks-line';
 	import MoviesIcon from '~icons/mingcute/movie-line';
@@ -79,6 +81,7 @@ the notice, the footer and the navigation are hidden.
 	];
 
 	const settingsHref = resolve('/settings');
+	const downloadsHref = resolve('/downloads');
 
 	function isCurrent(href: string): boolean {
 		return page.url.pathname === href;
@@ -139,7 +142,23 @@ the notice, the footer and the navigation are hidden.
 				{/each}
 			</ul>
 		</nav>
-		<span class="ms-auto">
+		<span class="ms-auto flex items-center gap-1">
+			<Tooltip content={m.navigation_downloads()}>
+				{#snippet trigger(props)}
+					<a
+						{...props}
+						href={downloadsHref}
+						aria-label={m.navigation_downloads()}
+						aria-current={isCurrent(downloadsHref) ? 'page' : undefined}
+						class={iconButtonVariants({
+							size: 'lg',
+							className: 'aria-[current=page]:bg-active aria-[current=page]:text-fg'
+						})}
+					>
+						<DownloadsIcon aria-hidden="true" />
+					</a>
+				{/snippet}
+			</Tooltip>
 			<Tooltip content={m.navigation_settings()}>
 				{#snippet trigger(props)}
 					<a
