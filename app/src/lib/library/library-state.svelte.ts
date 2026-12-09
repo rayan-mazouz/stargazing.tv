@@ -23,6 +23,7 @@ import {
 	watchedTitles,
 	type ContinueWatchingPick
 } from './continue-watching.ts';
+import type { LibraryContents } from './library-contents.ts';
 import type { EntryStore, LibraryDatabase, StorageError } from './library-database.ts';
 import { mayWrite, type StorageStatus } from './storage-status.ts';
 import {
@@ -48,7 +49,10 @@ import {
 import { MAXIMUM_WATCHLIST_ENTRIES, WATCHLIST_FORMAT, type WatchlistEntry } from './watchlist.ts';
 
 /** The storage the library's entries are kept in: the library database, or a fake one in tests. */
-export type LibraryStore = Pick<LibraryDatabase, 'readEntries' | 'changeEntries' | 'clearEntries'>;
+export type LibraryStore = Pick<
+	LibraryDatabase,
+	'readEntries' | 'changeEntries' | 'clearEntries' | 'replaceEntries'
+>;
 
 /** Where playback of a movie or episode stands, as the player saves it. */
 export interface ProgressUpdate {
@@ -127,6 +131,7 @@ export class LibraryState {
 
 	readonly #store: LibraryStore | undefined;
 	readonly #clock: Clock;
+	#listeners: readonly (() => void)[] = [];
 	/** Writes run one after another, in the order of the changes. */
 	#writes: Promise<void> = Promise.resolve();
 	/**
@@ -164,6 +169,27 @@ export class LibraryState {
 		const state = new LibraryState(opened.value, clock);
 		state.#receive(await loadAll(opened.value));
 		return state;
+	}
+
+	/** Whether the library holds no progress and no watchlist entry. */
+	get isEmpty(): boolean {
+		return this.#progress.size === 0 && this.#watchlist.size === 0;
+	}
+
+	/** Every progress entry and every watchlist entry, as a backup holds them. */
+	entries(): Pick<LibraryContents, 'progress' | 'watchlist'> {
+		return { progress: [...this.#progress.values()], watchlist: [...this.#watchlist.values()] };
+	}
+
+	/**
+	 * Calls `listener` after each change of the watch progress or the watchlist. Returns the
+	 * function that stops calling it.
+	 */
+	listen(listener: () => void): () => void {
+		this.#listeners = [...this.#listeners, listener];
+		return () => {
+			this.#listeners = this.#listeners.filter((each) => each !== listener);
+		};
 	}
 
 	/** The progress of `media`, if any. */
@@ -276,12 +302,46 @@ export class LibraryState {
 	}
 
 	/**
+	 * Replaces the watch progress and the watchlist with `contents` (a restore), on the device too
+	 * and in one transaction, replacing entries that couldn't be read. Beyond the bounds, the
+	 * oldest entries are dropped.
+	 */
+	replace(contents: Pick<LibraryContents, 'progress' | 'watchlist'>): void {
+		this.#progress = withChanges(
+			noEntries<ProgressEntry>(),
+			contents.progress,
+			PROGRESS_RULES
+		).entries;
+		this.#watchlist = withChanges(
+			noEntries<WatchlistEntry>(),
+			contents.watchlist,
+			WATCHLIST_RULES
+		).entries;
+		this.#changed();
+		const store = this.#store;
+		if (store === undefined) return;
+		if (!mayWrite(this.storage)) this.storage = { kind: 'saving' };
+		this.#writes = this.#writes.then(async () => {
+			const replaced = await store.replaceEntries(
+				changeOf(this.#progress, this.#progress.keys(), PROGRESS_FORMAT).put,
+				changeOf(this.#watchlist, this.#watchlist.keys(), WATCHLIST_FORMAT).put
+			);
+			// A failed replacement is stored again by the next write: clearing, then everything.
+			this.#clearPending = !replaced.ok;
+			this.#unsaved.progress.clear();
+			this.#unsaved.watchlist.clear();
+			this.#settle(replaced);
+		});
+	}
+
+	/**
 	 * Empties the watch progress and the watchlist, on the device too, replacing entries that
 	 * couldn't be read.
 	 */
 	clear(): void {
 		this.#progress = noEntries();
 		this.#watchlist = noEntries();
+		this.#changed();
 		const store = this.#store;
 		if (store === undefined) return;
 		if (!mayWrite(this.storage)) this.storage = { kind: 'saving' };
@@ -326,6 +386,7 @@ export class LibraryState {
 
 	/** Stores the entries at `keys` of `store` as they are in memory when the write runs. */
 	#write(store: EntryStore, keys: readonly string[]): void {
+		this.#changed();
 		const database = this.#store;
 		if (database === undefined || !mayWrite(this.storage)) return;
 		this.#writes = this.#writes.then(async () => {
@@ -364,6 +425,10 @@ export class LibraryState {
 			this.#unsaved[name].clear();
 		}
 		return success(undefined);
+	}
+
+	#changed(): void {
+		for (const listener of this.#listeners) listener();
 	}
 
 	/** Records how a write went, unless the stored entries may no longer be written meanwhile. */

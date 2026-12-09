@@ -92,6 +92,7 @@ export class SettingsState {
 	storage: StorageStatus = $state({ kind: 'saving' });
 
 	readonly #database: SettingsStore | undefined;
+	#listeners: readonly (() => void)[] = [];
 	/** Writes run one after another, so the last change is always the one stored. */
 	#writes: Promise<void> = Promise.resolve();
 
@@ -124,9 +125,26 @@ export class SettingsState {
 		};
 	}
 
+	/** The settings of the library, as a backup holds them (the device settings aren't). */
+	librarySettings(): Settings {
+		return this.#settings();
+	}
+
+	/**
+	 * Calls `listener` after each change of the library's settings (not the device settings).
+	 * Returns the function that stops calling it.
+	 */
+	listen(listener: () => void): () => void {
+		this.#listeners = [...this.#listeners, listener];
+		return () => {
+			this.#listeners = this.#listeners.filter((each) => each !== listener);
+		};
+	}
+
 	/** Changes some settings, and saves them. */
 	update(change: Partial<Settings>): void {
 		this.#apply({ ...this.#settings(), ...change });
+		this.#changed();
 		this.#save();
 	}
 
@@ -176,10 +194,15 @@ export class SettingsState {
 	reset(): void {
 		this.#apply(DEFAULT_SETTINGS);
 		this.#applyDevice(DEFAULT_DEVICE_SETTINGS);
+		this.#changed();
 		if (this.storage.kind === 'unread' || this.storage.kind === 'unreadable') {
 			this.storage = { kind: 'saving' };
 		}
 		this.#save();
+	}
+
+	#changed(): void {
+		for (const listener of this.#listeners) listener();
 	}
 
 	/** Applies each stored record read; any record not read stops saving. */
