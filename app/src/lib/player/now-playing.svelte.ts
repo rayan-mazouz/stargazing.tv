@@ -22,6 +22,7 @@ import type { CatalogError, CatalogResult } from '#lib/catalog/catalog-error.ts'
 import type { Episode } from '#lib/catalog/season.ts';
 import type { Seconds } from '#lib/seconds.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
+import { titleHref } from '#lib/title/title-links.ts';
 import type { PlayerState } from './player-state.svelte.ts';
 import { resumePosition } from './resume-position.ts';
 import { chooseWatch } from './watch-choice.ts';
@@ -82,6 +83,8 @@ export class NowPlaying {
 	#switch = $state.raw<PlayerSwitch | undefined>();
 	/** The movie or episode whose page the player's page is on its way to, after a switch. */
 	#following: StreamMedia | undefined;
+	/** The player's page shown, if it is. */
+	#page: WatchItem | undefined;
 	#onPlayerPage = $state(false);
 	#startPosition = $state<Seconds | undefined>();
 	#fullscreen = $state(false);
@@ -129,9 +132,11 @@ export class NowPlaying {
 
 	/**
 	 * Lets `room` decide how each movie or episode opens; returns the function that stops, as the
-	 * room goes away. A switch to the room's movie or episode ends with it, loading or failed: the
-	 * player stays closed, as the room's can't load without it (its title may be one the user's
-	 * content filters hide).
+	 * room goes away. A switch to the room's movie or episode ends with it, loading or failed, and
+	 * closes the player, as the room's can't load without it (its title may be one the user's
+	 * content filters hide): the player's page gives way to its title's page (the movie or episode
+	 * it shows is no longer the one playing, and never opens again), and the picture-in-picture
+	 * window closes.
 	 */
 	joinRoom(room: NowPlayingRoom): () => void {
 		this.#room = room;
@@ -142,6 +147,12 @@ export class NowPlaying {
 			this.#cancelLoading();
 			this.#switch = undefined;
 			this.#following = undefined;
+			this.cinema = false;
+			void this.#player.exitPictureInPicture();
+			const page = this.#page;
+			if (!this.#onPlayerPage || page === undefined) return;
+			if (this.#fullscreen) exitFullscreen();
+			void goto(titleHref(page.title.kind, page.title.id), { replace: true });
 		};
 	}
 
@@ -177,6 +188,7 @@ export class NowPlaying {
 	 */
 	navigated(watch: WatchItem | undefined, chosen: boolean): void {
 		this.#onPlayerPage = watch !== undefined;
+		this.#page = watch;
 		if (watch === undefined) {
 			if (this.#fullscreen) exitFullscreen();
 			if (this.#player.pictureInPicture) return;

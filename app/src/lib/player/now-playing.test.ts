@@ -3,7 +3,9 @@
  * keeps loading while the user browses, and only reaching a player's page cancels it; a video
  * opens where its saved progress stopped; a room's movie or episode replaces the one open at
  * once, in place in picture-in-picture, its page following on the player's page, and one that
- * can't load says so until it is tried again, never going back to the one before.
+ * can't load says so until it is tried again, never going back to the one before; the room going
+ * away mid-switch closes the player, its page giving way to the title's, its picture-in-picture
+ * window closing.
  * @module
  */
 
@@ -174,7 +176,7 @@ describe('NowPlaying', () => {
 			nowPlaying.navigated(watchItem(episode(1)), true);
 			await settle();
 			vi.mocked(goto).mockClear();
-			return { player, video, nowPlaying, loads, opened, engines: fake.engines };
+			return { player, video, nowPlaying, loads, opened, engines: fake.engines, fake };
 		}
 
 		const second = watchItem(episode(2)).media;
@@ -271,10 +273,11 @@ describe('NowPlaying', () => {
 			expect(nowPlaying.switching).toBeUndefined();
 		});
 
-		it('ends a switch, loading or failed, as the room goes away', async () => {
+		it("closes the player's page as the room goes away mid-switch, never reopening the one before", async () => {
 			const { player, nowPlaying, loads } = await playingEpisodeOne();
 			const room = { replacement: () => undefined, opening: vi.fn() };
 			let leave = nowPlaying.joinRoom(room);
+			nowPlaying.cinema = true;
 			nowPlaying.switchTo(second);
 			leave();
 			expect([nowPlaying.switching, nowPlaying.media, nowPlaying.item]).toEqual([
@@ -282,19 +285,57 @@ describe('NowPlaying', () => {
 				undefined,
 				undefined
 			]);
+			expect(nowPlaying.cinema).toBe(false);
+			// The series' page takes the place of the player's page of episode 1.
+			expect(goto).toHaveBeenCalledExactlyOnceWith('/series/1396', { replace: true });
 			await loads[0]?.finish(success(watchItem(episode(2))));
+			nowPlaying.navigated(undefined, true);
+			await settle();
 			expect([player.media, nowPlaying.media]).toEqual([undefined, undefined]);
-			// The user opens episode 1 again, in a room again.
+			// The user opens episode 1 again, in a room again, whose switch fails.
 			nowPlaying.navigated(watchItem(episode(1)), true);
 			await settle();
+			vi.mocked(goto).mockClear();
 			leave = nowPlaying.joinRoom(room);
 			nowPlaying.switchTo(second);
 			await loads[1]?.finish(failure({ kind: 'network' }));
 			expect(nowPlaying.switching?.error).toEqual({ kind: 'network' });
 			leave();
 			expect([nowPlaying.switching, nowPlaying.media]).toEqual([undefined, undefined]);
+			expect(goto).toHaveBeenCalledExactlyOnceWith('/series/1396', { replace: true });
 			expect(room.opening).not.toHaveBeenCalled();
+		});
+
+		it('closes the picture-in-picture window as the room goes away mid-switch', async () => {
+			const { player, video, nowPlaying, loads, fake } = await playingEpisodeOne();
+			const room = { replacement: () => undefined, opening: vi.fn() };
+			video.dispatchEvent(new Event('enterpictureinpicture'));
+			nowPlaying.navigated(undefined, true);
+			const leave = nowPlaying.joinRoom(room);
+			nowPlaying.switchTo(second);
+			leave();
+			await settle();
+			expect(fake.pictureInPicture.exits).toBe(1);
+			expect([nowPlaying.switching, nowPlaying.media]).toEqual([undefined, undefined]);
+			// The page shown stays.
 			expect(goto).not.toHaveBeenCalled();
+			video.dispatchEvent(new Event('leavepictureinpicture'));
+			await loads[0]?.finish(success(watchItem(episode(2))));
+			expect([player.pictureInPicture, player.media, nowPlaying.media]).toEqual([
+				false,
+				undefined,
+				undefined
+			]);
+			expect(room.opening).not.toHaveBeenCalled();
+		});
+
+		it('leaves the player and its page alone as the room goes away outside a switch', async () => {
+			const { player, nowPlaying, fake } = await playingEpisodeOne();
+			const leave = nowPlaying.joinRoom({ replacement: () => undefined, opening: vi.fn() });
+			leave();
+			await settle();
+			expect(player.media).toEqual(watchItem(episode(1)).media);
+			expect([fake.pictureInPicture.exits, vi.mocked(goto).mock.calls]).toEqual([0, []]);
 		});
 
 		it('drops a switch overtaken by another, or by the user leaving the player', async () => {

@@ -109,6 +109,8 @@ export interface FakeServices {
 	readonly signals: AbortSignal[];
 	/** How many wake locks are held. */
 	readonly wakeLocks: { held: number };
+	/** How many times the video was brought back from the picture-in-picture window. */
+	readonly pictureInPicture: { exits: number };
 	/** Replaces the lookups' provider states, telling their listeners. */
 	readonly changeProviders: (states: readonly ProviderState[]) => void;
 }
@@ -121,6 +123,7 @@ export function fakeServices(
 	const engines: StartedEngine[] = [];
 	const signals: AbortSignal[] = [];
 	const wakeLocks = { held: 0 };
+	const pictureInPicture = { exits: 0 };
 	let providers: readonly ProviderState[] = streams.map((stream) => ({
 		name: stream.provider,
 		status: 'playable',
@@ -187,13 +190,17 @@ export function fakeServices(
 				wakeLocks.held--;
 			};
 		},
-		togglePictureInPicture: () => Promise.resolve()
+		togglePictureInPicture: () => Promise.resolve(),
+		exitPictureInPicture: () => {
+			pictureInPicture.exits++;
+			return Promise.resolve(true);
+		}
 	};
 	const changeProviders = (states: readonly ProviderState[]): void => {
 		providers = states;
 		for (const listener of listeners) listener();
 	};
-	return { services, engines, signals, wakeLocks, changeProviders };
+	return { services, engines, signals, wakeLocks, pictureInPicture, changeProviders };
 }
 
 /** Lets the player's promises run. */

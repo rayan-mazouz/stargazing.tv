@@ -120,9 +120,11 @@ of the device's time never moves the estimate.
   bar says so away from the player, as it does when no stream plays (none found, or placeholders
   only); the player never goes back to the one before, and the room's next change of movie or
   episode, or "Try again", tries again. The room going away (left, or ended) ends a switch,
-  loading or failed: the player stays closed, since the room's movie or episode loads only for
-  the room (whatever the user's content filters). With the player closed, the room changing its movie or
-  episode (or the one it plays when the participant first joins) opens its player's page. Either
+  loading or failed, and closes the player, since the room's movie or episode loads only for the
+  room (whatever the user's content filters): the player's page gives way to its title's page
+  (never reopening the one it showed), and the picture-in-picture window closes. With the player
+  closed, the room changing its movie or episode (or the one it plays when the participant first
+  joins) opens its player's page. Either
   way, the player asks the room where to start (`NowPlaying`'s room hook): the room's position
   now, paused if the room is or a local pause holds. On the one the player plays, the room's
   provider, speed and playing or paused are applied, then the drift is corrected. A participant
