@@ -38,7 +38,8 @@ LibraryDatabase (library-database.ts, idb)   stores: settings, progress, watchli
 ## Watch progress
 
 One entry per movie and per episode: the position and duration in seconds, whether it is watched,
-when it changed, and whether the user removed its title from "continue watching".
+when it changed, when playback last saved it, and whether the user removed its title from
+"continue watching".
 
 - **Saving** (`progress-recorder.ts`): from the player's events, at most every 10 s while it plays
   (`timeUpdated`), and at once on `paused`, `ended` and `closing` (emitted by `PlayerState.close`
@@ -46,24 +47,30 @@ when it changed, and whether the user removed its title from "continue watching"
   never saved (opening and closing it can't move its progress), nor is a position under 10 s that
   isn't watched (leaving a video at once keeps the progress it had).
 - **Watched**: on `ended`, past 90 % of the duration, or once the credits (the last outro
-  TheIntroDB gives) start. It stays watched until the user marks it unwatched: a rewatch starts
-  over and doesn't come back to "continue watching". Marking by hand covers one episode, a season
-  (from the season's list) or a whole series (its seasons are loaded first); marking unwatched
-  sets the position back to 0 and keeps the entry, so a merge carries it.
-- **Started**: unwatched and past 10 s. A started video resumes 5 s before its position, shows
+  TheIntroDB gives) start; the position then goes back to 0, so playing it again starts over. It
+  stays watched until the user marks it unwatched, a rewatch included: stopped partway, a rewatch
+  resumes and is in "continue watching" again, with its new position. Marking by hand covers one
+  episode, a season (from the season's list) or a whole series (its seasons are loaded
+  first); either way it sets the position back to 0 and keeps the entry, so a merge
+  carries it.
+- **Started**: past 10 s, watched or not. A started video resumes 5 s before its position, shows
   its progress bar, and is in "continue watching".
 
 ## Continue watching
 
-`continue-watching.ts`, from the progress alone. Each title counts by its latest entry (among a
-series' episodes changed at the same moment, as when a season is marked, the last one):
+`continue-watching.ts`, from the progress alone. Each title has a **place**: the entry playback
+saved last; for a title never played, the watched or started entry changed last (among a series'
+episodes changed at the same moment, as when a season is marked, the last one). Hand marks never
+move a series' place back: marking other episodes, watched or unwatched, leaves it; marking the
+place's episode watched moves it on to the next aired episode. From its place:
 
 - a started movie resumes;
-- a series resumes its latest episode when it is started, or goes on with the aired episode after
-  it once it is watched (the player's next-episode rule: the next one of the season, then the
-  first of the next numbered season; never after a special), which the catalog finds; a series
-  with no aired episode left drops out;
-- "Remove from Continue watching" flags the title's latest entry; any later progress clears it.
+- a series resumes its place's episode when it is started, plays it when it was marked unwatched,
+  or goes on with the aired episode after it once it is watched (the player's next-episode rule:
+  the next one of the season, then the first of the next numbered season; never after a special),
+  which the catalog finds; a series with no aired episode left drops out;
+- "Remove from Continue watching" flags the place's entry, which only hides the row: Play and its
+  Resume label still go on from the place. Playing the title again clears it.
 
 At most 40 titles, the most recent first. `/watch/series/[id]` (the series' Play button) plays the
 same episode. The history of watched titles lists every title with a watched entry, the most

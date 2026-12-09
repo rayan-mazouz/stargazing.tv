@@ -39,7 +39,7 @@ describe('reachesWatched', () => {
 });
 
 describe('savedPosition and progressFraction', () => {
-	it('resume a started, unwatched video', () => {
+	it('resume a started video', () => {
 		const entry = progress(movie(1), { position: 600, duration: 2400 });
 		expect(savedPosition(entry)).toBe(600);
 		expect(progressFraction(entry)).toBe(0.25);
@@ -52,10 +52,13 @@ describe('savedPosition and progressFraction', () => {
 		expect(savedPosition(progress(movie(1), { position: 10 }))).toBe(10);
 	});
 
-	it('start a watched video over', () => {
-		const entry = progress(movie(1), { position: 1200, watched: true });
+	it('start a watched video over, and resume one played again partway', () => {
+		const entry = progress(movie(1), { watched: true });
 		expect(savedPosition(entry)).toBeUndefined();
 		expect(progressFraction(entry)).toBeUndefined();
+		const rewatched = progress(movie(1), { position: 1500, watched: true });
+		expect(savedPosition(rewatched)).toBe(1500);
+		expect(progressFraction(rewatched)).toBe(0.5);
 	});
 
 	it('start a video without progress from the start', () => {

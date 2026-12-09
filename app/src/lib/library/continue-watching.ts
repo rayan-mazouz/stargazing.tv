@@ -1,11 +1,13 @@
 /**
  * What "continue watching" offers, and the history of watched titles, from the watch progress
- * alone (AGENTS.md, Library). Each title counts by its latest entry, the one changed last (among
- * a series' episodes changed at the same moment, as when a season is marked, the last episode):
- * a started movie resumes; a series resumes its latest episode when it is started, or goes on with
- * the episode after it once it is watched (the next aired one, which only the catalog knows, and
- * never from a special). A title the user removed from "continue watching" stays out of it until
- * its progress changes again. The most recent come first.
+ * alone (AGENTS.md, Library). Each title has a place: the entry playback saved last, or for a
+ * title never played, the watched or started entry changed last (among a series' episodes marked at the same
+ * moment, as when a season is marked, the last episode). Marking other episodes by hand never
+ * moves a series' place; marking its place watched moves it on. A started movie resumes; a series
+ * resumes its place's episode (or plays it, marked unwatched), or goes on with the episode after
+ * it once it is watched (the next aired one, which only the catalog knows, and never from a
+ * special). A title the user removed from "continue watching" only leaves the row, until it plays
+ * again: playing it still goes on from its place. The most recent come first.
  * @module
  */
 
@@ -17,13 +19,13 @@ import { isStarted, titleKey, titleOf, type ProgressEntry } from './watch-progre
 /** The most titles "continue watching" offers. */
 export const MAXIMUM_CONTINUE_WATCHING = 40;
 
-/** A title "continue watching" offers, and what playing it plays. */
+/** What playing a title goes on with, from its place. */
 export type ContinueWatchingPick =
 	/** A movie, resuming where it stopped. */
 	| { readonly kind: 'movie'; readonly id: TmdbId; readonly entry: ProgressEntry }
-	/** A series, resuming its started episode `episode`. */
+	/** A series, playing `episode`: resuming it when it is started. */
 	| {
-			readonly kind: 'resumeEpisode';
+			readonly kind: 'episode';
 			readonly seriesId: TmdbId;
 			readonly episode: EpisodeReference;
 			readonly entry: ProgressEntry;
@@ -36,7 +38,7 @@ export type ContinueWatchingPick =
 			readonly entry: ProgressEntry;
 	  };
 
-/** Whether `first` counts as later than `second`, among the entries of one title. */
+/** Whether `first` counts as changed later than `second`, among the entries of one title. */
 function isLater(first: ProgressEntry, second: ProgressEntry): boolean {
 	const order = compareTimestamps(first.changedAt, second.changedAt);
 	if (order !== 0) return order > 0;
@@ -45,35 +47,51 @@ function isLater(first: ProgressEntry, second: ProgressEntry): boolean {
 	return first.media.episode > second.media.episode;
 }
 
-/** Each title's latest entry, by the title's key. */
-export function latestByTitle(
-	entries: Iterable<ProgressEntry>
-): ReadonlyMap<string, ProgressEntry> {
-	const latest = new Map<string, ProgressEntry>();
-	for (const entry of entries) {
-		const key = titleKey(titleOf(entry.media));
-		const current = latest.get(key);
-		if (current === undefined || isLater(entry, current)) latest.set(key, entry);
-	}
-	return latest;
+/** Whether `first` counts as played later than `second`, among the played entries of one title. */
+function isPlayedLater(first: ProgressEntry, second: ProgressEntry): boolean {
+	if (first.playedAt === undefined || second.playedAt === undefined) return isLater(first, second);
+	const order = compareTimestamps(first.playedAt, second.playedAt);
+	return order === 0 ? isLater(first, second) : order > 0;
 }
 
-/** What "continue watching" offers for a title whose latest entry is `latest`, if anything. */
-export function pickOf(latest: ProgressEntry): ContinueWatchingPick | undefined {
-	if (latest.removedFromContinueWatching) return undefined;
-	const media = latest.media;
+/** Each title's place, by the title's key. */
+export function placesByTitle(
+	entries: Iterable<ProgressEntry>
+): ReadonlyMap<string, ProgressEntry> {
+	const played = new Map<string, ProgressEntry>();
+	const places = new Map<string, ProgressEntry>();
+	for (const entry of entries) {
+		const key = titleKey(titleOf(entry.media));
+		if (entry.playedAt !== undefined) {
+			const current = played.get(key);
+			if (current === undefined || isPlayedLater(entry, current)) {
+				played.set(key, entry);
+			}
+			continue;
+		}
+		const current = places.get(key);
+		const holdsPlace = entry.watched || isStarted(entry);
+		if (holdsPlace && (current === undefined || isLater(entry, current))) {
+			places.set(key, entry);
+		}
+	}
+	for (const [key, entry] of played) places.set(key, entry);
+	return places;
+}
+
+/** What playing a title whose place is `place` goes on with, if anything. */
+export function pickOf(place: ProgressEntry): ContinueWatchingPick | undefined {
+	const media = place.media;
 	if (media.kind === 'movie') {
-		return isStarted(latest) ? { kind: 'movie', id: media.id, entry: latest } : undefined;
+		return isStarted(place) ? { kind: 'movie', id: media.id, entry: place } : undefined;
 	}
 	const episode = { season: media.season, episode: media.episode };
-	if (isStarted(latest)) {
-		return { kind: 'resumeEpisode', seriesId: media.seriesId, episode, entry: latest };
+	if (isStarted(place) || !place.watched) {
+		return { kind: 'episode', seriesId: media.seriesId, episode, entry: place };
 	}
 	// After a special, no episode is next (see `nextEpisode`): the series has nothing to go on with.
-	if (latest.watched && media.season !== 0) {
-		return { kind: 'nextEpisode', seriesId: media.seriesId, after: episode, entry: latest };
-	}
-	return undefined;
+	if (media.season === 0) return undefined;
+	return { kind: 'nextEpisode', seriesId: media.seriesId, after: episode, entry: place };
 }
 
 /** The title a pick plays. */
@@ -81,14 +99,18 @@ export function pickTitle(pick: ContinueWatchingPick): TitleKey {
 	return pick.kind === 'movie' ? { kind: 'movie', id: pick.id } : { kind: 'tv', id: pick.seriesId };
 }
 
-/** What "continue watching" offers, the most recent first, at most {@link MAXIMUM_CONTINUE_WATCHING}. */
+/**
+ * What "continue watching" offers, from each title's place, the most recent first, at most
+ * {@link MAXIMUM_CONTINUE_WATCHING}; without the titles removed from it.
+ */
 export function continueWatching(
-	latest: ReadonlyMap<string, ProgressEntry>
+	places: ReadonlyMap<string, ProgressEntry>
 ): readonly ContinueWatchingPick[] {
-	return [...latest.values()]
+	return [...places.values()]
+		.filter((place) => !place.removedFromContinueWatching)
 		.toSorted((first, second) => compareTimestamps(second.changedAt, first.changedAt))
-		.flatMap((entry) => {
-			const pick = pickOf(entry);
+		.flatMap((place) => {
+			const pick = pickOf(place);
 			return pick === undefined ? [] : [pick];
 		})
 		.slice(0, MAXIMUM_CONTINUE_WATCHING);
@@ -99,8 +121,16 @@ export function continueWatching(
  * its watched entry last changed).
  */
 export function watchedTitles(entries: Iterable<ProgressEntry>): readonly TitleKey[] {
-	const watched = [...entries].filter((entry) => entry.watched);
-	return [...latestByTitle(watched).values()]
+	const latest = new Map<string, ProgressEntry>();
+	for (const entry of entries) {
+		if (!entry.watched) continue;
+		const key = titleKey(titleOf(entry.media));
+		const current = latest.get(key);
+		if (current === undefined || compareTimestamps(entry.changedAt, current.changedAt) > 0) {
+			latest.set(key, entry);
+		}
+	}
+	return [...latest.values()]
 		.toSorted((first, second) => compareTimestamps(second.changedAt, first.changedAt))
 		.map((entry) => titleOf(entry.media));
 }

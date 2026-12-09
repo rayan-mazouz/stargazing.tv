@@ -18,8 +18,8 @@ import { seconds, type Seconds } from '#lib/seconds.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import {
 	continueWatching,
-	latestByTitle,
 	pickOf,
+	placesByTitle,
 	watchedTitles,
 	type ContinueWatchingPick
 } from './continue-watching.ts';
@@ -111,10 +111,10 @@ export class LibraryState {
 	#watchlist: Entries<WatchlistEntry> = $state.raw(noEntries());
 	storage: StorageStatus = $state({ kind: 'saving' });
 
-	readonly #latest = $derived(latestByTitle(this.#progress.values()));
+	readonly #places = $derived(placesByTitle(this.#progress.values()));
 	/** What "continue watching" offers, the most recent first. */
 	readonly continueWatching: readonly ContinueWatchingPick[] = $derived(
-		continueWatching(this.#latest)
+		continueWatching(this.#places)
 	);
 	/** The titles with something watched, the most recent first. */
 	readonly history: readonly TitleKey[] = $derived(watchedTitles(this.#progress.values()));
@@ -176,61 +176,79 @@ export class LibraryState {
 		return savedPosition(this.progressOf(media));
 	}
 
-	/** What "continue watching" offers for `title`, if anything. */
+	/**
+	 * What playing `title` goes on with, from its place, if anything: removing it from "continue
+	 * watching" doesn't change it.
+	 */
 	pickFor(title: TitleKey): ContinueWatchingPick | undefined {
-		const latest = this.#latest.get(titleKey(title));
-		return latest === undefined ? undefined : pickOf(latest);
+		const place = this.#places.get(titleKey(title));
+		return place === undefined ? undefined : pickOf(place);
 	}
 
-	/** How far `title`'s latest movie or episode is, from 0 to 1, when it is started. */
+	/** Whether "continue watching" offers `title`. */
+	isInContinueWatching(title: TitleKey): boolean {
+		const place = this.#places.get(titleKey(title));
+		return place !== undefined && !place.removedFromContinueWatching && pickOf(place) !== undefined;
+	}
+
+	/** How far the movie or episode at `title`'s place is, from 0 to 1, when it is started. */
 	progressFor(title: TitleKey): number | undefined {
-		return progressFraction(this.#latest.get(titleKey(title)));
+		return progressFraction(this.#places.get(titleKey(title)));
 	}
 
-	/** Saves where playback of `media` stands. */
+	/**
+	 * Saves where playback of `media` stands: it becomes its title's place. Once watched, it stays
+	 * watched, and its position goes back to the start whenever playback makes it watched again.
+	 */
 	record(media: StreamMedia, update: ProgressUpdate): void {
 		const previous = this.progressOf(media);
+		const changedAt = now(this.#clock);
 		this.#putProgress([
 			{
 				media,
-				position: update.position,
+				position: update.watched ? seconds(0) : update.position,
 				duration: update.duration ?? previous?.duration,
 				watched: (previous?.watched ?? false) || update.watched,
-				changedAt: now(this.#clock),
+				changedAt,
+				playedAt: changedAt,
 				removedFromContinueWatching: false
 			}
 		]);
 	}
 
 	/**
-	 * Marks every one of `medias` watched, or unwatched (back to the start). Unwatched videos
-	 * without progress are left alone.
+	 * Marks every one of `medias` watched or unwatched, back to the start either way. Unwatched
+	 * videos without progress are left alone. Marking never makes an entry its title's place, nor
+	 * puts a title back in "continue watching".
 	 */
 	mark(medias: readonly StreamMedia[], watched: boolean): void {
 		const changedAt = now(this.#clock);
 		const entries = medias.flatMap((media): ProgressEntry[] => {
 			const previous = this.progressOf(media);
 			if (!watched && previous === undefined) return [];
-			const start = seconds(0);
 			const entry: ProgressEntry = {
 				media,
-				position: watched ? (previous?.position ?? start) : start,
+				position: seconds(0),
 				duration: previous?.duration,
 				watched,
 				changedAt,
-				removedFromContinueWatching: false
+				playedAt: previous?.playedAt,
+				removedFromContinueWatching: previous?.removedFromContinueWatching ?? false
 			};
 			return [entry];
 		});
 		this.#putProgress(entries);
 	}
 
-	/** Takes `title` out of "continue watching", until its progress changes again. */
+	/**
+	 * Takes `title` out of "continue watching", until it plays again. Its place stays: playing it
+	 * still goes on from there.
+	 */
 	removeFromContinueWatching(title: TitleKey): void {
-		const latest = this.#latest.get(titleKey(title));
-		if (latest === undefined || latest.removedFromContinueWatching) return;
+		const place = this.#places.get(titleKey(title));
+		if (place === undefined || place.removedFromContinueWatching) return;
 		this.#putProgress([
-			{ ...latest, changedAt: now(this.#clock), removedFromContinueWatching: true }
+			{ ...place, changedAt: now(this.#clock), removedFromContinueWatching: true }
 		]);
 	}
 

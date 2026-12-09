@@ -1,9 +1,10 @@
 <!--
 @component
 A title page's library actions, first among its hero's actions (AGENTS.md, What the interface
-shows): Play, or Resume for a started movie, or for a series the episode it goes on with; Add to
-or Remove from the watchlist; the watched mark of a movie, or a menu marking every episode of a
-series; and Remove from Continue watching while the title is there. Marking a series loads its
+shows): Play, or Resume for a started movie, or for a series the episode it goes on with (from
+its place, even once removed from Continue watching); Add to or Remove from the watchlist; the
+watched mark of a movie, or a menu marking every episode of a series; and Remove from Continue
+watching while the title is there. Marking a series loads its
 seasons first, and a live region says when it is done, or why it failed.
 -->
 <script lang="ts">
@@ -20,6 +21,7 @@ seasons first, and a live region says when it is done, or why it failed.
 		seriesEpisodes,
 		type LibraryCatalog
 	} from '#lib/library/library-titles.ts';
+	import { isStarted } from '#lib/library/watch-progress.ts';
 	import { movieWatchHref, seriesWatchHref } from '#lib/player/watch-links.ts';
 	import { catalogErrorMessage } from '#lib/shell/catalog-error-message.ts';
 
@@ -29,6 +31,7 @@ seasons first, and a live region says when it is done, or why it failed.
 
 	const title = $derived({ kind: details.kind, id: details.id });
 	const pick = $derived(library.pickFor(title));
+	const inContinueWatching = $derived(library.isInContinueWatching(title));
 	const inWatchlist = $derived(library.isInWatchlist(title));
 	const movieWatched = $derived(
 		details.kind === 'movie' && library.progressOf({ kind: 'movie', id: details.id })?.watched
@@ -39,7 +42,8 @@ seasons first, and a live region says when it is done, or why it failed.
 			const saved = library.savedPosition({ kind: 'movie', id: details.id });
 			return saved === undefined ? m.action_play() : m.action_resume();
 		}
-		if (pick?.kind === 'resumeEpisode') {
+		if (pick?.kind === 'episode') {
+			if (!isStarted(pick.entry)) return m.action_continue();
 			return m.action_resume_episode({
 				season: String(pick.episode.season),
 				episode: String(pick.episode.episode)
@@ -129,7 +133,7 @@ seasons first, and a live region says when it is done, or why it failed.
 		<MenuItem value="unwatched" disabled={marking}>{m.action_mark_series_unwatched()}</MenuItem>
 	</Menu>
 {/if}
-{#if pick !== undefined}
+{#if inContinueWatching}
 	<Button
 		variant="art"
 		size="lg"

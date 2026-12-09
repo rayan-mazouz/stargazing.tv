@@ -44,10 +44,14 @@ export interface EntryFields {
 	readonly duration?: number;
 	readonly watched?: boolean;
 	readonly changedAt?: string;
+	readonly playedAt?: string;
 	readonly removedFromContinueWatching?: boolean;
 }
 
-/** The progress entry of `media`: unwatched at 0 of 3000 s, changed at noon, unless `fields` say. */
+/**
+ * The progress entry of `media`: unwatched at 0 of 3000 s, changed at noon, never played, unless
+ * `fields` say.
+ */
 export function progress(media: StreamMedia, fields: EntryFields = {}): ProgressEntry {
 	return {
 		media,
@@ -55,6 +59,7 @@ export function progress(media: StreamMedia, fields: EntryFields = {}): Progress
 		duration: seconds(fields.duration ?? 3000),
 		watched: fields.watched ?? false,
 		changedAt: at(fields.changedAt ?? '2026-12-07T12:00:00.000Z'),
+		playedAt: fields.playedAt === undefined ? undefined : at(fields.playedAt),
 		removedFromContinueWatching: fields.removedFromContinueWatching ?? false
 	};
 }

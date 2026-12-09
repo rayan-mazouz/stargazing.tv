@@ -1,6 +1,6 @@
 /**
  * Playing a series: leads to the player's page of the episode the library says to go on with
- * (the started one, or the aired episode after the one last watched), otherwise of the first
+ * (its place's, or the aired episode after it once watched), otherwise of the first
  * aired episode of its first season (the specials when it has no numbered season shown), or the
  * not-found page.
  * @module

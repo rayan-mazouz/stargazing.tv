@@ -17,6 +17,7 @@ assistive technology and out of the Tab order and of spatial navigation, and clo
 	import TmdbImage from '#lib/catalog/TmdbImage.svelte';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getLibrary } from '#lib/library/library-state.svelte.ts';
+	import { isStarted } from '#lib/library/watch-progress.ts';
 	import { movieWatchHref, seriesWatchHref } from '#lib/player/watch-links.ts';
 	import TitleFacts from './TitleFacts.svelte';
 	import { previewPlacement, previewWidth } from './preview-placement.ts';
@@ -31,7 +32,8 @@ assistive technology and out of the Tab order and of spatial navigation, and clo
 		if (title.kind === 'movie') {
 			return library.savedPosition({ kind: 'movie', id: title.id }) !== undefined;
 		}
-		return library.pickFor(title)?.kind === 'resumeEpisode';
+		const pick = library.pickFor(title);
+		return pick?.kind === 'episode' && isStarted(pick.entry);
 	}
 
 	let height = $state(0);

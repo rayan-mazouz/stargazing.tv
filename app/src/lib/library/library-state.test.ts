@@ -77,7 +77,7 @@ async function settle(): Promise<void> {
 describe('LibraryState', () => {
 	it('reads the stored progress, and resumes started videos only', async () => {
 		const started = progress(movie(1), { position: 600, changedAt: '2026-12-01T00:00:00.000Z' });
-		const watched = progress(movie(2), { position: 2900, watched: true });
+		const watched = progress(movie(2), { watched: true });
 		const library = await openWith(new FakeStore([started, watched]));
 		expect(library.storage).toEqual({ kind: 'saving' });
 		expect(library.progressOf(movie(1))).toEqual(started);
@@ -88,16 +88,27 @@ describe('LibraryState', () => {
 	});
 
 	it('saves progress, keeping a video watched once it is', async () => {
-		const store = new FakeStore([progress(movie(1), { position: 2900, watched: true })]);
+		const store = new FakeStore([progress(movie(1), { watched: true })]);
 		const library = await openWith(store);
 		library.record(movie(1), { position: seconds(120), duration: undefined, watched: false });
 		await settle();
-		expect(library.progressOf(movie(1))).toEqual(
-			progress(movie(1), { position: 120, duration: 3000, watched: true, changedAt: NOON })
-		);
-		expect(store.stores.progress.get('movie:1')).toEqual(
-			storedRecord(PROGRESS_FORMAT, progress(movie(1), { position: 120, watched: true }))
-		);
+		const rewatched = progress(movie(1), {
+			position: 120,
+			watched: true,
+			changedAt: NOON,
+			playedAt: NOON
+		});
+		expect(library.progressOf(movie(1))).toEqual(rewatched);
+		expect(store.stores.progress.get('movie:1')).toEqual(storedRecord(PROGRESS_FORMAT, rewatched));
+		// A rewatch stopped partway resumes, and is in continue watching again.
+		expect(library.savedPosition(movie(1))).toBe(120);
+		expect(library.continueWatching).toMatchObject([{ kind: 'movie', entry: rewatched }]);
+
+		// Watched again: it starts over next time.
+		library.record(movie(1), { position: seconds(2900), duration: undefined, watched: true });
+		expect(library.progressOf(movie(1))).toMatchObject({ position: 0, watched: true });
+		expect(library.savedPosition(movie(1))).toBeUndefined();
+		expect(library.continueWatching).toEqual([]);
 	});
 
 	it('marks videos watched, and unwatched back to the start', async () => {
@@ -105,7 +116,7 @@ describe('LibraryState', () => {
 		const library = await openWith(store);
 		library.mark([episode(9, 1, 1), episode(9, 1, 2)], true);
 		expect(library.progressOf(episode(9, 1, 2))?.watched).toBe(true);
-		expect(library.progressOf(episode(9, 1, 1))).toMatchObject({ watched: true, position: 600 });
+		expect(library.progressOf(episode(9, 1, 1))).toMatchObject({ watched: true, position: 0 });
 
 		library.mark([episode(9, 1, 1), episode(9, 1, 3)], false);
 		expect(library.progressOf(episode(9, 1, 1))).toMatchObject({ watched: false, position: 0 });
@@ -118,14 +129,59 @@ describe('LibraryState', () => {
 		]);
 	});
 
-	it('takes a title out of continue watching until its progress changes', async () => {
+	it('takes a title out of continue watching until it plays again', async () => {
 		const library = await openWith(new FakeStore([progress(movie(1), { position: 600 })]));
-		expect(library.continueWatching).toHaveLength(1);
+		expect(library.isInContinueWatching(title('movie', 1))).toBe(true);
 		library.removeFromContinueWatching(title('movie', 1));
 		expect(library.continueWatching).toEqual([]);
+		expect(library.isInContinueWatching(title('movie', 1))).toBe(false);
 		expect(library.savedPosition(movie(1))).toBe(600);
+		expect(library.pickFor(title('movie', 1))).toMatchObject({ kind: 'movie' });
 		library.record(movie(1), { position: seconds(700), duration: seconds(3000), watched: false });
 		expect(library.continueWatching).toHaveLength(1);
+	});
+
+	it('keeps a series’ place through hand marks and its removal from continue watching', async () => {
+		let time = Date.parse(NOON);
+		const library = await openWith(new FakeStore(), { now: () => time });
+		library.record(episode(9, 2, 3), {
+			position: seconds(700),
+			duration: seconds(3000),
+			watched: false
+		});
+		const place = { kind: 'episode', episode: { season: 2, episode: 3 } };
+
+		time += 1000;
+		library.mark([episode(9, 1, 1), episode(9, 1, 2)], true);
+		expect(library.pickFor(title('tv', 9))).toMatchObject(place);
+		time += 1000;
+		library.mark([episode(9, 1, 1)], false);
+		expect(library.pickFor(title('tv', 9))).toMatchObject(place);
+
+		time += 1000;
+		library.removeFromContinueWatching(title('tv', 9));
+		expect(library.continueWatching).toEqual([]);
+		expect(library.pickFor(title('tv', 9))).toMatchObject(place);
+		expect(library.progressFor(title('tv', 9))).toBeCloseTo(700 / 3000);
+
+		// Marking the place watched moves it on, and the title stays out of continue watching.
+		time += 1000;
+		library.mark([episode(9, 2, 3)], true);
+		expect(library.pickFor(title('tv', 9))).toMatchObject({
+			kind: 'nextEpisode',
+			after: { season: 2, episode: 3 }
+		});
+		expect(library.continueWatching).toEqual([]);
+
+		time += 1000;
+		library.record(episode(9, 2, 4), {
+			position: seconds(60),
+			duration: undefined,
+			watched: false
+		});
+		expect(library.continueWatching).toMatchObject([
+			{ kind: 'episode', episode: { season: 2, episode: 4 } }
+		]);
 	});
 
 	it('adds titles to the watchlist and removes them, the last added first', async () => {
@@ -200,7 +256,10 @@ describe('LibraryState', () => {
 		expect(library.storage).toEqual({ kind: 'saving' });
 		expect([...store.stores.watchlist.keys()]).toEqual(['tv:2', 'tv:3']);
 		expect(store.stores.progress.get('movie:1')).toEqual(
-			storedRecord(PROGRESS_FORMAT, progress(movie(1), { position: 700, changedAt: NOON }))
+			storedRecord(
+				PROGRESS_FORMAT,
+				progress(movie(1), { position: 700, changedAt: NOON, playedAt: NOON })
+			)
 		);
 		// Once stored, an entry isn't written again.
 		library.setInWatchlist(title('tv', 4), true);

@@ -3,7 +3,7 @@
  * each title's name, artwork and facts (cached), and applies its rules, so a title the user's
  * content filters hide drops out of the lists. A list loads {@link LIBRARY_PAGE_SIZE} titles at a
  * time, as catalog lists do. For a series, "continue watching" also says which episode plays:
- * the started one, or the aired episode after the one last watched, which needs its season.
+ * its place's, or the aired episode after it once it is watched, which needs its season.
  * Marking a whole series needs its episodes, season by season.
  * @module
  */
@@ -70,7 +70,7 @@ export async function pickedEpisode(
 	switch (pick.kind) {
 		case 'movie':
 			return success(undefined);
-		case 'resumeEpisode':
+		case 'episode':
 			return success(pick.episode);
 		case 'nextEpisode':
 			return episodeAfter(catalog, pick.seriesId, pick.after, context);
