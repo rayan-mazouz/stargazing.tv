@@ -2,7 +2,7 @@
  * Tests of which navigations to a player's page are the user's choice, known as they start:
  * links and the app's start are, a navigation the app makes is only when it chooses, and history
  * never is, even when SvelteKit starts it without telling (another navigation under way); loading
- * a page again repeats its navigation's choice.
+ * a page again repeats its navigation's choice, a link SvelteKit started without telling included.
  * @module
  */
 
@@ -31,7 +31,7 @@ describe('WatchChoices', () => {
 		});
 		choices.navigationStarts('goto', page);
 		expect(choices.chosen(page)).toBe(true);
-		choices.navigationEnded();
+		choices.navigationEnded('goto');
 		// The next one, to the same page, chooses nothing.
 		choices.navigationStarts('goto', page);
 		expect(choices.chosen(page)).toBe(false);
@@ -43,7 +43,7 @@ describe('WatchChoices', () => {
 		expect(choices.chosen(page)).toBe(false);
 		// The page it redirects to loads as it is.
 		expect(choices.chosen(otherPage)).toBe(true);
-		choices.navigationEnded();
+		choices.navigationEnded('popstate');
 		expect(choices.chosen(page)).toBe(true);
 		choices.navigationStarts('form', page);
 		expect(choices.chosen(page)).toBe(false);
@@ -62,31 +62,55 @@ describe('WatchChoices', () => {
 		const choices = new WatchChoices();
 		const options = { replace: true, reset: false };
 		// The app's start is a choice.
-		choices.navigationEnded();
+		choices.navigationEnded('enter');
 		await choices.retry(page);
 		expect(goto).toHaveBeenLastCalledWith('https://localhost/watch/movie/550', options);
 		choices.navigationStarts('goto', page);
 		expect(choices.chosen(page)).toBe(true);
-		choices.navigationEnded();
-		// History never is, even to a page once chosen.
+		choices.navigationEnded('goto');
+		// History never is, even to a page once chosen, nor the page it redirected to.
 		choices.navigationStarts('popstate', page);
-		choices.navigationEnded();
-		await choices.retry(page);
-		choices.navigationStarts('goto', page);
-		expect(choices.chosen(page)).toBe(false);
-		choices.navigationEnded();
+		choices.navigationEnded('popstate');
+		await choices.retry(otherPage);
+		choices.navigationStarts('goto', otherPage);
+		expect(choices.chosen(otherPage)).toBe(false);
+		choices.navigationEnded('goto');
 		// A link is, and a choice the app made.
 		choices.navigationStarts('link', page);
-		choices.navigationEnded();
+		choices.navigationEnded('link');
 		void choices.retry(page);
 		choices.navigationStarts('goto', page);
 		expect(choices.chosen(page)).toBe(true);
 		choices.historyTraversed(otherPage);
 		void choices.choose('/watch/movie/551');
-		choices.navigationEnded();
+		choices.navigationEnded('goto');
 		void choices.retry(otherPage);
 		choices.navigationStarts('goto', otherPage);
 		expect(choices.chosen(otherPage)).toBe(true);
+	});
+
+	it('takes a link clicked while history loads as a choice, loaded again as one', async () => {
+		const choices = new WatchChoices();
+		// Back starts, then the user plays another movie while its page loads: SvelteKit starts
+		// that link's navigation without telling, and it replaces the one of history.
+		choices.navigationStarts('popstate', page);
+		expect(choices.chosen(otherPage)).toBe(true);
+		choices.navigationEnded('link');
+		// Its page failed to load: "Try again" chooses it again.
+		await choices.retry(otherPage);
+		choices.navigationStarts('goto', otherPage);
+		expect(choices.chosen(otherPage)).toBe(true);
+	});
+
+	it('forgets a choice whose navigation SvelteKit started without telling, once it ended', () => {
+		const choices = new WatchChoices();
+		choices.navigationStarts('link', otherPage);
+		// The choice starts while the link loads: no `beforeNavigate` takes its address.
+		void choices.choose('/watch/movie/550');
+		choices.navigationEnded('goto');
+		// The app's own navigation to the same page, later, is no choice.
+		choices.navigationStarts('goto', page);
+		expect(choices.chosen(page)).toBe(false);
 	});
 
 	it('takes the user choosing the page history is on its way to as a choice', () => {

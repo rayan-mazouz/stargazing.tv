@@ -11,7 +11,7 @@
  */
 
 import { createContext } from 'svelte';
-import { goto, type BeforeNavigate } from '$app/navigation';
+import { goto, type AfterNavigate, type BeforeNavigate } from '$app/navigation';
 
 /** How a navigation to a page goes: in place of the page shown, and keeping scroll and focus. */
 interface NavigationOptions {
@@ -71,9 +71,15 @@ export class WatchChoices {
 		};
 	};
 
-	/** The navigation ended (the root layout's `afterNavigate`). */
-	navigationEnded(): void {
-		this.#lastChosen = this.#navigationChosen;
+	/**
+	 * A navigation of `type` ended (the root layout's `afterNavigate`). A link is always the user's
+	 * choice, even one SvelteKit started without `beforeNavigate` (clicked while another
+	 * navigation loaded), which left the flags of the one it replaced. The type, unlike the
+	 * address, holds through a redirect, so the page history gave way to stays no choice.
+	 */
+	navigationEnded(type: AfterNavigate['type']): void {
+		this.#lastChosen = type === 'link' || this.#navigationChosen;
+		this.#choosing = undefined;
 		this.#unchosen = undefined;
 	}
 

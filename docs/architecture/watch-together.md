@@ -146,9 +146,11 @@ estimate.
   the error page. Whether a navigation is a choice is known as it starts (`watch-choice.ts`): a
   link, the app's start, or the app's navigation for a choice (`WatchChoices.choose`); history
   and the app's own navigations never are, and the error page's "Try again" repeats the failed
-  navigation's choice (`WatchChoices.retry`). History is also told as the browser traverses it
-  (a capturing `popstate` listener), since SvelteKit calls no `beforeNavigate` for a navigation
-  that starts while another is under way (Back pressed twice quickly). A redirect during Back or
+  navigation's choice (`WatchChoices.retry`). SvelteKit calls no `beforeNavigate` for a
+  navigation that starts while another is under way, so history is also told as the browser
+  traverses it (a capturing `popstate` listener, for Back pressed twice quickly), and a link
+  clicked meanwhile is known as one when its navigation ends (`afterNavigate`'s type, which a
+  redirect keeps, so a page history gave way to stays no choice). A redirect during Back or
   Forward leaves that history entry at its own address (SvelteKit writes the redirect's address
   only into a new or replaced entry): reached through history again, it redirects again while
   the room plays another; scroll and focus are what SvelteKit restores for that entry. A room's
@@ -211,7 +213,8 @@ Unit tests cover the clock estimator, drift correction (at speeds other than 1),
 pause's rules, the connection (joining, the keep-alive, refusals, reconnection, rejoining,
 leaving), the room's playback on the real player state class and `NowPlaying` with a fake video
 (the switch in place, in picture-in-picture or with the page following once, a switch that
-can't load, the room going away during one, and the commands during a switch), and what a
+can't load, the room going away during one, and the commands during a switch), which
+navigations are the user's choice, and what a
 participant sends while playback moves (a key held on seek, buffering, the status interval, the
 user's seek against a room whose clock is known). The backend's
 tests cover the room's side. The end-to-end suite with two and three instances against the local

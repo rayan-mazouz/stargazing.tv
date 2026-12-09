@@ -142,9 +142,9 @@ once.
 		input.navigationStarts();
 	});
 
-	afterNavigate(() => {
+	afterNavigate((navigation) => {
 		input.navigationEnded();
-		services.watchChoices.navigationEnded();
+		services.watchChoices.navigationEnded(navigation.type);
 		nowPlaying.navigated(page.data.watch);
 	});
 </script>
