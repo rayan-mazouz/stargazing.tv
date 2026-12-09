@@ -301,7 +301,8 @@ counts once:
    or to the home page when the page was opened with no history (from an invite link).
 
 The player and a room add their own steps, as handlers of the `back` action: in a room, the Back
-that would leave the player's page asks first (`RoomBackGuard`).
+that would leave the player's page, or exit the app from the home page, asks first
+(`RoomBackGuard`, which reads `InputController.backLeavesApp`).
 
 Invite links reach the app as `appUrlOpen` (Capacitor keeps the one that launched the app until
 the listener exists, so cold starts arrive too). `inviteLinkCode` accepts only
