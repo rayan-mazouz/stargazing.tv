@@ -339,7 +339,7 @@ export class PlayerState {
 
 	/**
 	 * Opens `options.media`, closing whatever was open: looks its streams up and plays the best
-	 * one from `options.startPosition`, at normal speed.
+	 * one from `options.startPosition`, at normal speed, without a nudge.
 	 */
 	open(options: OpenOptions): void {
 		this.close();
@@ -349,6 +349,7 @@ export class PlayerState {
 		this.#media = options.media;
 		this.#position = options.startPosition;
 		this.#speed = NORMAL_SPEED;
+		this.#nudge = 1;
 		this.#emit({ type: 'opened', media: options.media });
 		void this.#start(session, options.startPosition);
 	}
@@ -373,6 +374,7 @@ export class PlayerState {
 		this.#duration = undefined;
 		this.#paused = true;
 		this.#buffering = false;
+		this.#nudge = 1;
 		this.#ended = false;
 		this.#pausedBySystem = false;
 		this.#stream = undefined;

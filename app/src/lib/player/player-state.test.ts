@@ -294,6 +294,19 @@ describe('PlayerState', () => {
 		expect(video.playbackRate).toBe(1);
 	});
 
+	it('drops the nudge when another movie or episode opens', async () => {
+		const { player, video } = await openPlayer([playable('Light', 2160)]);
+		player.nudge(1.05);
+		expect(video.playbackRate).toBeCloseTo(1.05);
+		player.open({
+			media: { kind: 'movie', id: v.parse(tmdbIdSchema, 155) },
+			runtime: undefined,
+			startPosition: seconds(0)
+		});
+		await settle();
+		expect(video.playbackRate).toBe(1);
+	});
+
 	it('opens paused when asked, until a play', async () => {
 		const fake = fakeServices([playable('Light', 1080)]);
 		const player = new PlayerState(() => Promise.resolve(fake.services));
