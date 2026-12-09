@@ -193,7 +193,7 @@ export function fakeServices(
 		togglePictureInPicture: () => Promise.resolve(),
 		exitPictureInPicture: () => {
 			pictureInPicture.exits++;
-			return Promise.resolve(true);
+			return Promise.resolve();
 		}
 	};
 	const changeProviders = (states: readonly ProviderState[]): void => {

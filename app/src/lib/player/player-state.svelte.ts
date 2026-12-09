@@ -482,15 +482,15 @@ export class PlayerState {
 	}
 
 	/**
-	 * Brings the video back from the system's picture-in-picture window, if it is there: `false`
-	 * when the system refused.
+	 * Brings the video back from the system's picture-in-picture window, if it is there. A refusal
+	 * leaves it where it is.
 	 */
-	async exitPictureInPicture(): Promise<boolean> {
+	async exitPictureInPicture(): Promise<void> {
 		const video = this.#video;
 		// The services loaded with the first video, which picture-in-picture needs.
 		const services = this.#services;
-		if (video === undefined || services === undefined || !this.#pictureInPicture) return true;
-		return (await services).exitPictureInPicture(video);
+		if (video === undefined || services === undefined || !this.#pictureInPicture) return;
+		await (await services).exitPictureInPicture(video);
 	}
 
 	/** Plays at `speed`, for the current video only, or asks the room to. */

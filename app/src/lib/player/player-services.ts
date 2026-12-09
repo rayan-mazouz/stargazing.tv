@@ -70,10 +70,10 @@ export interface PlayerServices {
 	/** Pops `video` out into the system's picture-in-picture window, or brings it back. */
 	readonly togglePictureInPicture: (video: PlayerVideo) => Promise<void>;
 	/**
-	 * Brings `video` back from the system's picture-in-picture window, if it is there: `false`
-	 * when the system refused.
+	 * Brings `video` back from the system's picture-in-picture window, if it is there. A refusal
+	 * leaves it where it is.
 	 */
-	readonly exitPictureInPicture: (video: PlayerVideo) => Promise<boolean>;
+	readonly exitPictureInPicture: (video: PlayerVideo) => Promise<void>;
 }
 
 /** The app's services: telescope through the stream proxy, hls.js, the page's wake lock. */
@@ -110,13 +110,12 @@ export function createPlayerServices(): PlayerServices {
 		},
 		exitPictureInPicture: async (video) => {
 			if (!(video instanceof HTMLVideoElement) || document.pictureInPictureElement !== video) {
-				return true;
+				return;
 			}
 			try {
 				await document.exitPictureInPicture();
-				return true;
 			} catch {
-				return false;
+				// Refused (already leaving, through the system's own gesture): nothing to undo.
 			}
 		}
 	};
