@@ -11,6 +11,8 @@
  * - `/nebula/master.m3u8`: 1080p and 720p, fragmented MP4, without codecs (telescope probes them).
  * - `/polaris/index.m3u8`: a single media playlist of PNG-wrapped MPEG-TS segments.
  * - `/placeholder/index.m3u8`: one minute of MPEG-TS, which the placeholder rule hides.
+ * - `/episode/index.m3u8`: 14 minutes of PNG-wrapped MPEG-TS, as long as a short episode and
+ *   quick to download whole.
  * - `/captions/en.vtt`: the provider's English captions.
  *
  * `createStreamHost` makes the host, as a function; the Chromium suite reaches it through a
@@ -36,6 +38,9 @@ export interface HostAnswer {
 
 /** How long the placeholder lasts, in seconds: well under the 5 minutes of the rule. */
 const PLACEHOLDER_DURATION = 60;
+
+/** How long the episode-length stream lasts, in seconds. */
+export const EPISODE_DURATION = 14 * 60;
 
 const LIGHT_MASTER = `#EXTM3U
 #EXT-X-VERSION:3
@@ -72,9 +77,9 @@ function mediaPlaylist(folder: 'ts' | 'fmp4'): string {
 	return mediaFile(`${folder}/index.m3u8`).toString('utf8');
 }
 
-/** The first `seconds` of the MPEG-TS playlist, ended there. */
-function shortenedPlaylist(seconds: number): string {
-	const lines = mediaPlaylist('ts').split('\n');
+/** The first `seconds` of `playlist`, ended there. */
+function shortened(playlist: string, seconds: number): string {
+	const lines = playlist.split('\n');
 	const firstSegment = lines.findIndex((line) => line.startsWith('#EXTINF'));
 	const segments = (seconds / SEGMENT_DURATION) * 2;
 	return [...lines.slice(0, firstSegment + segments), '#EXT-X-ENDLIST', ''].join('\n');
@@ -83,6 +88,14 @@ function shortenedPlaylist(seconds: number): string {
 /** The MPEG-TS playlist with each segment renamed to the PNG that wraps it. */
 function wrappedPlaylist(): string {
 	return mediaPlaylist('ts').replace(/^segment-(\d+)\.ts$/gm, 'segment-$1.png');
+}
+
+/** The segments of the episode-length stream, in order, unwrapped: what a download must hold. */
+export function episodeSegments(): Buffer[] {
+	const count = EPISODE_DURATION / SEGMENT_DURATION;
+	return Array.from({ length: count }, (_, index) =>
+		mediaFile(`ts/segment-${String(index).padStart(5, '0')}.ts`)
+	);
 }
 
 /** A PNG chunk: its length, type, data and checksum. */
@@ -116,7 +129,11 @@ function file(path: string): { readonly body: Buffer; readonly type: string } | 
 	if (path === '/light/master.m3u8') return playlist(LIGHT_MASTER);
 	if (path === '/nebula/master.m3u8') return playlist(NEBULA_MASTER);
 	if (path === '/polaris/index.m3u8') return playlist(wrappedPlaylist());
-	if (path === '/placeholder/index.m3u8') return playlist(shortenedPlaylist(PLACEHOLDER_DURATION));
+	if (path === '/placeholder/index.m3u8') {
+		return playlist(shortened(mediaPlaylist('ts'), PLACEHOLDER_DURATION));
+	}
+	if (path === '/episode/index.m3u8')
+		return playlist(shortened(wrappedPlaylist(), EPISODE_DURATION));
 	if (path === '/captions/en.vtt') return { body: Buffer.from(CAPTIONS), type: 'text/vtt' };
 	if (/^\/light\/\d+p\/index\.m3u8$/.test(path)) return playlist(mediaPlaylist('ts'));
 	if (/^\/nebula\/\d+p\/index\.m3u8$/.test(path)) return playlist(mediaPlaylist('fmp4'));
@@ -125,7 +142,7 @@ function file(path: string): { readonly body: Buffer; readonly type: string } | 
 	if (segment !== undefined) return { body: mediaFile(`ts/${segment}`), type: 'video/mp2t' };
 	const fragment = /^\/nebula\/\d+p\/(init\.mp4|segment-\d+\.m4s)$/.exec(path)?.[1];
 	if (fragment !== undefined) return { body: mediaFile(`fmp4/${fragment}`), type: 'video/mp4' };
-	const wrapped = /^\/polaris\/segment-(\d+)\.png$/.exec(path)?.[1];
+	const wrapped = /^\/(?:polaris|episode)\/segment-(\d+)\.png$/.exec(path)?.[1];
 	if (wrapped !== undefined) {
 		return { body: wrapInPng(mediaFile(`ts/segment-${wrapped}.ts`)), type: 'image/png' };
 	}

@@ -14,7 +14,7 @@ import type { StreamHostName } from './stream-host.ts';
 export type ProviderName = 'Light' | 'Nebula' | 'Polaris';
 
 /** A stream of the fake host: which of its files, on which of its names. */
-export type StreamLayout = 'light' | 'nebula' | 'polaris' | 'placeholder';
+export type StreamLayout = 'light' | 'nebula' | 'polaris' | 'placeholder' | 'episode';
 
 /** What a provider answers. */
 export type ProviderAnswer =
@@ -65,7 +65,8 @@ const PLAYLIST_PATHS: Readonly<Record<StreamLayout, string>> = {
 	light: '/light/master.m3u8',
 	nebula: '/nebula/master.m3u8',
 	polaris: '/polaris/index.m3u8',
-	placeholder: '/placeholder/index.m3u8'
+	placeholder: '/placeholder/index.m3u8',
+	episode: '/episode/index.m3u8'
 };
 
 /** The services allow every origin, as the real ones do. */
@@ -103,15 +104,23 @@ function providerReply(
 
 /** The provider a `POST /g` request names: `{ path: "/Light/movie", payload }`. */
 function requestedProvider(body: string | null): ProviderName | undefined {
-	const request: unknown = JSON.parse(body ?? 'null');
+	let request: unknown;
+	try {
+		request = JSON.parse(body ?? 'null');
+	} catch {
+		throw new Error('a sealed stream API request: the app is not the end-to-end build');
+	}
 	if (typeof request !== 'object' || request === null || !('path' in request)) return undefined;
 	const name = typeof request.path === 'string' ? request.path.split('/')[1] : undefined;
 	return name === 'Light' || name === 'Nebula' || name === 'Polaris' ? name : undefined;
 }
 
-/** Routes telescope's services for `context`; returns the function that releases a held provider. */
+/**
+ * Routes telescope's services for `context` (a browser context, or a page: Electron's windows,
+ * whose context doesn't route); returns the function that releases a held provider.
+ */
 export async function routeStreamServices(
-	context: BrowserContext,
+	context: Pick<BrowserContext, 'route'>,
 	services: StreamServices
 ): Promise<(provider: ProviderName) => void> {
 	const hostOrigin = services.hostOrigin ?? ((host: StreamHostName): string => `https://${host}`);
