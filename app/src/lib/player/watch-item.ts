@@ -18,8 +18,16 @@ import { nextEpisode, type SeasonEpisodes } from './next-episode.ts';
 /** A movie or an episode, ready to play. */
 export interface WatchItem {
 	readonly media: StreamMedia;
-	/** The movie or series it belongs to. */
-	readonly title: { readonly kind: TitleKind; readonly id: TmdbId; readonly name: string };
+	/**
+	 * The movie or series it belongs to, and whether its page shows to the user browsing on their
+	 * own (a room's may not: see `TitleDetailsBase.browsable`).
+	 */
+	readonly title: {
+		readonly kind: TitleKind;
+		readonly id: TmdbId;
+		readonly name: string;
+		readonly browsable: boolean;
+	};
 	/** The episode, for a series. */
 	readonly episode?: Episode | undefined;
 	/** Its runtime on TMDB. */
@@ -42,7 +50,7 @@ function runtimeOf(minutes: number | undefined): Seconds | undefined {
 export function movieWatchItem(movie: MovieDetails): WatchItem {
 	return {
 		media: { kind: 'movie', id: movie.id },
-		title: { kind: 'movie', id: movie.id, name: movie.name },
+		title: { kind: 'movie', id: movie.id, name: movie.name, browsable: movie.browsable },
 		runtime: runtimeOf(movie.runtimeMinutes),
 		overview: movie.overview,
 		backdropPath: movie.backdropPath,
@@ -96,7 +104,7 @@ export function episodeWatchItem(
 			season: season.seasonNumber,
 			episode: episodeNumber
 		},
-		title: { kind: 'tv', id: series.id, name: series.name },
+		title: { kind: 'tv', id: series.id, name: series.name, browsable: series.browsable },
 		episode,
 		runtime: runtimeOf(episode.runtimeMinutes ?? series.episodeRuntimeMinutes),
 		overview: episode.overview ?? series.overview,

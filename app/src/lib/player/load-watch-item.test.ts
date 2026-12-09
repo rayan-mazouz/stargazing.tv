@@ -33,6 +33,7 @@ const series: SeriesDetails = {
 	cast: [],
 	crew: [],
 	recommendations: [],
+	browsable: true,
 	isAnime: false,
 	creators: [],
 	seasons: [seasonSummary(1), seasonSummary(2)]
@@ -75,6 +76,7 @@ const movie: MovieDetails = {
 	cast: [],
 	crew: [],
 	recommendations: [],
+	browsable: true,
 	isAnime: false,
 	directors: [],
 	runtimeMinutes: 139

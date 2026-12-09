@@ -4,8 +4,8 @@
  * opens where its saved progress stopped; a room's movie or episode replaces the one open at
  * once, in place in picture-in-picture, its page following on the player's page, and one that
  * can't load says so until it is tried again, never going back to the one before; the room going
- * away mid-switch closes the player, its page giving way to the title's, its picture-in-picture
- * window closing.
+ * away mid-switch closes the player, its page giving way to the title's (or to the home page, when
+ * that title is hidden from the user), its picture-in-picture window closing.
  * @module
  */
 
@@ -39,7 +39,8 @@ function episode(number: number): Episode {
 	};
 }
 
-function watchItem(of: Episode): WatchItem {
+/** The watch item of episode `of`, whose series' page shows to the user browsing if `browsable`. */
+function watchItem(of: Episode, browsable = true): WatchItem {
 	return {
 		media: {
 			kind: 'episode',
@@ -47,7 +48,7 @@ function watchItem(of: Episode): WatchItem {
 			season: of.seasonNumber,
 			episode: of.episodeNumber
 		},
-		title: { kind: 'tv', id: seriesId, name: 'Breaking Bad' },
+		title: { kind: 'tv', id: seriesId, name: 'Breaking Bad', browsable },
 		episode: of,
 		runtime: seconds(2820),
 		seasonEpisodes: [episode(1), episode(2)]
@@ -307,6 +308,17 @@ describe('NowPlaying', () => {
 			expect([nowPlaying.switching, nowPlaying.media]).toEqual([undefined, undefined]);
 			expect(goto).toHaveBeenCalledExactlyOnceWith('/series/1396', { replace: true });
 			expect(room.opening).not.toHaveBeenCalled();
+		});
+
+		it('goes home as the room goes away mid-switch on the page of a title hidden from the user', async () => {
+			const { nowPlaying } = await playingEpisodeOne();
+			// The room's series, which the user's content filters hide, or not aired yet.
+			nowPlaying.navigated(watchItem(episode(1), false));
+			await settle();
+			const leave = nowPlaying.joinRoom({ opening: vi.fn() });
+			nowPlaying.switchTo(second);
+			leave();
+			expect(goto).toHaveBeenCalledExactlyOnceWith('/', { replace: true });
 		});
 
 		it('closes the picture-in-picture window as the room goes away mid-switch', async () => {

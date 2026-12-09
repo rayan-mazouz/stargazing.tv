@@ -18,6 +18,7 @@
 
 import { createContext } from 'svelte';
 import { goto } from '$app/navigation';
+import { resolve } from '$app/paths';
 import type { CatalogError, CatalogResult } from '#lib/catalog/catalog-error.ts';
 import type { Episode } from '#lib/catalog/season.ts';
 import type { Seconds } from '#lib/seconds.ts';
@@ -133,10 +134,10 @@ export class NowPlaying {
 	/**
 	 * Lets `room` decide how each movie or episode opens; returns the function that stops, as the
 	 * room goes away. A switch to the room's movie or episode ends with it, loading or failed, and
-	 * closes the player, as the room's can't load without it (its title may be one the user's
-	 * content filters hide): the player's page gives way to its title's page (the movie or episode
-	 * it shows is no longer the one playing, and never opens again), and the picture-in-picture
-	 * window closes.
+	 * closes the player, as the room's can't load without it (it may be unaired, or hidden by the
+	 * user's content filters): the player's page gives way to its title's page, or to the home page
+	 * when that title is hidden from the user too (the movie or episode it shows is no longer the
+	 * one playing, and never opens again), and the picture-in-picture window closes.
 	 */
 	joinRoom(room: NowPlayingRoom): () => void {
 		this.#room = room;
@@ -152,7 +153,10 @@ export class NowPlaying {
 			const page = this.#page;
 			if (!this.#onPlayerPage || page === undefined) return;
 			if (this.#fullscreen) exitFullscreen();
-			void goto(titleHref(page.title.kind, page.title.id), { replace: true });
+			const { title } = page;
+			void goto(title.browsable ? titleHref(title.kind, title.id) : resolve('/'), {
+				replace: true
+			});
 		};
 	}
 

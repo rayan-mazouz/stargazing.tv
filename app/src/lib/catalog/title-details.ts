@@ -38,6 +38,11 @@ export interface TitleDetailsBase {
 	readonly recommendations: readonly TitleSummary[];
 	readonly imdbLink?: ExternalLink | undefined;
 	readonly trailer?: Trailer | undefined;
+	/**
+	 * Whether the title's page shows to the user browsing on their own (see `shownWhileBrowsing`):
+	 * always, except for a room's title, which may be unaired or hidden by their content filters.
+	 */
+	readonly browsable: boolean;
 	/** Whether the title is an anime (see `anime.ts`). */
 	readonly isAnime: boolean;
 }

@@ -6,6 +6,7 @@
  * @module
  */
 
+import { airedDate } from './aired.ts';
 import type { CalendarDate } from './calendar-date.ts';
 
 /** The user's content settings, as the catalog applies them. */
@@ -49,4 +50,16 @@ export interface ContentFlags {
 /** Whether a title flagged `flags` passes `filters`. */
 export function passesFilters(flags: ContentFlags, filters: ContentFilters): boolean {
 	return (filters.showAdult || !flags.adult) && (filters.showSoftcore || !flags.softcore);
+}
+
+/**
+ * Whether a title first released or aired on `date` and flagged `flags` shows to a user browsing
+ * on their own: it has aired by `rules.today`, and passes their content filters.
+ */
+export function shownWhileBrowsing(
+	date: CalendarDate | undefined,
+	flags: ContentFlags,
+	rules: CatalogRules
+): boolean {
+	return airedDate(date, rules.today) !== undefined && passesFilters(flags, rules.filters);
 }

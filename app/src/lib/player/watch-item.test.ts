@@ -1,6 +1,6 @@
 /**
  * Tests of the player's watch items: the next episode within a season and across seasons, the
- * runtime, and which medias are the same.
+ * runtime, whether its title shows to the user browsing, and which medias are the same.
  * @module
  */
 
@@ -8,9 +8,10 @@ import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { tmdbId } from '#lib/catalog/fixtures/values.ts';
 import { episodeNumberSchema, seasonNumberSchema } from '#lib/catalog/ids.ts';
+import type { MovieDetails } from '#lib/catalog/movie-details.ts';
 import type { Season } from '#lib/catalog/season.ts';
 import type { SeasonSummary, SeriesDetails } from '#lib/catalog/series-details.ts';
-import { episodeWatchItem, sameMedia, seasonAfter } from './watch-item.ts';
+import { episodeWatchItem, movieWatchItem, sameMedia, seasonAfter } from './watch-item.ts';
 
 const seriesId = tmdbId(1396);
 const seasonNumber = (value: number) => v.parse(seasonNumberSchema, value);
@@ -29,6 +30,7 @@ const series: SeriesDetails = {
 	cast: [],
 	crew: [],
 	recommendations: [],
+	browsable: true,
 	isAnime: false,
 	creators: [],
 	episodeRuntimeMinutes: 47,
@@ -60,7 +62,40 @@ describe('seasonAfter', () => {
 	});
 });
 
+describe('movieWatchItem', () => {
+	it('names its movie, and whether its page shows to the user browsing', () => {
+		const movie: MovieDetails = {
+			kind: 'movie',
+			id: tmdbId(550),
+			name: 'Fight Club',
+			genres: [],
+			cast: [],
+			crew: [],
+			recommendations: [],
+			browsable: false,
+			isAnime: false,
+			directors: []
+		};
+		expect(movieWatchItem(movie).title).toEqual({
+			kind: 'movie',
+			id: 550,
+			name: 'Fight Club',
+			browsable: false
+		});
+	});
+});
+
 describe('episodeWatchItem', () => {
+	it('names its series, and whether its page shows to the user browsing', () => {
+		const hidden = { ...series, browsable: false };
+		expect(episodeWatchItem(hidden, season(1, [1]), episodeNumber(1), undefined)?.title).toEqual({
+			kind: 'tv',
+			id: seriesId,
+			name: 'Breaking Bad',
+			browsable: false
+		});
+	});
+
 	it('offers the next episode of the season, with the episode’s runtime', () => {
 		const item = episodeWatchItem(series, season(1, [1, 2, 3]), episodeNumber(2), undefined);
 		expect(item?.media).toEqual({ kind: 'episode', seriesId, season: 1, episode: 2 });

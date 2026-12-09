@@ -15,7 +15,7 @@ import { airedDate } from './aired.ts';
 import { isAnime, keywordSchema } from './anime.ts';
 import type { CalendarDate } from './calendar-date.ts';
 import type { CatalogResult } from './catalog-error.ts';
-import { passesFilters, type CatalogRules, type TitleAudience } from './content-rules.ts';
+import { shownWhileBrowsing, type CatalogRules, type TitleAudience } from './content-rules.ts';
 import { contentRatingsSchema, seriesContentRating } from './content-rating.ts';
 import { personReferenceSchema, seriesCreditsSchema, type PersonReference } from './credits.ts';
 import { externalIdsSchema, imdbLink } from './external-links.ts';
@@ -189,10 +189,8 @@ export function seriesDetails(
 ): CatalogResult<SeriesDetails> {
 	const forRoom = audience === 'room';
 	const day = forRoom ? undefined : rules.today;
-	const firstAirDate =
-		day === undefined ? series.first_air_date : airedDate(series.first_air_date, day);
-	const shown = forRoom || (firstAirDate !== undefined && passesFilters(series, rules.filters));
-	if (!shown) return failure({ kind: 'notFound' });
+	const browsable = shownWhileBrowsing(series.first_air_date, series, rules);
+	if (!forRoom && !browsable) return failure({ kind: 'notFound' });
 	const latestEpisode = series.last_episode_to_air ?? undefined;
 	const lastAired =
 		airedDate(latestEpisode?.air_date, rules.today) === undefined ? undefined : latestEpisode;
@@ -214,7 +212,7 @@ export function seriesDetails(
 		posterPath: series.poster_path,
 		backdropPath: series.backdrop_path,
 		logoPath: chooseLogo(series.images),
-		firstAirDate,
+		firstAirDate: series.first_air_date,
 		lastAirDate: day === undefined ? series.last_air_date : airedDate(series.last_air_date, day),
 		status: series.status === undefined ? undefined : STATUSES.get(series.status),
 		episodeRuntimeMinutes: series.episode_run_time[0] ?? lastAired?.runtime,
@@ -232,6 +230,7 @@ export function seriesDetails(
 		}),
 		imdbLink: imdbLink(series.external_ids?.imdb_id, 'title'),
 		trailer: chooseTrailer(series.videos),
+		browsable,
 		isAnime: isAnime(
 			genreIds,
 			(series.keywords?.results ?? []).map((keyword) => keyword.id)

@@ -123,7 +123,7 @@ async function playingInRoom() {
 	handlers?.message(JSON.stringify(welcome));
 	nowPlaying.navigated({
 		media: movie,
-		title: { kind: 'movie', id: movieId, name: 'Fight Club' },
+		title: { kind: 'movie', id: movieId, name: 'Fight Club', browsable: true },
 		runtime: seconds(8340),
 		seasonEpisodes: []
 	});
@@ -190,7 +190,7 @@ const emptyRoomWelcome = {
 /** A movie the room doesn't play. */
 const another: WatchItem = {
 	media: { kind: 'movie', id: v.parse(tmdbIdSchema, 551) },
-	title: { kind: 'movie', id: v.parse(tmdbIdSchema, 551), name: 'Another' },
+	title: { kind: 'movie', id: v.parse(tmdbIdSchema, 551), name: 'Another', browsable: true },
 	runtime: seconds(6000),
 	seasonEpisodes: []
 };
@@ -420,7 +420,7 @@ describe('Room', () => {
 		// it plays from 100 s at 1000 is at 165.2 s.
 		const opening = room.playback.opening({
 			media: movie,
-			title: { kind: 'movie', id: movieId, name: 'Fight Club' },
+			title: { kind: 'movie', id: movieId, name: 'Fight Club', browsable: true },
 			runtime: seconds(8340),
 			seasonEpisodes: []
 		});

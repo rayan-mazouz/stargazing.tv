@@ -45,7 +45,7 @@ const OTHER = v.parse(participantIdSchema, '6f1d2e3c-4b5a-4c8e-9d2a-7a1b2c3d4e5f
 function item(media: StreamMedia): WatchItem {
 	return {
 		media,
-		title: { kind: 'movie', id: movieId, name: 'Fight Club' },
+		title: { kind: 'movie', id: movieId, name: 'Fight Club', browsable: true },
 		runtime: seconds(8340),
 		seasonEpisodes: []
 	};

@@ -159,6 +159,13 @@ describe('seriesDetails', () => {
 		});
 	});
 
+	it("tells whether a room's series shows to the user browsing on their own", () => {
+		const hidden = rulesOn(fixture.recordedOn, { showSoftcore: false });
+		const softcore = variant({ softcore: true });
+		expect(seriesDetails(softcore, rules, 'room')).toMatchObject({ value: { browsable: true } });
+		expect(seriesDetails(softcore, hidden, 'room')).toMatchObject({ value: { browsable: false } });
+	});
+
 	it('is notFound for a softcore series while softcore titles are hidden', () => {
 		const hidden = rulesOn(fixture.recordedOn, { showSoftcore: false });
 		expect(seriesDetails(variant({ softcore: true }), hidden, 'browsing').ok).toBe(false);
@@ -187,6 +194,7 @@ describe('seriesDetails', () => {
 		);
 		if (!result.ok) throw new Error('expected the series');
 		expect(result.value.firstAirDate).toBe('2027-01-01');
+		expect(result.value.browsable).toBe(false);
 		expect(result.value.seasons.map((entry) => [entry.seasonNumber, entry.airDate])).toEqual([
 			[1, '2027-01-01'],
 			[2, undefined]
