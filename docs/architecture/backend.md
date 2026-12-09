@@ -280,13 +280,16 @@ placeholder Cloudflare documents for hosts without an origin, `AAAA 100::`, prox
 outside the route goes nowhere past Cloudflare and gets Cloudflare's own error page, nothing of
 ours.
 
-`just deploy` (CI, on every merge to `main`, `scripts/deploy-backend.ts`) deploys the Worker with
-its route, then keeps the host as it should be (`scripts/backend-domain.ts`): it creates or
-rewrites our record, found by its fixed comment. A Workers custom domain on the host (which would
-run a Worker on every path), or another record at that name, stops the deploy, untouched. It then keeps the zone's rate limiting rule in place, and deploys the website. A dry
-run (`node scripts/deploy-backend.ts --dry-run`) reads and reports what it would change, and
-writes nothing. The CI token's "Workers Scripts › Edit" (the Worker), "Workers Routes › Edit" (its route), "DNS › Edit" (its record) and "Zone WAF › Edit"
-(the rule) permissions cover it (README, Setting up Cloudflare and CI from scratch).
+`just deploy` (CI, on every merge to `main`, `scripts/deploy-backend.ts`) first keeps the host as
+it should be (`scripts/backend-domain.ts`): a Workers custom domain on the host (which would run a
+Worker on every path), or another record at that name, stops the deploy before anything changes,
+the Worker included; otherwise it creates or rewrites our record, found by its fixed comment. It
+then deploys the Worker with its route, keeps the zone's rate limiting rule in place, and deploys
+the website. A dry run (`node scripts/deploy-backend.ts --dry-run`) reads and reports what it
+would change, and writes nothing. The CI token's "Workers Scripts › Edit" (the Worker, and
+reading the Workers' custom domains), "Workers Routes › Edit" (its route), "DNS › Edit" (its
+record) and "Zone WAF › Edit" (the rule) permissions cover it (README, Setting up Cloudflare and
+CI from scratch).
 
 ## Tests
 

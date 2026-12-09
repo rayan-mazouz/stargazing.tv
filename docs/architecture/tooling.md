@@ -129,11 +129,13 @@ maintenance's changes; see [Releases and updates](releases.md#daily-maintenances
 
 ## Deploy
 
-`just deploy` deploys the backend, then the website. `scripts/deploy-backend.ts` deploys the
-Worker (`wrangler deploy --env production`), then makes sure the zone that holds the backend's
-host has the backend's rate limiting rule (`scripts/backend-rate-limit-rule.ts`,
+`just deploy` deploys the backend, then the website. `scripts/deploy-backend.ts` checks the
+backend's host and keeps its DNS record ([The backend](backend.md#environments-and-deploys)),
+deploys the Worker (`wrangler deploy --env production`), then makes sure the zone that holds the
+backend's host has the backend's rate limiting rule (`scripts/backend-rate-limit-rule.ts`,
 [The backend](backend.md#the-rate-limiting-rule)); `node scripts/deploy-backend.ts --dry-run`
-builds the Worker without uploading it and reports what the rule needs, writing nothing. The
+builds the Worker without uploading it and reports what the record and the rule need, writing
+nothing. The
 zone's rules are kept by `scripts/zone-rule.ts`: each of ours found by its fixed `ref` and
 description, created, rewritten or left as it is; the zone's other rules are never changed.
 
