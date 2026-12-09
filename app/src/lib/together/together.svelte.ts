@@ -7,7 +7,7 @@
  * @module
  */
 
-import type { RoomCode } from '@stargazing/room-protocol';
+import type { DisplayName, RoomCode } from '@stargazing/room-protocol';
 import { createContext } from 'svelte';
 import { goto } from '$app/navigation';
 import type { BackendError } from '#lib/backend/backend-error.ts';
@@ -39,6 +39,7 @@ export class Together {
 	readonly #options: TogetherOptions;
 	#room = $state.raw<Room | undefined>();
 	#busy = $state(false);
+	#joins = $state(0);
 	#problem = $state.raw<TogetherProblem | undefined>();
 	#creation: AbortController | undefined;
 
@@ -53,6 +54,10 @@ export class Together {
 	/** Whether a room is being created. */
 	get busy(): boolean {
 		return this.#busy;
+	}
+	/** Whether the user is in a room, or on the way into one (creating it or joining it). */
+	get roomOpen(): boolean {
+		return this.#room !== undefined || this.#busy || this.#joins > 0;
 	}
 	/** What went wrong last, until dismissed or the next room. */
 	get problem(): TogetherProblem | undefined {
@@ -96,6 +101,15 @@ export class Together {
 		if (displayName === undefined || this.#room?.code === code) return;
 		this.leave();
 		this.#problem = undefined;
+		this.#joins += 1;
+		try {
+			await this.#enter(code, displayName);
+		} finally {
+			this.#joins -= 1;
+		}
+	}
+
+	async #enter(code: RoomCode, displayName: DisplayName): Promise<void> {
 		const { Room } = await import('./room/room.svelte.ts');
 		const { player, nowPlaying, backendOrigin, websiteOrigin } = this.#options;
 		const room: Room = new Room({

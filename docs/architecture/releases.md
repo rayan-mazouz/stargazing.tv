@@ -210,10 +210,10 @@ updates automatically" on (default; a setting of the library, so it is backed up
 release is downloaded in the background and installed; off, the update banner only announces it
 and the user starts it. On Android, whose installation stops the app, a downloaded release waits
 until installing interrupts nothing: the root layout says so (`install-gate.ts`: never while a
-watch-together room is open, whose participant the installation would drop; in front, only while
-no video is open, the player idle or failed; a paused video allows it only once the app is in the
-background), and the state looks again every 15 seconds (`INSTALL_RETRY_MS`), in front or in the
-background, then installs. Android's confirmation, where it asks for one, comes at that same
+watch-together room is open or being created or joined, whose participant the installation
+would drop; in front, only while no video is open, the player idle or failed; a paused video
+allows it only once the app is in the background), and the state looks again every 15 seconds
+(`INSTALL_RETRY_MS`), in front or in the background, then installs. Android's confirmation, where it asks for one, comes at that same
 moment. The banner (under the header, a live region) shows a release waiting for the user, a
 download the user started, "Restart now" (desktop), a release waiting for the player to close and
 any room to be left, an installation in progress or waiting for Android's confirmation (Android),

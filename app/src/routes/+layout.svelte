@@ -135,7 +135,7 @@ once.
 	function updateMayInstall(): boolean {
 		return mayInstallUpdate({
 			player,
-			roomOpen: together.room !== undefined,
+			roomOpen: together.roomOpen,
 			hidden: document.visibilityState === 'hidden'
 		});
 	}

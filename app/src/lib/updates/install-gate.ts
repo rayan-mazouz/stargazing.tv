@@ -15,7 +15,10 @@ export interface PlayerActivity {
 	readonly paused: boolean;
 }
 
-/** What the rule reads of the app: the player, whether a room is open, whether the page is hidden. */
+/**
+ * What the rule reads of the app: the player, whether a room is open (or being created or
+ * joined), whether the page is hidden.
+ */
 export interface AppActivity {
 	readonly player: PlayerActivity;
 	readonly roomOpen: boolean;
