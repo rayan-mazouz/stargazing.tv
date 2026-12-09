@@ -23,6 +23,7 @@ import type { CatalogResult } from '#lib/catalog/catalog-error.ts';
 import { tmdbIdSchema } from '#lib/catalog/ids.ts';
 import { FakeVideo, fakeServices, settle } from '#lib/player/fixtures/fake-player.ts';
 import { NowPlaying } from '#lib/player/now-playing.svelte.ts';
+import { WatchChoices } from '#lib/player/watch-choice.ts';
 import { PlayerState } from '#lib/player/player-state.svelte.ts';
 import type { WatchItem } from '#lib/player/watch-item.ts';
 import { failure, success } from '#lib/result.ts';
@@ -97,7 +98,8 @@ function inRoom(options: { roomTime?: number } = {}) {
 					}
 				});
 			}),
-		() => undefined
+		() => undefined,
+		new WatchChoices()
 	);
 	const requests: RoomChange[] = [];
 	/** The movie or episode the participant last asked the room for, until the room answers. */
@@ -122,7 +124,7 @@ function inRoom(options: { roomTime?: number } = {}) {
 	playback.start();
 	/** Opens `media`'s player's page, whose player opens it through the room. */
 	async function open(media: StreamMedia): Promise<void> {
-		nowPlaying.navigated(item(media), true);
+		nowPlaying.navigated(item(media));
 		await settle();
 		video.dispatchEvent(new Event('playing'));
 	}
@@ -193,7 +195,7 @@ describe('RoomPlayback', () => {
 		await open(movie);
 		video.dispatchEvent(new Event('enterpictureinpicture'));
 		// The user browses another page while the video plays in picture-in-picture.
-		nowPlaying.navigated(undefined, true);
+		nowPlaying.navigated(undefined);
 		requests.length = 0;
 		vi.useFakeTimers();
 		try {
@@ -255,21 +257,18 @@ describe('RoomPlayback', () => {
 
 	it("puts the room's media in place of a page of another reached through history", async () => {
 		const { playback, player, video, nowPlaying, requests, loads, open } = inRoom();
+		// Nothing replaces a page while the room plays nothing.
+		expect(playback.replacement(movie)).toBeUndefined();
 		playback.receive(revised(1, { provider: 'Light' }), true);
 		await open(movie);
 		video.dispatchEvent(new Event('enterpictureinpicture'));
-		nowPlaying.navigated(undefined, true);
+		nowPlaying.navigated(undefined);
 		playback.receive(revised(2, { media: { kind: 'movie', id: 551 }, provider: 'Light' }), false);
 		await loads[0]?.finish(success(item(otherMovie)));
 		requests.length = 0;
-		vi.mocked(goto).mockClear();
-		// Back leads to the page of the movie the room played before.
-		nowPlaying.navigated(item(movie), false);
-		await settle();
-		expect(goto).toHaveBeenCalledExactlyOnceWith('/watch/movie/551', {
-			replace: true,
-			reset: false
-		});
+		// Back leads to the page of the movie the room played before: the room's takes its place.
+		expect(playback.replacement(movie)).toEqual(otherMovie);
+		expect(playback.replacement(otherMovie)).toBeUndefined();
 		expect([player.media, requests]).toEqual([otherMovie, []]);
 		// The user choosing it asks the room for it.
 		await open(movie);
@@ -283,36 +282,23 @@ describe('RoomPlayback', () => {
 		playback.receive(revised(2, { media: { kind: 'movie', id: 551 }, provider: 'Light' }), false);
 		await loads[0]?.finish(failure({ kind: 'network' }));
 		requests.length = 0;
-		vi.mocked(goto).mockClear();
-		nowPlaying.navigated(item(movie), false);
-		expect(goto).toHaveBeenCalledExactlyOnceWith('/watch/movie/551', {
-			replace: true,
-			reset: false
-		});
+		expect(playback.replacement(movie)).toEqual(otherMovie);
 		expect(requests).toEqual([]);
 		expect(nowPlaying.switching?.error).toEqual({ kind: 'network' });
 	});
 
 	it('puts the media the user asked the room for in place of a page reached through history', async () => {
-		const { playback, player, nowPlaying, requests, open, asked } = inRoom();
+		const { playback, requests, open, asked } = inRoom();
 		const thirdMovie: StreamMedia = { kind: 'movie', id: v.parse(tmdbIdSchema, 552) };
 		playback.receive(revised(1, { provider: 'Light' }), true);
 		await open(otherMovie);
 		expect(asked.media).toEqual(otherMovie);
 		requests.length = 0;
-		vi.mocked(goto).mockClear();
-		// The room hasn't answered yet: the movie asked for opens as it is.
-		nowPlaying.navigated(item(otherMovie), false);
-		await settle();
-		expect(goto).not.toHaveBeenCalled();
-		expect(player.media).toEqual(otherMovie);
-		// Back to the room's own movie, or to another, leads to the one asked for.
-		nowPlaying.navigated(item(movie), false);
-		nowPlaying.navigated(item(thirdMovie), false);
-		expect(vi.mocked(goto).mock.calls).toEqual([
-			['/watch/movie/551', { replace: true, reset: false }],
-			['/watch/movie/551', { replace: true, reset: false }]
-		]);
+		// The room hasn't answered yet: the movie asked for loads as it is; Back to the room's own
+		// movie, or to another, leads to the one asked for.
+		expect(playback.replacement(otherMovie)).toBeUndefined();
+		expect(playback.replacement(movie)).toEqual(otherMovie);
+		expect(playback.replacement(thirdMovie)).toEqual(otherMovie);
 		expect(requests).toEqual([]);
 	});
 
@@ -392,7 +378,7 @@ describe('RoomPlayback', () => {
 			playback.receive(revised(1, { provider: 'Light' }), true);
 			await open(movie);
 			video.dispatchEvent(new Event('enterpictureinpicture'));
-			nowPlaying.navigated(undefined, true);
+			nowPlaying.navigated(undefined);
 			playback.receive(
 				revised(2, { media: { kind: 'movie', id: 551 }, provider: 'Light', position: 0, playing }),
 				false

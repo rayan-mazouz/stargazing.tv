@@ -10,6 +10,7 @@ import { failure } from '#lib/result.ts';
 import { playable } from '#lib/streams/fixtures/streams.ts';
 import { fakeServices } from './fixtures/fake-player.ts';
 import { NowPlaying } from './now-playing.svelte.ts';
+import { WatchChoices } from './watch-choice.ts';
 import { PlayerScreen } from './player-screen.svelte.ts';
 import { PlayerState } from './player-state.svelte.ts';
 
@@ -22,7 +23,8 @@ async function screen(): Promise<PlayerScreen> {
 	const nowPlaying = new NowPlaying(
 		player,
 		() => new Promise(() => undefined),
-		() => undefined
+		() => undefined,
+		new WatchChoices()
 	);
 	const settings = await SettingsState.open(failure({ kind: 'unavailable' }));
 	return new PlayerScreen(player, nowPlaying, settings, () => true);

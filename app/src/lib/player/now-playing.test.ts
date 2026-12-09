@@ -21,6 +21,7 @@ import { seconds } from '#lib/seconds.ts';
 import { playable } from '#lib/streams/fixtures/streams.ts';
 import { FakeVideo, fakeServices, settle } from './fixtures/fake-player.ts';
 import { NowPlaying } from './now-playing.svelte.ts';
+import { WatchChoices } from './watch-choice.ts';
 import { PlayerState } from './player-state.svelte.ts';
 import type { WatchItem } from './watch-item.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
@@ -69,12 +70,13 @@ async function loadingInPictureInPicture() {
 			new Promise((resolve) => {
 				finishLoading = resolve;
 			}),
-		() => undefined
+		() => undefined,
+		new WatchChoices()
 	);
-	nowPlaying.navigated(watchItem(episode(1)), true);
+	nowPlaying.navigated(watchItem(episode(1)));
 	await settle();
 	video.dispatchEvent(new Event('enterpictureinpicture'));
-	nowPlaying.navigated(undefined, true);
+	nowPlaying.navigated(undefined);
 	nowPlaying.playEpisode(episode(2));
 	return {
 		player,
@@ -89,7 +91,7 @@ async function loadingInPictureInPicture() {
 describe('NowPlaying', () => {
 	it('opens the episode loading for picture-in-picture after the user browsed elsewhere', async () => {
 		const { player, nowPlaying, finishLoading } = await loadingInPictureInPicture();
-		nowPlaying.navigated(undefined, true);
+		nowPlaying.navigated(undefined);
 		await finishLoading(success(watchItem(episode(2))));
 		expect(nowPlaying.item?.episode?.episodeNumber).toBe(2);
 		expect(player.media).toEqual(watchItem(episode(2)).media);
@@ -97,7 +99,7 @@ describe('NowPlaying', () => {
 
 	it('drops the episode loading for picture-in-picture once a player’s page shows', async () => {
 		const { player, nowPlaying, finishLoading } = await loadingInPictureInPicture();
-		nowPlaying.navigated(watchItem(episode(1)), true);
+		nowPlaying.navigated(watchItem(episode(1)));
 		await finishLoading(success(watchItem(episode(2))));
 		expect(nowPlaying.item?.episode?.episodeNumber).toBe(1);
 		expect(player.media).toEqual(watchItem(episode(1)).media);
@@ -110,15 +112,16 @@ describe('NowPlaying', () => {
 		const nowPlaying = new NowPlaying(
 			player,
 			() => new Promise(() => undefined),
-			(media) => (media.kind === 'episode' && media.episode === 2 ? seconds(600) : undefined)
+			(media) => (media.kind === 'episode' && media.episode === 2 ? seconds(600) : undefined),
+			new WatchChoices()
 		);
 
-		nowPlaying.navigated(watchItem(episode(2)), true);
+		nowPlaying.navigated(watchItem(episode(2)));
 		await settle();
 		expect(fake.engines[0]?.position).toBe(595);
 		expect(nowPlaying.startPosition).toBe(595);
 
-		nowPlaying.navigated(watchItem(episode(1)), true);
+		nowPlaying.navigated(watchItem(episode(1)));
 		await settle();
 		expect(fake.engines[1]?.position).toBe(0);
 		expect(nowPlaying.startPosition).toBeUndefined();
@@ -131,16 +134,16 @@ describe('NowPlaying', () => {
 		const nowPlaying = new NowPlaying(
 			player,
 			() => new Promise(() => undefined),
-			() => undefined
+			() => undefined,
+			new WatchChoices()
 		);
-		nowPlaying.navigated(watchItem(episode(1)), true);
+		nowPlaying.navigated(watchItem(episode(1)));
 		await settle();
 		vi.mocked(goto).mockClear();
 		nowPlaying.playEpisode(episode(2));
 		expect(goto).toHaveBeenCalledExactlyOnceWith('/watch/series/1396/1/2', {
 			replace: true,
-			reset: false,
-			state: { watchChosen: true }
+			reset: false
 		});
 	});
 
@@ -167,13 +170,14 @@ describe('NowPlaying', () => {
 							}
 						});
 					}),
-				() => undefined
+				() => undefined,
+				new WatchChoices()
 			);
 			const opened: StreamMedia[] = [];
 			player.onEvent((event) => {
 				if (event.type === 'opened') opened.push(event.media);
 			});
-			nowPlaying.navigated(watchItem(episode(1)), true);
+			nowPlaying.navigated(watchItem(episode(1)));
 			await settle();
 			vi.mocked(goto).mockClear();
 			return { player, video, nowPlaying, loads, opened, engines: fake.engines, fake };
@@ -184,7 +188,7 @@ describe('NowPlaying', () => {
 		it('does nothing while the player is closed', () => {
 			const player = new PlayerState(() => Promise.resolve(fakeServices([]).services));
 			const load = vi.fn(() => new Promise<CatalogResult<WatchItem>>(() => undefined));
-			const nowPlaying = new NowPlaying(player, load, () => undefined);
+			const nowPlaying = new NowPlaying(player, load, () => undefined, new WatchChoices());
 			nowPlaying.switchTo(second);
 			expect(load).not.toHaveBeenCalled();
 			expect(nowPlaying.media).toBeUndefined();
@@ -193,7 +197,7 @@ describe('NowPlaying', () => {
 		it('stops the one open at once and switches in place in picture-in-picture', async () => {
 			const { player, video, nowPlaying, loads, opened } = await playingEpisodeOne();
 			video.dispatchEvent(new Event('enterpictureinpicture'));
-			nowPlaying.navigated(undefined, true);
+			nowPlaying.navigated(undefined);
 			nowPlaying.switchTo(second);
 			expect([player.status, player.media]).toEqual(['idle', undefined]);
 			expect(nowPlaying.switching).toEqual({ media: second });
@@ -217,7 +221,7 @@ describe('NowPlaying', () => {
 				reset: false
 			});
 			// The page's own load ends the navigation with the same movie or episode.
-			nowPlaying.navigated(watchItem(episode(2)), false);
+			nowPlaying.navigated(watchItem(episode(2)));
 			await settle();
 			expect(player.media).toEqual(second);
 			expect(opened).toEqual([watchItem(episode(1)).media, second]);
@@ -228,7 +232,6 @@ describe('NowPlaying', () => {
 			const { player, nowPlaying, loads, opened } = await playingEpisodeOne();
 			const openings: StreamMedia[] = [];
 			nowPlaying.joinRoom({
-				replacement: () => undefined,
 				opening: (item) => {
 					openings.push(item.media);
 					return { position: seconds(0), paused: false };
@@ -240,7 +243,7 @@ describe('NowPlaying', () => {
 			nowPlaying.switchTo(third);
 			vi.mocked(goto).mockClear();
 			// The page of episode 2, which the first switch's completion navigated to, arrives.
-			nowPlaying.navigated(watchItem(episode(2)), false);
+			nowPlaying.navigated(watchItem(episode(2)));
 			await settle();
 			expect(nowPlaying.switching).toEqual({ media: third });
 			expect(player.media).toBeUndefined();
@@ -275,7 +278,7 @@ describe('NowPlaying', () => {
 
 		it("closes the player's page as the room goes away mid-switch, never reopening the one before", async () => {
 			const { player, nowPlaying, loads } = await playingEpisodeOne();
-			const room = { replacement: () => undefined, opening: vi.fn() };
+			const room = { opening: vi.fn() };
 			let leave = nowPlaying.joinRoom(room);
 			nowPlaying.cinema = true;
 			nowPlaying.switchTo(second);
@@ -289,11 +292,11 @@ describe('NowPlaying', () => {
 			// The series' page takes the place of the player's page of episode 1.
 			expect(goto).toHaveBeenCalledExactlyOnceWith('/series/1396', { replace: true });
 			await loads[0]?.finish(success(watchItem(episode(2))));
-			nowPlaying.navigated(undefined, true);
+			nowPlaying.navigated(undefined);
 			await settle();
 			expect([player.media, nowPlaying.media]).toEqual([undefined, undefined]);
 			// The user opens episode 1 again, in a room again, whose switch fails.
-			nowPlaying.navigated(watchItem(episode(1)), true);
+			nowPlaying.navigated(watchItem(episode(1)));
 			await settle();
 			vi.mocked(goto).mockClear();
 			leave = nowPlaying.joinRoom(room);
@@ -308,9 +311,9 @@ describe('NowPlaying', () => {
 
 		it('closes the picture-in-picture window as the room goes away mid-switch', async () => {
 			const { player, video, nowPlaying, loads, fake } = await playingEpisodeOne();
-			const room = { replacement: () => undefined, opening: vi.fn() };
+			const room = { opening: vi.fn() };
 			video.dispatchEvent(new Event('enterpictureinpicture'));
-			nowPlaying.navigated(undefined, true);
+			nowPlaying.navigated(undefined);
 			const leave = nowPlaying.joinRoom(room);
 			nowPlaying.switchTo(second);
 			leave();
@@ -331,7 +334,7 @@ describe('NowPlaying', () => {
 
 		it('leaves the player and its page alone as the room goes away outside a switch', async () => {
 			const { player, nowPlaying, fake } = await playingEpisodeOne();
-			const leave = nowPlaying.joinRoom({ replacement: () => undefined, opening: vi.fn() });
+			const leave = nowPlaying.joinRoom({ opening: vi.fn() });
 			leave();
 			await settle();
 			expect(player.media).toEqual(watchItem(episode(1)).media);
@@ -348,7 +351,7 @@ describe('NowPlaying', () => {
 			await loads[1]?.finish(success(watchItem(episode(1))));
 			expect(player.media).toEqual(first);
 			nowPlaying.switchTo(second);
-			nowPlaying.navigated(undefined, true);
+			nowPlaying.navigated(undefined);
 			await loads[2]?.finish(success(watchItem(episode(2))));
 			expect([player.media, nowPlaying.media]).toEqual([undefined, undefined]);
 		});

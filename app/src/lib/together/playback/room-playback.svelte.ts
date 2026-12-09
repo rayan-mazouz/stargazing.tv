@@ -258,6 +258,12 @@ export class RoomPlayback implements NowPlayingRoom {
 		return room ? 'room' : 'other';
 	}
 
+	/**
+	 * The movie or episode whose page takes the place of the player's page of `media`, which the
+	 * user didn't choose (reached through history, or left behind; see `watch-redirect.ts`): the
+	 * one the user asked the room for, while the request is on its way, otherwise what the room
+	 * plays, when it is another. `undefined` when `media`'s page may load.
+	 */
 	replacement(media: StreamMedia): StreamMedia | undefined {
 		// The user's own request, on its way, is what the room is about to play.
 		const requested = this.#context.requestedMedia();

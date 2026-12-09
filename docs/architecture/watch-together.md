@@ -135,11 +135,19 @@ of the device's time never moves the estimate.
   the room's while that request is on its way, so the others' changes made before it don't
   switch the player back. Only a choice asks: a player's page reached otherwise (Back or Forward
   to a page the room has left, which picture-in-picture or a failed switch leaves in the history)
-  is replaced by the page of the room's movie or episode (or the one the user asked for, on its
-  way), and the player plays on. Whether a navigation is a choice is explicit
-  (`watch-choice.ts`): a link, or the app's navigation for a choice, which marks it in
-  `page.state`; history and the app's own navigations never are. A room's title and
-  episode load whatever the user's content filters (`RoomAudience`).
+  redirects, before its `load` function loads anything (`watch-redirect.ts`), to the page of the
+  one the user asked the room for, while that request is on its way, otherwise of the room's
+  movie or episode, and the player plays on. The page the room has left never loads: it would
+  load as the user browses, and their content filters, or a failing network, would turn it into
+  the error page. Whether a navigation is a choice is known as it starts (`watch-choice.ts`): a
+  link, the app's start, or the app's navigation for a choice (`WatchChoices.choose`); history
+  and the app's own navigations never are. History is also told as the browser traverses it
+  (a capturing `popstate` listener), since SvelteKit calls no `beforeNavigate` for a navigation
+  that starts while another is under way (Back pressed twice quickly). A redirect during Back or
+  Forward leaves that history entry at its own address (SvelteKit writes the redirect's address
+  only into a new or replaced entry): reached through history again, it redirects again while
+  the room plays another; scroll and focus are what SvelteKit restores for that entry. A room's
+  title and episode load whatever the user's content filters (`RoomAudience`).
 - **Drift**, at each `timeupdate`, against where the room says playback should be: under 0.3 s
   nothing; up to 2 s the rate is nudged 5 % around the room's speed until within 0.15 s; beyond,
   a seek. Not while buffering: the participant catches up once it plays again, and the room

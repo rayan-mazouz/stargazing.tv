@@ -19,7 +19,7 @@ opens the player; in a room, playing the title makes it the room's), and the IMD
 	import { m } from '#lib/i18n/messages/messages.js';
 	import PersonRow from '#lib/person/PersonRow.svelte';
 	import type { LibraryCatalog } from '#lib/library/library-titles.ts';
-	import { chooseWatch } from '#lib/player/watch-choice.ts';
+	import { getWatchChoices } from '#lib/player/watch-choice.ts';
 	import { movieWatchHref, seriesWatchHref } from '#lib/player/watch-links.ts';
 	import StartRoomButton from '#lib/together/StartRoomButton.svelte';
 	import { getTogether } from '#lib/together/together.svelte.ts';
@@ -63,10 +63,11 @@ opens the player; in a room, playing the title makes it the room's), and the IMD
 	});
 
 	const together = getTogether();
+	const watchChoices = getWatchChoices();
 
 	/** Opens the title's player: its movie or episode becomes the new room's. */
 	function openPlayer(): void {
-		void chooseWatch(
+		void watchChoices.choose(
 			details.kind === 'movie' ? movieWatchHref(details.id) : seriesWatchHref(details.id)
 		);
 	}

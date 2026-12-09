@@ -21,6 +21,7 @@ import type { CatalogResult } from '#lib/catalog/catalog-error.ts';
 import { tmdbIdSchema } from '#lib/catalog/ids.ts';
 import { FakeVideo, fakeServices } from '#lib/player/fixtures/fake-player.ts';
 import { NowPlaying } from '#lib/player/now-playing.svelte.ts';
+import { WatchChoices } from '#lib/player/watch-choice.ts';
 import { PlayerState } from '#lib/player/player-state.svelte.ts';
 import { success } from '#lib/result.ts';
 import { seconds } from '#lib/seconds.ts';
@@ -81,7 +82,8 @@ async function playingInRoom() {
 			new Promise((resolve) => {
 				loads.push({ media, finish: resolve });
 			}),
-		() => undefined
+		() => undefined,
+		new WatchChoices()
 	);
 	/** The player's pages the room opened. */
 	const opened: StreamMedia[] = [];
@@ -119,15 +121,12 @@ async function playingInRoom() {
 	room.start();
 	handlers?.open();
 	handlers?.message(JSON.stringify(welcome));
-	nowPlaying.navigated(
-		{
-			media: movie,
-			title: { kind: 'movie', id: movieId, name: 'Fight Club' },
-			runtime: seconds(8340),
-			seasonEpisodes: []
-		},
-		true
-	);
+	nowPlaying.navigated({
+		media: movie,
+		title: { kind: 'movie', id: movieId, name: 'Fight Club' },
+		runtime: seconds(8340),
+		seasonEpisodes: []
+	});
 	await vi.advanceTimersByTimeAsync(0);
 	video.dispatchEvent(new Event('playing'));
 	// Past the clock samples of the join.
@@ -576,7 +575,7 @@ describe('Room', () => {
 		const { room, player, video, nowPlaying, loads, sent, opened, server } = await playingInRoom();
 		// The user browses another page while the video plays in picture-in-picture.
 		video.dispatchEvent(new Event('enterpictureinpicture'));
-		nowPlaying.navigated(undefined, true);
+		nowPlaying.navigated(undefined);
 		server().message(
 			JSON.stringify({
 				type: 'state',
@@ -618,7 +617,7 @@ describe('Room', () => {
 	it('keeps a seek held for the movie the user started, once the room plays it', async () => {
 		const { player, video, nowPlaying, sent, server } = await playingInRoom();
 		for (let press = 0; press < 17; press++) player.play();
-		nowPlaying.navigated(another, true);
+		nowPlaying.navigated(another);
 		await vi.advanceTimersByTimeAsync(0);
 		video.dispatchEvent(new Event('playing'));
 		player.seek(300);

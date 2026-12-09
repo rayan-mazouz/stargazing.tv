@@ -12,10 +12,11 @@ every page, saves the player's watch progress into the library (also as the page
 automatic backups (one that is due runs as the page is hidden, or as the desktop app closes),
 offers to restore an earlier install's backup when there is one, and wraps every page in the app's
 frame, with the player above the page, the watch-together bar and the room's notices; in a room,
-Back from the player asks first. Around each
-navigation it closes the preview, keeps focus where SvelteKit puts it, gives focus back near
-where it was on going back to a page, and opens the player's page's movie or episode, or closes
-the player on leaving it (unless it plays in picture-in-picture). Back closes the preview, or the
+Back from the player asks first. Around each navigation it records whether it is the user's
+choice of a player's page (`watch-choice.ts`; history is told as the browser traverses it),
+closes the preview, keeps focus where SvelteKit puts it, gives focus back near where it was on
+going back to a page, and opens the player's page's movie or episode, or closes the player on
+leaving it (unless it plays in picture-in-picture). Back closes the preview, or the
 screen-border setup, before anything else; the menu action opens the focused card's preview at
 once.
 -->
@@ -41,7 +42,7 @@ once.
 	import { loadWatchItem } from '#lib/player/load-watch-item.ts';
 	import { NowPlaying, setNowPlaying } from '#lib/player/now-playing.svelte.ts';
 	import PlayerHost from '#lib/player/PlayerHost.svelte';
-	import { chosenNavigation } from '#lib/player/watch-choice.ts';
+	import { setWatchChoices } from '#lib/player/watch-choice.ts';
 	import { PlayerState, setPlayer } from '#lib/player/player-state.svelte.ts';
 	import RoomBackGuard from '#lib/together/RoomBackGuard.svelte';
 	import RoomBanner from '#lib/together/RoomBanner.svelte';
@@ -105,7 +106,8 @@ once.
 		player,
 		(media, signal) =>
 			loadWatchItem(services.catalog, media, { fetch, signal }, services.roomAudience.of(media)),
-		(media) => services.library.savedPosition(media)
+		(media) => services.library.savedPosition(media),
+		services.watchChoices
 	);
 	const recorder = new ProgressRecorder(player, services.library, systemClock);
 	const together = new Together({
@@ -115,9 +117,13 @@ once.
 		backendOrigin: PUBLIC_BACKEND_ORIGIN,
 		websiteOrigin: PUBLIC_WEBSITE_ORIGIN
 	});
-	services.roomAudience.follow(() => together.room?.media);
+	services.roomAudience.follow({
+		media: () => together.room?.media,
+		replacement: (media) => together.room?.playback.replacement(media)
+	});
 	setPlayer(player);
 	setNowPlaying(nowPlaying);
+	setWatchChoices(services.watchChoices);
 	setTogether(together);
 
 	/** Whether installing an Android update now interrupts nothing (`install-gate.ts`). */
@@ -129,15 +135,17 @@ once.
 		});
 	}
 
-	beforeNavigate(() => {
+	beforeNavigate((navigation) => {
+		services.watchChoices.navigationStarts(navigation.type, navigation.to?.url);
 		services.navigation.begin();
 		preview.close();
 		input.navigationStarts();
 	});
 
-	afterNavigate((navigation) => {
+	afterNavigate(() => {
 		input.navigationEnded();
-		nowPlaying.navigated(page.data.watch, chosenNavigation(navigation.type, page.state));
+		services.watchChoices.navigationEnded();
+		nowPlaying.navigated(page.data.watch);
 	});
 </script>
 
@@ -156,6 +164,7 @@ once.
 	{@attach attachDensity}
 	{@attach visualEffects.attach}
 	{@attach input.attach}
+	{@attach services.watchChoices.attach}
 	{@attach screenBorder.attach}
 	{@attach () => input.handle('back', screenBorder.closeSetup)}
 	{@attach () => input.handle('back', preview.dismiss)}
