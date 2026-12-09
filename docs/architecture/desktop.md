@@ -123,9 +123,8 @@ sandboxed frame (AGENTS.md, Trailers). `trailers.ts`:
 ## The window and its security
 
 - `contextIsolation`, `sandbox` and `webSecurity` on; `nodeIntegration` (and in subframes),
-  `webviewTag` and insecure content off; no spell checker (it downloads dictionaries); DevTools
-  only unpackaged. `autoplayPolicy: 'no-user-gesture-required'`: a room plays once the user
-  pressed Join.
+  `webviewTag` and insecure content off; DevTools only unpackaged.
+  `autoplayPolicy: 'no-user-gesture-required'`: a room plays once the user pressed Join.
 - **Navigation** (`navigation.ts`): the main frame stays on the page's origin. An `https:` link
   without credentials opens in the system browser (`shell.openExternal`), whether followed or
   opened as a new window; anything else is refused. No window ever opens, redirects of the main
@@ -138,6 +137,12 @@ sandboxed frame (AGENTS.md, Trailers). `trailers.ts`:
   the main frame of our window, on our page's origin.
 - **Menu**: macOS gets its standard menus (its copy and paste shortcuts need them); Windows and
   Linux none, so no reload or DevTools shortcut.
+- **Spellchecker** (`spellchecker.ts`): off in every page, and with no language in every
+  session. On Windows and Linux, Chromium downloads its dictionaries from Google's servers
+  (`redirector.gvt1.com`) soon after a session is first used, whatever the pages' `spellcheck`;
+  an empty language list, set in the same task as the session's first use (the download starts in
+  a later one), leaves nothing to download. The packaged app's smoke test checks the app asks for
+  no host outside its services.
 - **Fuses**, flipped in every package (`electron-builder.config.ts`): `runAsNode`,
   `NODE_OPTIONS` and the inspector arguments off; ASAR integrity validation and loading the app
   only from the ASAR on; cookie encryption on; no `file://` privileges. With the inspector off,

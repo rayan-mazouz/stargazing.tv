@@ -1,10 +1,10 @@
 /**
  * The main process's entry point. Before the app is ready: the privileged `app` scheme, the
- * single-instance lock and the deep link listeners. Once ready: the page's session locked down
- * (permissions, navigation), the trailer player's referrer and clean-up, the `app` scheme's
- * handler (the bundled app and the stream proxy), the downloads' writer, the backup folder, the
- * updater and the window. A second launch, or a `stargazing://` link, focuses the running window
- * and hands it the link.
+ * single-instance lock and the deep link listeners. Once ready: the spellchecker off, the page's
+ * session locked down (permissions, navigation), the trailer player's referrer and clean-up, the
+ * `app` scheme's handler (the bundled app and the stream proxy), the downloads' writer, the backup
+ * folder, the updater and the window. A second launch, or a `stargazing://` link, focuses the
+ * running window and hands it the link.
  * @module
  */
 
@@ -39,6 +39,7 @@ import { receivePageMessages } from './page-messages.ts';
 import { lockPermissions } from './permissions.ts';
 import { clearTrailerData, refuseResponseCookies, sendWebsiteReferrer } from './trailers.ts';
 import { proxyStream, type StreamFetch } from './stream-proxy.ts';
+import { turnOffSpellchecker } from './spellchecker.ts';
 import { electronUpdaterEngine } from './updater-engine.ts';
 import { DesktopUpdates } from './updates.ts';
 
@@ -102,6 +103,7 @@ function builtAppPolicy(root: string): string {
 /** The stream proxy's fetch: `net.request` on a session that keeps nothing. */
 function streamFetch(): StreamFetch {
 	const streamSession = session.fromPartition(STREAM_PROXY_PARTITION, { cache: false });
+	turnOffSpellchecker(streamSession);
 	return createStreamFetch((url, headers) =>
 		net.request(streamRequestOptions(streamSession, url, headers))
 	);
@@ -234,6 +236,7 @@ function openMainWindow(downloads: DownloadFiles): void {
 
 /** Everything that runs once Electron is ready. */
 async function start(): Promise<void> {
+	turnOffSpellchecker(session.defaultSession);
 	setApplicationMenu(process.platform);
 	lockPermissions(session.defaultSession);
 	sendWebsiteReferrer(session.defaultSession);
