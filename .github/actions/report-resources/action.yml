@@ -9,7 +9,7 @@ runs:
   steps:
     - run: |
         log="$RUNNER_TEMP/resources.log"
-        awk '{
+        awk 'BEGIN { used = 0; usedAt = "-"; swap = 0; swapAt = "-" } {
           for (field = 2; field <= NF; field++) {
             split($field, pair, "=")
             if (pair[1] == "used" && pair[2] > used) { used = pair[2]; usedAt = $1 }
