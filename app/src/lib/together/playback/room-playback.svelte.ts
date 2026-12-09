@@ -11,7 +11,8 @@
  *   catches up by seeking once it plays again; the room doesn't wait for anyone.
  * - **The user's commands**, which reach the player from any input, go to the room as requests,
  *   applied at once here too, so nothing waits for the round trip. A seek's request waits for the
- *   last of a quick run of seeks, and carries that seek's target. Until the room sends the state
+ *   last of a quick run of seeks, and carries that seek's target (the room may hold it back
+ *   longer for its request budget, the latest target replacing it). Until the room sends the state
  *   that follows it (made by this participant's seek), the room's position is behind the user's
  *   choice: the drift isn't corrected, and the room's states apply all but their position. While
  *   the connection is down, the commands act here only.

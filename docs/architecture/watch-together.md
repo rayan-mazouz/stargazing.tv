@@ -83,7 +83,10 @@ of the device's time never moves the estimate.
   for everyone (play, pause, seek, speed, provider) to the room (`routeCommands`), whatever input
   they came from (controls, keys, the Media Session). Each applies at once on this player
   (through the player's `apply…` methods) and goes to the room as a request; a quick run of seeks
-  sends only its last, with that seek's target. Play always asks (outside a local pause), even
+  sends only its last, with that seek's target. The app keeps the room's request budget
+  (`REQUEST_RATE` in the room protocol, less a reserve of 2 for the network's delays): beyond it,
+  requests are held back and sent in order as soon as it allows, a new seek replacing the one held,
+  so the room never closes the socket for ordinary use and the last seek always arrives. Play always asks (outside a local pause), even
   when the room's last state plays: the user's pause may still be on its way, and the room makes
   no state of a play while it plays. The room's states come back through the same
   `apply…` methods, so they are never mistaken for the user's. Until the room sends the state that

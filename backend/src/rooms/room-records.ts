@@ -30,7 +30,7 @@ export const MAX_KNOWN_PARTICIPANTS = 32;
 
 const timeSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 
-/** Validates a budget (`budgets.ts`). */
+/** Validates a budget (the room protocol's `budgets.ts`). */
 const budgetSchema = v.strictObject({
 	tokens: v.pipe(v.number(), v.finite(), v.minValue(0)),
 	updatedAt: timeSchema

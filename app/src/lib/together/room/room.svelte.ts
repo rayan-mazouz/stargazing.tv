@@ -9,6 +9,12 @@
 
 import {
 	formatRoomCode,
+	fullBudget,
+	REQUEST_RATE,
+	spend,
+	spendableAt,
+	type Budget,
+	type BudgetRate,
 	type DisplayName,
 	type ParticipantId,
 	type RevisedState,
@@ -43,6 +49,17 @@ import {
  */
 export const STATUS_INTERVAL_MS = 2000;
 
+/**
+ * The requests this participant sends at most: the room's request budget (20 at once, then 1
+ * every 2 s), less a reserve of 2 for the network's delays, which can bring requests to the room
+ * closer together than they were sent. Requests beyond it are held back (see `Room.request`), so
+ * the room never closes the socket for them.
+ */
+export const REQUEST_BUDGET: BudgetRate = {
+	burst: REQUEST_RATE.burst - 2,
+	refillMs: REQUEST_RATE.refillMs
+};
+
 /** Where the participant stands with the room. */
 export type RoomStatus = 'connecting' | 'joined' | 'reconnecting' | 'ended';
 
@@ -73,6 +90,12 @@ export interface RoomOptions {
 	readonly onEnded: (end: RoomEnd) => void;
 	/** Opens a socket; the DOM's `WebSocket` outside tests. */
 	readonly openSocket?: (url: URL, handlers: SocketHandlers) => RoomSocketLike;
+}
+
+/** A request held back while the request budget is spent. */
+interface HeldRequest {
+	readonly change: RoomChange;
+	readonly origin: RequestOrigin;
 }
 
 /** A request sent that no state of the room has answered yet. */
@@ -113,6 +136,11 @@ export class Room {
 	 * was processed too (applied, or changing nothing). Cleared at each join.
 	 */
 	#unanswered: SentRequest[] = [];
+	/** What is left of the request budget on the current socket. */
+	#requestBudget: Budget = fullBudget(REQUEST_BUDGET, Date.now());
+	/** The requests waiting for the request budget, in order: sent as soon as it allows. */
+	#held: HeldRequest[] = [];
+	#heldTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Whether the room dropped the connection having lost a change the user made. */
 	#userChangeLost = false;
 	#sampleTimers: ReturnType<typeof setTimeout>[] = [];
@@ -191,14 +219,53 @@ export class Room {
 		this.#connection.leave();
 	}
 
-	/** Asks the room for `change`: `false` while not joined (it then acts here only). */
+	/**
+	 * Asks the room for `change`, at once, or once the request budget allows: those held back go
+	 * in order, but a seek replaces the one held, its target the user's latest. `false` when it
+	 * isn't a request of its own: while not joined (it then acts here only), or when it replaced a
+	 * seek held back, which the room answers in its place.
+	 */
 	request(change: RoomChange, origin: RequestOrigin): boolean {
-		const requestNumber = this.#nextRequestNumber;
-		const sent = this.#connection.send({ type: 'request', requestNumber, change });
-		if (!sent) return false;
-		this.#nextRequestNumber++;
-		this.#unanswered.push({ requestNumber, origin });
-		return true;
+		if (!this.#connection.joined) return false;
+		const heldSeek = this.#held.findIndex((held) => held.change.kind === 'seek');
+		const replaces = change.kind === 'seek' && heldSeek !== -1;
+		if (replaces) this.#held.splice(heldSeek, 1);
+		this.#held.push({ change, origin });
+		this.#sendHeld();
+		return !replaces;
+	}
+
+	/** Sends the requests held back while the budget allows, and waits for it for the rest. */
+	#sendHeld(): void {
+		clearTimeout(this.#heldTimer);
+		this.#heldTimer = undefined;
+		for (let next = this.#held[0]; next !== undefined; next = this.#held[0]) {
+			const now = Date.now();
+			const budget = spend(REQUEST_BUDGET, this.#requestBudget, now);
+			if (budget === undefined) {
+				this.#heldTimer = setTimeout(
+					() => {
+						this.#sendHeld();
+					},
+					spendableAt(REQUEST_BUDGET, this.#requestBudget) - now
+				);
+				return;
+			}
+			const requestNumber = this.#nextRequestNumber;
+			// Not sent: the connection is going down, which counts what is held as lost.
+			if (!this.#connection.send({ type: 'request', requestNumber, change: next.change })) return;
+			this.#requestBudget = budget;
+			this.#held.shift();
+			this.#nextRequestNumber++;
+			this.#unanswered.push({ requestNumber, origin: next.origin });
+		}
+	}
+
+	/** Forgets the requests held back: they never reach the room. */
+	#dropHeld(): void {
+		clearTimeout(this.#heldTimer);
+		this.#heldTimer = undefined;
+		this.#held = [];
 	}
 
 	#onConnectionEvent(event: ConnectionEvent): void {
@@ -214,6 +281,8 @@ export class Room {
 				this.#sendStatus();
 				// The room's state as of now: requests sent before it either made it or were lost.
 				this.#unanswered = [];
+				// The room's budget is the new socket's.
+				this.#requestBudget = fullBudget(REQUEST_BUDGET, Date.now());
 				if (this.#everJoined) {
 					this.#announce(
 						this.#userChangeLost ? m.together_notice_change_lost() : m.together_notice_reconnected()
@@ -235,13 +304,16 @@ export class Room {
 				this.#status = 'reconnecting';
 				this.#stopSampling();
 				// The room closes a joined socket with `unavailable` when it can't store a request:
-				// that one and those sent after it are lost, and are among those unanswered. Said once
-				// back in the room, and only when one was the user's: the app's own need no word, as
-				// it follows the room. An unanswered request may also have been processed (one that
-				// changed nothing, with no later one answered), which the notice then says wrongly.
-				this.#userChangeLost ||=
-					event.code === 'unavailable' &&
-					this.#unanswered.some((request) => request.origin === 'user');
+				// that request and those sent after it are lost, and are among those unanswered; those
+				// held back are lost on any drop. Said once back in the room, and only when one was the
+				// user's: the app's own need no word, as it follows the room. An unanswered request may
+				// also have been processed (one that changed nothing, with no later one answered), which
+				// the notice then says wrongly.
+				this.#userChangeLost ||= [
+					...(event.code === 'unavailable' ? this.#unanswered : []),
+					...this.#held
+				].some((request) => request.origin === 'user');
+				this.#dropHeld();
 				this.#announce(m.together_notice_reconnecting());
 				return;
 			case 'ended':
@@ -249,6 +321,7 @@ export class Room {
 				this.#end = event.end;
 				this.#stopSampling();
 				clearTimeout(this.#statusTimer);
+				this.#dropHeld();
 				this.playback.stop();
 				this.#options.onEnded(event.end);
 				return;

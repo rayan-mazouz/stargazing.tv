@@ -5,8 +5,9 @@
  * never spent by playback alone. The room answers clock samples at once, its clock at 1000 as the
  * participant joins, so the drift is corrected as in a real room: the user's own seek holds until
  * the room's state follows it. Requests are numbered across the participant's sockets, and a
- * state answering one answers every earlier one too. A change the room couldn't store is said once, back in the room, when it was
- * the user's.
+ * state answering one answers every earlier one too. Requests beyond the room's budget are held
+ * back, a held seek taking the latest target. A change the room couldn't store, or one held back
+ * as the connection dropped, is said once, back in the room, when it was the user's.
  * @module
  */
 
@@ -59,6 +60,8 @@ async function playingInRoom() {
 	const video = new FakeVideo();
 	player.attach(video);
 	const sent: unknown[] = [];
+	/** When each request was sent, in order. */
+	const requestTimes: number[] = [];
 	let handlers: SocketHandlers | undefined;
 	let joined: NowPlayingRoom | undefined;
 	const joinedAt = Date.now();
@@ -87,6 +90,7 @@ async function playingInRoom() {
 					if (data === 'ping') return;
 					const message: unknown = JSON.parse(data);
 					sent.push(message);
+					if (isRequest(message)) requestTimes.push(Date.now());
 					if (isClockSample(message)) {
 						const reply = { type: 'clockReply', id: message.id, roomTime: roomTime() };
 						queueMicrotask(() => handlers?.message(JSON.stringify(reply)));
@@ -116,6 +120,7 @@ async function playingInRoom() {
 	// Past the clock samples of the join.
 	await vi.advanceTimersByTimeAsync(2000);
 	sent.length = 0;
+	requestTimes.length = 0;
 	/** A state from the room, made by `changedBy`'s `change`, its request numbered `requestNumber`. */
 	function receiveState(
 		revision: number,
@@ -141,7 +146,7 @@ async function playingInRoom() {
 		if (handlers === undefined) throw new Error('No socket open');
 		return handlers;
 	}
-	return { room, player, video, sent, roomTime, clock, receiveState, server };
+	return { room, player, video, sent, requestTimes, roomTime, clock, receiveState, server };
 }
 
 /** The room's welcome when it plays nothing yet. */
@@ -178,7 +183,9 @@ async function dropAndRejoin(server: () => SocketHandlers, roomWelcome: object):
 }
 
 /** Whether `message` is a request the participant sent. */
-function isRequest(message: unknown): message is { readonly requestNumber: number } {
+function isRequest(
+	message: unknown
+): message is { readonly requestNumber: number; readonly change: unknown } {
 	return (
 		typeof message === 'object' &&
 		message !== null &&
@@ -435,6 +442,55 @@ describe('Room', () => {
 			'Back in the room',
 			'Sam joined'
 		]);
+	});
+
+	it('holds requests beyond the budget, a held seek taking the latest target', async () => {
+		const { player, sent, requestTimes } = await playingInRoom();
+		const start = Date.now();
+		// 30 taps on seek forward, 350 ms apart: each tap's request leaves 300 ms after it.
+		for (let tap = 0; tap < 30; tap++) {
+			player.seek(player.position + 10);
+			await vi.advanceTimersByTimeAsync(350);
+		}
+		await vi.advanceTimersByTimeAsync(10_000);
+		// 18 at once, then 1 every 2 s: taps 0 to 20 leave at once (the budget is down to half a
+		// request at the 21st, 7.3 s in); then the latest seek held leaves once the budget allows,
+		// at 8.3 s (tap 22's), 10.3 s (tap 28's) and 12.3 s (tap 29's, the last: 400).
+		const seeks = sent.filter(isRequest).map((message) => message.change);
+		expect(seeks).toEqual([
+			...Array.from({ length: 21 }, (_, tap) => ({ kind: 'seek', position: 110 + tap * 10 })),
+			{ kind: 'seek', position: 330 },
+			{ kind: 'seek', position: 390 },
+			{ kind: 'seek', position: 400 }
+		]);
+		expect(requestTimes.map((time) => time - start)).toEqual([
+			...Array.from({ length: 21 }, (_, tap) => 300 + tap * 350),
+			8300,
+			10_300,
+			12_300
+		]);
+		expect(player.position).toBe(400);
+		// The room's own budget (20 at once, then 1 every 2 s) is never spent: by each request,
+		// at most 20 plus one per 2 s since the first were sent.
+		const [first = 0] = requestTimes;
+		requestTimes.forEach((time, index) => {
+			expect(index + 1).toBeLessThanOrEqual(20 + Math.floor((time - first) / 2000));
+		});
+	});
+
+	it("tells the user that changes held for the budget didn't reach the room", async () => {
+		const { room, player, sent, server } = await playingInRoom();
+		for (let press = 0; press < 19; press++) player.pause();
+		expect(sent.filter(isRequest)).toHaveLength(18);
+		server().close(1006);
+		await vi.advanceTimersByTimeAsync(1200);
+		server().open();
+		server().message(JSON.stringify(welcome));
+		expect(room.notices.at(-1)?.text).toBe(
+			"Your change didn't reach the room. You're following the room again."
+		);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(sent.filter(isRequest)).toHaveLength(18);
 	});
 
 	it("moves the player to a paused room's position on rejoining", async () => {

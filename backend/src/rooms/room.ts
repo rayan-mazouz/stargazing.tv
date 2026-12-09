@@ -35,6 +35,7 @@
 
 import {
 	encodeMessage,
+	fullBudget,
 	initialRoomState,
 	KEEP_ALIVE_MESSAGE,
 	KEEP_ALIVE_REPLY,
@@ -42,6 +43,9 @@ import {
 	participantIdSchema,
 	readParticipantMessage,
 	rejoinTokenSchema,
+	REQUEST_RATE,
+	spend,
+	type Budget,
 	type ParticipantId,
 	type ParticipantMessage,
 	type RejoinToken,
@@ -54,14 +58,7 @@ import { DurableObject } from 'cloudflare:workers';
 import * as v from 'valibot';
 import { logError } from '../log.ts';
 import { isCapacityExhausted } from './capacity.ts';
-import {
-	fullBudget,
-	MESSAGE_RATE,
-	REQUEST_RATE,
-	ROOM_CHANGE_RATE,
-	spend,
-	type Budget
-} from './budgets.ts';
+import { MESSAGE_RATE, ROOM_CHANGE_RATE } from './budgets.ts';
 import { applyChange } from './room-changes.ts';
 import {
 	ALARM_INTERVAL_MS,

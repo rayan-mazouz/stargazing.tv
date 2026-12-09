@@ -109,13 +109,13 @@ Hibernation API: an idle room is evicted from memory and costs no duration.
   as invalid. Budgets (`budgets.ts`, token buckets: a burst, then one more each interval) keep
   valid traffic from spending the day's free allowances (see The free plan's budget); spending one
   closes the socket with `tooManyMessages`, so the change it carried is lost and the participant
-  rejoins and follows the room. Every budget outlives hibernation (a socket's in its attachment,
+  rejoins and follows the room (the app paces its requests to keep that from happening). Every budget outlives hibernation (a socket's in its attachment,
   the room's in its `state` row), so a room that goes quiet for a moment never gets a fresh one.
 
   | Budget              | Burst | Then         | Why this much                                                                                                                                                                                   |
   | ------------------- | ----- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | A socket's messages | 30    | 1 a second   | A join, its 5 clock samples, a status and the first requests fit the burst; the app then sends a status at most every 2 s, a clock sample every 3 minutes, and requests under their own budget  |
-  | A socket's requests | 20    | 1 every 2 s  | The app sends a run of seeks as one request; 20 still cover taps on seek forward a third of a second apart, or pause and play pressed again and again, for several seconds                      |
+  | A socket's requests | 20    | 1 every 2 s  | The app keeps the same budget (`REQUEST_RATE`, shared through the room protocol) less a reserve for the network's delays, holding requests back beyond it, a held seek taking the latest target |
   | The room's changes  | 100   | 1 every 10 s | Only changes that are stored count (a request that changes nothing doesn't). A busy room of 8 makes a few dozen an hour; 100 cover everyone picking a title, its episode and a provider at once |
 
 - **The alarm**, every minute from the room's creation to its end: closes sockets that never
