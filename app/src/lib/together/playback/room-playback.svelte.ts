@@ -339,17 +339,19 @@ export class RoomPlayback implements NowPlayingRoom {
 	 * Corrects the drift against where the room says playback should be now. `applied`: the room's
 	 * playing or paused was just applied, so the element's events saying so may still be on their
 	 * way; a paused room's position is reached now, since no `timeupdate` comes while paused.
-	 * Nothing while a seek of the user's is ahead of the room's state.
+	 * Nothing while a seek of the user's is ahead of the room's state. A paused room's position
+	 * needs no clock (a rejoin's estimate is still coming); a playing room's waits for it.
 	 */
 	#correct(applied = false): void {
 		const state = this.#state;
 		const { player } = this.#context;
 		const roomTime = this.#context.roomTime();
-		if (state === undefined || roomTime === undefined || this.#localPause) return;
+		if (state === undefined || this.#localPause) return;
+		if (roomTime === undefined && state.playing) return;
 		if (player.status !== 'playing' || player.buffering || this.#ownSeekPending()) return;
 		// A pause of the user's own on its way to the room, or the room's play not applied yet.
 		if (!applied && player.paused === state.playing) return;
-		const expected = expectedPosition(state, roomTime);
+		const expected = expectedPosition(state, roomTime ?? state.at);
 		if (!state.playing) {
 			if (Math.abs(player.position - expected) >= DRIFT_TOLERANCE) player.applySeek(expected);
 			return;

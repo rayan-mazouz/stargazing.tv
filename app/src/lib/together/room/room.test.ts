@@ -437,6 +437,23 @@ describe('Room', () => {
 		]);
 	});
 
+	it("moves the player to a paused room's position on rejoining", async () => {
+		const { player, roomTime, server } = await playingInRoom();
+		server().close(1006);
+		await vi.advanceTimersByTimeAsync(1200);
+		// Meanwhile, someone paused the room and moved it to 1500.
+		const paused = { ...welcome.revised.state, playing: false, position: 1500, at: roomTime() };
+		server().open();
+		server().message(
+			JSON.stringify({
+				...welcome,
+				revised: { ...welcome.revised, revision: 5, change: 'seek', state: paused }
+			})
+		);
+		expect(player.position).toBe(1500);
+		expect(player.paused).toBe(true);
+	});
+
 	it('keeps statuses apart by their interval, sending the latest', async () => {
 		const { video, sent } = await playingInRoom();
 		video.dispatchEvent(new Event('waiting'));
