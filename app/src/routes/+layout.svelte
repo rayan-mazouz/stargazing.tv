@@ -41,6 +41,7 @@ once.
 	import { loadWatchItem } from '#lib/player/load-watch-item.ts';
 	import { NowPlaying, setNowPlaying } from '#lib/player/now-playing.svelte.ts';
 	import PlayerHost from '#lib/player/PlayerHost.svelte';
+	import { chosenNavigation } from '#lib/player/watch-choice.ts';
 	import { PlayerState, setPlayer } from '#lib/player/player-state.svelte.ts';
 	import RoomBackGuard from '#lib/together/RoomBackGuard.svelte';
 	import RoomBanner from '#lib/together/RoomBanner.svelte';
@@ -134,9 +135,9 @@ once.
 		input.navigationStarts();
 	});
 
-	afterNavigate(() => {
+	afterNavigate((navigation) => {
 		input.navigationEnded();
-		nowPlaying.navigated(page.data.watch);
+		nowPlaying.navigated(page.data.watch, chosenNavigation(navigation.type, page.state));
 	});
 </script>
 

@@ -119,12 +119,15 @@ async function playingInRoom() {
 	room.start();
 	handlers?.open();
 	handlers?.message(JSON.stringify(welcome));
-	nowPlaying.navigated({
-		media: movie,
-		title: { kind: 'movie', id: movieId, name: 'Fight Club' },
-		runtime: seconds(8340),
-		seasonEpisodes: []
-	});
+	nowPlaying.navigated(
+		{
+			media: movie,
+			title: { kind: 'movie', id: movieId, name: 'Fight Club' },
+			runtime: seconds(8340),
+			seasonEpisodes: []
+		},
+		true
+	);
 	await vi.advanceTimersByTimeAsync(0);
 	video.dispatchEvent(new Event('playing'));
 	// Past the clock samples of the join.
@@ -573,7 +576,7 @@ describe('Room', () => {
 		const { room, player, video, nowPlaying, loads, sent, opened, server } = await playingInRoom();
 		// The user browses another page while the video plays in picture-in-picture.
 		video.dispatchEvent(new Event('enterpictureinpicture'));
-		nowPlaying.navigated(undefined);
+		nowPlaying.navigated(undefined, true);
 		server().message(
 			JSON.stringify({
 				type: 'state',
@@ -615,7 +618,7 @@ describe('Room', () => {
 	it('keeps a seek held for the movie the user started, once the room plays it', async () => {
 		const { player, video, nowPlaying, sent, server } = await playingInRoom();
 		for (let press = 0; press < 17; press++) player.play();
-		nowPlaying.navigated(another);
+		nowPlaying.navigated(another, true);
 		await vi.advanceTimersByTimeAsync(0);
 		video.dispatchEvent(new Event('playing'));
 		player.seek(300);

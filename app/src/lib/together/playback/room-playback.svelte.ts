@@ -5,7 +5,8 @@
  * - **The room's states**: only states newer than the one applied count. Everyone plays the
  *   room's movie or episode: an open player switches to it in place wherever it shows (on its
  *   page, or in picture-in-picture while another page shows); with the player closed, the room
- *   changing its movie or episode (or the one it plays on joining) opens its player's page. On
+ *   changing its movie or episode (or the one it plays on joining) opens its player's page. A
+ *   player's page of another that the user didn't choose (history) gives way to the room's. On
  *   the one the player plays, the room's provider, speed, and playing or paused are applied, then
  *   the drift is corrected. With the player closed, the others' play, pause, seek and speed are
  *   only recorded.
@@ -257,6 +258,14 @@ export class RoomPlayback implements NowPlayingRoom {
 		return room ? 'room' : 'other';
 	}
 
+	replacement(media: StreamMedia): StreamMedia | undefined {
+		const requested = this.#context.requestedMedia();
+		const roomMedia = mediaOf(this.#state);
+		if (requested !== undefined && sameMedia(requested, media)) return undefined;
+		if (roomMedia === undefined || sameMedia(roomMedia, media)) return undefined;
+		return requested ?? roomMedia;
+	}
+
 	opening(item: WatchItem): RoomOpening {
 		const state = this.#state;
 		const media = mediaOf(state);
@@ -267,7 +276,8 @@ export class RoomPlayback implements NowPlayingRoom {
 				paused: this.#localPause || !state.playing
 			};
 		}
-		// The user's own choice: the room plays it, from its start, for everyone.
+		// The user's own choice (or a page of the player while the room plays nothing): the room
+		// plays it, from its start, for everyone.
 		this.#context.request({ kind: 'media', media: roomMediaOf(item.media) }, 'user');
 		return { position: seconds(0), paused: this.#localPause };
 	}

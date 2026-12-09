@@ -24,6 +24,7 @@ import type { Seconds } from '#lib/seconds.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import type { PlayerState } from './player-state.svelte.ts';
 import { resumePosition } from './resume-position.ts';
+import { chooseWatch } from './watch-choice.ts';
 import { sameMedia, type WatchItem } from './watch-item.ts';
 import { episodeWatchHref, watchHref } from './watch-links.ts';
 
@@ -53,6 +54,12 @@ export interface RoomOpening {
 
 /** A watch-together room, as it hears of each movie or episode the player opens. */
 export interface NowPlayingRoom {
+	/**
+	 * The movie or episode whose page replaces the player's page of `media`, which the user didn't
+	 * choose (reached through history, or left behind): what the room plays, when it is another
+	 * (and not the one the user asked the room for). `undefined` when `media` may open.
+	 */
+	replacement(media: StreamMedia): StreamMedia | undefined;
 	/**
 	 * `item` opens: where and how, as the room plays it. A movie or episode the room doesn't play
 	 * is the user's own choice (a player's page, the next episode), which the room is asked to play.
@@ -148,13 +155,16 @@ export class NowPlaying {
 
 	/**
 	 * After each navigation: `watch` is the new page's movie or episode (`undefined` on any other
-	 * page). The player opens it, unless it holds it already (back from picture-in-picture);
+	 * page), and `chosen` whether the user chose it (`watch-choice.ts`). In a room, one the user
+	 * didn't choose (history, a page a switch left behind) gives way to the room's, whose page
+	 * replaces it: only a choice asks the room for another movie or episode. The player opens it,
+	 * unless it holds it already (back from picture-in-picture);
 	 * leaving the player's page closes the player, unless it plays in picture-in-picture. An
 	 * episode loading for picture-in-picture keeps loading as the user browses other pages: only
 	 * reaching a player's page, or the player closing, cancels it. The page following a switch
 	 * that arrives after a newer one began leaves that one loading.
 	 */
-	navigated(watch: WatchItem | undefined): void {
+	navigated(watch: WatchItem | undefined, chosen: boolean): void {
 		this.#onPlayerPage = watch !== undefined;
 		if (watch === undefined) {
 			if (this.#fullscreen) exitFullscreen();
@@ -180,6 +190,11 @@ export class NowPlaying {
 		) {
 			return;
 		}
+		const replacement = chosen ? undefined : this.#room?.replacement(watch.media);
+		if (replacement !== undefined) {
+			void goto(watchHref(replacement), { replace: true, reset: false });
+			return;
+		}
 		// A switch to this page's movie or episode ends here: the page loaded it.
 		this.#cancelLoading();
 		this.#switch = undefined;
@@ -199,7 +214,7 @@ export class NowPlaying {
 		this.#cancelLoading();
 		if (this.#onPlayerPage) {
 			const href = episodeWatchHref(episode.seriesId, episode.seasonNumber, episode.episodeNumber);
-			void goto(href, { replace: true, reset: false });
+			void chooseWatch(href, { replace: true, reset: false });
 			return;
 		}
 		if (this.#item === undefined) return;

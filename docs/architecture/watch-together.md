@@ -126,9 +126,15 @@ of the device's time never moves the estimate.
   provider, speed and playing or paused are applied, then the drift is corrected. A participant
   who closed the player and browses isn't pulled back by the others' play, pause, seek or speed
   (nor by rejoining a room that plays the same): they are recorded, for "Back to the player" or
-  "Catch up". A movie or episode the user opens on their own (a player's page, the next episode)
-  is asked of the room, from its start, and counts as the room's while that request is on its
-  way, so the others' changes made before it don't switch the player back. A room's title and
+  "Catch up". A movie or episode the user chooses (Play or Resume on a title, an episode, the
+  next episode, the player's episode list) is asked of the room, from its start, and counts as
+  the room's while that request is on its way, so the others' changes made before it don't
+  switch the player back. Only a choice asks: a player's page reached otherwise (Back or Forward
+  to a page the room has left, which picture-in-picture or a failed switch leaves in the history)
+  is replaced by the page of the room's movie or episode (or the one the user asked for, on its
+  way), and the player plays on. Whether a navigation is a choice is explicit
+  (`watch-choice.ts`): a link, or the app's navigation for a choice, which marks it in
+  `page.state`; history and the app's own navigations never are. A room's title and
   episode load whatever the user's content filters (`RoomAudience`).
 - **Drift**, at each `timeupdate`, against where the room says playback should be: under 0.3 s
   nothing; up to 2 s the rate is nudged 5 % around the room's speed until within 0.15 s; beyond,

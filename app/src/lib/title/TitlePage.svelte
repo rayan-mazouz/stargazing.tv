@@ -10,7 +10,6 @@ opens the player; in a room, playing the title makes it the room's), and the IMD
 <script lang="ts">
 	import { buttonVariants } from 'horizon-design';
 	import type { Snippet } from 'svelte';
-	import { goto } from '$app/navigation';
 	import ExternalIcon from '~icons/mingcute/external-link-line';
 	import type { TitleDetails } from '#lib/catalog/title-details.ts';
 	import DownloadButton from '#lib/downloads/DownloadButton.svelte';
@@ -20,6 +19,7 @@ opens the player; in a room, playing the title makes it the room's), and the IMD
 	import { m } from '#lib/i18n/messages/messages.js';
 	import PersonRow from '#lib/person/PersonRow.svelte';
 	import type { LibraryCatalog } from '#lib/library/library-titles.ts';
+	import { chooseWatch } from '#lib/player/watch-choice.ts';
 	import { movieWatchHref, seriesWatchHref } from '#lib/player/watch-links.ts';
 	import StartRoomButton from '#lib/together/StartRoomButton.svelte';
 	import { getTogether } from '#lib/together/together.svelte.ts';
@@ -66,7 +66,9 @@ opens the player; in a room, playing the title makes it the room's), and the IMD
 
 	/** Opens the title's player: its movie or episode becomes the new room's. */
 	function openPlayer(): void {
-		void goto(details.kind === 'movie' ? movieWatchHref(details.id) : seriesWatchHref(details.id));
+		void chooseWatch(
+			details.kind === 'movie' ? movieWatchHref(details.id) : seriesWatchHref(details.id)
+		);
 	}
 </script>
 

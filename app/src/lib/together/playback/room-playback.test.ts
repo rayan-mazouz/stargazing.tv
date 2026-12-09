@@ -122,7 +122,7 @@ function inRoom(options: { roomTime?: number } = {}) {
 	playback.start();
 	/** Opens `media`'s player's page, whose player opens it through the room. */
 	async function open(media: StreamMedia): Promise<void> {
-		nowPlaying.navigated(item(media));
+		nowPlaying.navigated(item(media), true);
 		await settle();
 		video.dispatchEvent(new Event('playing'));
 	}
@@ -193,7 +193,7 @@ describe('RoomPlayback', () => {
 		await open(movie);
 		video.dispatchEvent(new Event('enterpictureinpicture'));
 		// The user browses another page while the video plays in picture-in-picture.
-		nowPlaying.navigated(undefined);
+		nowPlaying.navigated(undefined, true);
 		requests.length = 0;
 		vi.useFakeTimers();
 		try {
@@ -251,6 +251,68 @@ describe('RoomPlayback', () => {
 		playback.receive(revised(4, { provider: 'Light' }), false);
 		await loads[2]?.finish(success(item(movie)));
 		expect([player.media, nowPlaying.switching]).toEqual([movie, undefined]);
+	});
+
+	it("puts the room's media in place of a page of another reached through history", async () => {
+		const { playback, player, video, nowPlaying, requests, loads, open } = inRoom();
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(movie);
+		video.dispatchEvent(new Event('enterpictureinpicture'));
+		nowPlaying.navigated(undefined, true);
+		playback.receive(revised(2, { media: { kind: 'movie', id: 551 }, provider: 'Light' }), false);
+		await loads[0]?.finish(success(item(otherMovie)));
+		requests.length = 0;
+		vi.mocked(goto).mockClear();
+		// Back leads to the page of the movie the room played before.
+		nowPlaying.navigated(item(movie), false);
+		await settle();
+		expect(goto).toHaveBeenCalledExactlyOnceWith('/watch/movie/551', {
+			replace: true,
+			reset: false
+		});
+		expect([player.media, requests]).toEqual([otherMovie, []]);
+		// The user choosing it asks the room for it.
+		await open(movie);
+		expect(requests[0]).toEqual({ kind: 'media', media: { kind: 'movie', id: 550 } });
+	});
+
+	it("puts the room's media in place of the page a failed switch left behind", async () => {
+		const { playback, nowPlaying, requests, loads, open } = inRoom();
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(movie);
+		playback.receive(revised(2, { media: { kind: 'movie', id: 551 }, provider: 'Light' }), false);
+		await loads[0]?.finish(failure({ kind: 'network' }));
+		requests.length = 0;
+		vi.mocked(goto).mockClear();
+		nowPlaying.navigated(item(movie), false);
+		expect(goto).toHaveBeenCalledExactlyOnceWith('/watch/movie/551', {
+			replace: true,
+			reset: false
+		});
+		expect(requests).toEqual([]);
+		expect(nowPlaying.switching?.error).toEqual({ kind: 'network' });
+	});
+
+	it('puts the media the user asked the room for in place of a page reached through history', async () => {
+		const { playback, player, nowPlaying, requests, open, asked } = inRoom();
+		const thirdMovie: StreamMedia = { kind: 'movie', id: v.parse(tmdbIdSchema, 552) };
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(otherMovie);
+		expect(asked.media).toEqual(otherMovie);
+		requests.length = 0;
+		vi.mocked(goto).mockClear();
+		// The room hasn't answered yet: the movie asked for, and the room's, both open as they are.
+		nowPlaying.navigated(item(otherMovie), false);
+		nowPlaying.navigated(item(movie), false);
+		await settle();
+		expect(goto).not.toHaveBeenCalled();
+		expect(player.media).toEqual(movie);
+		nowPlaying.navigated(item(thirdMovie), false);
+		expect(goto).toHaveBeenCalledExactlyOnceWith('/watch/movie/551', {
+			replace: true,
+			reset: false
+		});
+		expect(requests).toEqual([]);
 	});
 
 	it('keeps the movie the user opened while the room, not there yet, still plays the one before', async () => {
@@ -329,7 +391,7 @@ describe('RoomPlayback', () => {
 			playback.receive(revised(1, { provider: 'Light' }), true);
 			await open(movie);
 			video.dispatchEvent(new Event('enterpictureinpicture'));
-			nowPlaying.navigated(undefined);
+			nowPlaying.navigated(undefined, true);
 			playback.receive(
 				revised(2, { media: { kind: 'movie', id: 551 }, provider: 'Light', position: 0, playing }),
 				false
