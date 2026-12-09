@@ -17,6 +17,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -55,7 +56,10 @@ class BackupFolders(private val context: Context) {
 
     /** Whether the system has a folder picker. */
     val hasFolderPicker: Boolean
-        get() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).resolveActivity(context.packageManager) != null
+        get() =
+            activitiesFor(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)).any {
+                it.activityInfo.packageName != FRAMEWORK_STUBS_PACKAGE
+            }
 
     /** The intent of the system's "All files access" screen for this app, where there is one. */
     val allFilesAccessIntent: Intent?
@@ -121,6 +125,17 @@ class BackupFolders(private val context: Context) {
         preferences.edit { putString(TREE_KEY, tree.toString()) }
     }
 
+    private fun activitiesFor(intent: Intent): List<ResolveInfo> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.queryIntentActivities(
+                intent,
+                PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()),
+            )
+        } else {
+            @Suppress("DEPRECATION") // The only form before Android 13.
+            context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+        }
+
     private fun pickedTree(): Uri? = preferences.getString(TREE_KEY, null)?.toUri()
 
     private fun hasPermission(tree: Uri): Boolean =
@@ -150,6 +165,9 @@ class BackupFolders(private val context: Context) {
     private companion object {
         const val PREFERENCES = "backup-folder"
         const val TREE_KEY = "tree"
+
+        /** Android TV's stubs of the activities a TV doesn't have. */
+        const val FRAMEWORK_STUBS_PACKAGE = "com.android.tv.frameworkpackagestubs"
     }
 }
 

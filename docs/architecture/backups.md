@@ -102,7 +102,8 @@ backups included.
 ## The backup folder on Android
 
 `BackupFolders.kt` decides, by whether an activity resolves `ACTION_OPEN_DOCUMENT_TREE` (never a
-device check):
+device check). Android TV's framework stubs (`com.android.tv.frameworkpackagestubs`) resolve it to
+an activity that only says it isn't supported, so theirs doesn't count:
 
 | Device                                   | Folder                                                     | Atomic write                                                   |
 | ---------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------- |
