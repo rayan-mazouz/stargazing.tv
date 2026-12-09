@@ -28,7 +28,7 @@ export interface Arrival {
 	readonly localPause: boolean;
 	/** The player plays the state's movie or episode. */
 	readonly playsRoomMedia: boolean;
-	/** The state's movie or episode isn't the one of the state applied before (or there was none). */
+	/** The state's movie or episode isn't the one of the last state received (or there was none). */
 	readonly mediaChanged: boolean;
 }
 
