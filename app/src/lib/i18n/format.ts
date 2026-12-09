@@ -82,6 +82,8 @@ export function yearsBetween(birth: CalendarDate, end: CalendarDate): number {
 }
 
 const clockFormat = new Intl.DateTimeFormat(LOCALES, { timeStyle: 'short' });
+/** A list's joining words ("and") are words of the interface, so they are in its language. */
+const nameListFormat = new Intl.ListFormat(['en'], { style: 'long', type: 'conjunction' });
 /** Language names are words of the interface, so they are in its language. */
 const languageNames = new Intl.DisplayNames(['en'], { type: 'language' });
 
@@ -111,6 +113,11 @@ export function formatDateTime(time: number): string {
 /** The local clock time of `time` (milliseconds since the Unix epoch), such as "9:41 PM". */
 export function formatClockTime(time: number): string {
 	return clockFormat.format(new Date(time));
+}
+
+/** `names` as one list, such as "Alex, Sam, and Kim". */
+export function formatNameList(names: readonly string[]): string {
+	return nameListFormat.format(names);
 }
 
 /** The name of the language `code` (ISO 639-1) in the interface's language, or the code. */

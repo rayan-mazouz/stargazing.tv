@@ -19,7 +19,7 @@ import {
 } from '@stargazing/room-protocol';
 import { roomSocketUrl } from '#lib/backend/backend-client.ts';
 import { m } from '#lib/i18n/messages/messages.js';
-import { formatPlaybackTime } from '#lib/i18n/format.ts';
+import { formatNameList, formatPlaybackTime } from '#lib/i18n/format.ts';
 import type { NowPlaying } from '#lib/player/now-playing.svelte.ts';
 import type { PlayerState } from '#lib/player/player-state.svelte.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
@@ -46,7 +46,14 @@ export const STATUS_INTERVAL_MS = 2000;
 /** Where the participant stands with the room. */
 export type RoomStatus = 'connecting' | 'joined' | 'reconnecting' | 'ended';
 
-/** A notice for the screen and the live region; `id` changes with each. */
+/**
+ * How many of the latest notices are kept: each shows for a few seconds, so notices that come
+ * together (a rejoin's "Back in the room", who joined and who left meanwhile) all show and are
+ * all announced.
+ */
+export const NOTICES_KEPT = 3;
+
+/** A notice for the screen and the live region; `id` is new with each. */
 export interface RoomNotice {
 	readonly text: string;
 	readonly id: number;
@@ -91,7 +98,8 @@ export class Room {
 	#end = $state.raw<RoomEnd | undefined>();
 	#participants = $state.raw<readonly RoomParticipant[]>([]);
 	#self = $state<ParticipantId | undefined>();
-	#notice = $state.raw<RoomNotice | undefined>();
+	#notices = $state.raw<readonly RoomNotice[]>([]);
+	#nextNoticeId = 0;
 	#everJoined = false;
 	/**
 	 * The number of the next request: increasing for as long as the participant is in the room,
@@ -154,9 +162,9 @@ export class Room {
 	get self(): ParticipantId | undefined {
 		return this.#self;
 	}
-	/** The latest notice. */
-	get notice(): RoomNotice | undefined {
-		return this.#notice;
+	/** The latest notices, oldest first (at most {@link NOTICES_KEPT}). */
+	get notices(): readonly RoomNotice[] {
+		return this.#notices;
 	}
 	/** The code as people read it: `7KQ2-M9XD`. */
 	get displayCode(): string {
@@ -195,7 +203,8 @@ export class Room {
 
 	#onConnectionEvent(event: ConnectionEvent): void {
 		switch (event.type) {
-			case 'joined':
+			case 'joined': {
+				const previous = this.#participants.filter((participant) => participant.id !== this.#self);
 				this.#status = 'joined';
 				this.#self = event.welcome.participantId;
 				this.#participants = event.welcome.participants;
@@ -209,6 +218,8 @@ export class Room {
 					this.#announce(
 						this.#userChangeLost ? m.together_notice_change_lost() : m.together_notice_reconnected()
 					);
+					// Who came and went while this participant was away.
+					this.#announceArrivals(previous, event.welcome.participants);
 				}
 				this.#userChangeLost = false;
 				this.#everJoined = true;
@@ -216,6 +227,7 @@ export class Room {
 				this.playback.receive(event.welcome.revised, true);
 				this.#sampleClock();
 				return;
+			}
 			case 'message':
 				this.#onMessage(event.message);
 				return;
@@ -255,7 +267,7 @@ export class Room {
 				this.playback.receive(message.revised, false);
 				return;
 			case 'participants':
-				this.#noticeArrivals(message.participants);
+				this.#announceArrivals(this.#participants, message.participants);
 				this.#participants = message.participants;
 				return;
 			case 'clockReply':
@@ -346,11 +358,15 @@ export class Room {
 		if (text !== undefined) this.#announce(text);
 	}
 
-	/** Says who joined and who left. */
-	#noticeArrivals(participants: readonly RoomParticipant[]): void {
-		const { joined, left } = roomArrivals(this.#participants, participants, this.#self);
-		for (const name of joined) this.#announce(m.together_notice_joined({ name }));
-		for (const name of left) this.#announce(m.together_notice_left({ name }));
+	/** Says who joined and who left from `before` to `after`: one notice for each, naming them all. */
+	#announceArrivals(before: readonly RoomParticipant[], after: readonly RoomParticipant[]): void {
+		const { joined, left } = roomArrivals(before, after, this.#self);
+		if (joined.length > 0) {
+			this.#announce(m.together_notice_joined({ name: formatNameList(joined) }));
+		}
+		if (left.length > 0) {
+			this.#announce(m.together_notice_left({ name: formatNameList(left) }));
+		}
 	}
 
 	#nameOf(id: ParticipantId): string {
@@ -361,7 +377,8 @@ export class Room {
 	}
 
 	#announce(text: string): void {
-		this.#notice = { text, id: (this.#notice?.id ?? 0) + 1 };
+		this.#nextNoticeId++;
+		this.#notices = [...this.#notices, { text, id: this.#nextNoticeId }].slice(-NOTICES_KEPT);
 	}
 }
 

@@ -141,7 +141,10 @@ of the device's time never moves the estimate.
   change of the user's that the room couldn't store, which the room's `unavailable` says, is lost:
   one notice says so as the participant rejoins, in place of "Back in the room"; a request the app
   sent on its own, lost the same way, needs no word), show at the bottom for a few seconds and are
-  announced through a live region. A change of the user's is one of their commands, or a movie or
+  announced through a live region. The last three are kept, one below the other, so notices that
+  come together all show and are all read; those who join (or leave) at once are named in one
+  notice ("Sam and Kim joined"), and back in the room after a drop, who came and went meanwhile
+  is said too. A change of the user's is one of their commands, or a movie or
   episode they open; the app's own are the first stream's provider and what the player plays,
   offered to a room that plays nothing on joining.
 - In a room, the Back that would leave the player's page, or the app (Android's Back from the

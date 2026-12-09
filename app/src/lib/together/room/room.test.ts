@@ -28,6 +28,7 @@ const movieId = v.parse(tmdbIdSchema, 550);
 const movie: StreamMedia = { kind: 'movie', id: movieId };
 const PARTICIPANT = '0b6c3c1e-5f0a-4c8e-9d2a-7a1b2c3d4e5f';
 const OTHER = '6f1d2e3c-4b5a-4c8e-9d2a-7a1b2c3d4e5f';
+const THIRD = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 
 /** The room's welcome: it plays the movie on Light, from 100 s. */
 const welcome = {
@@ -292,18 +293,18 @@ describe('Room', () => {
 		server().message(JSON.stringify({ type: 'error', code: 'unavailable' }));
 		server().close(4012);
 		expect(room.status).toBe('reconnecting');
-		expect(room.notice).toEqual({ text: 'Connection to the room lost. Reconnecting…', id: 1 });
+		expect(room.notices).toEqual([{ text: 'Connection to the room lost. Reconnecting…', id: 1 }]);
 		// The first retry comes within 1.2 s (1 s, give or take its jitter).
 		await vi.advanceTimersByTimeAsync(1200);
 		server().open();
 		server().message(JSON.stringify(welcome));
 		expect(room.status).toBe('joined');
-		expect(room.notice).toEqual({
+		expect(room.notices.at(-1)).toEqual({
 			text: "Your change didn't reach the room. You're following the room again.",
 			id: 2
 		});
 		await vi.advanceTimersByTimeAsync(5000);
-		expect(room.notice?.id).toBe(2);
+		expect(room.notices.at(-1)?.id).toBe(2);
 	});
 
 	it("says so when the movie or episode the user opened didn't reach the room", async () => {
@@ -320,7 +321,7 @@ describe('Room', () => {
 			}
 		]);
 		await dropAndRejoin(server, welcome);
-		expect(room.notice?.text).toBe(
+		expect(room.notices.at(-1)?.text).toBe(
 			"Your change didn't reach the room. You're following the room again."
 		);
 	});
@@ -329,7 +330,7 @@ describe('Room', () => {
 		const { room, sent, server } = await playingInRoom();
 		// The room plays nothing as the participant comes back: the app offers what it plays.
 		await dropAndRejoin(server, emptyRoomWelcome);
-		expect(room.notice?.text).toBe('Back in the room');
+		expect(room.notices.at(-1)?.text).toBe('Back in the room');
 		expect(sent.filter(isRequest)).toEqual([
 			{
 				type: 'request',
@@ -344,7 +345,7 @@ describe('Room', () => {
 			}
 		]);
 		await dropAndRejoin(server, emptyRoomWelcome);
-		expect(room.notice?.text).toBe('Back in the room');
+		expect(room.notices.at(-1)?.text).toBe('Back in the room');
 	});
 
 	it('keeps numbering requests across sockets, so a late state answers none sent since', async () => {
@@ -361,7 +362,7 @@ describe('Room', () => {
 		// A state the first socket's request made, arriving late: it answers that one only.
 		receiveState(1, PARTICIPANT, 'media', { position: 100, at: 1000 }, 0);
 		await dropAndRejoin(server, welcome);
-		expect(room.notice?.text).toBe(
+		expect(room.notices.at(-1)?.text).toBe(
 			"Your change didn't reach the room. You're following the room again."
 		);
 	});
@@ -374,7 +375,7 @@ describe('Room', () => {
 		// No state answers the first, as for a request that changed nothing; the second's does.
 		receiveState(2, PARTICIPANT, 'pause', { position: 100, at: 3000 }, 1);
 		await dropAndRejoin(server, welcome);
-		expect(room.notice?.text).toBe('Back in the room');
+		expect(room.notices.at(-1)?.text).toBe('Back in the room');
 	});
 
 	it("estimates the room's clock afresh on rejoining, after the device slept", async () => {
@@ -391,6 +392,49 @@ describe('Room', () => {
 			seasonEpisodes: []
 		});
 		expect(opening.position).toBeCloseTo(165.2);
+	});
+
+	it('says who joined and left together, in one notice each', async () => {
+		const { room, server } = await playingInRoom();
+		const self = { id: PARTICIPANT, displayName: 'Alex', buffering: false };
+		const sam = { id: OTHER, displayName: 'Sam', buffering: false };
+		const kim = { id: THIRD, displayName: 'Kim', buffering: false };
+		server().message(JSON.stringify({ type: 'participants', participants: [self, sam, kim] }));
+		expect(room.notices.map((notice) => notice.text)).toEqual(['Sam and Kim joined']);
+		server().message(JSON.stringify({ type: 'participants', participants: [self] }));
+		expect(room.notices.map((notice) => notice.text)).toEqual([
+			'Sam and Kim joined',
+			'Sam and Kim left'
+		]);
+	});
+
+	it('says who came and went while the participant was away, back in the room', async () => {
+		const { room, server } = await playingInRoom();
+		const self = { id: PARTICIPANT, displayName: 'Alex', buffering: false };
+		const sam = { id: OTHER, displayName: 'Sam', buffering: false };
+		const kim = { id: THIRD, displayName: 'Kim', buffering: false };
+		server().message(JSON.stringify({ type: 'participants', participants: [self, sam] }));
+		await dropAndRejoin(server, { ...welcome, participants: [self, kim] });
+		expect(room.notices.map((notice) => notice.text)).toEqual([
+			'Back in the room',
+			'Kim joined',
+			'Sam left'
+		]);
+	});
+
+	it('names no one when rejoined as a new participant, the room having forgotten this one', async () => {
+		const { room, server } = await playingInRoom();
+		const sam = { id: OTHER, displayName: 'Sam', buffering: false };
+		await dropAndRejoin(server, {
+			...welcome,
+			participantId: THIRD,
+			participants: [sam, { id: THIRD, displayName: 'Alex', buffering: false }]
+		});
+		expect(room.notices.map((notice) => notice.text)).toEqual([
+			'Connection to the room lost. Reconnecting…',
+			'Back in the room',
+			'Sam joined'
+		]);
 	});
 
 	it('keeps statuses apart by their interval, sending the latest', async () => {
