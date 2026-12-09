@@ -5,7 +5,8 @@ back to the title with the movie's or episode's name; at the bottom, the seek ba
 pause, seeking back and forward by the seek step (on wider screens: a phone seeks with double
 taps), the volume (see `player.md`), the time (pressing it changes what it shows), and on the
 right the next episode, the episode list, subtitles, the playback settings (quality, audio,
-provider, speed, shortcuts), picture-in-picture, cinema mode (on large screens) and fullscreen.
+provider, speed, shortcuts), watch together (start a room, or the room's panel),
+picture-in-picture, cinema mode (on large screens) and fullscreen.
 Hidden, they can't take the focus: focus on one of them moves to the picture as they hide, so
 keyboard and remote never lose it.
 -->
@@ -40,6 +41,7 @@ keyboard and remote never lose it.
 	import type { SeekStep } from './seeking.ts';
 	import SubtitlesPanel from './subtitles/SubtitlesPanel.svelte';
 	import TimeButton from './TimeButton.svelte';
+	import RoomPanel from '#lib/together/RoomPanel.svelte';
 
 	let { screen }: { screen: PlayerScreen } = $props();
 
@@ -199,6 +201,13 @@ keyboard and remote never lose it.
 				{/if}
 				<SubtitlesPanel {screen} triggerClass={button} />
 				<PlaybackPanel {screen} triggerClass={button} />
+				<RoomPanel
+					open={screen.panel === 'room'}
+					onOpenChange={(open) => {
+						screen.panel = open ? 'room' : undefined;
+					}}
+					triggerClass={button}
+				/>
 				{#if pictureInPictureAvailable}
 					<IconButton
 						label={m.player_picture_in_picture()}

@@ -1,0 +1,57 @@
+<!--
+@component
+Watch together in the app's frame: what went wrong last, and, while the user is in a room away
+from its player and from the watch-together page (which shows it all), a bar with the room's
+code, who is in it, the way back to the player and to the room's page. Hidden with the rest of
+the frame in cinema mode.
+-->
+<script lang="ts">
+	import { buttonVariants } from 'horizon-design';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { m } from '#lib/i18n/messages/messages.js';
+	import { getNowPlaying } from '#lib/player/now-playing.svelte.ts';
+	import { watchHref } from '#lib/player/watch-links.ts';
+	import { getTogether } from './together.svelte.ts';
+	import TogetherProblem from './TogetherProblem.svelte';
+
+	const together = getTogether();
+	const nowPlaying = getNowPlaying();
+
+	const room = $derived(together.room);
+	const togetherHref = resolve('/together');
+	const onTogetherPage = $derived(page.url.pathname.startsWith(togetherHref));
+</script>
+
+{#if !nowPlaying.immersive}
+	<div class="flex flex-col gap-2 px-4 pt-2 empty:hidden sm:px-8">
+		{#if together.problem !== undefined && !onTogetherPage}
+			<TogetherProblem />
+		{/if}
+		{#if room !== undefined && !nowPlaying.onPlayerPage && !onTogetherPage}
+			<div
+				class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-surface px-4 py-2"
+			>
+				<p class="text-md">
+					{m.together_banner({
+						code: room.displayCode,
+						count: String(room.participants.length)
+					})}
+				</p>
+				<div class="ms-auto flex flex-wrap gap-2">
+					{#if room.media !== undefined}
+						<a
+							href={watchHref(room.media)}
+							class={buttonVariants({ variant: 'primary', size: 'md' })}
+						>
+							{m.together_back_to_player()}
+						</a>
+					{/if}
+					<a href={togetherHref} class={buttonVariants({ variant: 'tint', size: 'md' })}>
+						{m.together_room_heading()}
+					</a>
+				</div>
+			</div>
+		{/if}
+	</div>
+{/if}

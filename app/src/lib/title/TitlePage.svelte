@@ -4,11 +4,13 @@ A title's page (AGENTS.md, What the interface shows): the hero with the trailer 
 who directed or created it, the cast, the seasons and episodes of a series (`children`), the
 collection a movie belongs to, the key crew, and recommendations. Sections without data are left
 out. The library's actions come first (see `TitleLibraryActions`), then a movie's Download (a
-series' episodes each have theirs). Watch together arrives with the milestone that builds it.
+series' episodes each have theirs), the trailer, Watch together (outside a room: it starts one and
+opens the player; in a room, playing the title makes it the room's), and the IMDb link.
 -->
 <script lang="ts">
 	import { buttonVariants } from 'horizon-design';
 	import type { Snippet } from 'svelte';
+	import { goto } from '$app/navigation';
 	import ExternalIcon from '~icons/mingcute/external-link-line';
 	import type { TitleDetails } from '#lib/catalog/title-details.ts';
 	import DownloadButton from '#lib/downloads/DownloadButton.svelte';
@@ -18,6 +20,9 @@ series' episodes each have theirs). Watch together arrives with the milestone th
 	import { m } from '#lib/i18n/messages/messages.js';
 	import PersonRow from '#lib/person/PersonRow.svelte';
 	import type { LibraryCatalog } from '#lib/library/library-titles.ts';
+	import { movieWatchHref, seriesWatchHref } from '#lib/player/watch-links.ts';
+	import StartRoomButton from '#lib/together/StartRoomButton.svelte';
+	import { getTogether } from '#lib/together/together.svelte.ts';
 	import TrailerButton from '#lib/trailers/TrailerButton.svelte';
 	import { PagedList } from './paged-list.svelte.ts';
 	import TitleHero from './TitleHero.svelte';
@@ -56,6 +61,13 @@ series' episodes each have theirs). Watch together arrives with the milestone th
 				details.runtimeMinutes === undefined ? undefined : seconds(details.runtimeMinutes * 60)
 		};
 	});
+
+	const together = getTogether();
+
+	/** Opens the title's player: its movie or episode becomes the new room's. */
+	function openPlayer(): void {
+		void goto(details.kind === 'movie' ? movieWatchHref(details.id) : seriesWatchHref(details.id));
+	}
 </script>
 
 <svelte:head>
@@ -74,6 +86,9 @@ series' episodes each have theirs). Watch together arrives with the milestone th
 			{/if}
 			{#if details.trailer !== undefined}
 				<TrailerButton trailer={details.trailer} titleName={details.name} />
+			{/if}
+			{#if together.room === undefined}
+				<StartRoomButton onStarted={openPlayer} />
 			{/if}
 			{#if details.imdbLink !== undefined}
 				<a

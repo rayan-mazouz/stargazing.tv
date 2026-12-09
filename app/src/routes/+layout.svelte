@@ -7,11 +7,12 @@ links, the desktop app's invite links; each does nothing outside its shell), sta
 checks (an Android update installs only while no video is open, or a paused one in the
 background), provides the settings, the library, the downloads (and the live region announcing
 them), the backups, whether storage came back after the app went on without it, the updates, the
-visual effects, the input, the screen border, the title preview and the player to every page,
-saves the player's watch progress into the library (also as the page is hidden), runs automatic
-backups (one that is due runs as the page is hidden, or as the desktop app closes), offers to
-restore an earlier install's backup when there is one, and wraps every page in the app's frame,
-with the player above the page. Around each
+visual effects, the input, the screen border, the title preview, the player and watch together to
+every page, saves the player's watch progress into the library (also as the page is hidden), runs
+automatic backups (one that is due runs as the page is hidden, or as the desktop app closes),
+offers to restore an earlier install's backup when there is one, and wraps every page in the app's
+frame, with the player above the page, the watch-together bar and the room's notices; in a room,
+Back from the player asks first. Around each
 navigation it closes the preview, keeps focus where SvelteKit puts it, gives focus back near
 where it was on going back to a page, and opens the player's page's movie or episode, or closes
 the player on leaving it (unless it plays in picture-in-picture). Back closes the preview, or the
@@ -22,6 +23,7 @@ once.
 	import { theme } from 'horizon-design';
 	import { tick, type Snippet } from 'svelte';
 	import * as v from 'valibot';
+	import { PUBLIC_BACKEND_ORIGIN, PUBLIC_WEBSITE_ORIGIN } from '$app/env/public';
 	import { afterNavigate, beforeNavigate, snapshot } from '$app/navigation';
 	import { page } from '$app/state';
 	import { setVisualEffects, VisualEffects } from '#lib/effects/visual-effects.svelte.ts';
@@ -40,6 +42,10 @@ once.
 	import { NowPlaying, setNowPlaying } from '#lib/player/now-playing.svelte.ts';
 	import PlayerHost from '#lib/player/PlayerHost.svelte';
 	import { PlayerState, setPlayer } from '#lib/player/player-state.svelte.ts';
+	import RoomBackGuard from '#lib/together/RoomBackGuard.svelte';
+	import RoomBanner from '#lib/together/RoomBanner.svelte';
+	import RoomNotices from '#lib/together/RoomNotices.svelte';
+	import { setTogether, Together } from '#lib/together/together.svelte.ts';
 	import AppFrame from '#lib/shell/AppFrame.svelte';
 	import { attachDensity } from '#lib/shell/density.ts';
 	import { ScreenBorder, setScreenBorder } from '#lib/shell/screen-border.svelte.ts';
@@ -102,13 +108,28 @@ once.
 				episode.seriesId,
 				episode.seasonNumber,
 				episode.episodeNumber,
-				{ fetch, signal }
+				{ fetch, signal },
+				services.roomAudience.of({
+					kind: 'episode',
+					seriesId: episode.seriesId,
+					season: episode.seasonNumber,
+					episode: episode.episodeNumber
+				})
 			),
 		(media) => services.library.savedPosition(media)
 	);
 	const recorder = new ProgressRecorder(player, services.library, systemClock);
+	const together = new Together({
+		settings: services.settings,
+		player,
+		nowPlaying,
+		backendOrigin: PUBLIC_BACKEND_ORIGIN,
+		websiteOrigin: PUBLIC_WEBSITE_ORIGIN
+	});
+	services.roomAudience.follow(() => together.room?.media);
 	setPlayer(player);
 	setNowPlaying(nowPlaying);
+	setTogether(together);
 
 	/** Whether installing an Android update now interrupts nothing (`install-gate.ts`). */
 	function updateMayInstall(): boolean {
@@ -153,6 +174,7 @@ once.
 >
 	<div class="contents" inert={screenBorder.setupOpen}>
 		<AppFrame immersive={nowPlaying.immersive}>
+			<RoomBanner />
 			<PlayerHost />
 			<div class={nowPlaying.immersive ? 'hidden' : 'contents'}>
 				{@render children()}
@@ -165,6 +187,8 @@ once.
 				<RestoreOfferDialog />
 			{/await}
 		{/if}
+		<RoomNotices />
+		<RoomBackGuard />
 	</div>
 	{#if screenBorder.setupOpen}
 		<ScreenBorderSetup />
