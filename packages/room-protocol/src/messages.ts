@@ -143,18 +143,16 @@ export type RoomParticipant = v.InferOutput<typeof participantSchema>;
 /** Validates the participants, at most {@link MAX_PARTICIPANTS}. */
 const participantsSchema = v.pipe(v.array(participantSchema), v.maxLength(MAX_PARTICIPANTS));
 
-/** Increases with every new state; a participant applies only states newer than its own. */
-const revisionSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
-
 /**
- * Validates a room state as messages carry it, with its revision: either the room's first state,
- * which no request made, or a state a request made, with all of what made it. A state carrying
- * only part of it is refused.
+ * Validates a room state as messages carry it, with its revision, which increases with every new
+ * state (a participant applies only states newer than its own): either the room's first state, at
+ * revision 0, which no request made, or a later state a request made, with all of what made it. A
+ * state carrying only part of it is refused.
  */
 export const revisedStateSchema = v.union([
-	v.strictObject({ revision: revisionSchema, state: roomStateSchema }),
+	v.strictObject({ revision: v.literal(0), state: roomStateSchema }),
 	v.strictObject({
-		revision: revisionSchema,
+		revision: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
 		/** The participant whose request made it. */
 		changedBy: participantIdSchema,
 		/** The kind of that request. */

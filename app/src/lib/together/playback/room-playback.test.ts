@@ -42,19 +42,21 @@ function item(media: StreamMedia): WatchItem {
 	};
 }
 
-/** The room's state `revision`, playing `media` at 100 s as of room time 10 000. */
+/**
+ * The room's state `revision`, playing `media` at 100 s as of room time 10 000: the room's first
+ * at revision 0, otherwise made by another participant's seek.
+ */
 function revised(revision: number, state: Partial<RoomState> = {}): RevisedState {
-	return {
-		revision,
-		state: {
-			media: { kind: 'movie', id: 550 },
-			speed: 1,
-			playing: true,
-			position: 100,
-			at: 10_000,
-			...state
-		}
+	const full: RoomState = {
+		media: { kind: 'movie', id: 550 },
+		speed: 1,
+		playing: true,
+		position: 100,
+		at: 10_000,
+		...state
 	};
+	if (revision === 0) return { revision, state: full };
+	return { revision, changedBy: OTHER, change: 'seek', requestNumber: 0, state: full };
 }
 
 /** A room's playback over a player whose fake video is opened on `movie` once it starts. */
@@ -124,7 +126,7 @@ describe('RoomPlayback', () => {
 			position: 100,
 			at: 10_000
 		};
-		playback.receive({ revision: 1, state }, true);
+		playback.receive(revised(1, state), true);
 		clock.roomTime = 12_000;
 		await open(movie);
 		expect(player.position).toBe(102);

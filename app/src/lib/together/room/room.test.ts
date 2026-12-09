@@ -36,6 +36,9 @@ const welcome = {
 	rejoinToken: 'A'.repeat(43),
 	revised: {
 		revision: 1,
+		changedBy: OTHER,
+		change: 'media',
+		requestNumber: 0,
 		state: {
 			media: { kind: 'movie', id: 550 },
 			provider: 'Light',
@@ -141,7 +144,13 @@ async function playingInRoom() {
 /** The room's welcome when it plays nothing yet. */
 const emptyRoomWelcome = {
 	...welcome,
-	revised: { revision: 1, state: { speed: 1, playing: false, position: 0, at: 1000 } }
+	revised: {
+		revision: 1,
+		changedBy: OTHER,
+		change: 'media',
+		requestNumber: 0,
+		state: { speed: 1, playing: false, position: 0, at: 1000 }
+	}
 };
 
 /** A movie the room doesn't play. */

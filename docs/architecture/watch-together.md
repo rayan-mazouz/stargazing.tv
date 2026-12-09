@@ -26,10 +26,10 @@ Every message is JSON, `{ type, ... }`, at most 16 KiB, validated on arrival on 
 The **room state** is what plays (a movie or an episode, none until someone picks one), the
 provider everyone plays, the speed, playing or paused, and the position at a moment of the room's
 clock. Where playback should be at any moment follows from it (`expectedPosition`). A revised
-state (in `welcome` and `state`) is either the room's first, which no request made and which
-carries none of who asked, the kind of change and the request's number, or one a request made,
-which carries all three; one with only some of them is refused as invalid, by the app as by the
-room reading its own storage.
+state (in `welcome` and `state`) is either the room's first, at revision 0, which no request
+made and which carries none of who asked, the kind of change and the request's number, or a later
+one a request made, which carries all three; any other is refused as invalid, by the app as by
+the room reading its own storage.
 
 The keep-alive, `ping` answered `pong` by the Durable Object's auto-response, is outside the
 protocol: neither side validates it as a message, nor counts it as invalid. The app sends one

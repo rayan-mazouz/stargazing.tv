@@ -205,6 +205,13 @@ describe('readRoomMessage', () => {
 		expect(fromRoom({ type: 'state', revised: { revision: 0, state } })).toBe('state');
 	});
 
+	it("refuses a first state past revision 0, and a request's state at revision 0", () => {
+		const made = { changedBy: PARTICIPANT, change: 'pause', requestNumber: 2 } as const;
+		expect(fromRoom({ type: 'state', revised: { revision: 4, state } })).toBe('invalid');
+		expect(fromRoom({ type: 'state', revised: { revision: 0, ...made, state } })).toBe('invalid');
+		expect(fromRoom({ type: 'state', revised: { revision: 1, ...made, state } })).toBe('state');
+	});
+
 	it('refuses more participants than a room holds', () => {
 		const participant = { id: PARTICIPANT, displayName: 'A', buffering: false };
 		expect(fromRoom({ type: 'participants', participants: Array(9).fill(participant) })).toBe(
