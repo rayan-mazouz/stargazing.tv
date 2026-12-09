@@ -83,8 +83,9 @@ the card for the pointer, which can move onto it and keep it open, and beside th
 or below it) for focus, never over the focused card; without room, a focus preview doesn't show.
 It loads the title's details (cached for its page). It is a convenience over what the title page
 shows, so it is hidden from assistive technology and out of the Tab order, and closes on Escape,
-scroll, resize, navigation and when the pointer or focus leaves. `horizon-design`'s `HoverCard` isn't used: its
-trigger is a button, and a card is a link.
+scroll, resize, navigation and when the pointer or focus leaves. `horizon-design`'s `HoverCard`
+(and `HoverCardGroup`) isn't used: it places its card beside the trigger, where a pointer preview
+grows out of its card, and it doesn't drop a focus preview that has no room.
 
 ## Themes
 
