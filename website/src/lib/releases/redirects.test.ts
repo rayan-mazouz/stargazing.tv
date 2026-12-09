@@ -6,13 +6,13 @@
 
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { releasesRepositorySchema } from '#lib/configuration/website-configuration.ts';
+import { downloadOriginSchema } from '#lib/configuration/website-configuration.ts';
 import { parseReleaseManifest, type ReleaseManifest } from './release-manifest.ts';
 import releaseFixture from '../../../tests/fixtures/release.json';
 import { redirectsFile } from './redirects.ts';
 
-const repository = v.parse(releasesRepositorySchema, 'rayan-mazouz/stargazing.tv-releases');
-const releases = 'https://github.com/rayan-mazouz/stargazing.tv-releases/releases/download/v1.4.0';
+const origin = v.parse(downloadOriginSchema, 'https://download.stargazing.tv');
+const releases = 'https://download.stargazing.tv/1.4.0';
 
 function fixture(): ReleaseManifest {
 	const result = parseReleaseManifest(releaseFixture);
@@ -22,7 +22,7 @@ function fixture(): ReleaseManifest {
 
 describe('redirectsFile', () => {
 	it('sends the short links to the latest builds, or to their platform on the download page', () => {
-		expect(redirectsFile(fixture(), repository)).toBe(
+		expect(redirectsFile(fixture(), origin)).toBe(
 			[
 				'# Generated when the website is built (src/lib/releases/redirects.ts).',
 				`/apk ${releases}/stargazing-1.4.0.apk 302`,
@@ -38,7 +38,7 @@ describe('redirectsFile', () => {
 	});
 
 	it('opens the download page from every short link before the first release', () => {
-		expect(redirectsFile(undefined, repository)).toBe(
+		expect(redirectsFile(undefined, origin)).toBe(
 			[
 				'# Generated when the website is built (src/lib/releases/redirects.ts).',
 				'/apk /download 302',
@@ -59,6 +59,6 @@ describe('redirectsFile', () => {
 			...release,
 			builds: release.builds.filter((build) => build.platform !== 'android')
 		};
-		expect(redirectsFile(withoutAndroid, repository)).toContain('/apk /download 302\n');
+		expect(redirectsFile(withoutAndroid, origin)).toContain('/apk /download 302\n');
 	});
 });

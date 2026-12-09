@@ -1,5 +1,5 @@
 /**
- * A minimal client of Cloudflare's REST API for the deploy script: authenticated requests with
+ * A minimal client of Cloudflare's REST API for the deploy scripts: authenticated requests with
  * the API token from the environment, responses validated by schema. The token is read from
  * `CLOUDFLARE_API_TOKEN` and never printed.
  * @module
@@ -37,6 +37,19 @@ export function requiredEnvironment(name: string): string {
 	return value;
 }
 
+/** What a call sends besides its path: the method (`GET` by default) and a JSON body. */
+export interface CloudflareRequest {
+	readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH';
+	readonly body?: unknown;
+}
+
+/** The signature of {@link cloudflare}, so a script's tests can hand it a fake API. */
+export type CloudflareCall = <Schema extends v.GenericSchema>(
+	path: string,
+	schema: Schema,
+	init?: CloudflareRequest
+) => Promise<v.InferOutput<Schema>>;
+
 /**
  * Calls the API and validates the result with `schema`.
  *
@@ -45,7 +58,7 @@ export function requiredEnvironment(name: string): string {
 export async function cloudflare<Schema extends v.GenericSchema>(
 	path: string,
 	schema: Schema,
-	init: { method?: 'GET' | 'POST'; body?: unknown } = {}
+	init: CloudflareRequest = {}
 ): Promise<v.InferOutput<Schema>> {
 	const response = await fetch(`${API_BASE}${path}`, {
 		method: init.method ?? 'GET',
@@ -61,4 +74,24 @@ export async function cloudflare<Schema extends v.GenericSchema>(
 		throw new CloudflareApiError(path, response.status, envelope.errors);
 	}
 	return v.parse(schema, envelope.result);
+}
+
+/**
+ * The id of the zone that holds `host`: the zone named `host`, or else the closest parent domain
+ * that is a zone of the account.
+ *
+ * @throws {Error} When no zone of the account holds `host`.
+ */
+export async function zoneId(host: string): Promise<string> {
+	const labels = host.split('.');
+	for (let index = 0; index < labels.length - 1; index++) {
+		const name = labels.slice(index).join('.');
+		const zones = await cloudflare(
+			`/zones?name=${encodeURIComponent(name)}`,
+			v.array(v.object({ id: v.string(), name: v.string() }))
+		);
+		const zone = zones.find((candidate) => candidate.name === name);
+		if (zone !== undefined) return zone.id;
+	}
+	throw new Error(`No zone of this Cloudflare account holds ${host}`);
 }

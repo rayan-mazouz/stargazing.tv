@@ -4,9 +4,9 @@
  * uploads it with the builds and the website's build reads it. This module owns its format
  * (name, version 0, schema) and its validation; `docs/architecture/website.md` documents it.
  *
- * Every build file is a release asset of the releases repository, under the release's tag
- * (`v{release}`): the website builds each download link from the repository, the tag and the
- * validated file name (see `download-url.ts`), never from a URL found in the manifest.
+ * Every build file is in the download bucket, in the release's folder (`/{release}/`): the
+ * website builds each download link from the configured origin, the version and the validated
+ * file name (see `download-url.ts`), never from a URL found in the manifest.
  * @module
  */
 
@@ -18,10 +18,10 @@ export const RELEASE_MANIFEST_FORMAT = 'stargazing-release';
 /** The one version of the format this website reads (and the release recipe writes). */
 export const RELEASE_MANIFEST_VERSION = 0;
 
-/** The manifest's file name: a release asset of every release, next to the builds. */
+/** The manifest's file name, at the download bucket's root. */
 export const RELEASE_MANIFEST_FILE_NAME = 'release.json';
 
-/** GitHub's limit on one release asset, 2 GiB: a larger size can't be true. */
+/** The largest build size believed, 2 GiB: every build is far smaller. */
 const MAX_BUILD_SIZE = 2 * 1024 ** 3;
 
 /** The most builds a release holds: every platform, architecture and kind, with room. */

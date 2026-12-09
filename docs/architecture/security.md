@@ -104,7 +104,7 @@ suite, which serves the build with wrangler's emulation of Pages, checks every p
 with them.
 
 **Links built from outside data.** The download links come from the release manifest, read at
-build time: the website builds each from the configured releases repository, the release's tag
+build time: the website builds each from the configured download origin, the release's version
 and the validated file name, never from a URL in the manifest. The invite page's room code is
 validated by `parseRoomCode` before it reaches the page, which renders it as text and puts its
 canonical form (8 symbols of Crockford base32) in the `stargazing://` link.

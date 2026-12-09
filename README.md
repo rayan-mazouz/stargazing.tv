@@ -79,8 +79,10 @@ JavaScript or the website's pages. See [Configuration and environments](docs/arc
 ## Setting up Cloudflare and CI from scratch
 
 Everything runs on one Cloudflare account, on the free plan. The deploy creates what it needs
-(the Pages project, the custom domain and its DNS record) on its first run; these are the only
-steps done by hand, the dashboard-only settings among them.
+(the R2 bucket of the builds, its domain `download.stargazing.tv` and the cache rule of its update
+feeds, the Pages project, the
+website's custom domain and its DNS record) on its first run; these are the only steps done by
+hand, the dashboard-only settings among them.
 
 1. **Account and domain.** Create a Cloudflare account and add the `stargazing.tv` zone to it
    (Websites → Add a domain, free plan), then set the registrar's name servers to the two
@@ -89,37 +91,51 @@ steps done by hand, the dashboard-only settings among them.
    settings). In the dashboard, select the zone `stargazing.tv` → SSL/TLS → Edge Certificates →
    Always Use HTTPS: On. Every hostname of the zone then redirects `http:` to `https:`; the
    website's `Strict-Transport-Security` header keeps browsers there.
-3. **Cloudflare API token.** In the dashboard, My Profile → API Tokens → Create Token → Create
+3. **R2** (dashboard-only setting). In the dashboard, select the account → R2 Object Storage →
+   Purchase R2 Plan (its free plan), add the payment method Cloudflare asks for and accept
+   its terms. R2 has no hard stop: past its free allowances (10 GB of storage, 1 million Class A
+   and 10 million Class B operations a month; egress is always free) it bills that payment method.
+   The bucket, its domain and the cache rule that keeps the update feeds' reads low are then the
+   deploy's.
+4. **R2 usage notifications** (dashboard-only setting). In the dashboard, select the account →
+   Notifications → Add → Usage Based Billing → Select, then create three notifications, each sent
+   to the owner's email: product R2 Storage with a threshold of 8 GB, R2 Class A Operations with
+   800,000, and R2 Class B Operations with 8,000,000 (80 % of each monthly allowance). One that
+   fires means R2 is close to billing: find out why before the month ends.
+5. **Cloudflare API token.** In the dashboard, My Profile → API Tokens → Create Token → Create
    Custom Token, named `stargazing CI`, with only the permissions the deploys use:
    - Account › Cloudflare Pages › Edit: the website's Pages project, its deploys and its custom
      domain.
+   - Account › Workers R2 Storage › Edit: the bucket `stargazing-downloads` that holds the
+     builds, and its custom domain; the release recipe (M9) uploads to it.
    - Account › Workers Scripts › Edit: the backend Worker and its Durable Objects.
-   - Zone › DNS › Edit and Zone › Workers Routes › Edit, for the zone `stargazing.tv` only: the
-     website's and the backend's DNS records and routes.
+   - Zone › DNS › Edit and Zone › Workers Routes › Edit: the website's, the bucket's and the
+     backend's DNS records and routes.
+   - Zone › Cache Rules › Edit: the rule that caches the bucket's update feeds at the edge
+     (`scripts/download-cache-rule.ts`); the deploy only ever writes that one rule.
+   - Zone › Cache Purge › Purge: the release recipe (M9) purges the feeds once a release's are
+     uploaded.
 
    Account resources: the account. Zone resources: the zone `stargazing.tv` only. No IP
    filtering, since CI runners change addresses. The Workers permissions are only used from
    milestone M10 (the backend); the production token has them already.
 
-4. **Releases token.** The builds are published as GitHub Releases of the public repository
-   `rayan-mazouz/stargazing.tv-releases`. On GitHub, Settings → Developer settings → Personal
-   access tokens → Fine-grained tokens → Generate new token, named `stargazing releases CI`,
-   with access to that repository only and the permission Contents › Read and write.
-5. **CI secrets.** In this repository's settings, store the Cloudflare token as the Actions
-   secret `CLOUDFLARE_API_TOKEN`, the releases token as `RELEASES_TOKEN`, and the Cloudflare
-   account id (dashboard home page, right column) as the Actions variable
-   `CLOUDFLARE_ACCOUNT_ID`. With the GitHub CLI, without a token ever being printed (the
-   project's owner may hand the tokens to an agent, which stores them the same way):
+6. **CI secrets.** In this repository's settings, store the Cloudflare token as the Actions
+   secret `CLOUDFLARE_API_TOKEN`, and the Cloudflare account id (dashboard home page, right
+   column) as the Actions variable `CLOUDFLARE_ACCOUNT_ID`. With the GitHub CLI, without the
+   token ever being printed (the project's owner may hand the token to an agent, which stores it
+   the same way):
    ```sh
    gh secret set CLOUDFLARE_API_TOKEN      # paste the token when asked
-   gh secret set RELEASES_TOKEN            # paste the token when asked
    gh variable set CLOUDFLARE_ACCOUNT_ID --body <account id>
    ```
-   The tokens are never written in the repository, a file, or a log.
-6. **First deploy.** Merge to `main`. CI runs `just lint`, `just check` and `just test`, then
-   `just deploy`, which builds the
-   website with the latest release of the releases repository (none yet: the download page then
-   says the first release is coming), creates the Pages project `stargazing`, uploads
+   The token is never written in the repository, a file, or a log.
+7. **First deploy.** Merge to `main`. CI runs `just lint`, `just check` and `just test`, then
+   `just deploy`, which creates the R2 bucket `stargazing-downloads`, attaches
+   `download.stargazing.tv` to it and waits until the domain is active, adds the zone's cache rule
+   for the bucket's feeds, builds the website with
+   the bucket's latest release (none yet: the download page then says the first release is
+   coming), creates the Pages project `stargazing`, uploads
    `website/build`, attaches `stargazing.tv` and adds its proxied CNAME record. If a record
    already exists at `stargazing.tv` (a registrar's parking page, for
    example), the deploy stops and names it: delete it in the dashboard (DNS → Records), then run

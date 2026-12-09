@@ -109,45 +109,49 @@ builds. Its format, version 0, is defined and validated in
 | Field                  | Rule                                                                                                                                                                                                                     |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `format`, `version`    | `stargazing-release`, `0`; another version is refused, naming both versions                                                                                                                                              |
-| `release`              | The app's version, `major.minor.patch` without leading zeros; the release's tag is `v{release}`                                                                                                                          |
+| `release`              | The app's version, `major.minor.patch` without leading zeros; the builds are in the bucket's folder `/{release}/`                                                                                                        |
 | `builds`               | 1 to 32 builds, at most one per platform, architecture and kind, each with its own file                                                                                                                                  |
 | `platform`             | `windows`, `macos`, `linux` or `android`                                                                                                                                                                                 |
 | `kind`, `architecture` | Windows: `installer` (`.exe`, `universal`: x64 and arm64 in one file); macOS: `installer` (`.dmg`), `x64` or `arm64`; Linux: `deb` or `rpm`, `x64` or `arm64`; Android: `apk`, `universal` (one APK for every processor) |
-| `file`                 | A plain file name (letters, digits, `.`, `-`, `_`) with its kind's extension: a release asset                                                                                                                            |
-| `size`                 | Bytes, 1 to 2 GiB (GitHub's limit per asset)                                                                                                                                                                             |
+| `file`                 | A plain file name (letters, digits, `.`, `-`, `_`) with its kind's extension, in the release's folder                                                                                                                    |
+| `size`                 | Bytes, 1 to 2 GiB                                                                                                                                                                                                        |
 | `sha256`               | The file's SHA-256, 64 lower-case hex digits                                                                                                                                                                             |
 
 Unknown fields are refused. The website never takes a URL from the manifest: each download link
-is built from the configured repository, the tag and the validated file name
-(`https://github.com/{PUBLIC_RELEASES_REPOSITORY}/releases/download/v{release}/{file}`,
-`src/lib/releases/download-url.ts`), so a manifest can only point at the releases repository's
-own assets.
+is built from the configured origin, the version and the validated file name
+(`{PUBLIC_DOWNLOAD_ORIGIN}/{release}/{file}`, `src/lib/releases/download-url.ts`), so a manifest
+can only point at the bucket's own files.
 
 **How the website gets it.** At build time, never when someone visits: the Vite plugin
 `src/lib/releases/latest-release-plugin.ts` serves it to the pages as the module
 `virtual:latest-release` (`latestRelease`, or `undefined` before the first release). For a deploy,
-it reads it from the releases repository (`src/lib/releases/github-release.ts`), through GitHub's
-API, with CI's `GITHUB_TOKEN` when set (for the rate limit; the token goes to `api.github.com`
-only):
+it reads `{PUBLIC_DOWNLOAD_ORIGIN}/release.json` from the R2 bucket, which holds the latest
+release (`src/lib/releases/published-release.ts`), and validates it in full. The download domain
+caches `release.json` at the edge (see [Tooling](tooling.md#deploy)), so the build asks for it
+with a query string of its own (`?build=` and a random UUID): Cloudflare's cache key includes the
+query string, so the answer always comes from the bucket, never from a copy cached before the
+latest release. A 404, and only a
+404, means no release yet: the download page then says the first release is coming. Anything
+else (another status, a redirect, a network error, an invalid manifest) fails the build, so a
+deploy never ships stale or missing downloads. CI deploys on every merge to `main`, and the
+release recipe redeploys the website once the release is in the bucket, so the download page
+always lists the current release. The recipe's order keeps every live link working:
 
-1. The release list (`/releases?per_page=1`): empty, and only then, means no release yet; the
-   download page then says the first release is coming.
-2. The latest release (`/releases/latest`), and its asset `release.json`, which must be one of the
-   repository's release assets.
-3. The manifest, validated in full, whose `release` must match the release's tag.
-
-Anything else (the repository missing, a 404, a rate limit, a release without its manifest, an
-invalid manifest) fails the build, so a deploy never ships stale or missing downloads. Since CI
-deploys on every merge to `main` and the release recipe deploys after publishing, the download
-page always lists the current release.
+1. Upload the new version's files under `/{release}/`.
+2. Upload `release.json` and the update feeds, which name only files already there.
+3. Purge `release.json` and the feeds from the edge cache.
+4. Redeploy the website, in CI's `deploy-production` concurrency group: deploys run one at a
+   time, so one that read the older manifest is either done before this one starts, or waits and
+   then reads the new one.
+5. Only once that deploy has succeeded, delete every other version's files. Until then the live
+   download page and the short links (`/apk`, `/android`, `/windows`) still point at them. If the
+   deploy fails, or GitHub cancels it for a newer deploy waiting in the group, they stay and the
+   release run fails; the next release deletes them.
 
 Every other build reads a manifest file instead, named by `RELEASE_MANIFEST`: `just build` (the
 build `just full` tests) and `just website` use the tests' fixture,
-`website/tests/fixtures/release.json`, so they never call GitHub and the end-to-end suite checks
-the download page with a release.
-
-The Android update feed (`android/latest.json`), which AGENTS.md has the website generate from the
-same manifest, comes with the in-app updates in M9.
+`website/tests/fixtures/release.json`, so they never read the bucket and the end-to-end suite
+checks the download page with a release.
 
 ### Short links
 
@@ -166,8 +170,8 @@ the referrer policy, HSTS (two years, subdomains included) and a Permissions-Pol
 every powerful feature; "Always Use HTTPS" on the zone redirects `http:` (see the README's setup). See
 [Security](security.md#the-website).
 
-Download links go to github.com in the same tab; the referrer policy sends only the website's
-origin, so an invite's room code never leaves in a referrer.
+Download links go to `download.stargazing.tv` in the same tab; the referrer policy sends only
+the website's origin, so an invite's room code never leaves in a referrer.
 
 ## Design
 
@@ -192,8 +196,8 @@ horizon-design's token values while prerendering (`src/hooks.server.ts`).
 
 ## Tests
 
-- Unit tests: the manifest's validation, reading the latest release from GitHub (against a fake
-  `fetch`: no release, a release, and every failure), download links, the platform guess, the
+- Unit tests: the manifest's validation, reading the latest release from the bucket (against a
+  fake `fetch`: no release, a release, and every failure), download links, the platform guess, the
   invite's language, the configuration's schemas, the policy's directives, `_headers`, the
   generated `_redirects`, how builds are named and sorted.
 - End-to-end (`website/tests/`, `just full`): the production build served by `wrangler pages dev`,

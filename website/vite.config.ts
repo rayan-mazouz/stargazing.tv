@@ -2,7 +2,8 @@
  * The website's build: SvelteKit prerendering every page in English and French
  * (`adapter-static`), with `invite.html` as the client-rendered shell of the invite pages,
  * Tailwind, Paraglide's compiled messages, Mingcute icons, the content security policy, the
- * latest release (from GitHub, or the manifest file at `RELEASE_MANIFEST`), the browser targets, and
+ * latest release (from the download bucket, or the manifest file at `RELEASE_MANIFEST`), the
+ * browser targets, and
  * the unit tests (Vitest, in Node).
  * @module
  */
@@ -18,8 +19,8 @@ import { defineConfig } from 'vitest/config';
 import { messageCompilerOptions } from './i18n.config.ts';
 import { CONTENT_SECURITY_POLICY_DIRECTIVES } from './src/lib/configuration/content-security-policy.ts';
 import {
-	releasesRepositorySchema,
-	type ReleasesRepository
+	downloadOriginSchema,
+	type DownloadOrigin
 } from './src/lib/configuration/website-configuration.ts';
 import {
 	latestReleasePlugin,
@@ -37,50 +38,52 @@ const PRERENDERED_PAGES = ['/', '/download', '/404', '/fr', '/fr/download', '/fr
 
 /**
  * Where the download pages' release comes from: a manifest file when `RELEASE_MANIFEST` names one
- * (the tests' fixture, set by `just`'s recipes; a release being previewed), otherwise the releases
- * repository's latest release on GitHub (`just deploy`), with CI's `GITHUB_TOKEN` when set.
+ * (the tests' fixture, set by `just`'s recipes; a release being previewed), otherwise the
+ * download bucket's `release.json` (`just deploy`).
  */
-function releaseSource(repository: ReleasesRepository): LatestReleaseSource {
+function releaseSource(origin: DownloadOrigin): LatestReleaseSource {
 	const manifestPath = process.env['RELEASE_MANIFEST'];
 	if (manifestPath !== undefined && manifestPath !== '')
 		return { from: 'file', path: manifestPath };
-	const token = process.env['GITHUB_TOKEN'];
-	return { from: 'github', repository, token: token === '' ? undefined : token };
+	return { from: 'bucket', origin };
 }
 
-/** The releases repository of the build's environment (`PUBLIC_RELEASES_REPOSITORY`). */
-function releasesRepository(mode: string): ReleasesRepository {
-	const { PUBLIC_RELEASES_REPOSITORY } = loadEnv(mode, import.meta.dirname, 'PUBLIC_');
-	return v.parse(releasesRepositorySchema, PUBLIC_RELEASES_REPOSITORY);
+/** The download origin of the build's environment (`PUBLIC_DOWNLOAD_ORIGIN`). */
+function downloadOrigin(mode: string): DownloadOrigin {
+	const { PUBLIC_DOWNLOAD_ORIGIN } = loadEnv(mode, import.meta.dirname, 'PUBLIC_');
+	return v.parse(downloadOriginSchema, PUBLIC_DOWNLOAD_ORIGIN);
 }
 
-export default defineConfig(({ mode }) => ({
-	plugins: [
-		tailwindcss(),
-		sveltekit({
-			adapter: adapter({ fallback: 'invite.html', strict: true }),
-			csp: { mode: 'hash', directives: CONTENT_SECURITY_POLICY_DIRECTIVES },
-			prerender: { entries: [...PRERENDERED_PAGES], crawl: true },
-			// Absolute asset paths: Cloudflare Pages serves `404.html` and `invite.html` at any depth.
-			paths: { relative: false },
-			compilerOptions: {
-				// Runes mode for our code; libraries keep their own mode.
-				runes: ({ filename }) =>
-					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
-			}
-		}),
-		paraglideVitePlugin({
-			...messageCompilerOptions,
-			strategy: [...messageCompilerOptions.strategy]
-		}),
-		Icons({ compiler: 'svelte' }),
-		latestReleasePlugin(releaseSource(releasesRepository(mode)), releasesRepository(mode))
-	],
-	server: { port: 5174, strictPort: true },
-	build: { target: BROWSER_TARGET, cssTarget: BROWSER_TARGET },
-	test: {
-		expect: { requireAssertions: true },
-		environment: 'node',
-		include: ['src/**/*.test.ts']
-	}
-}));
+export default defineConfig(({ mode }) => {
+	const origin = downloadOrigin(mode);
+	return {
+		plugins: [
+			tailwindcss(),
+			sveltekit({
+				adapter: adapter({ fallback: 'invite.html', strict: true }),
+				csp: { mode: 'hash', directives: CONTENT_SECURITY_POLICY_DIRECTIVES },
+				prerender: { entries: [...PRERENDERED_PAGES], crawl: true },
+				// Absolute asset paths: Cloudflare Pages serves `404.html` and `invite.html` at any depth.
+				paths: { relative: false },
+				compilerOptions: {
+					// Runes mode for our code; libraries keep their own mode.
+					runes: ({ filename }) =>
+						filename.split(/[/\\]/).includes('node_modules') ? undefined : true
+				}
+			}),
+			paraglideVitePlugin({
+				...messageCompilerOptions,
+				strategy: [...messageCompilerOptions.strategy]
+			}),
+			Icons({ compiler: 'svelte' }),
+			latestReleasePlugin(releaseSource(origin), origin)
+		],
+		server: { port: 5174, strictPort: true },
+		build: { target: BROWSER_TARGET, cssTarget: BROWSER_TARGET },
+		test: {
+			expect: { requireAssertions: true },
+			environment: 'node',
+			include: ['src/**/*.test.ts']
+		}
+	};
+});

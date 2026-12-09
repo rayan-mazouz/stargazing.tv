@@ -15,7 +15,7 @@ is the room's.
 	import BuildLinks from '#lib/download/BuildLinks.svelte';
 	import PlatformIcon from '#lib/download/PlatformIcon.svelte';
 	import { buildsFor, platformName } from '#lib/download/release-builds.ts';
-	import type { ReleasesRepository } from '#lib/configuration/website-configuration.ts';
+	import type { DownloadOrigin } from '#lib/configuration/website-configuration.ts';
 	import { localizedPath } from '#lib/frame/links.ts';
 	import NightSky from '#lib/frame/NightSky.svelte';
 	import { m } from '#lib/i18n/messages/messages.js';
@@ -24,13 +24,13 @@ is the room's.
 
 	let {
 		code,
-		repository,
+		origin,
 		release
 	}: {
 		/** The room's code, in its canonical form. */
 		code: RoomCode;
-		/** The repository whose releases hold the builds. */
-		repository: ReleasesRepository;
+		/** The origin of the bucket that holds the builds. */
+		origin: DownloadOrigin;
 		/** The latest release, or `undefined` before the first. */
 		release: ReleaseManifest | undefined;
 	} = $props();
@@ -103,7 +103,7 @@ is the room's.
 				<PlatformIcon {platform} class="size-5" />
 				{m.invite_get_for_platform({ platform: platformName(platform) })}
 			</h3>
-			<BuildLinks {repository} release={release.release} {builds} emphasized />
+			<BuildLinks {origin} release={release.release} {builds} emphasized />
 		</div>
 	{/if}
 	<a href={localizedPath('/download')} class={buttonVariants({ variant: 'default', size: 'lg' })}>

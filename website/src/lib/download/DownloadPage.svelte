@@ -6,7 +6,7 @@ release is coming, and still shows each platform's requirements and install step
 -->
 <script lang="ts">
 	import { Alert } from 'horizon-design';
-	import type { ReleasesRepository } from '#lib/configuration/website-configuration.ts';
+	import type { DownloadOrigin } from '#lib/configuration/website-configuration.ts';
 	import NightSky from '#lib/frame/NightSky.svelte';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import type { ReleaseManifest } from '#lib/releases/release-manifest.ts';
@@ -15,11 +15,11 @@ release is coming, and still shows each platform's requirements and install step
 	import SuggestedDownloads from './SuggestedDownloads.svelte';
 
 	let {
-		repository,
+		origin,
 		release
 	}: {
-		/** The repository whose releases hold the builds. */
-		repository: ReleasesRepository;
+		/** The origin of the bucket that holds the builds. */
+		origin: DownloadOrigin;
 		/** The latest release, or `undefined` before the first. */
 		release: ReleaseManifest | undefined;
 	} = $props();
@@ -42,7 +42,7 @@ release is coming, and still shows each platform's requirements and install step
 				{m.download_release({ version: release.release })}
 			</p>
 			<div class="max-w-3xl">
-				<SuggestedDownloads {repository} {release} />
+				<SuggestedDownloads {origin} {release} />
 			</div>
 		{/if}
 	</div>
@@ -53,7 +53,7 @@ release is coming, and still shows each platform's requirements and install step
 	<ul class="mt-6 grid gap-4 lg:grid-cols-2">
 		{#each PLATFORMS as platform (platform)}
 			<li class="flex [&>section]:flex-1">
-				<PlatformSection {repository} {platform} {release} />
+				<PlatformSection {origin} {platform} {release} />
 			</li>
 		{/each}
 	</ul>

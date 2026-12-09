@@ -1,21 +1,23 @@
 /**
  * Builds the website (`website/`) with the latest release and deploys it to Cloudflare Pages,
  * production, making sure the setup around it exists, so nothing is ever configured by hand in
- * the dashboard: the Pages project, the custom domain (the host of `PUBLIC_WEBSITE_ORIGIN` in
- * `website/.env.production`) and its DNS record. Every step is idempotent. Needs
- * `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (CI's secret and variable). Run through
- * `just deploy`.
+ * the dashboard: the download bucket and its custom domain (the host of `PUBLIC_DOWNLOAD_ORIGIN`,
+ * see `download-bucket.ts`), the Pages project, its custom domain (the host of
+ * `PUBLIC_WEBSITE_ORIGIN`) and its DNS record, both hosts read from `website/.env.production`.
+ * Every step is idempotent. Needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (CI's
+ * secret and variable). Run through `just deploy`.
  *
- * The build reads the latest release's manifest from the releases repository itself (see
- * `website/src/lib/releases/github-release.ts`); before the first release, the download page says
- * the first release is coming.
+ * The build reads the latest release's manifest from the download bucket (see
+ * `website/src/lib/releases/published-release.ts`); before the first release, the download page
+ * says the first release is coming.
  * @module
  */
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import * as v from 'valibot';
-import { CloudflareApiError, cloudflare, requiredEnvironment } from './cloudflare-api.ts';
+import { CloudflareApiError, cloudflare, requiredEnvironment, zoneId } from './cloudflare-api.ts';
+import { ensureDownloadBucket } from './download-bucket.ts';
 
 /** The Pages project; its default subdomain is `<name>.pages.dev` unless that is taken. */
 const PROJECT_NAME = 'stargazing';
@@ -42,9 +44,8 @@ function productionVariable(name: string): string {
 }
 
 /**
- * Builds the website for production. Its build reads the latest release from the releases
- * repository on GitHub (never a manifest file), with CI's `GITHUB_TOKEN` when set, and fails
- * rather than deploy stale downloads.
+ * Builds the website for production. Its build reads the latest release from the download
+ * bucket (never a manifest file), and fails rather than deploy stale downloads.
  */
 function buildWebsite(): void {
 	const environment = { ...process.env };
@@ -117,14 +118,9 @@ async function ensureCustomDomain(host: string): Promise<void> {
  * left alone and reported, never replaced: it may be someone's.
  */
 async function ensureDnsRecord(host: string, target: string): Promise<void> {
-	const zones = await cloudflare(
-		`/zones?name=${encodeURIComponent(host)}`,
-		v.array(v.object({ id: v.string(), name: v.string() }))
-	);
-	const zone = zones.find((candidate) => candidate.name === host);
-	if (zone === undefined) throw new Error(`The zone ${host} is not on this Cloudflare account`);
+	const zone = await zoneId(host);
 	const records = await cloudflare(
-		`/zones/${zone.id}/dns_records?name=${encodeURIComponent(host)}`,
+		`/zones/${zone}/dns_records?name=${encodeURIComponent(host)}`,
 		v.array(v.object({ type: v.string(), content: v.string() }))
 	);
 	if (records.some((record) => record.type === 'CNAME' && record.content === target)) {
@@ -137,13 +133,15 @@ async function ensureDnsRecord(host: string, target: string): Promise<void> {
 		);
 	}
 	step(`DNS: pointing ${host} to ${target}`);
-	await cloudflare(`/zones/${zone.id}/dns_records`, v.object({ id: v.string() }), {
+	await cloudflare(`/zones/${zone}/dns_records`, v.object({ id: v.string() }), {
 		method: 'POST',
 		body: { type: 'CNAME', name: host, content: target, proxied: true, ttl: 1 }
 	});
 }
 
 const host = new URL(productionVariable('PUBLIC_WEBSITE_ORIGIN')).hostname;
+const downloadHost = new URL(productionVariable('PUBLIC_DOWNLOAD_ORIGIN')).hostname;
+await ensureDownloadBucket(accountId, downloadHost, await zoneId(downloadHost), step);
 buildWebsite();
 const subdomain = await ensureProject();
 step(`Pages project ${PROJECT_NAME} (${subdomain})`);

@@ -6,17 +6,17 @@
  * fetched when someone visits. The client build also gets `_redirects`, the short links and
  * invite rules generated from the same release (see `redirects.ts`).
  *
- * The manifest comes from the releases repository's latest release on GitHub
- * (`github-release.ts`), or, for tests and the development server, from a file
- * (`RELEASE_MANIFEST`; see `vite.config.ts`). A manifest that can't be read or isn't valid stops
- * the build: a download page must never list a build that isn't there.
+ * The manifest comes from the download bucket (`published-release.ts`), or, for tests and the
+ * development server, from a file (`RELEASE_MANIFEST`; see `vite.config.ts`). A manifest that
+ * can't be read or isn't valid stops the build: a download page must never list a build that
+ * isn't there.
  * @module
  */
 
 import { readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
-import type { ReleasesRepository } from '#lib/configuration/website-configuration.ts';
-import { latestReleaseFromGitHub } from './github-release.ts';
+import type { DownloadOrigin } from '#lib/configuration/website-configuration.ts';
+import { latestPublishedRelease } from './published-release.ts';
 import { redirectsFile } from './redirects.ts';
 import { parseReleaseManifest, type ReleaseManifest } from './release-manifest.ts';
 
@@ -28,12 +28,8 @@ const RESOLVED_ID = `\0${MODULE_ID}`;
 
 /** Where the plugin reads the latest release from. */
 export type LatestReleaseSource =
-	/** The releases repository's latest release, with CI's token when there is one. */
-	| {
-			readonly from: 'github';
-			readonly repository: ReleasesRepository;
-			readonly token: string | undefined;
-	  }
+	/** The release in the download bucket at `origin`. */
+	| { readonly from: 'bucket'; readonly origin: DownloadOrigin }
 	/** A manifest file: a test fixture, or a release being previewed. */
 	| { readonly from: 'file'; readonly path: string };
 
@@ -53,14 +49,14 @@ function readReleaseManifest(path: string): ReleaseManifest {
 /**
  * The latest release from `source`, or `undefined` before the first.
  *
- * @throws {Error} When it can't be read or validated (see `github-release.ts`).
+ * @throws {Error} When it can't be read or validated (see `published-release.ts`).
  */
 async function latestRelease(source: LatestReleaseSource): Promise<ReleaseManifest | undefined> {
 	switch (source.from) {
 		case 'file':
 			return readReleaseManifest(source.path);
-		case 'github': {
-			const result = await latestReleaseFromGitHub(source.repository, source.token);
+		case 'bucket': {
+			const result = await latestPublishedRelease(source.origin);
 			if (!result.ok) throw new Error(`The latest release can't be read: ${result.error}`);
 			return result.value;
 		}
@@ -72,12 +68,10 @@ async function latestRelease(source: LatestReleaseSource): Promise<ReleaseManife
 }
 
 /**
- * The plugin, serving the latest release from `source`; the short links point into `repository`.
+ * The plugin, serving the latest release from `source`; download links and short links point
+ * into the bucket at `origin`.
  */
-export function latestReleasePlugin(
-	source: LatestReleaseSource,
-	repository: ReleasesRepository
-): Plugin {
+export function latestReleasePlugin(source: LatestReleaseSource, origin: DownloadOrigin): Plugin {
 	let release: Promise<ReleaseManifest | undefined> | undefined;
 	return {
 		name: 'stargazing-latest-release',
@@ -91,7 +85,7 @@ export function latestReleasePlugin(
 			this.emitFile({
 				type: 'asset',
 				fileName: '_redirects',
-				source: redirectsFile(value, repository)
+				source: redirectsFile(value, origin)
 			});
 		},
 		resolveId(id) {
@@ -100,7 +94,7 @@ export function latestReleasePlugin(
 		async load(id) {
 			if (id !== RESOLVED_ID) return undefined;
 			if (source.from === 'file') this.addWatchFile(source.path);
-			// GitHub is asked once per build (its server and client parts both load the module); a
+			// The bucket is asked once per build (its server and client parts both load the module); a
 			// file is read again each time, so the development server follows its changes.
 			const value =
 				source.from === 'file'

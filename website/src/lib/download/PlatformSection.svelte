@@ -4,7 +4,7 @@ One platform on the download page: its name and logo, what it needs, its builds'
 (once there is a release), and how to install. Its `id` is the platform, so a link can lead to it.
 -->
 <script lang="ts">
-	import type { ReleasesRepository } from '#lib/configuration/website-configuration.ts';
+	import type { DownloadOrigin } from '#lib/configuration/website-configuration.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import type { Platform, ReleaseManifest } from '#lib/releases/release-manifest.ts';
 	import BuildLinks from './BuildLinks.svelte';
@@ -13,12 +13,12 @@ One platform on the download page: its name and logo, what it needs, its builds'
 	import { buildsFor, platformName, platformRequirements } from './release-builds.ts';
 
 	let {
-		repository,
+		origin,
 		platform,
 		release
 	}: {
-		/** The repository whose releases hold the builds. */
-		repository: ReleasesRepository;
+		/** The origin of the bucket that holds the builds. */
+		origin: DownloadOrigin;
 		platform: Platform;
 		/** The latest release, or `undefined` before the first. */
 		release: ReleaseManifest | undefined;
@@ -44,7 +44,7 @@ One platform on the download page: its name and logo, what it needs, its builds'
 	</div>
 	{#if release !== undefined && builds.length > 0}
 		<div class="mt-5">
-			<BuildLinks {repository} release={release.release} {builds} />
+			<BuildLinks {origin} release={release.release} {builds} />
 		</div>
 	{/if}
 	<h4 class="mt-6 text-lg font-semibold">{m.download_install_heading()}</h4>

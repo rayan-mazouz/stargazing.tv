@@ -7,7 +7,7 @@
 
 import { defineEnvVars } from '@sveltejs/kit/env';
 import {
-	releasesRepositorySchema,
+	downloadOriginSchema,
 	websiteOriginSchema
 } from '#lib/configuration/website-configuration.ts';
 
@@ -19,10 +19,11 @@ export const variables = defineEnvVars({
 		schema: websiteOriginSchema,
 		description: "The website's own origin: canonical and alternate-language links use it."
 	},
-	PUBLIC_RELEASES_REPOSITORY: {
+	PUBLIC_DOWNLOAD_ORIGIN: {
 		public: true,
 		static: true,
-		schema: releasesRepositorySchema,
-		description: 'The GitHub repository whose releases hold the builds (owner/name).'
+		schema: downloadOriginSchema,
+		description:
+			'The origin of the bucket that holds the latest release: its manifest and its builds.'
 	}
 });

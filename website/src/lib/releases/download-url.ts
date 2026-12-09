@@ -1,29 +1,20 @@
 /**
- * The address of a build to download: a release asset of the releases repository on GitHub,
- * under the release's tag. Built from the configured repository and the manifest's validated
- * version and file name, never taken from the manifest as a URL, so a manifest can only ever
- * point at the releases repository's own assets.
+ * The address of a build to download: a file of the download bucket, under its release's
+ * version (`{PUBLIC_DOWNLOAD_ORIGIN}/{release}/{file}`). Built from the configured origin and the
+ * manifest's validated version and file name, never taken from the manifest as a URL, so a
+ * manifest can only ever point at the bucket's own files.
  * @module
  */
 
-import type { ReleasesRepository } from '#lib/configuration/website-configuration.ts';
-
-/** GitHub, which serves the releases repository's assets. */
-const GITHUB_ORIGIN = 'https://github.com';
-
-/** The tag of a release: its version after a `v`, as the release recipe tags it. */
-export function releaseTag(release: string): string {
-	return `v${release}`;
-}
+import type { DownloadOrigin } from '#lib/configuration/website-configuration.ts';
 
 /**
- * The download link of `file`, an asset of `release` in `repository`.
+ * The download link of `file`, a build of `release` in the bucket at `origin`.
  *
  * @example
- * downloadUrl('owner/releases', '1.4.0', 'stargazing-1.4.0.apk');
- * // 'https://github.com/owner/releases/releases/download/v1.4.0/stargazing-1.4.0.apk'
+ * downloadUrl('https://download.stargazing.tv', '1.4.0', 'stargazing-1.4.0.apk');
+ * // 'https://download.stargazing.tv/1.4.0/stargazing-1.4.0.apk'
  */
-export function downloadUrl(repository: ReleasesRepository, release: string, file: string): string {
-	const path = `/${repository}/releases/download/${encodeURIComponent(releaseTag(release))}/${encodeURIComponent(file)}`;
-	return new URL(path, GITHUB_ORIGIN).href;
+export function downloadUrl(origin: DownloadOrigin, release: string, file: string): string {
+	return new URL(`/${encodeURIComponent(release)}/${encodeURIComponent(file)}`, origin).href;
 }

@@ -7,7 +7,7 @@ visitor is pointed to the full list below, which always holds every build. The b
 height either way, so the page doesn't shift when the guess arrives.
 -->
 <script lang="ts">
-	import type { ReleasesRepository } from '#lib/configuration/website-configuration.ts';
+	import type { DownloadOrigin } from '#lib/configuration/website-configuration.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import type { ReleaseManifest } from '#lib/releases/release-manifest.ts';
 	import { VisitorPlatform } from '#lib/releases/visitor-platform.svelte.ts';
@@ -15,8 +15,7 @@ height either way, so the page doesn't shift when the guess arrives.
 	import PlatformIcon from './PlatformIcon.svelte';
 	import { buildsFor, platformName } from './release-builds.ts';
 
-	let { repository, release }: { repository: ReleasesRepository; release: ReleaseManifest } =
-		$props();
+	let { origin, release }: { origin: DownloadOrigin; release: ReleaseManifest } = $props();
 
 	const visitor = new VisitorPlatform();
 	const platform = $derived(visitor.platform);
@@ -35,7 +34,7 @@ height either way, so the page doesn't shift when the guess arrives.
 			{platformName(platform)}
 		</p>
 		<div class="mt-4">
-			<BuildLinks {repository} release={release.release} {builds} emphasized />
+			<BuildLinks {origin} release={release.release} {builds} emphasized />
 		</div>
 	{:else}
 		<p class="mt-2 text-md text-fg-2">{m.download_suggested_none()}</p>
