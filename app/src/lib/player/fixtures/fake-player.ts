@@ -105,7 +105,11 @@ export function fakeServices(
 	const engines: StartedEngine[] = [];
 	const signals: AbortSignal[] = [];
 	const wakeLocks = { held: 0 };
-	let providers: readonly ProviderState[] = [];
+	let providers: readonly ProviderState[] = streams.map((stream) => ({
+		name: stream.provider,
+		status: 'playable',
+		stream
+	}));
 	const listeners = new Set<() => void>();
 	const services: PlayerServices = {
 		lookUp: (_media, _runtime, signal) => {

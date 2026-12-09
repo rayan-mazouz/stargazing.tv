@@ -4,8 +4,9 @@
  * filters apply from the first request and the first page shows what was watched), the
  * downloads (whose interrupted ones start again), the backups (their scheduler; writing and
  * restoring load on demand), whether storage came back after the app went on without it, the
- * catalog client, the navigation's signal, and the updates (which start checking once the root
- * layout attaches them). Child `load` functions read them with
+ * catalog client, the navigation's signal, the updates (which start checking once the root
+ * layout attaches them), and whom a movie or episode loads for (a room's, or the user's own).
+ * Child `load` functions read them with
  * `await parent()`; components read the settings through context.
  * @module
  */
@@ -23,6 +24,7 @@ import { LibraryState } from '#lib/library/library-state.svelte.ts';
 import { SettingsState } from '#lib/library/settings-state.svelte.ts';
 import { StorageRecovery } from '#lib/library/storage-recovery.svelte.ts';
 import { shellDownloadFiles } from '#lib/platform/download-files.ts';
+import { RoomAudience } from '#lib/together/room-audience.ts';
 import { findUpdateShell } from '#lib/updates/update-shells.ts';
 import { UpdateState } from '#lib/updates/update-state.svelte.ts';
 import { NavigationSignal } from './navigation-signal.ts';
@@ -37,6 +39,7 @@ export interface AppServices {
 	readonly catalog: CatalogClient;
 	readonly navigation: NavigationSignal;
 	readonly updates: UpdateState;
+	readonly roomAudience: RoomAudience;
 }
 
 /** Creates the app's services, reading the library from the device. */
@@ -81,6 +84,7 @@ export async function createAppServices(): Promise<AppServices> {
 		storageRecovery,
 		catalog,
 		navigation: new NavigationSignal(),
-		updates
+		updates,
+		roomAudience: new RoomAudience()
 	};
 }

@@ -33,13 +33,20 @@ countdown, another provider taking over.
 	import { getPlayer } from './player-state.svelte.ts';
 	import SkipButton from './SkipButton.svelte';
 	import SubtitleOverlay from './subtitles/SubtitleOverlay.svelte';
+	import { getTogether } from '#lib/together/together.svelte.ts';
 	import TapFeedback from './TapFeedback.svelte';
 
 	let { host }: { host: HTMLElement } = $props();
 
 	const player = getPlayer();
 	const nowPlaying = getNowPlaying();
-	const screen = new PlayerScreen(player, nowPlaying, getSettings());
+	const together = getTogether();
+	const screen = new PlayerScreen(
+		player,
+		nowPlaying,
+		getSettings(),
+		() => together.room !== undefined
+	);
 	const input = getInput();
 
 	const ACTIONS: readonly InputAction[] = [

@@ -1,0 +1,312 @@
+/**
+ * Playback in a room (AGENTS.md, Playback sync): applies the room's states to the player, keeps it
+ * in sync, and turns the user's own commands into requests.
+ *
+ * - **The room's states**: only states newer than the one applied count. Another movie or episode
+ *   opens its player's page; on the same one, the room's provider, speed, and playing or paused
+ *   are applied, then the drift is corrected.
+ * - **Drift**: at each `timeupdate`, against where the room says playback should be (its state and
+ *   the room's clock): nudged, or a seek (`drift.ts`). Not while buffering: the participant
+ *   catches up by seeking once it plays again; the room doesn't wait for anyone.
+ * - **The user's commands**, which reach the player from any input, go to the room as requests,
+ *   applied at once here too, so nothing waits for the round trip. A seek's request waits for the
+ *   last of a quick run of seeks. While the connection is down, they act here only.
+ * - **The local pause**: a pause the player didn't command is the participant's own (see
+ *   `local-pause.ts`), with "Catch up".
+ * - **The provider**: everyone plays the room's. The first stream of a movie or episode sets it.
+ *   A participant whose stream of the room's provider fails moves to another on its own, and is
+ *   told that sync may be off.
+ * @module
+ */
+
+import {
+	expectedPosition,
+	type RevisedState,
+	type RoomChange,
+	type RoomState
+} from '@stargazing/room-protocol';
+import type { NowPlaying, NowPlayingRoom, RoomOpening } from '#lib/player/now-playing.svelte.ts';
+import type { PlayerEvent, PlayerState } from '#lib/player/player-state.svelte.ts';
+import { playbackSpeedOf } from '#lib/player/playback-speed.ts';
+import { sameMedia, type WatchItem } from '#lib/player/watch-item.ts';
+import { seconds } from '#lib/seconds.ts';
+import type { StreamMedia } from '#lib/streams/stream-media.ts';
+import { roomMediaOf, streamMediaOf } from '../room-media.ts';
+import { correctDrift, DRIFT_TOLERANCE } from './drift.ts';
+import { arrivingState, pressPlay } from './local-pause.ts';
+
+/** How long a seek's request waits for the next seek of a quick run (a key held, taps). */
+export const SEEK_REQUEST_DELAY_MS = 300;
+
+/** What the room's playback works with. */
+export interface RoomPlaybackContext {
+	readonly player: PlayerState;
+	readonly nowPlaying: Pick<NowPlaying, 'joinRoom'>;
+	/** Sends a request to the room: `false` while not joined. */
+	readonly request: (change: RoomChange) => boolean;
+	/** Tells the room this participant's status. */
+	readonly reportStatus: (buffering: boolean, provider: string | undefined) => void;
+	/** The room's clock now, once estimated. */
+	readonly roomTime: () => number | undefined;
+	/** Opens the player's page of `media`. */
+	readonly openPage: (media: StreamMedia) => void;
+}
+
+/** Playback in one room, for as long as the participant is in it. */
+export class RoomPlayback implements NowPlayingRoom {
+	readonly #context: RoomPlaybackContext;
+	#revision = -1;
+	#state = $state.raw<RoomState | undefined>();
+	#localPause = $state(false);
+	/** The provider the player had to fall back to, when the room's failed here. */
+	#ownProvider = $state<string | undefined>();
+	#nudging = false;
+	#seekTimer: ReturnType<typeof setTimeout> | undefined;
+	#stops: (() => void)[] = [];
+
+	constructor(context: RoomPlaybackContext) {
+		this.#context = context;
+	}
+
+	/** The room's latest state. */
+	get state(): RoomState | undefined {
+		return this.#state;
+	}
+	/** Whether the participant is paused out of sync with the room (a pause they didn't command). */
+	get localPause(): boolean {
+		return this.#localPause;
+	}
+	/** The provider played here in place of the room's, which failed here: sync may be off. */
+	get ownProvider(): string | undefined {
+		return this.#ownProvider;
+	}
+
+	/** Starts: takes the player's commands, the openings and the player's events. */
+	start(): void {
+		const { player, nowPlaying } = this.#context;
+		this.#stops = [
+			player.routeCommands({
+				play: () => {
+					this.#play();
+				},
+				pause: () => {
+					player.applyPause();
+					this.#context.request({ kind: 'pause', position: player.position });
+				},
+				seek: (position) => {
+					player.applySeek(position);
+					this.#requestSeek();
+				},
+				setSpeed: (speed) => {
+					player.applySpeed(speed);
+					this.#context.request({ kind: 'speed', speed });
+				},
+				switchProvider: (name) => {
+					if (!player.applyProvider(name)) return;
+					this.#ownProvider = undefined;
+					this.#context.request({ kind: 'provider', provider: name });
+				}
+			}),
+			nowPlaying.joinRoom(this),
+			player.onEvent((event) => {
+				this.#onPlayerEvent(event);
+			})
+		];
+	}
+
+	/** Stops: the player is the participant's own again, at its own speed. */
+	stop(): void {
+		clearTimeout(this.#seekTimer);
+		for (const stop of this.#stops) stop();
+		this.#stops = [];
+	}
+
+	/**
+	 * The room's state, on joining (`joined`: applied whatever its revision, since it is the room's
+	 * as of now) or as it changes. When the room plays nothing yet and the player plays something,
+	 * the room is asked to play that, from where it stands.
+	 */
+	receive(revised: RevisedState, joined: boolean): void {
+		if (!joined && revised.revision <= this.#revision) return;
+		this.#revision = revised.revision;
+		this.#state = revised.state;
+		const { player } = this.#context;
+		const roomMedia =
+			revised.state.media === undefined ? undefined : streamMediaOf(revised.state.media);
+		if (roomMedia === undefined) {
+			if (joined && player.media !== undefined) this.#offerPlaying(player.media);
+			return;
+		}
+		const otherMedia = player.media === undefined || !sameMedia(player.media, roomMedia);
+		const arriving = arrivingState(this.#localPause, otherMedia);
+		switch (arriving) {
+			case 'apply':
+			case 'loadPaused':
+				if (otherMedia) this.#context.openPage(roomMedia);
+				else this.#apply();
+				return;
+			case 'record':
+				return;
+			default: {
+				const unhandled: never = arriving;
+				throw new Error(`Unhandled arriving state: ${String(unhandled)}`);
+			}
+		}
+	}
+
+	/** Applies the room's latest state, ending a local pause. */
+	catchUp(): void {
+		this.#localPause = false;
+		const media = this.#state?.media === undefined ? undefined : streamMediaOf(this.#state.media);
+		const playing = this.#context.player.media;
+		if (media === undefined) return;
+		if (playing === undefined || !sameMedia(playing, media)) this.#context.openPage(media);
+		else this.#apply();
+	}
+
+	opening(item: WatchItem): RoomOpening {
+		const state = this.#state;
+		const media = state?.media === undefined ? undefined : streamMediaOf(state.media);
+		if (state !== undefined && media !== undefined && sameMedia(media, item.media)) {
+			const roomTime = this.#context.roomTime() ?? state.at;
+			return {
+				position: seconds(expectedPosition(state, roomTime)),
+				paused: this.#localPause || !state.playing
+			};
+		}
+		// The user's own choice: the room plays it, from its start, for everyone.
+		this.#context.request({ kind: 'media', media: roomMediaOf(item.media) });
+		return { position: seconds(0), paused: this.#localPause };
+	}
+
+	/** Asks the room to play what the player plays, from where it stands, on its provider. */
+	#offerPlaying(media: StreamMedia): void {
+		const { player } = this.#context;
+		const provider = player.stream?.provider;
+		this.#context.request({
+			kind: 'media',
+			media: roomMediaOf(media),
+			position: player.position,
+			playing: !player.paused,
+			...(provider === undefined ? {} : { provider })
+		});
+	}
+
+	/** Play pressed: catch up first, then ask the room to play if it is paused. */
+	#play(): void {
+		const press = pressPlay(this.#localPause, this.#state?.playing ?? false);
+		if (press.catchUp) this.catchUp();
+		if (!press.requestPlay) return;
+		this.#context.player.applyPlay();
+		this.#context.request({ kind: 'play' });
+	}
+
+	/** Sends the seek's request once a quick run of seeks ends, from where playback is then. */
+	#requestSeek(): void {
+		clearTimeout(this.#seekTimer);
+		this.#seekTimer = setTimeout(() => {
+			this.#context.request({ kind: 'seek', position: this.#context.player.position });
+		}, SEEK_REQUEST_DELAY_MS);
+	}
+
+	/** Applies the state to the player playing the room's movie or episode. */
+	#apply(): void {
+		const state = this.#state;
+		const { player } = this.#context;
+		if (state === undefined || player.status !== 'playing') return;
+		if (state.provider !== undefined && player.stream?.provider !== state.provider) {
+			this.#ownProvider = player.applyProvider(state.provider)
+				? undefined
+				: player.stream?.provider;
+		}
+		const speed = playbackSpeedOf(state.speed);
+		if (speed !== undefined && player.speed !== speed) player.applySpeed(speed);
+		if (state.playing && player.paused) player.applyPlay();
+		if (!state.playing && !player.paused) player.applyPause();
+		this.#correct();
+	}
+
+	/** Corrects the drift against where the room says playback should be now. */
+	#correct(): void {
+		const state = this.#state;
+		const { player } = this.#context;
+		const roomTime = this.#context.roomTime();
+		if (state === undefined || roomTime === undefined || this.#localPause) return;
+		if (player.status !== 'playing' || player.buffering) return;
+		// A pause of the user's own on its way to the room, or the room's play not applied yet.
+		if (player.paused === state.playing) return;
+		const expected = expectedPosition(state, roomTime);
+		if (!state.playing) {
+			if (Math.abs(player.position - expected) >= DRIFT_TOLERANCE) player.applySeek(expected);
+			return;
+		}
+		const correction = correctDrift(player.position, expected, state.speed, this.#nudging);
+		if (correction.kind === 'seek') {
+			this.#nudging = false;
+			player.nudge(1);
+			player.applySeek(correction.position);
+			return;
+		}
+		const factor = correction.rate / state.speed;
+		this.#nudging = factor !== 1;
+		player.nudge(factor);
+	}
+
+	#onPlayerEvent(event: PlayerEvent): void {
+		const { player } = this.#context;
+		switch (event.type) {
+			case 'timeUpdated':
+				if (this.#isRoomMedia()) this.#correct();
+				return;
+			case 'pausedBySystem':
+				if (this.#isRoomMedia()) this.#localPause = true;
+				return;
+			case 'streamStarted':
+				this.#streamStarted(event.provider, event.reason);
+				return;
+			case 'bufferingChanged':
+				this.#context.reportStatus(event.buffering, player.stream?.provider);
+				return;
+			case 'opened':
+				this.#nudging = false;
+				this.#ownProvider = undefined;
+				return;
+			case 'subtitlesListed':
+			case 'playing':
+			case 'paused':
+			case 'ended':
+			case 'closing':
+			case 'failed':
+			case 'leftPictureInPicture':
+				return;
+			default: {
+				const unhandled: never = event;
+				throw new Error(`Unhandled player event: ${String(unhandled)}`);
+			}
+		}
+	}
+
+	#streamStarted(provider: string, reason: 'first' | 'fallback' | 'chosen'): void {
+		const state = this.#state;
+		const { player } = this.#context;
+		this.#context.reportStatus(player.buffering, provider);
+		// A provider chosen here (the user's, or the room's being applied) needs nothing more.
+		if (state?.media === undefined || reason === 'chosen' || !this.#isRoomMedia()) return;
+		if (reason === 'fallback') {
+			this.#ownProvider = provider;
+			return;
+		}
+		if (state.provider === undefined) {
+			this.#context.request({ kind: 'firstProvider', media: state.media, provider });
+		}
+		if (!this.#localPause) this.#apply();
+	}
+
+	/** Whether the player plays the room's movie or episode. */
+	#isRoomMedia(): boolean {
+		const state = this.#state;
+		const playing = this.#context.player.media;
+		const media = state?.media === undefined ? undefined : streamMediaOf(state.media);
+		return media !== undefined && playing !== undefined && sameMedia(media, playing);
+	}
+}

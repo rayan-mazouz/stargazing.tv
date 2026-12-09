@@ -126,6 +126,14 @@ export class InputController {
 	}
 
 	/**
+	 * Goes back as a `back` nothing took does: back in history, or the shell's own rules (see
+	 * `goBackWith`). For a Back that asked first (leaving a watch-together room).
+	 */
+	goBack(): void {
+		this.#goBack();
+	}
+
+	/**
 	 * A Back the system reports outside the page's keys (Android's Back button, gesture or remote
 	 * key), taken as a `back` key press. A controller's B also reaches the app through the Gamepad
 	 * API on Android, and the two are one press (see `press-deduplication`).

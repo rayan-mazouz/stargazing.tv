@@ -1,0 +1,308 @@
+/**
+ * A watch-together room, as one participant is in it (AGENTS.md, Watch together): the connection,
+ * the clock offset to the room, the room's playback on the player, who is in it, and the notices
+ * of what others change ("Alex paused"), who joins and leaves, and the connection's state, for
+ * the screen and the live region. Loaded on demand, the first time the user starts or joins a
+ * room; `Together` holds it.
+ * @module
+ */
+
+import {
+	formatRoomCode,
+	type DisplayName,
+	type ParticipantId,
+	type RevisedState,
+	type RoomChange,
+	type RoomCode,
+	type RoomParticipant
+} from '@stargazing/room-protocol';
+import { roomSocketUrl } from '#lib/backend/backend-client.ts';
+import { m } from '#lib/i18n/messages/messages.js';
+import { formatPlaybackTime } from '#lib/i18n/format.ts';
+import type { NowPlaying } from '#lib/player/now-playing.svelte.ts';
+import type { PlayerState } from '#lib/player/player-state.svelte.ts';
+import type { StreamMedia } from '#lib/streams/stream-media.ts';
+import { JOIN_SAMPLES, JOIN_SAMPLE_SPACING_MS, SAMPLE_INTERVAL_MS } from '../clock/clock-offset.ts';
+import { ClockSampler } from '../clock/clock-sampler.ts';
+import { RoomPlayback } from '../playback/room-playback.svelte.ts';
+import { streamMediaOf } from '../room-media.ts';
+import { inviteLink, roomArrivals } from './room-arrivals.ts';
+import {
+	openWebSocket,
+	RoomConnection,
+	type ConnectionEvent,
+	type RoomEnd,
+	type RoomSocketLike,
+	type SocketHandlers
+} from '../socket/room-connection.ts';
+
+/** Where the participant stands with the room. */
+export type RoomStatus = 'connecting' | 'joined' | 'reconnecting' | 'ended';
+
+/** A notice for the screen and the live region; `id` changes with each. */
+export interface RoomNotice {
+	readonly text: string;
+	readonly id: number;
+}
+
+/** What a room needs. */
+export interface RoomOptions {
+	readonly code: RoomCode;
+	readonly displayName: DisplayName;
+	readonly backendOrigin: string;
+	readonly websiteOrigin: string;
+	readonly player: PlayerState;
+	readonly nowPlaying: Pick<NowPlaying, 'joinRoom'>;
+	/** Opens the player's page of `media`. */
+	readonly openPage: (media: StreamMedia) => void;
+	/** The room ended for this participant (left, refused, unreachable). */
+	readonly onEnded: (end: RoomEnd) => void;
+	/** Opens a socket; the DOM's `WebSocket` outside tests. */
+	readonly openSocket?: (url: URL, handlers: SocketHandlers) => RoomSocketLike;
+}
+
+/** One participant's room. */
+export class Room {
+	readonly code: RoomCode;
+	readonly playback: RoomPlayback;
+	readonly #options: RoomOptions;
+	readonly #connection: RoomConnection;
+	readonly #clock = new ClockSampler();
+	#status = $state<RoomStatus>('connecting');
+	#end = $state.raw<RoomEnd | undefined>();
+	#participants = $state.raw<readonly RoomParticipant[]>([]);
+	#self = $state<ParticipantId | undefined>();
+	#notice = $state.raw<RoomNotice | undefined>();
+	#everJoined = false;
+	#sampleTimers: ReturnType<typeof setTimeout>[] = [];
+	#sampleInterval: ReturnType<typeof setInterval> | undefined;
+	#reported: { buffering: boolean; provider: string | undefined } | undefined;
+
+	constructor(options: RoomOptions) {
+		this.code = options.code;
+		this.#options = options;
+		this.#connection = new RoomConnection({
+			url: roomSocketUrl(options.backendOrigin, options.code),
+			displayName: options.displayName,
+			openSocket: options.openSocket ?? openWebSocket,
+			listener: (event) => {
+				this.#onConnectionEvent(event);
+			}
+		});
+		this.playback = new RoomPlayback({
+			player: options.player,
+			nowPlaying: options.nowPlaying,
+			request: (change) => this.request(change),
+			reportStatus: (buffering, provider) => {
+				this.#reportStatus(buffering, provider);
+			},
+			roomTime: () => this.#clock.roomTime(),
+			openPage: options.openPage
+		});
+	}
+
+	get status(): RoomStatus {
+		return this.#status;
+	}
+	/** Why the room ended for this participant, once it did. */
+	get end(): RoomEnd | undefined {
+		return this.#end;
+	}
+	/** Who is in the room, in the order they joined. */
+	get participants(): readonly RoomParticipant[] {
+		return this.#participants;
+	}
+	/** This participant's id, once joined. */
+	get self(): ParticipantId | undefined {
+		return this.#self;
+	}
+	/** The latest notice. */
+	get notice(): RoomNotice | undefined {
+		return this.#notice;
+	}
+	/** The code as people read it: `7KQ2-M9XD`. */
+	get displayCode(): string {
+		return formatRoomCode(this.code);
+	}
+	/** The invite link: the website's invite page, which opens the app. */
+	get inviteLink(): string {
+		return inviteLink(this.#options.websiteOrigin, this.code);
+	}
+	/** What the room plays, once someone picked it. */
+	get media(): StreamMedia | undefined {
+		const media = this.playback.state?.media;
+		return media === undefined ? undefined : streamMediaOf(media);
+	}
+
+	/** Connects and joins. */
+	start(): void {
+		this.playback.start();
+		this.#connection.start();
+	}
+
+	/** Leaves the room. */
+	leave(): void {
+		this.#connection.leave();
+	}
+
+	/** Asks the room for `change`: `false` while not joined (it then acts here only). */
+	request(change: RoomChange): boolean {
+		return this.#connection.send({ type: 'request', change });
+	}
+
+	#onConnectionEvent(event: ConnectionEvent): void {
+		switch (event.type) {
+			case 'joined':
+				this.#status = 'joined';
+				this.#self = event.welcome.participantId;
+				this.#participants = event.welcome.participants;
+				this.#reported = undefined;
+				if (this.#everJoined) this.#announce(m.together_notice_reconnected());
+				this.#everJoined = true;
+				this.playback.receive(event.welcome.revised, true);
+				this.#sampleClock();
+				return;
+			case 'message':
+				this.#onMessage(event.message);
+				return;
+			case 'reconnecting':
+				this.#status = 'reconnecting';
+				this.#stopSampling();
+				this.#announce(m.together_notice_reconnecting());
+				return;
+			case 'ended':
+				this.#status = 'ended';
+				this.#end = event.end;
+				this.#stopSampling();
+				this.playback.stop();
+				this.#options.onEnded(event.end);
+				return;
+			default: {
+				const unhandled: never = event;
+				throw new Error(`Unhandled connection event: ${String(unhandled)}`);
+			}
+		}
+	}
+
+	#onMessage(message: Extract<ConnectionEvent, { type: 'message' }>['message']): void {
+		switch (message.type) {
+			case 'state':
+				this.#noticeChange(message.revised);
+				this.playback.receive(message.revised, false);
+				return;
+			case 'participants':
+				this.#noticeArrivals(message.participants);
+				this.#participants = message.participants;
+				return;
+			case 'clockReply':
+				this.#clock.reply(message.id, message.roomTime);
+				return;
+			default: {
+				const unhandled: never = message;
+				throw new Error(`Unhandled room message: ${String(unhandled)}`);
+			}
+		}
+	}
+
+	/** A burst of clock samples, then one every few minutes. */
+	#sampleClock(): void {
+		this.#stopSampling();
+		for (let index = 0; index < JOIN_SAMPLES; index++) {
+			this.#sampleTimers.push(
+				setTimeout(() => {
+					this.#sendSample();
+				}, index * JOIN_SAMPLE_SPACING_MS)
+			);
+		}
+		this.#sampleInterval = setInterval(() => {
+			this.#sendSample();
+		}, SAMPLE_INTERVAL_MS);
+	}
+
+	#sendSample(): void {
+		this.#connection.send({ type: 'clockSample', id: this.#clock.next() });
+	}
+
+	#stopSampling(): void {
+		for (const timer of this.#sampleTimers) clearTimeout(timer);
+		this.#sampleTimers = [];
+		clearInterval(this.#sampleInterval);
+	}
+
+	#reportStatus(buffering: boolean, provider: string | undefined): void {
+		const reported = this.#reported;
+		if (reported?.buffering === buffering && reported.provider === provider) return;
+		const sent = this.#connection.send({
+			type: 'status',
+			buffering,
+			...(provider === undefined ? {} : { provider })
+		});
+		if (sent) this.#reported = { buffering, provider };
+	}
+
+	/** Says what another participant changed. */
+	#noticeChange(revised: RevisedState): void {
+		const { changedBy, change } = revised;
+		if (changedBy === undefined || change === undefined || changedBy === this.#self) return;
+		const name = this.#nameOf(changedBy);
+		const text = changeNotice(change, name, revised, this.playback.state);
+		if (text !== undefined) this.#announce(text);
+	}
+
+	/** Says who joined and who left. */
+	#noticeArrivals(participants: readonly RoomParticipant[]): void {
+		const { joined, left } = roomArrivals(this.#participants, participants, this.#self);
+		for (const name of joined) this.#announce(m.together_notice_joined({ name }));
+		for (const name of left) this.#announce(m.together_notice_left({ name }));
+	}
+
+	#nameOf(id: ParticipantId): string {
+		return (
+			this.#participants.find((participant) => participant.id === id)?.displayName ??
+			m.together_someone()
+		);
+	}
+
+	#announce(text: string): void {
+		this.#notice = { text, id: (this.#notice?.id ?? 0) + 1 };
+	}
+}
+
+/** The notice of `change`, made by `name`, from `previous` to `revised`'s state. */
+function changeNotice(
+	change: NonNullable<RevisedState['change']>,
+	name: string,
+	revised: RevisedState,
+	previous: RevisedState['state'] | undefined
+): string | undefined {
+	const { state } = revised;
+	switch (change) {
+		case 'play':
+			return m.together_notice_played({ name });
+		case 'pause':
+			return m.together_notice_paused({ name });
+		case 'seek':
+			return m.together_notice_seeked({ name, time: formatPlaybackTime(state.position) });
+		case 'speed':
+			return state.speed === 1
+				? m.together_notice_speed_normal({ name })
+				: m.together_notice_speed({ name, speed: String(state.speed) });
+		case 'provider':
+			return m.together_notice_provider({ name, provider: state.provider ?? '' });
+		case 'media': {
+			const before = previous?.media;
+			const after = state.media;
+			const sameSeries =
+				before?.kind === 'episode' &&
+				after?.kind === 'episode' &&
+				before.seriesId === after.seriesId;
+			return sameSeries ? m.together_notice_episode({ name }) : m.together_notice_title({ name });
+		}
+		case 'firstProvider':
+			return undefined;
+		default: {
+			const unhandled: never = change;
+			return unhandled;
+		}
+	}
+}

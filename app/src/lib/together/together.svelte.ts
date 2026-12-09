@@ -1,0 +1,136 @@
+/**
+ * Watch together, as the whole app sees it (AGENTS.md, Watch together): the room the user is in,
+ * if any, starting one (created on the backend, then joined like any other), joining one by its
+ * code, leaving, and what went wrong last (a room that couldn't be created, or one that ended for
+ * this participant). Light and created by the root layout; the room itself (connection, clock,
+ * playback) loads on demand the first time it is needed.
+ * @module
+ */
+
+import type { RoomCode } from '@stargazing/room-protocol';
+import { createContext } from 'svelte';
+import { goto } from '$app/navigation';
+import type { BackendError } from '#lib/backend/backend-error.ts';
+import type { SettingsState } from '#lib/library/settings-state.svelte.ts';
+import type { NowPlaying } from '#lib/player/now-playing.svelte.ts';
+import type { PlayerState } from '#lib/player/player-state.svelte.ts';
+import { watchHref } from '#lib/player/watch-links.ts';
+import type { Room } from './room/room.svelte.ts';
+import type { RoomEnd } from './socket/room-connection.ts';
+
+/** What went wrong last. */
+export type TogetherProblem =
+	/** The room couldn't be created. */
+	| { readonly kind: 'creation'; readonly error: BackendError }
+	/** The room ended for this participant. */
+	| { readonly kind: 'ended'; readonly end: Exclude<RoomEnd, { readonly kind: 'left' }> };
+
+/** What watch together works with. */
+export interface TogetherOptions {
+	readonly settings: SettingsState;
+	readonly player: PlayerState;
+	readonly nowPlaying: NowPlaying;
+	readonly backendOrigin: string;
+	readonly websiteOrigin: string;
+}
+
+/** Watch together for the whole app. */
+export class Together {
+	readonly #options: TogetherOptions;
+	#room = $state.raw<Room | undefined>();
+	#busy = $state(false);
+	#problem = $state.raw<TogetherProblem | undefined>();
+	#creation: AbortController | undefined;
+
+	constructor(options: TogetherOptions) {
+		this.#options = options;
+	}
+
+	/** The room the user is in. */
+	get room(): Room | undefined {
+		return this.#room;
+	}
+	/** Whether a room is being created. */
+	get busy(): boolean {
+		return this.#busy;
+	}
+	/** What went wrong last, until dismissed or the next room. */
+	get problem(): TogetherProblem | undefined {
+		return this.#problem;
+	}
+
+	/**
+	 * Creates a room and joins it; whether it was created. What the player plays, if anything,
+	 * becomes the room's.
+	 */
+	async start(): Promise<boolean> {
+		if (this.#busy) return false;
+		this.#creation?.abort();
+		const controller = new AbortController();
+		this.#creation = controller;
+		this.#busy = true;
+		this.#problem = undefined;
+		try {
+			const { createRoom } = await import('#lib/backend/backend-client.ts');
+			const created = await createRoom(this.#options.backendOrigin, fetch, controller.signal);
+			if (controller.signal.aborted) return false;
+			if (!created.ok) {
+				if (created.error.kind !== 'aborted') {
+					this.#problem = { kind: 'creation', error: created.error };
+				}
+				return false;
+			}
+			await this.join(created.value);
+			return true;
+		} finally {
+			if (this.#creation === controller) {
+				this.#creation = undefined;
+				this.#busy = false;
+			}
+		}
+	}
+
+	/** Joins the room `code`, leaving the one the user is in, under the display name in settings. */
+	async join(code: RoomCode): Promise<void> {
+		const displayName = this.#options.settings.displayName;
+		if (displayName === undefined || this.#room?.code === code) return;
+		this.leave();
+		this.#problem = undefined;
+		const { Room } = await import('./room/room.svelte.ts');
+		const { player, nowPlaying, backendOrigin, websiteOrigin } = this.#options;
+		const room: Room = new Room({
+			code,
+			displayName,
+			backendOrigin,
+			websiteOrigin,
+			player,
+			nowPlaying,
+			openPage: (media) => {
+				void goto(watchHref(media), { replace: nowPlaying.onPlayerPage });
+			},
+			onEnded: (end) => {
+				if (this.#room !== room) return;
+				this.#room = undefined;
+				if (end.kind !== 'left') this.#problem = { kind: 'ended', end };
+			}
+		});
+		this.#room = room;
+		room.start();
+	}
+
+	/** Leaves the room the user is in; the player plays on, on its own. */
+	leave(): void {
+		this.#creation?.abort();
+		const room = this.#room;
+		this.#room = undefined;
+		room?.leave();
+	}
+
+	/** Forgets what went wrong last. */
+	dismissProblem(): void {
+		this.#problem = undefined;
+	}
+}
+
+/** The app's {@link Together}, provided by the root layout. */
+export const [getTogether, setTogether] = createContext<Together>();

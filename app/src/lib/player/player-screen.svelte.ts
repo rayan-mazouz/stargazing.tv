@@ -43,7 +43,7 @@ const TAP_FEEDBACK_DURATION_MS = 800;
 const VOLUME_SAVE_DELAY_MS = 500;
 
 /** The panels of the player, one open at a time. */
-export type PlayerPanel = 'subtitles' | 'settings' | 'episodes';
+export type PlayerPanel = 'subtitles' | 'settings' | 'episodes' | 'room';
 
 /** A short notice over the picture: another provider took over. */
 export interface PlayerNotice {
@@ -143,10 +143,19 @@ export class PlayerScreen {
 	readonly #skipped = new SvelteSet<string>();
 	#disconnectMediaSession: () => void = () => undefined;
 
-	constructor(player: PlayerState, nowPlaying: NowPlaying, settings: SettingsState) {
+	readonly #inRoom: () => boolean;
+
+	/** `inRoom` says whether the user is in a watch-together room: nothing skips or counts down. */
+	constructor(
+		player: PlayerState,
+		nowPlaying: NowPlaying,
+		settings: SettingsState,
+		inRoom: () => boolean
+	) {
 		this.player = player;
 		this.nowPlaying = nowPlaying;
 		this.settings = settings;
+		this.#inRoom = inRoom;
 		this.controls = new ControlsVisibility(
 			() =>
 				this.player.paused ||
@@ -486,6 +495,7 @@ export class PlayerScreen {
 			case 'paused':
 			case 'closing':
 			case 'leftPictureInPicture':
+			case 'bufferingChanged':
 				return;
 			default: {
 				const unhandled: never = event;
@@ -498,7 +508,8 @@ export class PlayerScreen {
 		this.#now = Date.now();
 		const { player, settings } = this;
 		const skip = this.activeSkip;
-		const rules = { skipIntros: settings.player.skipIntros, inRoom: false, skipped: this.#skipped };
+		const inRoom = this.#inRoom();
+		const rules = { skipIntros: settings.player.skipIntros, inRoom, skipped: this.#skipped };
 		if (skip !== undefined && skipsAutomatically(skip, rules)) {
 			this.#skipped.add(skipKey(skip));
 			player.seek(skip.end);
@@ -511,7 +522,7 @@ export class PlayerScreen {
 			{
 				skipOutros: settings.player.skipOutros,
 				autoplay: settings.player.autoplayNextEpisode,
-				inRoom: false
+				inRoom
 			}
 		);
 		if (this.nextCard.counting) this.#announceCountdown();

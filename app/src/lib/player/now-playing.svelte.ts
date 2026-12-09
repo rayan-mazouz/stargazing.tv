@@ -8,7 +8,8 @@
  * are kept here, so the app's frame can hide around the player. Fullscreen is the whole
  * document's, laid out like cinema mode: the player's menus and dialogs, which horizon-design
  * places at the end of `<body>`, then show in fullscreen too. Light, and in the root layout: the
- * controls and the rest of the player load on demand.
+ * controls and the rest of the player load on demand. In a watch-together room, the room decides
+ * where and how each movie or episode opens (see {@link NowPlayingRoom}).
  * @module
  */
 
@@ -32,6 +33,21 @@ export type EpisodeLoader = (
 /** Where a movie or episode's saved progress stopped, if it has any to resume (the library's). */
 export type SavedPosition = (media: StreamMedia) => Seconds | undefined;
 
+/** Where a movie or episode opens in a room, and whether paused. */
+export interface RoomOpening {
+	readonly position: Seconds;
+	readonly paused: boolean;
+}
+
+/** A watch-together room, as it hears of each movie or episode the player opens. */
+export interface NowPlayingRoom {
+	/**
+	 * `item` opens: where and how, as the room plays it. A movie or episode the room doesn't play
+	 * is the user's own choice (a player's page, the next episode), which the room is asked to play.
+	 */
+	opening(item: WatchItem): RoomOpening;
+}
+
 /** The movie or episode the player holds, and how it shows. */
 export class NowPlaying {
 	readonly #player: PlayerState;
@@ -43,6 +59,7 @@ export class NowPlaying {
 	#onPlayerPage = $state(false);
 	#startPosition = $state<Seconds | undefined>();
 	#fullscreen = $state(false);
+	#room: NowPlayingRoom | undefined;
 	/** Cinema mode: the player fills the app's window, everything else hidden. */
 	cinema = $state(false);
 
@@ -71,6 +88,14 @@ export class NowPlaying {
 	/** Whether the app's frame hides around the player: in cinema mode, or fullscreen. */
 	get immersive(): boolean {
 		return this.#onPlayerPage && (this.cinema || this.#fullscreen);
+	}
+
+	/** Lets `room` decide how each movie or episode opens; returns the function that stops. */
+	joinRoom(room: NowPlayingRoom): () => void {
+		this.#room = room;
+		return () => {
+			if (this.#room === room) this.#room = undefined;
+		};
 	}
 
 	/** The player fills the screen, or comes back. */
@@ -160,9 +185,18 @@ export class NowPlaying {
 		this.#open(item, resumePosition(this.#savedPosition(item.media), item.runtime));
 	}
 
+	/** Opens `item` from `startPosition`, unless a room says where. */
 	#open(item: WatchItem, startPosition: Seconds): void {
-		this.#startPosition = startPosition > 0 ? startPosition : undefined;
-		this.#player.open({ media: item.media, runtime: item.runtime, startPosition });
+		const opening = this.#room?.opening(item);
+		const position = opening?.position ?? startPosition;
+		// In a room, starting over is everyone's: the room's own position stands.
+		this.#startPosition = opening === undefined && position > 0 ? position : undefined;
+		this.#player.open({
+			media: item.media,
+			runtime: item.runtime,
+			startPosition: position,
+			paused: opening?.paused ?? false
+		});
 	}
 }
 

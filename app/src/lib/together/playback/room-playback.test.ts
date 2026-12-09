@@ -1,0 +1,270 @@
+/**
+ * Tests of playback in a room, on the real player state class with a fake video and services:
+ * the user's commands become requests, the room's states are applied (newer revisions only,
+ * another media opens its page), the first stream sets the room's provider, drift is corrected
+ * at the room's speed, and a pause the player didn't command stays local until "Catch up" or play.
+ * @module
+ */
+
+import type { RevisedState, RoomChange, RoomState } from '@stargazing/room-protocol';
+import * as v from 'valibot';
+import { describe, expect, it } from 'vitest';
+import { tmdbIdSchema } from '#lib/catalog/ids.ts';
+import { FakeVideo, fakeServices, settle } from '#lib/player/fixtures/fake-player.ts';
+import type { NowPlayingRoom } from '#lib/player/now-playing.svelte.ts';
+import { PlayerState } from '#lib/player/player-state.svelte.ts';
+import type { WatchItem } from '#lib/player/watch-item.ts';
+import { seconds } from '#lib/seconds.ts';
+import { playable } from '#lib/streams/fixtures/streams.ts';
+import type { StreamMedia } from '#lib/streams/stream-media.ts';
+import { RoomPlayback } from './room-playback.svelte.ts';
+
+const movieId = v.parse(tmdbIdSchema, 550);
+const movie: StreamMedia = { kind: 'movie', id: movieId };
+const otherMovie: StreamMedia = { kind: 'movie', id: v.parse(tmdbIdSchema, 551) };
+
+/** A watch item of `media`, as the player's page gives it. */
+function item(media: StreamMedia): WatchItem {
+	return {
+		media,
+		title: { kind: 'movie', id: movieId, name: 'Fight Club' },
+		runtime: seconds(8340),
+		seasonEpisodes: []
+	};
+}
+
+/** The room's state `revision`, playing `media` at 100 s as of room time 10 000. */
+function revised(revision: number, state: Partial<RoomState> = {}): RevisedState {
+	return {
+		revision,
+		state: {
+			media: { kind: 'movie', id: 550 },
+			speed: 1,
+			playing: true,
+			position: 100,
+			at: 10_000,
+			...state
+		}
+	};
+}
+
+/** A room's playback over a player whose fake video is opened on `movie` once it starts. */
+function inRoom(options: { roomTime?: number } = {}) {
+	const fake = fakeServices([playable('Light', 2160), playable('Nebula', 1080)]);
+	const player = new PlayerState(() => Promise.resolve(fake.services));
+	const video = new FakeVideo();
+	player.attach(video);
+	const requests: RoomChange[] = [];
+	const opened: StreamMedia[] = [];
+	const statuses: [boolean, string | undefined][] = [];
+	let room: NowPlayingRoom | undefined;
+	const clock = { roomTime: options.roomTime ?? 10_000 };
+	const playback = new RoomPlayback({
+		player,
+		nowPlaying: {
+			joinRoom: (joined) => {
+				room = joined;
+				return () => {
+					room = undefined;
+				};
+			}
+		},
+		request: (change) => {
+			requests.push(change);
+			return true;
+		},
+		reportStatus: (buffering, provider) => statuses.push([buffering, provider]),
+		roomTime: () => clock.roomTime,
+		openPage: (media) => opened.push(media)
+	});
+	playback.start();
+	/** Opens `media` as the player's page would, through the room. */
+	async function open(media: StreamMedia): Promise<void> {
+		const opening = room?.opening(item(media));
+		player.open({
+			media,
+			runtime: seconds(8340),
+			startPosition: opening?.position ?? seconds(0),
+			paused: opening?.paused ?? false
+		});
+		await settle();
+		video.dispatchEvent(new Event('playing'));
+	}
+	return {
+		player,
+		video,
+		playback,
+		requests,
+		opened,
+		statuses,
+		clock,
+		open,
+		engines: fake.engines
+	};
+}
+
+describe('RoomPlayback', () => {
+	it("opens the room's media where the room is, and sets its provider from the first stream", async () => {
+		const { playback, player, requests, open, clock } = inRoom();
+		const state: RoomState = {
+			media: { kind: 'movie', id: 550 },
+			speed: 1,
+			playing: true,
+			position: 100,
+			at: 10_000
+		};
+		playback.receive({ revision: 1, state }, true);
+		clock.roomTime = 12_000;
+		await open(movie);
+		expect(player.position).toBe(102);
+		expect(player.paused).toBe(false);
+		expect(requests).toEqual([
+			{ kind: 'firstProvider', media: { kind: 'movie', id: 550 }, provider: 'Light' }
+		]);
+	});
+
+	it('asks the room to play what the user opens on their own, from its start', async () => {
+		const { playback, requests, open } = inRoom();
+		playback.receive(revised(1), true);
+		await open(otherMovie);
+		expect(requests[0]).toEqual({ kind: 'media', media: { kind: 'movie', id: 551 } });
+	});
+
+	it('asks an empty room to play what plays, from where it stands, when joining', async () => {
+		const { playback, player, requests, open } = inRoom();
+		await open(movie);
+		player.applySeek(300);
+		playback.receive(
+			{ revision: 0, state: { speed: 1, playing: false, position: 0, at: 10_000 } },
+			true
+		);
+		expect(requests.at(-1)).toEqual({
+			kind: 'media',
+			media: { kind: 'movie', id: 550 },
+			position: 300,
+			playing: true,
+			provider: 'Light'
+		});
+	});
+
+	it('opens the page of another media the room plays', async () => {
+		const { playback, opened, open } = inRoom();
+		playback.receive(revised(1), true);
+		await open(movie);
+		playback.receive(revised(2, { media: { kind: 'movie', id: 551 } }), false);
+		expect(opened).toEqual([movie, otherMovie]);
+	});
+
+	it('applies only newer states: pause, speed, provider', async () => {
+		const { playback, player, open, engines } = inRoom();
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(movie);
+		playback.receive(revised(3, { provider: 'Light', playing: false, position: 101 }), false);
+		expect([player.paused, player.position]).toEqual([true, 101]);
+		playback.receive(revised(2, { provider: 'Light', playing: true }), false);
+		expect(player.paused).toBe(true);
+		playback.receive(
+			revised(4, { provider: 'Nebula', playing: false, position: 101, speed: 1.5 }),
+			false
+		);
+		expect([player.speed, engines.at(-1)?.provider]).toEqual([1.5, 'Nebula']);
+	});
+
+	it("turns the user's commands into requests, applied at once", async () => {
+		const { playback, player, requests, open } = inRoom();
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(movie);
+		requests.length = 0;
+		player.pause();
+		expect(player.paused).toBe(true);
+		player.setSpeed(2);
+		player.switchProvider('Nebula');
+		expect(player.speed).toBe(2);
+		expect(requests).toEqual([
+			{ kind: 'pause', position: 100 },
+			{ kind: 'speed', speed: 2 },
+			{ kind: 'provider', provider: 'Nebula' }
+		]);
+		// The room applied the pause.
+		playback.receive(
+			revised(2, { provider: 'Nebula', speed: 2, playing: false, position: 100 }),
+			false
+		);
+		player.play();
+		expect(requests.at(-1)).toEqual({ kind: 'play' });
+		expect(player.paused).toBe(false);
+	});
+
+	it("corrects the drift at the room's speed: a nudge, then a seek", async () => {
+		const { playback, player, video, open, clock } = inRoom();
+		playback.receive(revised(1, { provider: 'Light', speed: 2 }), true);
+		await open(movie);
+		// 1 s at 2x: the room expects 102; playback at 101 is 1 s behind.
+		clock.roomTime = 11_000;
+		video.playTo(101);
+		expect(video.playbackRate).toBeCloseTo(2.1);
+		clock.roomTime = 20_000;
+		video.playTo(101);
+		expect(player.position).toBe(120);
+		expect(video.playbackRate).toBe(2);
+	});
+
+	it("keeps a pause the player didn't command local, until Catch up", async () => {
+		const { playback, player, video, requests, open, opened, clock } = inRoom();
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(movie);
+		requests.length = 0;
+		video.systemPause();
+		expect(playback.localPause).toBe(true);
+		expect(requests).toEqual([]);
+		playback.receive(revised(2, { provider: 'Light', position: 200, at: 10_000 }), false);
+		expect([player.paused, player.position]).toEqual([true, 100]);
+		playback.receive(revised(3, { media: { kind: 'movie', id: 551 }, position: 0 }), false);
+		expect(opened).toEqual([movie, otherMovie]);
+		playback.receive(revised(4, { provider: 'Light', position: 200, at: 10_000 }), false);
+		clock.roomTime = 15_000;
+		playback.catchUp();
+		expect(playback.localPause).toBe(false);
+		expect([player.paused, player.position]).toEqual([false, 205]);
+		expect(requests).toEqual([]);
+	});
+
+	it('catches up on play, asking the room to play only while it is paused', async () => {
+		const { playback, player, video, requests, open } = inRoom();
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(movie);
+		requests.length = 0;
+		video.systemPause();
+		player.play();
+		expect([playback.localPause, player.paused]).toEqual([false, false]);
+		expect(requests).toEqual([]);
+		video.systemPause();
+		playback.receive(revised(2, { provider: 'Light', playing: false, position: 150 }), false);
+		player.play();
+		expect(player.position).toBe(150);
+		expect(requests).toEqual([{ kind: 'play' }]);
+	});
+
+	it('reports buffering and the provider played', async () => {
+		const { playback, video, statuses, open } = inRoom();
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(movie);
+		video.dispatchEvent(new Event('waiting'));
+		video.dispatchEvent(new Event('playing'));
+		expect(statuses.slice(-2)).toEqual([
+			[true, 'Light'],
+			[false, 'Light']
+		]);
+	});
+
+	it('gives the player back on stop', async () => {
+		const { playback, player, requests, open } = inRoom();
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(movie);
+		playback.stop();
+		requests.length = 0;
+		player.pause();
+		expect(requests).toEqual([]);
+		expect(player.paused).toBe(true);
+	});
+});

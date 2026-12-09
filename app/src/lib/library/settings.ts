@@ -6,6 +6,7 @@
  * @module
  */
 
+import { displayNameSchema, type DisplayName } from '@stargazing/room-protocol';
 import * as v from 'valibot';
 import { DEFAULT_CONTENT_FILTERS, type ContentFilters } from '#lib/catalog/content-rules.ts';
 import {
@@ -26,6 +27,8 @@ export type VisualEffectsChoice = 'automatic' | 'full' | 'reduced';
 /** The settings of the library. */
 export interface Settings extends ContentFilters, PlayerSettings, SubtitleSettings {
 	readonly visualEffects: VisualEffectsChoice;
+	/** What the user is called in watch-together rooms, once they picked a name. */
+	readonly displayName?: DisplayName | undefined;
 	/** Whether updates are downloaded and installed on their own, or only announced. */
 	readonly installUpdatesAutomatically: boolean;
 }
@@ -73,6 +76,7 @@ export const settingsSchema = v.object({
 	showSoftcore: v.boolean(),
 	showSpecials: v.boolean(),
 	visualEffects: v.picklist(['automatic', 'full', 'reduced']),
+	displayName: v.optional(displayNameSchema),
 	...PLAYER_SETTINGS_ENTRIES,
 	...SUBTITLE_SETTINGS_ENTRIES,
 	installUpdatesAutomatically: v.boolean()
