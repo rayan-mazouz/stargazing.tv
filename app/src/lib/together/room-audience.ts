@@ -16,7 +16,7 @@ import type { StreamMedia } from '#lib/streams/stream-media.ts';
 export interface FollowedRoom {
 	/** What the room plays, if anything. */
 	readonly media: () => StreamMedia | undefined;
-	/** The room's `NowPlayingRoom.replacement`. */
+	/** The room's `RoomPlayback.replacement`. */
 	readonly replacement: (media: StreamMedia) => StreamMedia | undefined;
 }
 
