@@ -55,8 +55,9 @@ export default defineConfig(({ mode }) => {
 			Icons({ compiler: 'svelte' })
 		],
 		build: { target: BROWSER_TARGET, cssTarget: BROWSER_TARGET },
-		// The downloads worker is a module worker (Chromium 80 and later), bundled as ES modules.
-		worker: { format: 'es' },
+		// The downloads worker is a module worker (Chromium 80 and later), bundled as ES modules,
+		// with its own plugins: it looks streams up too.
+		worker: { format: 'es', plugins: () => (endToEnd ? [clearStreamApiExchange()] : []) },
 		test: {
 			expect: { requireAssertions: true },
 			environment: 'node',
