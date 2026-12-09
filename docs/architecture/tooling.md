@@ -64,7 +64,10 @@ Three Playwright suites, each test waiting for the event or state it expects, ne
 delay:
 
 - **The app** (`app/tests/*.e2e.ts`), in Chromium, against the app's end-to-end build served by
-  `vite preview --mode e2e`: the shell's pages and axe, browsing, playback (the best playable
+  `vite preview --mode e2e`: the shell, accessibility (axe on every page, the player and its
+  panels and every dialog, in both themes, once their animations have ended, since axe reads
+  colours as drawn; 48-pixel targets on a phone and a TV; focus with a remote and a keyboard),
+  browsing, playback (the best playable
   quality, a quality switch, the fallback to the next provider, PNG-wrapped segments, a slow
   provider, placeholders, nothing found), subtitles (listed, the provider's, a file from the
   device), the library (resume and start over, continue watching, watched marks, the watchlist),
