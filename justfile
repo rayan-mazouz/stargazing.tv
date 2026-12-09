@@ -86,7 +86,7 @@ conventions:
 audit:
     pnpm audit --audit-level low
 
-# The production builds; the website's lists the tests' release (only `just deploy` reads GitHub's)
+# The production builds; the website's lists the tests' release (only `just deploy` reads the bucket's)
 [private]
 build:
     pnpm --dir app exec vite build

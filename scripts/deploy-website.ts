@@ -6,9 +6,9 @@
  * `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (CI's secret and variable). Run through
  * `just deploy`.
  *
- * The build reads the latest release's manifest from the releases repository itself (see
- * `website/src/lib/releases/github-release.ts`); before the first release, the download page says
- * the first release is coming.
+ * The build reads the latest release's manifest from the download bucket (see
+ * `website/src/lib/releases/published-release.ts`); before the first release, the download page
+ * says the first release is coming.
  * @module
  */
 
@@ -42,9 +42,8 @@ function productionVariable(name: string): string {
 }
 
 /**
- * Builds the website for production. Its build reads the latest release from the releases
- * repository on GitHub (never a manifest file), with CI's `GITHUB_TOKEN` when set, and fails
- * rather than deploy stale downloads.
+ * Builds the website for production. Its build reads the latest release from the download
+ * bucket (never a manifest file), and fails rather than deploy stale downloads.
  */
 function buildWebsite(): void {
 	const environment = { ...process.env };

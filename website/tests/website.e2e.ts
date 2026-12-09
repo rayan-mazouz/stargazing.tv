@@ -131,8 +131,7 @@ test('the links between pages stay in the page language', async ({ page }) => {
 });
 
 test('the download page lists every build of the release, and how to install', async ({ page }) => {
-	const releases =
-		'https://github.com/rayan-mazouz/stargazing.tv-releases/releases/download/v1.4.0';
+	const releases = 'https://download.stargazing.tv/1.4.0';
 	await page.goto('/download');
 	await expect(page.getByText('Version 1.4.0')).toBeVisible();
 	const allPlatforms = page.getByRole('region', { name: 'All platforms' });
@@ -234,7 +233,7 @@ test('every page comes with the security headers', async ({ page }) => {
 });
 
 test('the short links lead to the latest builds and to the download page', async ({ request }) => {
-	const releases = `https://github.com/rayan-mazouz/stargazing.tv-releases/releases/download/v${releaseFixture.release}`;
+	const releases = `https://download.stargazing.tv/${releaseFixture.release}`;
 	const expected = {
 		'/apk': `${releases}/stargazing-1.4.0.apk`,
 		'/android': `${releases}/stargazing-1.4.0.apk`,

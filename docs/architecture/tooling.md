@@ -128,7 +128,7 @@ hand. Releases (the `crush.wasm` hotfix and the weekly release) arrive with M9.
 ## Deploy
 
 `scripts/deploy-website.ts` (`just deploy`) builds the website, whose build reads the latest
-release's manifest from the releases repository
+release's manifest from the download bucket
 ([The website](website.md#the-release-manifest)), makes sure the Pages project `stargazing`
 exists, uploads `website/build` with `wrangler pages deploy` to the production branch, attaches
 the custom domain (the host of `PUBLIC_WEBSITE_ORIGIN` in `website/.env.production`) and its

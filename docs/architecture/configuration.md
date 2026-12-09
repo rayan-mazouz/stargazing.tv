@@ -38,7 +38,9 @@ must be a dotted name or `localhost`, the shapes a content security policy can n
 The same schemas validate every variable in `app/src/env.ts`; `PublicConfiguration` holds only
 the values the content security policy is built from (today, the backend's origin).
 `PUBLIC_WEBSITE_ORIGIN` is for invite links (watch together, M10); the deploy reads the
-website's own configuration (below).
+website's own configuration (below). `PUBLIC_DOWNLOAD_ORIGIN` joins the app with its updates
+(M9), as the only origin an update may come from; the page never calls it, so the content
+security policy won't name it.
 
 The schema is used twice:
 
@@ -59,15 +61,15 @@ The website (`website/`) has its own, in `website/.env` and `website/.env.produc
 the same way by `website/src/env.ts` (schemas in
 `website/src/lib/configuration/website-configuration.ts`):
 
-| Variable                     | Production                            | Local                   | Used for                                                              |
-| ---------------------------- | ------------------------------------- | ----------------------- | --------------------------------------------------------------------- |
-| `PUBLIC_WEBSITE_ORIGIN`      | `https://stargazing.tv`               | `http://localhost:5174` | Canonical and alternate-language links, the deploy's custom domain    |
-| `PUBLIC_RELEASES_REPOSITORY` | `rayan-mazouz/stargazing.tv-releases` | the same                | Download links, and where the build reads the latest release manifest |
+| Variable                 | Production                       | Local                   | Used for                                                                                               |
+| ------------------------ | -------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------ |
+| `PUBLIC_WEBSITE_ORIGIN`  | `https://stargazing.tv`          | `http://localhost:5174` | Canonical and alternate-language links, the deploy's custom domain                                     |
+| `PUBLIC_DOWNLOAD_ORIGIN` | `https://download.stargazing.tv` | the same                | The R2 bucket of the latest release: download links, the manifest the build reads, the bucket's domain |
 
-`RELEASE_MANIFEST`, a build-time file path, hands the build a release manifest instead of the
-releases repository's latest one: `just build` and `just website` set it to the tests' fixture,
-and `just deploy` never does (see [The website](website.md#the-release-manifest)).
-`GITHUB_TOKEN`, when set (CI's deploy job), lifts GitHub's anonymous rate limit.
+The download origin must be a bare `https:` origin in every environment. `RELEASE_MANIFEST`, a
+build-time file path, hands the build a release manifest instead of the bucket's: `just build`
+and `just website` set it to the tests' fixture, and `just deploy` never does (see
+[The website](website.md#the-release-manifest)).
 
 ## Decisions
 

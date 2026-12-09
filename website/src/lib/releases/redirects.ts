@@ -13,7 +13,7 @@
  * @module
  */
 
-import type { ReleasesRepository } from '#lib/configuration/website-configuration.ts';
+import type { DownloadOrigin } from '#lib/configuration/website-configuration.ts';
 import { downloadUrl } from './download-url.ts';
 import type { Platform, ReleaseManifest } from './release-manifest.ts';
 
@@ -27,27 +27,23 @@ interface ShortLink {
 }
 
 /** The URL of the only build of `platform`, or the download page when the release has none. */
-function onlyBuild(
-	release: ReleaseManifest,
-	repository: ReleasesRepository,
-	platform: Platform
-): string {
+function onlyBuild(release: ReleaseManifest, origin: DownloadOrigin, platform: Platform): string {
 	const build = release.builds.find((candidate) => candidate.platform === platform);
-	return build === undefined ? DOWNLOAD_PAGE : downloadUrl(repository, release.release, build.file);
+	return build === undefined ? DOWNLOAD_PAGE : downloadUrl(origin, release.release, build.file);
 }
 
 /** Every short link, for `release` (or `undefined` before the first release). */
 export function shortLinks(
 	release: ReleaseManifest | undefined,
-	repository: ReleasesRepository
+	origin: DownloadOrigin
 ): readonly ShortLink[] {
 	const paths = ['/apk', '/android', '/windows', '/mac', '/linux'];
 	if (release === undefined) return paths.map((path) => ({ path, target: DOWNLOAD_PAGE }));
-	const apk = onlyBuild(release, repository, 'android');
+	const apk = onlyBuild(release, origin, 'android');
 	return [
 		{ path: '/apk', target: apk },
 		{ path: '/android', target: apk },
-		{ path: '/windows', target: onlyBuild(release, repository, 'windows') },
+		{ path: '/windows', target: onlyBuild(release, origin, 'windows') },
 		{ path: '/mac', target: `${DOWNLOAD_PAGE}#macos` },
 		{ path: '/linux', target: `${DOWNLOAD_PAGE}#linux` }
 	];
@@ -56,11 +52,11 @@ export function shortLinks(
 /** The whole `_redirects` file. */
 export function redirectsFile(
 	release: ReleaseManifest | undefined,
-	repository: ReleasesRepository
+	origin: DownloadOrigin
 ): string {
 	return [
 		'# Generated when the website is built (src/lib/releases/redirects.ts).',
-		...shortLinks(release, repository).map(({ path, target }) => `${path} ${target} 302`),
+		...shortLinks(release, origin).map(({ path, target }) => `${path} ${target} 302`),
 		'/together/* /invite 200',
 		'/fr/together/* /invite 200',
 		''

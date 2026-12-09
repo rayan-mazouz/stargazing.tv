@@ -1,11 +1,10 @@
 /**
- * Tests of the website's configuration schemas: its origin and the releases repository.
+ * Tests of the website's configuration schemas: its origin and the download origin.
  * @module
  */
 
-import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { isWebsiteOrigin, releasesRepositorySchema } from './website-configuration.ts';
+import { isDownloadOrigin, isWebsiteOrigin } from './website-configuration.ts';
 
 describe('isWebsiteOrigin', () => {
 	it.each(['https://stargazing.tv', 'https://example.com:8443', 'http://localhost:5174'])(
@@ -27,15 +26,20 @@ describe('isWebsiteOrigin', () => {
 	});
 });
 
-describe('releasesRepositorySchema', () => {
-	it('accepts owner/name', () => {
-		expect(v.is(releasesRepositorySchema, 'rayan-mazouz/stargazing.tv-releases')).toBe(true);
+describe('isDownloadOrigin', () => {
+	it.each(['https://download.stargazing.tv', 'https://example.com:8443'])('allows %s', (origin) => {
+		expect(isDownloadOrigin(origin)).toBe(true);
 	});
 
-	it.each(['stargazing', 'owner/name/extra', 'owner/..', '-owner/name', 'owner/na me', ''])(
-		'refuses %j',
-		(repository) => {
-			expect(v.is(releasesRepositorySchema, repository)).toBe(false);
-		}
-	);
+	it.each([
+		['a trailing slash', 'https://download.stargazing.tv/'],
+		['a path', 'https://download.stargazing.tv/1.4.0'],
+		['plain HTTP', 'http://download.stargazing.tv'],
+		['plain HTTP on localhost', 'http://localhost:8080'],
+		['credentials', 'https://user@download.stargazing.tv'],
+		['no scheme', 'download.stargazing.tv'],
+		['an empty string', '']
+	])('refuses %s', (_reason, origin) => {
+		expect(isDownloadOrigin(origin)).toBe(false);
+	});
 });
