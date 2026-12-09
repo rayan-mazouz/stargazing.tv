@@ -2,7 +2,7 @@
  * End-to-end tests of the website as Cloudflare Pages serves it: every page in English and
  * French, in both themes, renders with its heading, title and language and passes axe; the
  * language switcher; the theme switch; the download page's invite code, against a fake download
- * bucket serving the tests' release (`fixtures/release.json`); the invite page with valid and
+ * bucket serving the tests' release (`fixtures/release.json`), failing or not; the invite page with valid and
  * invalid room codes, and in the browser's language; the not-found page and its status; the
  * short links; and the response headers.
  * @module
@@ -281,6 +281,47 @@ test.describe('the download page', () => {
 		);
 		await expect(page.getByLabel('Lien vers les téléchargements')).toHaveValue(
 			'https://stargazing.tv/fr/download#code=STARGAZING2026'
+		);
+	});
+
+	test('says when the downloads are unreachable or unavailable, then shows them once they answer', async ({
+		page
+	}) => {
+		await fakeBucket(page);
+		let failure: 'network' | 'status' | 'invalid' | undefined = 'network';
+		// Registered last, so it answers first; it hands the bucket's requests on once healed.
+		await page.route('https://download.stargazing.tv/**', async (route) => {
+			const headers = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
+			if (failure === 'network') await route.abort('internetdisconnected');
+			else if (failure === 'status') await route.fulfill({ status: 503, headers, body: '' });
+			else if (failure === 'invalid') {
+				await route.fulfill({ status: 200, headers, body: '{"format":"something else"}' });
+			} else await route.fallback();
+		});
+		await page.goto('/download');
+		const code = page.getByLabel('Invite code');
+		const submit = page.getByRole('button', { name: 'Show the downloads' });
+		await code.fill('STARGAZING2026');
+
+		await submit.click();
+		await expect(page.getByRole('status')).toHaveText(
+			"The downloads can't be reached. Check your connection, then try again."
+		);
+		await expect(code).not.toHaveAttribute('aria-invalid', 'true');
+		for (const unavailable of ['status', 'invalid'] as const) {
+			failure = unavailable;
+			await submit.click();
+			await expect(page.getByRole('status')).toHaveText(
+				'The downloads are unavailable right now. Try again later.'
+			);
+		}
+		await expect(page.getByRole('link', { name: /^APK/ })).toHaveCount(0);
+
+		failure = undefined;
+		await submit.click();
+		await expect(page.getByRole('status')).toHaveText('Version 1.4.0: the downloads are below.');
+		await expect(page.getByRole('region', { name: 'All platforms' }).getByRole('link')).toHaveCount(
+			releaseFixture.builds.length
 		);
 	});
 
