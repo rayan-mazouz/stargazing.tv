@@ -206,12 +206,13 @@ each interval counted from the end of the previous check (`update-schedule.ts`).
 updates automatically" on (default; a setting of the library, so it is backed up), a newer
 release is downloaded in the background and installed; off, the update banner only announces it
 and the user starts it. On Android, whose installation stops the app, a downloaded release waits
-until installing interrupts nothing: the root layout says so (`mayInstallUpdate`: nothing playing
-or loading; watch together, M10, adds an open room in front), and the state looks again every
+until installing interrupts nothing: the root layout says so (`install-gate.ts`: in front, only
+while no video is open, the player idle or failed; a paused video allows it only once the app is
+in the background; watch together, M10, adds an open room), and the state looks again every
 15 seconds (`INSTALL_RETRY_MS`), in front or in the background, then installs. Android's
 confirmation, where it asks for one, comes at that same moment. The banner (under the header, a
 live region) shows a release waiting for the user, a download the user started, "Restart now"
-(desktop), a release waiting for nothing to play, an installation in progress or waiting for
+(desktop), a release waiting for the player to close, an installation in progress or waiting for
 Android's confirmation (Android), or a failure with "Try again". Settings show the version, the setting, "Check for
 updates" and where the update stands. Outside the shells, or in a build without the app path,
 there are no updates and Settings say so.

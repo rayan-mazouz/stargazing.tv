@@ -2,7 +2,7 @@
 @component
 The update banner (`AGENTS.md`, What the interface shows): a newer release waiting for the user,
 one downloading at the user's request, one ready to install with "Restart now", one waiting to
-be installed until nothing plays (Android), one being installed or waiting for Android's
+be installed until the player is closed (Android), one being installed or waiting for Android's
 confirmation, or one whose download or installation failed. It sits under the header, in a live
 region, so each change is announced. A check that found nothing, or failed before finding a
 release, shows nothing here: the settings tell.

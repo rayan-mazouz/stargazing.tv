@@ -4,13 +4,14 @@ The root layout: loads the app's stylesheet, starts horizon-design's theme contr
 follows the OS until a mode is chosen, and keeps `data-theme` on `<html>` in step) and the
 density (see `density`), connects the shell the app runs in (Android's Back button and invite
 links, the desktop app's invite links; each does nothing outside its shell), starts the update
-checks (an Android update installs only while nothing plays), provides the settings, the library,
-the downloads (and the live region announcing them), the backups, whether storage came back after
-the app went on without it, the updates, the visual effects, the input, the screen border, the
-title preview and the player to every page, saves the player's watch progress into the library
-(also as the page is hidden), runs automatic backups (one that is due runs as the page is hidden,
-or as the desktop app closes), offers to restore an earlier install's backup when there is one,
-and wraps every page in the app's frame, with the player above the page. Around each
+checks (an Android update installs only while no video is open, or a paused one in the
+background), provides the settings, the library, the downloads (and the live region announcing
+them), the backups, whether storage came back after the app went on without it, the updates, the
+visual effects, the input, the screen border, the title preview and the player to every page,
+saves the player's watch progress into the library (also as the page is hidden), runs automatic
+backups (one that is due runs as the page is hidden, or as the desktop app closes), offers to
+restore an earlier install's backup when there is one, and wraps every page in the app's frame,
+with the player above the page. Around each
 navigation it closes the preview, keeps focus where SvelteKit puts it, gives focus back near
 where it was on going back to a page, and opens the player's page's movie or episode, or closes
 the player on leaving it (unless it plays in picture-in-picture). Back closes the preview, or the
@@ -45,6 +46,7 @@ once.
 	import ScreenBorderSetup from '#lib/shell/ScreenBorderSetup.svelte';
 	import TitlePreviewLayer from '#lib/title/TitlePreviewLayer.svelte';
 	import { setTitlePreview, TitlePreview } from '#lib/title/title-preview.svelte.ts';
+	import { mayInstallUpdate } from '#lib/updates/install-gate.ts';
 	import { setUpdates } from '#lib/updates/update-state.svelte.ts';
 	import type { LayoutData } from './$types';
 	import '#lib/shell/app.css';
@@ -108,12 +110,9 @@ once.
 	setPlayer(player);
 	setNowPlaying(nowPlaying);
 
-	/**
-	 * Whether installing an update now interrupts nothing (Android's installation stops the app):
-	 * nothing is playing or about to.
-	 */
-	function mayInstallUpdate(): boolean {
-		return player.status !== 'loading' && (player.status !== 'playing' || player.paused);
+	/** Whether installing an Android update now interrupts nothing (`install-gate.ts`). */
+	function updateMayInstall(): boolean {
+		return mayInstallUpdate(player, document.visibilityState === 'hidden');
 	}
 
 	beforeNavigate(() => {
@@ -150,7 +149,7 @@ once.
 	{@attach attachAndroidShell(input)}
 	{@attach services.backups.attach}
 	{@attach attachDesktopShell(() => services.backups.appClosing())}
-	{@attach services.updates.attach(mayInstallUpdate)}
+	{@attach services.updates.attach(updateMayInstall)}
 >
 	<div class="contents" inert={screenBorder.setupOpen}>
 		<AppFrame immersive={nowPlaying.immersive}>

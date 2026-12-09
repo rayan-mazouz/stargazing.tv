@@ -1,6 +1,6 @@
 /**
  * Tests of the app's update steps against a fake shell: automatic and announced updates, on
- * desktop (installed on restart) and Android (installed once downloaded and nothing plays, the
+ * desktop (installed on restart) and Android (installed once downloaded and nothing would be interrupted, the
  * confirmation Android makes wait), failures, and builds without updates.
  * @module
  */
@@ -111,7 +111,7 @@ describe('UpdateState', () => {
 		stop();
 	});
 
-	it('waits to install until nothing plays, looking again every few seconds (Android)', async () => {
+	it('waits to install until nothing would be interrupted, looking again every few seconds (Android)', async () => {
 		const fake = fakeShell('whenDownloaded');
 		let playing = true;
 		const { updates, stop } = await started(fake.shell, true, () => !playing);
