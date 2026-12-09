@@ -96,10 +96,9 @@ maintenance (with the update test). Every step is a `just` recipe:
 | Tag               | Linux          | Tags the commit `v<version>` once `release.json` names it (git only, the one job with write access)                                 |
 
 `just release` (`scripts/release/release.ts publish`) checks the version again, measures every
-package (size, SHA-256, SHA-512), refuses one over 300 MB (below), writes the manifest and the
-feeds (`release-files.ts`), then uploads in the order that keeps the bucket consistent: the new
-version's files, then the feeds and `release.json` last (no document ever names a file that isn't
-there yet). Once `release.json` is uploaded the release is published: the script says so in the
+package (size, SHA-256, SHA-512), writes the manifest and the feeds (`release-files.ts`), then
+uploads in the order that keeps the bucket consistent: the new version's files, then the feeds
+and `release.json` last (no document ever names a file that isn't there yet). Once `release.json` is uploaded the release is published: the script says so in the
 step's output (`published=<version>`), which the workflow passes on as its own `published`
 output, and the Tag job tags it even if a later step fails, so Daily maintenance always finds
 what was shipped. It then purges the documents and the version's files from the edge cache (a
@@ -127,12 +126,14 @@ before any use, and the `just` recipes quote their arguments.
 
 Uploads, listings and deletions use Cloudflare's API directly (`scripts/release/bucket.ts`), not
 `wrangler r2 object`, whose log would print the keys, and so the app path. That API's Upload
-Object endpoint takes at most 300 MB in one request and has no multipart upload, so the release
-refuses a larger package before uploading anything (today's largest, the Windows installer
-holding both architectures, is well under it). Larger files would need R2's S3-compatible API and
-its multipart upload, whose credentials derive from the same token (the access key id is the
-token's id, the secret the SHA-256 of its value), so no new secret; but it signs every request
-(AWS Signature Version 4), which needs a library: a dependency for the owner to validate first.
+Object endpoint takes at most 300 MB in one request and has no multipart upload, so a file larger
+than one part (64 MiB: every package but the smallest) goes through R2's S3-compatible API and its
+multipart upload instead (`scripts/release/multipart-upload.ts`): parts of one size sent one
+after the other, read from the file as they go, then the upload completed with their ETags; any
+failure aborts it, so R2 keeps no stray parts. Its requests are signed (AWS Signature Version 4)
+by `aws4fetch`, with credentials derived from the same token as Cloudflare documents (the access
+key id is the token's id, read from Cloudflare's verify endpoint; the secret the SHA-256 of its
+value, in hex), so there is no new secret; neither is ever printed.
 
 No release script prints the app path: none logs an address holding it, and an error a script
 doesn't catch (a network failure quoting its address, a refusal from Cloudflare) is printed with

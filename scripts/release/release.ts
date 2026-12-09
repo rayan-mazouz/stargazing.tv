@@ -50,13 +50,7 @@ import { parseAppPath, releaseBaseUrl, type AppPath } from '@stargazing/releases
 import { parseVersion, type Version } from '@stargazing/releases/version';
 import { requiredEnvironment } from '../cloudflare-api.ts';
 import { productionVariable } from '../production-configuration.ts';
-import {
-	deleteObject,
-	listKeys,
-	MAX_UPLOAD_BYTES,
-	purgeFromEdgeCache,
-	putObject
-} from './bucket.ts';
+import { deleteObject, listKeys, purgeFromEdgeCache, putObject } from './bucket.ts';
 import {
 	keptVersionsText,
 	keysToDelete,
@@ -162,14 +156,6 @@ async function measureRelease(
 	});
 	if (missing.length > 0) {
 		throw new Error(`missing from ${folder}: ${missing.map((role) => names[role]).join(', ')}`);
-	}
-	const tooLarge = RELEASE_FILE_ROLES.filter(
-		(role) => statSync(join(folder, names[role])).size > MAX_UPLOAD_BYTES
-	);
-	if (tooLarge.length > 0) {
-		throw new Error(
-			`larger than one upload allows (${String(MAX_UPLOAD_BYTES)} bytes): ${tooLarge.map((role) => names[role]).join(', ')}`
-		);
 	}
 	const measured = new Map(
 		await Promise.all(

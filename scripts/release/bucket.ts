@@ -1,18 +1,24 @@
 /**
- * The release recipe's operations on the download bucket, through Cloudflare's API with the token
- * from the environment: putting, listing and deleting objects, and purging the edge cache of the
- * feeds, which a Cache Rule keeps for a few minutes (through
- * Cloudflare's API; the token needs Account › Workers R2 Storage › Edit and Zone › Cache Purge).
- * Neither the token nor a key is ever printed: keys hold the app path, a secret.
+ * The release recipe's operations on the download bucket, with the Cloudflare token from the
+ * environment: putting, listing and deleting objects, and purging the edge cache of the feeds,
+ * which a Cache Rule keeps for a few minutes (the token needs Account › Workers R2 Storage › Edit
+ * and Zone › Cache Purge). Cloudflare's API does all of it but uploading a file larger than one
+ * part (`multipart-upload.ts`), which goes through R2's S3-compatible API, with credentials
+ * derived from the same token as Cloudflare documents: the access key id is the token's id, the
+ * secret the SHA-256 of its value (hex). Neither the token, the credentials nor a key is ever
+ * printed: keys hold the app path, a secret.
  * @module
  */
 
+import { createHash } from 'node:crypto';
 import { createReadStream, statSync } from 'node:fs';
 import { extname } from 'node:path';
 import { Readable } from 'node:stream';
+import { AwsClient } from 'aws4fetch';
 import * as v from 'valibot';
-import { cloudflare, requiredEnvironment, zoneId } from '../cloudflare-api.ts';
+import { cloudflare, CloudflareApiError, requiredEnvironment, zoneId } from '../cloudflare-api.ts';
 import { BUCKET_NAME } from '../download-bucket.ts';
+import { PART_SIZE, uploadInParts, type SignedFetch } from './multipart-upload.ts';
 
 /** The media type of each kind of file a release publishes. */
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
@@ -49,21 +55,51 @@ function authorization(): Record<string, string> {
 	return { Authorization: `Bearer ${requiredEnvironment('CLOUDFLARE_API_TOKEN')}` };
 }
 
+/** How long one upload through Cloudflare's API may take: a file of at most one part. */
+const UPLOAD_TIMEOUT_MS = 10 * 60_000;
+
+const tokenSchema = v.object({ id: v.string() });
+
 /**
- * The largest file one upload through Cloudflare's API may hold: its Upload Object endpoint takes
- * at most 300 MB in one request, and has no multipart upload (R2's S3-compatible API has one,
- * with credentials derived from the same token; see docs/architecture/releases.md). The release
- * refuses a larger package before uploading anything.
+ * The token's id, from the verify endpoint of a user's token, or else of an account's (a token is
+ * one or the other).
  */
-export const MAX_UPLOAD_BYTES = 300 * 1000 * 1000;
+async function tokenId(): Promise<string> {
+	try {
+		return (await cloudflare('/user/tokens/verify', tokenSchema)).id;
+	} catch (error) {
+		if (!(error instanceof CloudflareApiError)) throw error;
+		const accountId = requiredEnvironment('CLOUDFLARE_ACCOUNT_ID');
+		return (await cloudflare(`/accounts/${accountId}/tokens/verify`, tokenSchema)).id;
+	}
+}
 
-/** How long one object's upload may take: the largest package is a few hundred MB. */
-const UPLOAD_TIMEOUT_MS = 30 * 60_000;
+let s3Fetch: Promise<SignedFetch> | undefined;
+
+/** A `fetch` signing its requests for R2's S3-compatible API, with the token's credentials. */
+function signedS3Fetch(): Promise<SignedFetch> {
+	s3Fetch ??= tokenId().then((accessKeyId) => {
+		const secretAccessKey = createHash('sha256')
+			.update(requiredEnvironment('CLOUDFLARE_API_TOKEN'))
+			.digest('hex');
+		const client = new AwsClient({ accessKeyId, secretAccessKey, service: 's3', region: 'auto' });
+		return (url, init) => client.fetch(url, init);
+	});
+	return s3Fetch;
+}
+
+/** The S3-compatible address of the bucket's object `key`. */
+function s3ObjectUrl(key: string): string {
+	const accountId = requiredEnvironment('CLOUDFLARE_ACCOUNT_ID');
+	const path = key.split('/').map(encodeURIComponent).join('/');
+	return `https://${accountId}.r2.cloudflarestorage.com/${BUCKET_NAME}/${path}`;
+}
 
 /**
- * Uploads the file at `path` to `key` in the bucket, through Cloudflare's API (as
- * `wrangler r2 object put` does, without its log, which would print the key). Packages are sent as
- * attachments, so a browser saves them rather than trying to open them.
+ * Uploads the file at `path` to `key` in the bucket: a file larger than one part in parts, through
+ * R2's S3-compatible API (`multipart-upload.ts`); any other through Cloudflare's API (as
+ * `wrangler r2 object put` does, without its log, which would print the key). Packages are sent
+ * as attachments, so a browser saves them rather than trying to open them.
  *
  * @throws {Error} When the upload fails; the message never holds the key.
  */
@@ -72,14 +108,24 @@ export async function putObject(key: string, path: string, caching: Caching): Pr
 	const contentType = CONTENT_TYPES[extension];
 	if (contentType === undefined) throw new Error(`no media type for a ${extension} file`);
 	const document = extension === '.json' || extension === '.yml';
+	const contentDisposition = document ? undefined : 'attachment';
+	const size = statSync(path).size;
+	if (size > PART_SIZE) {
+		await uploadInParts(await signedS3Fetch(), s3ObjectUrl(key), path, size, {
+			contentType,
+			cacheControl: CACHE_CONTROL[caching],
+			contentDisposition
+		});
+		return;
+	}
 	const response = await fetch(objectUrl(key), {
 		method: 'PUT',
 		headers: {
 			...authorization(),
 			'Content-Type': contentType,
-			'Content-Length': String(statSync(path).size),
+			'Content-Length': String(size),
 			'Cache-Control': CACHE_CONTROL[caching],
-			...(document ? {} : { 'Content-Disposition': 'attachment' })
+			...(contentDisposition === undefined ? {} : { 'Content-Disposition': contentDisposition })
 		},
 		body: Readable.toWeb(createReadStream(path)),
 		duplex: 'half',
