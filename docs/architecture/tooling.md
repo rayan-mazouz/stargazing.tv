@@ -79,6 +79,23 @@ delay:
   `wrangler pages dev`, which emulates Cloudflare Pages (`_headers`, `_redirects`, the nearest
   `404.html`).
 
+The packages are started too, from outside, since nothing can drive a packaged app from inside
+([The desktop app](desktop.md)):
+
+- **The packaged desktop app** (`desktop/tests/packaged/`, `playwright.packaged.config.ts`): the
+  x64 Linux build after every packaging on Linux, and the app the Windows installer installed
+  (`just windows-smoke`, `desktop/scripts/windows-smoke.ts`: a silent per-user install, its
+  Start menu shortcut, then a silent uninstall that leaves neither). It runs the app on its
+  origin (its IndexedDB appears in the data folder), asks TMDB for the home page and no host
+  outside the app's services (through a local proxy that refuses everything), and refuses the
+  remote debugging switches, exiting before it opens anything.
+- **The APK** (`just android-smoke`, `app/scripts/android-smoke.ts`), on an emulated phone and
+  an emulated Android TV, scripted with the SDK's own tools: each AVD made in a temporary folder,
+  booted headless, its network off, the APK installed (signed with a key made for the run while
+  release APKs outside a release are unsigned) and started from the device's launcher entry
+  (`LAUNCHER`, `LEANBACK_LAUNCHER`); it passes when the WebView's accessibility tree shows the
+  home page and no crash was reported.
+
 Every test watches its page (`tests/page-health.ts`, `desktop/tests/electron-app.ts`) and fails
 on any content security policy violation, uncaught exception or console error.
 
@@ -130,7 +147,11 @@ one.
 2. **macOS packages**, on a push to `main` only (or a dispatch that asks for them), once `just
 full` passed: `just package-desktop` on an Apple silicon runner, both architectures, checked
    the same way. A minute there is billed as ten on Linux.
-3. **Deploy**, after a push to `main` passes: `just deploy` (the website) with the
+3. **Smoke tests of the Windows installer and the APK**, on a push to `main` only (or a
+   dispatch), once `just full` passed, from the packages that job made (kept as artifacts for a
+   day): `just windows-smoke` on a Windows runner, `just android-smoke` on Linux with KVM
+   (above).
+4. **Deploy**, after a push to `main` passes: `just deploy` (the website) with the
    `CLOUDFLARE_API_TOKEN` secret and the `CLOUDFLARE_ACCOUNT_ID` variable, in the `production`
    environment, one deploy at a time, and only while the run's commit is still the tip of `main`
    (read from GitHub's API with the job's token): a run that finishes late ends without
@@ -148,13 +169,15 @@ allowed) is the composite action `.github/actions/setup`.
 The repository is private, so its workflows spend GitHub Free's 2,000 minutes a month, where a
 macOS minute counts as ten and a Windows minute as two. Measured or estimated per run:
 
-| Run                                     | Runner | Minutes | Billed |
-| --------------------------------------- | ------ | ------- | ------ |
-| `just full` (a pull request's push)     | Linux  | ~35     | 35     |
-| macOS packages (a push to `main`)       | macOS  | ~10     | 100    |
-| Deploy (a push to `main`)               | Linux  | ~3      | 3      |
-| Daily maintenance's daily jobs          | Linux  | ~8      | 8      |
-| The weekly update, and CI it dispatches | Linux  | ~78     | 78     |
+| Run                                     | Runner         | Minutes | Billed |
+| --------------------------------------- | -------------- | ------- | ------ |
+| `just full` (a pull request's push)     | Linux          | ~35     | 35     |
+| macOS packages (a push to `main`)       | macOS          | ~10     | 100    |
+| Windows installer smoke test (a push)   | Windows        | ~8      | 16     |
+| APK smoke test, phone and TV (a push)   | Linux          | ~12     | 12     |
+| Deploy (a push to `main`)               | Linux          | ~3      | 3      |
+| Daily maintenance's daily jobs          | Linux          | ~8      | 8      |
+| The weekly update, and CI it dispatches | Linux, Windows | ~86     | 106    |
 
 `just full`'s minutes, measured on a 16-core machine and scaled to the runner's 4 cores: setup
 3 (dependencies, Chromium, JDK), lint 4.5, check 1.5, test 2, the builds and the app's and
@@ -162,17 +185,13 @@ website's suites 3, the budgets 2, the desktop suite 1, the desktop packages 14 
 electron-builder's image, then the Linux and Windows packages of both architectures, their
 check and the packaged app's smoke test), the APK 3.
 
-A month: Daily maintenance takes about 240 (daily) and 335 (weekly) minutes, and each milestone
-merged to `main` about 140 (its push's `just full`, macOS packages and deploy). With four merges
-a month, that leaves about 870 minutes, some 25 pushes to pull requests. Releases (M9) come on
-top. When the month runs short, the pushes to pull requests are what to spend less of: push a
-branch once its local checks pass, and let the cancelled runs of a pull request (each new push
-cancels the one before) save the rest.
-
-No Windows runner and no Android emulator runs in CI: the x64 Linux package is started after
-every packaging, and the Windows and Android packages are started by the update test before a
-release (M9). A smoke test of the Windows installer on a Windows runner would cost about 16
-billed minutes a run, and one of the APK on a phone and a TV emulator about 12.
+A month: Daily maintenance takes about 240 (daily) and 455 (weekly, the smoke tests of the CI
+run it dispatches on `main` included) minutes, and each milestone merged to `main` about 170 (its
+push's `just full`, macOS packages, smoke tests and deploy). With four merges a month, that
+leaves about 625 minutes, some 18 pushes to pull requests. Releases (M9) come on top. When the
+month runs short, the pushes to pull requests are what to spend less of: push a branch once its
+local checks pass, and let the cancelled runs of a pull request (each new push cancels the one
+before) save the rest.
 
 ## Dependencies' age
 
