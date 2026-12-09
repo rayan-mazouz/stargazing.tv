@@ -143,6 +143,33 @@ describe('Backups', () => {
 		expect(backups.running).toBe(false);
 	});
 
+	it('adds a request made as a backup ends to the one waiting, never starting another', async () => {
+		const { runner, backups } = await setUp();
+		let finish: (() => void) | undefined;
+		const original = runner.answer;
+		runner.answer = () =>
+			new Promise((resolve) => {
+				finish = () => {
+					resolve(original());
+				};
+			});
+		const first = backups.backUpNow();
+		await settle();
+		const second = backups.backUpNow();
+		finish?.();
+		await first;
+		// The first backup is over and the waiting one not started yet.
+		const third = backups.backUpNow();
+		expect(third).toBe(second);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(runner.requests).toHaveLength(2);
+		finish?.();
+		expect((await second).ok).toBe(true);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(runner.requests).toHaveLength(2);
+		expect(backups.running).toBe(false);
+	});
+
 	it('records a backup that throws as failed, and goes on with the next one', async () => {
 		const { backupSettings, runner, backups } = await setUp();
 		const original = runner.answer;

@@ -205,6 +205,9 @@ export class Backups {
 	}
 
 	#request(): Promise<BackupOutcome> {
+		// The current backup is cleared a moment before the waiting one starts: a request then
+		// joins the waiting one, never starting a second backup beside it.
+		if (this.#next !== undefined) return this.#next;
 		const current = this.#current;
 		if (current === undefined) return this.#start();
 		// The next backup starts whatever the outcome of the current one, so the queue never sticks.
@@ -212,7 +215,7 @@ export class Backups {
 			() => undefined,
 			() => undefined
 		);
-		this.#next ??= settled.then(() => {
+		this.#next = settled.then(() => {
 			this.#next = undefined;
 			return this.#start();
 		});
