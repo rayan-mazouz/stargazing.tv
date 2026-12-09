@@ -33,7 +33,9 @@ the Android and desktop shells, telescope and Daily maintenance.
 - [`just`](https://just.systems) 1.40 or later.
 - For the Android app: the Android SDK (`$ANDROID_HOME`, or `~/Android/Sdk`) with platform 37 and
   JDK 21. Without the SDK, `just lint` and `just test` skip the Android steps and say so.
-- For `just full` on Linux: Docker, which runs electron-builder's image for the desktop packages.
+- For `just full`: `openssl`, with which the Lighthouse budgets make a throwaway certificate to
+  serve the app over HTTP/2; on Linux, Docker too, which runs electron-builder's image for the
+  desktop packages.
   ffmpeg only to remake the end-to-end suites' committed stream media (`just test-media`).
 - Linux, macOS or Windows (WSL). Chromium for the tests comes from Playwright (below); Electron
   downloads its own binary the first time it runs.
