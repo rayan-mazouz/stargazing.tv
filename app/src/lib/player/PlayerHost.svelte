@@ -10,15 +10,16 @@ watch-together room switches it to, while it loads).
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
 	import { getNowPlaying } from './now-playing.svelte.ts';
 	import { getPlayer } from './player-state.svelte.ts';
+	import { getWatchChoices } from './watch-choice.ts';
 	import { watchHref } from './watch-links.ts';
 
 	const player = getPlayer();
 	const nowPlaying = getNowPlaying();
 	const settings = getSettings();
+	const watchChoices = getWatchChoices();
 
 	let host: HTMLElement | undefined = $state();
 
@@ -37,7 +38,7 @@ watch-together room switches it to, while it loads).
 		const stopListening = player.onEvent((event) => {
 			const media = nowPlaying.media;
 			if (event.type !== 'leftPictureInPicture' || media === undefined) return;
-			if (!nowPlaying.onPlayerPage) void goto(watchHref(media));
+			if (!nowPlaying.onPlayerPage) void watchChoices.follow(watchHref(media));
 		});
 		return () => {
 			stopListening();

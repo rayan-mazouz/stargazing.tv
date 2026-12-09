@@ -3,10 +3,11 @@
  * Resume, an episode, a card), the app's start, or a navigation the app makes for a choice (the
  * next episode, an episode of the player's list, the player opened as a room starts), which goes
  * through {@link WatchChoices.choose}. History (Back, Forward) and the app's own navigations (a
- * watch-together room's movie or episode, leaving picture-in-picture) are no choice: in a room,
- * only a choice asks the room for another movie or episode, and a page the user didn't choose
- * gives way to the room's before it loads (see `watch-redirect.ts`). So it is known as the
- * navigation starts, before the page's `load` function runs.
+ * watch-together room's movie or episode, leaving picture-in-picture), which go through
+ * {@link WatchChoices.follow}, are no choice: in a room, only a choice asks the room for another
+ * movie or episode, and a page the user didn't choose gives way to the room's before it loads
+ * (see `watch-redirect.ts`). So it is known as the navigation starts, before the page's `load`
+ * function runs.
  * @module
  */
 
@@ -36,6 +37,19 @@ export class WatchChoices {
 	 */
 	choose(href: string, options: NavigationOptions = {}): Promise<void> {
 		return this.#choose(href, href, options);
+	}
+
+	/**
+	 * Goes to `href` (resolved, a path without query), the app's own navigation: no choice, even
+	 * when SvelteKit starts it without `beforeNavigate` (another navigation under way), which would
+	 * leave the flags of the one it replaces.
+	 */
+	follow(href: string, options: NavigationOptions = {}): Promise<void> {
+		this.#choosing = undefined;
+		this.#navigationChosen = false;
+		this.#unchosen = href;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by the callers
+		return goto(href, options);
 	}
 
 	/** A navigation of `type` to `to` starts (the root layout's `beforeNavigate`). */

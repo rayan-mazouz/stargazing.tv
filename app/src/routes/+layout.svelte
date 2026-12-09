@@ -114,6 +114,7 @@ once.
 		settings: services.settings,
 		player,
 		nowPlaying,
+		choices: services.watchChoices,
 		backendOrigin: PUBLIC_BACKEND_ORIGIN,
 		websiteOrigin: PUBLIC_WEBSITE_ORIGIN
 	});

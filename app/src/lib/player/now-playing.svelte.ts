@@ -17,7 +17,6 @@
  */
 
 import { createContext } from 'svelte';
-import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import type { CatalogError, CatalogResult } from '#lib/catalog/catalog-error.ts';
 import type { Episode } from '#lib/catalog/season.ts';
@@ -158,7 +157,7 @@ export class NowPlaying {
 			if (!this.#onPlayerPage || page === undefined) return;
 			if (this.#fullscreen) exitFullscreen();
 			const { title } = page;
-			void goto(title.browsable ? titleHref(title.kind, title.id) : resolve('/'), {
+			void this.#choices.follow(title.browsable ? titleHref(title.kind, title.id) : resolve('/'), {
 				replace: true
 			});
 		};
@@ -292,7 +291,7 @@ export class NowPlaying {
 			// The page's own load finds the item cached, and the player open on it: it opens once.
 			if (!this.#onPlayerPage) return;
 			this.#following = media;
-			void goto(watchHref(media), { replace: true, reset: false });
+			void this.#choices.follow(watchHref(media), { replace: true, reset: false });
 		});
 	}
 

@@ -2,7 +2,8 @@
  * Tests of which navigations to a player's page are the user's choice, known as they start:
  * links and the app's start are, a navigation the app makes is only when it chooses, and history
  * never is, even when SvelteKit starts it without telling (another navigation under way); loading
- * a page again repeats its navigation's choice, a link SvelteKit started without telling included.
+ * a page again repeats its navigation's choice, a link SvelteKit started without telling included,
+ * and the app's own navigations never are, even ones SvelteKit starts without telling.
  * @module
  */
 
@@ -111,6 +112,20 @@ describe('WatchChoices', () => {
 		// The app's own navigation to the same page, later, is no choice.
 		choices.navigationStarts('goto', page);
 		expect(choices.chosen(page)).toBe(false);
+	});
+
+	it('never takes the app’s own navigation as a choice, even one started without telling', async () => {
+		const choices = new WatchChoices();
+		choices.navigationStarts('link', page);
+		// The app follows the room while the link loads: no `beforeNavigate` tells of it.
+		await choices.follow('/watch/movie/551', { replace: true });
+		expect(goto).toHaveBeenLastCalledWith('/watch/movie/551', { replace: true });
+		expect(choices.chosen(otherPage)).toBe(false);
+		choices.navigationEnded('goto');
+		// Its page failed to load: "Try again" chooses nothing.
+		await choices.retry(otherPage);
+		choices.navigationStarts('goto', otherPage);
+		expect(choices.chosen(otherPage)).toBe(false);
 	});
 
 	it('takes the user choosing the page history is on its way to as a choice', () => {
