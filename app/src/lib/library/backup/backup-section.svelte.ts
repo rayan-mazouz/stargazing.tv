@@ -85,6 +85,15 @@ export function isFolderSetUp(folder: FolderState): boolean {
 	}
 }
 
+/**
+ * Whether automatic backups may be turned on (`on`) or off: on only while backups can be made
+ * (`usable`: the folder can be written and this device's backup settings were read), off always, so
+ * a folder that became unusable never keeps them on.
+ */
+export function mayTurnAutomatic(on: boolean, usable: boolean): boolean {
+	return !on || usable;
+}
+
 /** The Backups section's state. */
 export class BackupSection {
 	folder: FolderState = $state({ kind: 'loading' });

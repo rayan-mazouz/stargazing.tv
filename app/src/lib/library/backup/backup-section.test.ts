@@ -1,10 +1,11 @@
 /**
- * Tests of the Backups section's rules: when a backup folder counts as set up.
+ * Tests of the Backups section's rules: when a backup folder counts as set up, and when automatic
+ * backups may be turned on or off.
  * @module
  */
 
 import { describe, expect, it } from 'vitest';
-import { isFolderSetUp } from './backup-section.svelte.ts';
+import { isFolderSetUp, mayTurnAutomatic } from './backup-section.svelte.ts';
 
 describe('isFolderSetUp', () => {
 	it('counts a folder that can’t be used as set up, and no folder as not', () => {
@@ -23,5 +24,14 @@ describe('isFolderSetUp', () => {
 		expect(isFolderSetUp({ kind: 'failed', error: { kind: 'failed' } })).toBe(true);
 		expect(isFolderSetUp({ kind: 'described', description: { kind: 'none' } })).toBe(false);
 		expect(isFolderSetUp({ kind: 'unsupported' })).toBe(false);
+	});
+});
+
+describe('mayTurnAutomatic', () => {
+	it('turns automatic backups on only when backups can be made, and off always', () => {
+		expect(mayTurnAutomatic(true, true)).toBe(true);
+		expect(mayTurnAutomatic(true, false)).toBe(false);
+		expect(mayTurnAutomatic(false, true)).toBe(true);
+		expect(mayTurnAutomatic(false, false)).toBe(true);
 	});
 });

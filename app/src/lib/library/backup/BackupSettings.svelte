@@ -4,9 +4,9 @@ The Backups section of the settings (AGENTS.md, Backups and What the interface s
 backup holds and who can read it; the backup folder (pick, change, its status; on Android without a
 folder picker, `Documents/stargazing.tv/` and the access it may need, with the explanation of
 "All files access" shown once by itself); "Back up now"; automatic backups (on or off, how often,
-how many to keep), which need a usable folder; the last backup and any error; and restore. The
-status line under "Back up now" is a live region: a backup made or failing, a restore, a deletion
-are announced. The section's id, `backups`, is where the failing-backups banner links.
+how many to keep), which need a usable folder to be turned on, never to be turned off; the last
+backup and any error; and restore. The status line under "Back up now" is a live region: a backup
+made or failing, a restore, a deletion are announced. The section's id, `backups`, is where the failing-backups banner links.
 -->
 <script lang="ts">
 	import { Alert, Button, NativeSelect, SegmentGroup, Switch } from 'horizon-design';
@@ -18,7 +18,7 @@ are announced. The section's id, `backups`, is where the failing-backups banner 
 	import { backupTime, folderErrorMessage, problemMessage } from './backup-messages.ts';
 	import { MAXIMUM_KEPT_BACKUPS, MINIMUM_KEPT_BACKUPS } from './backup-rotation.ts';
 	import { BACKUP_FREQUENCIES, type BackupFrequency } from './backup-schedule.ts';
-	import { BackupSection } from './backup-section.svelte.ts';
+	import { BackupSection, mayTurnAutomatic } from './backup-section.svelte.ts';
 	import { getBackups } from './backups.svelte.ts';
 	import { RestoreFlow } from './restore-flow.svelte.ts';
 
@@ -52,6 +52,9 @@ are announced. The section's id, `backups`, is where the failing-backups banner 
 	);
 
 	const current = $derived(backupSettings.current);
+	const canSwitchAutomatic = $derived(
+		mayTurnAutomatic(!current.automatic, section.writable && backupSettings.usable)
+	);
 	const description = $derived(
 		section.folder.kind === 'described' ? section.folder.description : undefined
 	);
@@ -212,10 +215,11 @@ are announced. The section's id, `backups`, is where the failing-backups banner 
 				<Switch
 					size="lg"
 					class="flex-row-reverse justify-between gap-6"
-					disabled={!section.writable || !backupSettings.usable}
+					disabled={!canSwitchAutomatic}
 					bind:checked={
 						() => current.automatic,
 						(automatic) => {
+							if (!mayTurnAutomatic(automatic, section.writable && backupSettings.usable)) return;
 							backups.setAutomatic(automatic);
 							if (automatic) explainOnce();
 						}
