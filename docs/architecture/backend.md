@@ -158,10 +158,13 @@ storage failure, which the app retries); a request that can't be stored closes e
 (its life when the last participant leaves, forgetting old participants) are kept in memory and
 written again later. The room's end stays recoverable, so display names and rejoin tokens are
 deleted as soon as storage allows: the alarm schedules the next one before it writes anything
-else, an alarm that finds the room already ended deletes whatever is left, and a socket or a
-message that reaches a room that is over (past its 24 hours, or empty for a minute) ends it, in
-case its alarm was lost. When even scheduling the alarm fails, the alarm fails, and the runtime
-retries it a few times.
+else, ending the room schedules one before it deletes anything (whatever ended it), an alarm that
+finds the room already ended deletes whatever is left, and a socket or a message that reaches a
+room that is over (past its 24 hours, or empty for a minute) ends it, in case its alarm was lost.
+When even scheduling the alarm fails, the alarm fails, and the runtime retries it a few times.
+Normally everything is deleted when the room ends; only when the day's storage-write allowance is
+spent and even scheduling an alarm fails past Cloudflare's retries can a room's display names and
+rejoin tokens remain until someone opens a socket to that code.
 
 ## The free plan's budget
 
@@ -188,7 +191,7 @@ The backend logs only its own errors (`log.ts`: the error's name and message), n
 no tokens, addresses, display names or room codes. Workers Logs and Logpush are off
 (`wrangler.jsonc`); Cloudflare's aggregated analytics are the only measures. A room stores its
 participants' display names and what it plays only while it lives, and deletes it all when it
-ends.
+ends (see Capacity for the one case where its deletion waits).
 
 ## Environments and deploys
 

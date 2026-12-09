@@ -508,6 +508,28 @@ describe('storage failing', () => {
 		).toBeNull();
 	});
 
+	it('schedules an alarm to end the room again when a message ended it and deleting failed', async () => {
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		await runInDurableObject(roomStub(code), (_room, state) => state.storage.deleteAlarm());
+		await rewriteLife(code, { endsAt: Date.now() - 1 });
+		await failStorage(code, 'deleteAll');
+		socket.send({ type: 'clockSample', id: 1 });
+		expect(await socket.refusal()).toEqual({ code: 'roomEnded', closeCode: 4005 });
+		expect((await stored(code)).size).toBeGreaterThan(0);
+		const alarm = await runInDurableObject(roomStub(code), (_room, state) =>
+			state.storage.getAlarm()
+		);
+		expect(alarm).toBeGreaterThan(Date.now());
+		expect(alarm).toBeLessThanOrEqual(Date.now() + 60_000);
+		vi.restoreAllMocks();
+		expect(await runDurableObjectAlarm(roomStub(code))).toBe(true);
+		expect((await stored(code)).size).toBe(0);
+		expect(
+			await runInDurableObject(roomStub(code), (_room, state) => state.storage.getAlarm())
+		).toBeNull();
+	});
+
 	it('ends a room that is over on a socket or a message, its alarm lost', async () => {
 		const code = await createRoom(address());
 		const { socket } = await RoomSocket.join(code, address());

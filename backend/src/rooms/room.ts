@@ -15,10 +15,12 @@
  * Storage can fail, the day's free allowance spent above all (`capacity.ts`): a join or a request
  * that can't be stored is refused (`capacityExhausted`, which the app shows as unavailable until
  * midnight UTC, or `unavailable` for anything else), and the room's end stays recoverable. The
- * next alarm is scheduled before anything else is written, and an end whose deletion failed is
- * done again by the next alarm; a socket or a message ends a room that is over, should its alarm
- * have been lost. So display names and rejoin tokens are deleted, at worst once the allowance is
- * back.
+ * next alarm is scheduled before anything else is written, ending schedules one before it deletes
+ * anything, and an end whose deletion failed is done again by that alarm; a socket or a message
+ * ends a room that is over, should its alarm have been lost. So everything is deleted when the
+ * room ends, or once storage allows again, with one exception: when the day's storage-write
+ * allowance is spent and even scheduling an alarm fails past Cloudflare's retries, a room's display
+ * names and rejoin tokens remain until someone opens a socket to its code.
  * @module
  */
 
@@ -453,12 +455,18 @@ export class Room extends DurableObject<Env> {
 		}
 	}
 
-	/** Ends the room: every socket told and closed, everything stored deleted. */
+	/**
+	 * Ends the room: every socket told and closed, everything stored deleted. Whatever woke the
+	 * room, an alarm is scheduled first, so a deletion that fails is done again by it (see `alarm`).
+	 */
 	async #end(): Promise<void> {
 		for (const socket of openSockets(this.ctx.getWebSockets())) closeWithError(socket, 'roomEnded');
 		this.#life = undefined;
 		this.#revised = undefined;
 		this.#known.clear();
+		await this.#tolerate('scheduling the deletion', () =>
+			this.ctx.storage.setAlarm(Date.now() + ALARM_INTERVAL_MS)
+		);
 		await this.#deleteEverything();
 	}
 
