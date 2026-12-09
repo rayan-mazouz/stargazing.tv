@@ -99,10 +99,12 @@ build:
     pnpm --dir website exec vite build
 
 # The app's end-to-end build, in app/build-e2e: a production build whose stream API exchange is
-# in the clear, for the suites' fake stream API (docs/architecture/tooling.md)
+# in the clear, for the suites' fake stream API (docs/architecture/tooling.md). SvelteKit's
+# post-build analysis reloads the Vite configuration in a worker of its own, in the mode
+# `MODE` names (production otherwise), so `MODE` repeats the mode.
 [private]
 build-e2e:
-    pnpm --dir app exec vite build --mode e2e
+    MODE=e2e pnpm --dir app exec vite build --mode e2e
 
 [private]
 e2e: build-e2e
