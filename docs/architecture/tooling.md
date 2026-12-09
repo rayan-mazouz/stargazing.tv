@@ -133,17 +133,17 @@ maintenance's changes; see [Releases and updates](releases.md#daily-maintenances
 `stargazing-downloads` exists and is served at the host of `PUBLIC_DOWNLOAD_ORIGIN`
 (`scripts/download-bucket.ts`: the bucket, its custom domain with TLS 1.2 or later, then a wait,
 up to five minutes, until the domain and its certificate are active), that the zone has our
-Cache Rule for the bucket's feeds (`scripts/download-cache-rule.ts`). That rule caches
-`release.json`, `android.json` and electron-updater's `latest*.yml` at the edge, which Cloudflare
-doesn't do for `.json` and `.yml` on its own, so the update checks of every installed app don't
-each read R2, which bills reads past its free allowance. The edge keeps a feed for 2 hours (the
-shortest override the free plan allows; the release recipe purges the feeds right after a
-release, so a new one is seen at once) and apps for 5 minutes. The rule is found by its fixed
-`ref` and description, created, rewritten or left as it is; the zone's other rules are never
-changed. That its CORS policy
-lets the website's origin, and no other, read it with `GET` (`scripts/download-cors.ts`: the
-download page reads an invite pointer and the release manifest from it,
-[The website](website.md#the-download-page-unlisted-behind-an-invite-code)). It then builds the
+Cache Rule for the bucket's feeds (`scripts/download-cache-rule.ts`), and that the bucket's CORS
+policy lets the website's origin, and no other, read it with `GET` (`scripts/download-cors.ts`:
+the download page reads an invite pointer and the release manifest from it,
+[The website](website.md#the-download-page-unlisted-behind-an-invite-code)). The Cache Rule
+caches every `.json` and `.yml` file of the download domain at the edge (matched by extension,
+so it never names the app path), which Cloudflare doesn't do on its own, so the update checks of
+every installed app don't each read R2, which bills reads past its free allowance. The edge keeps
+a feed for 2 hours (the shortest override the free plan allows; each release purges its feeds,
+so a new one is seen at once) and apps for 5 minutes. The rule is found by its fixed `ref` and
+description, created, rewritten or left as it is; the zone's other rules are never changed. It
+then builds the
 website, which reads nothing from the bucket, makes sure the Pages project `stargazing`
 exists, uploads `website/build` with `wrangler pages deploy` to the production branch, attaches
 the custom domain (the host of `PUBLIC_WEBSITE_ORIGIN` in `website/.env.production`) and its

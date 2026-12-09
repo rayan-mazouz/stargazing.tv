@@ -1,9 +1,11 @@
 /**
  * Makes sure the download domain's feeds are cached at Cloudflare's edge, for `just deploy`: one
  * Cache Rule of ours, in the zone's `http_request_cache_settings` phase, so the update checks of
- * every installed app read `release.json` and the feeds from the cache rather than from R2, whose
- * reads past the free allowance are billed. Cloudflare caches no `.json` or `.yml` by default;
- * the builds' own files (versioned, never changed) are left to its usual caching.
+ * every installed app read the feeds from the cache rather than from R2, whose reads past the free
+ * allowance are billed.
+ * Cloudflare caches no `.json` or `.yml` by default; the builds' own files (versioned, never
+ * changed) are left to its usual caching. The apps ask for the feeds at a plain address (the
+ * desktop app's `feed-provider.ts` drops electron-updater's `noCache` query), so the cache answers.
  *
  * The rule is found by its fixed `ref` (or, failing that, its fixed description): it is created
  * when missing, rewritten when it differs, and left alone when it matches. No other rule of the
@@ -23,17 +25,12 @@ export const FEED_CACHE_RULE_DESCRIPTION =
 	'stargazing.tv: cache the download feeds at the edge (managed by just deploy)';
 
 /**
- * The bucket's files that change with each release: the manifest, electron-updater's feeds and
- * the Android feed, at the bucket's root.
+ * The extensions of the bucket's files that change over time: the manifest, the Android feed and
+ * the invite pointers (`.json`), and electron-updater's feeds (`.yml`), all under the app path
+ * but the pointers. Matching by extension keeps the app path, a secret, out of the rule; the
+ * builds' own files (versioned, never changed) have other extensions.
  */
-export const FEED_PATHS = [
-	'/release.json',
-	'/android.json',
-	'/latest.yml',
-	'/latest-mac.yml',
-	'/latest-linux.yml',
-	'/latest-linux-arm64.yml'
-] as const;
+export const FEED_EXTENSIONS = ['json', 'yml'] as const;
 
 /**
  * How long the edge keeps a feed: the shortest Edge TTL a rule may set on the free plan. The
@@ -59,18 +56,19 @@ export interface FeedCacheRule {
 
 /**
  * Our rule for `host`. It sets no cache key, so Cloudflare's default key applies, which includes
- * the whole query string: the website's build reads the manifest with a query string of its own,
- * which the cache has never seen, and so always gets the bucket's current copy.
+ * the whole query string: the release recipe, Daily maintenance and the website's download page
+ * read with a query string of their own, which the cache has never seen, and so always get the
+ * bucket's current copy.
  *
  * @throws {Error} When `host` isn't a plain host name, which the expression could not hold safely.
  */
 export function feedCacheRule(host: string): FeedCacheRule {
 	if (!HOST_PATTERN.test(host)) throw new Error(`Not a host name: ${host}`);
-	const paths = FEED_PATHS.map((path) => `"${path}"`).join(' ');
+	const extensions = FEED_EXTENSIONS.map((extension) => `"${extension}"`).join(' ');
 	return {
 		ref: FEED_CACHE_RULE_REF,
 		description: FEED_CACHE_RULE_DESCRIPTION,
-		expression: `(http.host eq "${host}" and http.request.uri.path in {${paths}})`,
+		expression: `(http.host eq "${host}" and http.request.uri.path.extension in {${extensions}})`,
 		action: 'set_cache_settings',
 		action_parameters: {
 			cache: true,
