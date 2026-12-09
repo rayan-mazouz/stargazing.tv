@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import * as v from 'valibot';
 import {
 	isAllowedOrigin,
+	isDownloadOrigin,
 	parsePublicConfiguration,
 	tmdbApiKeySchema
 } from './public-configuration.ts';
@@ -37,6 +38,20 @@ describe('isAllowedOrigin', () => {
 		['an empty string', '']
 	])('refuses %s', (_reason, origin) => {
 		expect(isAllowedOrigin(origin)).toBe(false);
+	});
+});
+
+describe('isDownloadOrigin', () => {
+	it('allows an origin over HTTPS', () => {
+		expect(isDownloadOrigin('https://download.stargazing.tv')).toBe(true);
+	});
+
+	it.each([
+		['plain HTTP, even on loopback', 'http://localhost:8080'],
+		['a path', 'https://download.stargazing.tv/1.4.2'],
+		['a trailing slash', 'https://download.stargazing.tv/']
+	])('refuses %s', (_reason, origin) => {
+		expect(isDownloadOrigin(origin)).toBe(false);
 	});
 });
 

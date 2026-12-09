@@ -4,11 +4,13 @@
  * @module
  */
 
+import type { PluginListenerHandle } from '@capacitor/core';
+
 /**
- * The plugin's methods. Their answers come from native code, and the app validates them. A
- * download method's rejection carries one of `DOWNLOAD_FILE_ERRORS` as its `code`
- * (`android-download-files.ts`); the backup folder's methods always resolve, with
- * `{ ok: true, value }` or `{ ok: false, error: { kind } }` (`android-backup-folder.ts`).
+ * The plugin's methods. Their answers come from native code, and the app validates them
+ * (`android-download-files.ts`, `android-backup-folder.ts`, `android-updates.ts`). A download
+ * method's rejection carries one of `DOWNLOAD_FILE_ERRORS` as its `code`; the backup folder's
+ * methods always resolve, with `{ ok: true, value }` or `{ ok: false, error: { kind } }`.
  */
 export interface AndroidShellPlugin {
 	/** Clears the WebView's cookies and the storage of YouTube's and Google's sites. */
@@ -43,6 +45,20 @@ export interface AndroidShellPlugin {
 	readonly writeBackup: (options: { name: string; text: string }) => Promise<unknown>;
 	readonly readBackup: (options: { name: string }) => Promise<unknown>;
 	readonly deleteBackup: (options: { name: string }) => Promise<unknown>;
+	/** Reads the Android feed and compares it with the installed version. */
+	readonly checkForUpdate: () => Promise<unknown>;
+	/** Downloads the APK the last check found, and verifies its size and SHA-256. */
+	readonly downloadUpdate: () => Promise<unknown>;
+	/** Hands the downloaded APK to Android's installer. */
+	readonly installUpdate: () => Promise<unknown>;
+	/**
+	 * Listens to the plugin's update events: the download's progress (`updateProgress`), and an
+	 * installation Android reported as failed or declined (`updateInstallFailed`).
+	 */
+	readonly addListener: (
+		event: 'updateProgress' | 'updateInstallFailed',
+		listener: (data: unknown) => void
+	) => Promise<PluginListenerHandle>;
 }
 
 /**

@@ -38,9 +38,11 @@ must be a dotted name or `localhost`, the shapes a content security policy can n
 The same schemas validate every variable in `app/src/env.ts`; `PublicConfiguration` holds only
 the values the content security policy is built from (today, the backend's origin).
 `PUBLIC_WEBSITE_ORIGIN` is for invite links (watch together, M10); the deploy reads the
-website's own configuration (below). `PUBLIC_DOWNLOAD_ORIGIN` joins the app with its updates
-(M9), as the only origin an update may come from; the page never calls it, so the content
-security policy won't name it.
+website's own configuration (below). `PUBLIC_DOWNLOAD_ORIGIN` is the only origin an update may come from
+(`downloadOriginSchema`: HTTPS in every environment). The page never calls it, so the content
+security policy doesn't name it: the shells fetch updates natively, and each keeps its own copy of
+the origin, which their tests hold to the production value here. The app path under it, a secret,
+is built into the release's shells only ([Releases and updates](releases.md)).
 
 The schema is used twice:
 

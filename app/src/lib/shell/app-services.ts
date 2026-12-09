@@ -4,7 +4,8 @@
  * filters apply from the first request and the first page shows what was watched), the
  * downloads (whose interrupted ones start again), the backups (their scheduler; writing and
  * restoring load on demand), whether storage came back after the app went on without it, the
- * catalog client, and the navigation's signal. Child `load` functions read them with
+ * catalog client, the navigation's signal, and the updates (which start checking once the root
+ * layout attaches them). Child `load` functions read them with
  * `await parent()`; components read the settings through context.
  * @module
  */
@@ -22,6 +23,8 @@ import { LibraryState } from '#lib/library/library-state.svelte.ts';
 import { SettingsState } from '#lib/library/settings-state.svelte.ts';
 import { StorageRecovery } from '#lib/library/storage-recovery.svelte.ts';
 import { shellDownloadFiles } from '#lib/platform/download-files.ts';
+import { findUpdateShell } from '#lib/updates/update-shells.ts';
+import { UpdateState } from '#lib/updates/update-state.svelte.ts';
 import { NavigationSignal } from './navigation-signal.ts';
 
 /** The app's shared services. */
@@ -33,6 +36,7 @@ export interface AppServices {
 	readonly storageRecovery: StorageRecovery;
 	readonly catalog: CatalogClient;
 	readonly navigation: NavigationSignal;
+	readonly updates: UpdateState;
 }
 
 /** Creates the app's services, reading the library from the device. */
@@ -68,6 +72,7 @@ export async function createAppServices(): Promise<AppServices> {
 	});
 	// On a first launch, a backup an earlier install left may be waiting.
 	void backups.lookForEarlierBackups();
+	const updates = new UpdateState(findUpdateShell, () => settings.installUpdatesAutomatically);
 	return {
 		settings,
 		library,
@@ -75,6 +80,7 @@ export async function createAppServices(): Promise<AppServices> {
 		backups,
 		storageRecovery,
 		catalog,
-		navigation: new NavigationSignal()
+		navigation: new NavigationSignal(),
+		updates
 	};
 }

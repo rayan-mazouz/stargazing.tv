@@ -1,30 +1,43 @@
 /**
  * Tests of the desktop bridge's detection, of deep links reaching the app, of the download
- * writer's answers and of the closing listener, with the bridge faked as the preload exposes it.
+ * writer's answers, of the closing listener and of the updater's replies, with the bridge faked as
+ * the preload exposes it.
  * @module
  */
 
 import { describe, expect, it } from 'vitest';
 import { desktopShell } from './desktop-bridge.ts';
 
+/** What the fake bridge answers the update steps with. */
+interface UpdateReplies {
+	check: unknown;
+	download: unknown;
+	/** The progress it reports while downloading. */
+	progress: unknown;
+}
+
 /**
  * A fake desktop bridge whose `send` delivers a link as the preload would, which counts the
- * trailer clearings it was asked for and answers them with `clearing`, and answers every download
- * call with `answer` (recording the calls).
+ * trailer clearings it was asked for and answers them with `clearing`, answers every download
+ * call with `answer` (recording the calls), and answers the update steps with `updates`.
  */
 function fakeDesktop(
 	version: unknown = 0,
 	clearing: () => unknown = () => Promise.resolve(),
 	answer: () => unknown = () => Promise.resolve({ type: 'downloadDone', version: 0 }),
-	calls: unknown[][] = []
+	calls: unknown[][] = [],
+	updates: UpdateReplies = { check: undefined, download: undefined, progress: undefined }
 ): {
 	host: object;
 	send: (link: unknown) => void;
 	listening: () => number;
 	trailerClearings: () => number;
+	installs: () => number;
 } {
 	const listeners = new Set<(link: unknown) => void>();
+	const progressListeners = new Set<(fraction: unknown) => void>();
 	let trailerClearings = 0;
+	let installs = 0;
 	const bridge = {
 		version,
 		listenToDeepLinks(listener: (link: unknown) => void) {
@@ -51,7 +64,19 @@ function fakeDesktop(
 			])
 		),
 		backups: () => Promise.resolve({ ok: true, value: { kind: 'none' } }),
-		listenToAppClosing: () => () => undefined
+		listenToAppClosing: () => () => undefined,
+		checkForUpdate: () => Promise.resolve(updates.check),
+		downloadUpdate() {
+			for (const listener of progressListeners) listener(updates.progress);
+			return Promise.resolve(updates.download);
+		},
+		listenToUpdateProgress(listener: (fraction: unknown) => void) {
+			progressListeners.add(listener);
+			return () => progressListeners.delete(listener);
+		},
+		installUpdate() {
+			installs += 1;
+		}
 	};
 	return {
 		host: { stargazingDesktop: bridge },
@@ -59,7 +84,8 @@ function fakeDesktop(
 			for (const listener of listeners) listener(link);
 		},
 		listening: () => listeners.size,
-		trailerClearings: () => trailerClearings
+		trailerClearings: () => trailerClearings,
+		installs: () => installs
 	};
 }
 
@@ -234,12 +260,71 @@ describe('listenToAppClosing', () => {
 				listenToAppClosing(listener: () => Promise<void>) {
 					listeners.add(listener);
 					return () => listeners.delete(listener);
-				}
+				},
+				checkForUpdate: () => Promise.resolve(undefined),
+				downloadUpdate: () => Promise.resolve(undefined),
+				listenToUpdateProgress: () => () => undefined,
+				installUpdate: () => undefined
 			}
 		};
 		const stop = desktopShell(host)?.listenToAppClosing(() => Promise.resolve());
 		expect(listeners.size).toBe(1);
 		stop?.();
 		expect(listeners.size).toBe(0);
+	});
+});
+
+describe('updates', () => {
+	const AVAILABLE = {
+		type: 'updateCheckResult',
+		version: 0,
+		result: { kind: 'available', release: '1.4.2' }
+	};
+	const DOWNLOADED = { type: 'updateDownloadResult', version: 0, result: { kind: 'downloaded' } };
+
+	function updatesOf(replies: UpdateReplies): {
+		readonly shell: NonNullable<ReturnType<typeof desktopShell>>['updates'];
+		readonly installs: () => number;
+	} {
+		const desktop = fakeDesktop(0, undefined, undefined, [], replies);
+		const shell = desktopShell(desktop.host);
+		if (shell === undefined) throw new Error('expected the desktop shell');
+		return { shell: shell.updates, installs: desktop.installs };
+	}
+
+	it("passes on the shell's valid replies, and the download's progress", async () => {
+		const { shell, installs } = updatesOf({
+			check: AVAILABLE,
+			download: DOWNLOADED,
+			progress: 0.25
+		});
+		expect(await shell.check()).toEqual({ kind: 'available', release: '1.4.2' });
+		const progress: number[] = [];
+		expect(await shell.download((fraction) => progress.push(fraction))).toEqual({
+			kind: 'downloaded'
+		});
+		expect(progress).toEqual([0.25]);
+		expect(await shell.install()).toEqual({ kind: 'installing' });
+		expect(installs()).toBe(1);
+	});
+
+	it.each([
+		['nothing', undefined],
+		['another version of the bridge', { ...AVAILABLE, version: 1 }],
+		[
+			'a release that is not a version',
+			{ ...AVAILABLE, result: { kind: 'available', release: '../x' } }
+		],
+		['an unknown error', { ...AVAILABLE, result: { kind: 'failed', error: 'other' } }]
+	])('treats %s as no updates', async (_case, check) => {
+		const { shell } = updatesOf({ check, download: undefined, progress: undefined });
+		expect(await shell.check()).toEqual({ kind: 'failed', error: 'unavailable' });
+	});
+
+	it('drops progress that is not a share', async () => {
+		const { shell } = updatesOf({ check: AVAILABLE, download: DOWNLOADED, progress: 2 });
+		const progress: number[] = [];
+		await shell.download((fraction) => progress.push(fraction));
+		expect(progress).toEqual([]);
 	});
 });

@@ -2,10 +2,11 @@
 @component
 The settings that exist so far (AGENTS.md, What the interface shows): playback (autoplay next
 episode, skipping intros and outros, the seek step), subtitles (the preferred language and the
-style), content (specials, adult and softcore titles), and appearance (the theme, the visual
-effects, the screen border and its setup), backups (`BackupSettings`), and the library (clearing
-it, after a confirmation). Each change applies at once and is saved on the device. The display
-name and updates arrive with the milestones that build them.
+style), content (specials, adult and softcore titles), appearance (the theme, the visual
+effects, the screen border and its setup), backups (`BackupSettings`), the library (clearing it,
+after a confirmation), and updates (the version, "Install updates automatically", "Check for
+updates"). Each change applies at once and is saved on the device. The display name arrives with
+the milestone that builds it.
 -->
 <script lang="ts">
 	import {
@@ -30,6 +31,7 @@ name and updates arrive with the milestones that build them.
 	import { SUBTITLE_LANGUAGES } from '#lib/player/subtitles/subtitle-style.ts';
 	import SubtitleStyleSettings from '#lib/player/subtitles/SubtitleStyleSettings.svelte';
 	import { getScreenBorder } from '#lib/shell/screen-border.svelte.ts';
+	import UpdateSettings from '#lib/updates/UpdateSettings.svelte';
 
 	const settings = getSettings();
 	const library = getLibrary();
@@ -263,6 +265,8 @@ name and updates arrive with the milestones that build them.
 			<p role="status" class="text-sm text-fg-2 empty:hidden">{libraryStatus}</p>
 		</div>
 	</section>
+
+	<UpdateSettings />
 </div>
 
 {#snippet setting(label: string, hint: string, get: () => boolean, set: (value: boolean) => void)}

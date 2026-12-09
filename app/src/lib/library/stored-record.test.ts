@@ -32,7 +32,8 @@ describe('readStoredRecord', () => {
 					weight: 'regular',
 					position: 10
 				},
-				visualEffects: 'automatic'
+				visualEffects: 'automatic',
+				installUpdatesAutomatically: true
 			}
 		});
 		expect(readStoredRecord(SETTINGS_FORMAT, record)).toEqual({

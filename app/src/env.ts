@@ -6,7 +6,11 @@
  */
 
 import { defineEnvVars } from '@sveltejs/kit/env';
-import { originSchema, tmdbApiKeySchema } from '#lib/configuration/public-configuration.ts';
+import {
+	downloadOriginSchema,
+	originSchema,
+	tmdbApiKeySchema
+} from '#lib/configuration/public-configuration.ts';
 
 /** The variables SvelteKit exposes through `$app/env/public`. */
 export const variables = defineEnvVars({
@@ -15,6 +19,13 @@ export const variables = defineEnvVars({
 		static: true,
 		schema: originSchema,
 		description: "The website's origin: invite links point here."
+	},
+	PUBLIC_DOWNLOAD_ORIGIN: {
+		public: true,
+		static: true,
+		schema: downloadOriginSchema,
+		description:
+			'The origin of the download bucket, the only place an update may be downloaded from (by the shells, never the page).'
 	},
 	PUBLIC_BACKEND_ORIGIN: {
 		public: true,
