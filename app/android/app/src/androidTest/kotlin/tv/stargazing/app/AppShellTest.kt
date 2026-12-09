@@ -99,7 +99,10 @@ class AppShellTest {
         scenario.onActivity {
             val plugin = it.bridge.getPlugin("WebView")
             assertTrue(plugin?.instance is LockedWebViewPlugin)
-            assertEquals(emptyList<Any>(), plugin?.methods?.toList())
+            // Only the methods every plugin inherits from Capacitor's `Plugin` (listeners and
+            // permissions), none of its `WebView` plugin's.
+            val methods = plugin?.methods?.map { method -> method.name }?.toSet()
+            assertEquals(setOf("addListener", "removeListener", "removeAllListeners", "checkPermissions", "requestPermissions"), methods)
         }
     }
 

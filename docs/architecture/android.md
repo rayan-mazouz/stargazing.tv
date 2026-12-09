@@ -349,7 +349,7 @@ Since the minimum is Android 8.0, which has adaptive icons, there are no legacy 
   registers it, and no setting turns it off. Its methods let the page serve the app from any
   folder on the device and keep that folder across launches, so a script running in the page
   could make itself permanent. `MainActivity` registers a plugin of ours under the same name, with
-  no method; Capacitor registers its own plugins first, so ours replaces it (an instrumented test
+  none of its methods (only the listener and permission methods every plugin inherits); Capacitor registers its own plugins first, so ours replaces it (an instrumented test
   checks it, so a change in Capacitor's order can't go unnoticed).
 - **Kotlin through the Android Gradle plugin's built-in support** (AGP 9): no Kotlin Gradle plugin
   to add. The template's Firebase (`google-services`) classpath and `core-splashscreen` are
