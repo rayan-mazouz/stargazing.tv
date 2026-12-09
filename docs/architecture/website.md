@@ -125,12 +125,24 @@ can only point at the bucket's own files.
 **How the website gets it.** At build time, never when someone visits: the Vite plugin
 `src/lib/releases/latest-release-plugin.ts` serves it to the pages as the module
 `virtual:latest-release` (`latestRelease`, or `undefined` before the first release). For a deploy,
-it reads `{PUBLIC_DOWNLOAD_ORIGIN}/release.json` from the R2 bucket, which holds only the latest
+it reads `{PUBLIC_DOWNLOAD_ORIGIN}/release.json` from the R2 bucket, which holds the latest
 release (`src/lib/releases/published-release.ts`), and validates it in full. A 404, and only a
 404, means no release yet: the download page then says the first release is coming. Anything
 else (another status, a redirect, a network error, an invalid manifest) fails the build, so a
-deploy never ships stale or missing downloads. Since CI deploys on every merge to `main` and the
-release recipe deploys after publishing, the download page always lists the current release.
+deploy never ships stale or missing downloads. CI deploys on every merge to `main`, and the
+release recipe redeploys the website once the release is in the bucket, so the download page
+always lists the current release. The recipe's order keeps every live link working:
+
+1. Upload the new version's files under `/{release}/`.
+2. Upload `release.json` and the update feeds, which name only files already there.
+3. Purge `release.json` and the feeds from the edge cache.
+4. Redeploy the website, in CI's `deploy-production` concurrency group: deploys run one at a
+   time, so one that read the older manifest is either done before this one starts, or waits and
+   then reads the new one.
+5. Only once that deploy has succeeded, delete every other version's files. Until then the live
+   download page and the short links (`/apk`, `/android`, `/windows`) still point at them. If the
+   deploy fails, or GitHub cancels it for a newer deploy waiting in the group, they stay and the
+   release run fails; the next release deletes them.
 
 Every other build reads a manifest file instead, named by `RELEASE_MANIFEST`: `just build` (the
 build `just full` tests) and `just website` use the tests' fixture,
