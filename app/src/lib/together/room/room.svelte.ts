@@ -47,6 +47,8 @@ import {
 /**
  * The shortest time between two statuses sent to the room: under its message budget (1 a
  * second), whatever the player does. A status that comes sooner waits, replaced by any newer one.
+ * Timed on the monotonic clock, like the request budget, so the device's clock set back holds
+ * nothing.
  */
 export const STATUS_INTERVAL_MS = 2000;
 
@@ -149,8 +151,11 @@ export class Room {
 	 * was processed too (applied, or changing nothing). Cleared at each join.
 	 */
 	#unanswered: SentRequest[] = [];
-	/** What is left of the request budget on the current socket. */
-	#requestBudget: Budget = fullBudget(REQUEST_BUDGET, Date.now());
+	/**
+	 * What is left of the request budget on the current socket, on the monotonic clock
+	 * (`performance.now()`): the device's clock set back never holds a request for the jump.
+	 */
+	#requestBudget: Budget = fullBudget(REQUEST_BUDGET, performance.now());
 	/**
 	 * The requests waiting for the request budget, in order: sent as soon as it allows. At most
 	 * one of each intent, the latest (see `request`).
@@ -261,7 +266,7 @@ export class Room {
 		clearTimeout(this.#heldTimer);
 		this.#heldTimer = undefined;
 		for (let next = this.#held[0]; next !== undefined; next = this.#held[0]) {
-			const now = Date.now();
+			const now = performance.now();
 			const budget = spend(REQUEST_BUDGET, this.#requestBudget, now);
 			if (budget === undefined) {
 				this.#heldTimer = setTimeout(
@@ -315,7 +320,7 @@ export class Room {
 				// The room's state as of now: requests sent before it either made it or were lost.
 				this.#unanswered = [];
 				// The room's budget is the new socket's.
-				this.#requestBudget = fullBudget(REQUEST_BUDGET, Date.now());
+				this.#requestBudget = fullBudget(REQUEST_BUDGET, performance.now());
 				if (this.#everJoined) {
 					this.#announce(
 						this.#userChangeLost ? m.together_notice_change_lost() : m.together_notice_reconnected()
@@ -437,7 +442,7 @@ export class Room {
 			this.#pendingStatus = undefined;
 			return;
 		}
-		const wait = this.#statusSentAt + STATUS_INTERVAL_MS - Date.now();
+		const wait = this.#statusSentAt + STATUS_INTERVAL_MS - performance.now();
 		if (wait > 0) {
 			this.#statusTimer = setTimeout(() => {
 				this.#statusTimer = undefined;
@@ -454,7 +459,7 @@ export class Room {
 		if (!sent) return;
 		this.#reported = status;
 		this.#pendingStatus = undefined;
-		this.#statusSentAt = Date.now();
+		this.#statusSentAt = performance.now();
 	}
 
 	/** Forgets the requests a state made by this participant answers: its own and every earlier one. */

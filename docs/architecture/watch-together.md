@@ -85,8 +85,8 @@ of the device's time never moves the estimate.
   (through the player's `apply…` methods) and goes to the room as a request; a quick run of seeks
   sends only its last, with that seek's target. The app keeps the room's request budget
   (`REQUEST_RATE` in the room protocol, less a reserve of 2 for the network's delays): beyond it,
-  requests are held back and sent as soon as it allows, so the room never closes the socket for
-  ordinary use. Only the latest
+  requests are held back and sent as soon as it allows (timed on the monotonic clock, so a clock
+  set back holds nothing), so the room never closes the socket for ordinary use. Only the latest
   intent of each kind is held: a new seek replaces the one held, a play or a pause the held play
   or pause, a speed or a provider the held one, and goes last, so the room ends where the user's
   last commands left the player (play and pause pressed again and again send only the last press,

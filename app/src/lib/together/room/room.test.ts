@@ -7,7 +7,7 @@
  * the room's state follows it. Requests are numbered across the participant's sockets, and a
  * state answering one answers every earlier one too. Requests beyond the room's budget are held
  * back, keeping the latest intent of each kind in the order last expressed (a held seek takes the
- * latest target, a press of play or pause the last); those meant
+ * latest target, a press of play or pause the last), timed on the monotonic clock; those meant
  * for a movie or episode the room left are dropped. A change the room couldn't store or dropped for a
  * spent budget, or one held back as the connection dropped, is said once, back in the room, when
  * it was the user's.
@@ -589,6 +589,22 @@ describe('Room', () => {
 			},
 			{ type: 'request', requestNumber: 18, change: { kind: 'seek', position: 300 } }
 		]);
+	});
+
+	it("doesn't hold a request for the time the device's clock is set back", async () => {
+		const { player, sent } = await playingInRoom();
+		for (let press = 0; press < 18; press++) player.play();
+		vi.setSystemTime(Date.now() - 3_600_000);
+		player.pause();
+		// The budget allows one more 2 s after the last request, whatever the wall clock says.
+		await vi.advanceTimersByTimeAsync(1999);
+		expect(sent.filter(isRequest)).toHaveLength(18);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(sent.filter(isRequest).at(-1)).toEqual({
+			type: 'request',
+			requestNumber: 18,
+			change: { kind: 'pause', position: 100 }
+		});
 	});
 
 	it("tells the user that changes held for the budget didn't reach the room", async () => {
