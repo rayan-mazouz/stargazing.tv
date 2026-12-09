@@ -23,6 +23,7 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
 	closeSync,
+	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -233,28 +234,64 @@ function checkAcceleration(): void {
 }
 
 /**
+ * The folders some version of the SDK's tools keeps AVDs' `.ini` files in, besides
+ * `ANDROID_AVD_HOME`: the user folder (`ANDROID_USER_HOME`, or `ANDROID_SDK_HOME`'s `.android`,
+ * or `~/.android`).
+ */
+function avdHomes(userFolder: string): string[] {
+	const sdkHome = process.env['ANDROID_SDK_HOME'];
+	const userHome = process.env['ANDROID_USER_HOME'];
+	return [
+		join(userFolder, 'avd'),
+		...(userHome === undefined ? [] : [join(userHome, 'avd')]),
+		...(sdkHome === undefined ? [] : [join(sdkHome, '.android', 'avd')]),
+		join(homedir(), '.android', 'avd')
+	];
+}
+
+/**
+ * Makes the AVD of `device` in `avdFolder`, and returns its name. The AVD's files go to
+ * `avdFolder` (`--path`), and its `.ini`, which the emulator looks for in `ANDROID_AVD_HOME`, is
+ * moved there from wherever this version of avdmanager wrote it (some ignore `ANDROID_AVD_HOME`),
+ * so no folder outside the run's is left with it.
+ */
+function createAvd(device: Device, avdFolder: string): string {
+	const avd = `stargazing-smoke-${device.name}`;
+	const userFolder = join(avdFolder, 'user');
+	mkdirSync(userFolder, { recursive: true });
+	const output = run(
+		tool('cmdline-tools/latest/bin/avdmanager'),
+		[
+			...['create', 'avd', '--force', '--name', avd, '--path', join(avdFolder, `${avd}.avd`)],
+			...['--package', device.image, '--device', device.profile]
+		],
+		// avdmanager asks whether to make a custom hardware profile.
+		{
+			input: 'no\n',
+			environment: { ...process.env, ANDROID_AVD_HOME: avdFolder, ANDROID_USER_HOME: userFolder }
+		}
+	);
+	const ini = join(avdFolder, `${avd}.ini`);
+	if (existsSync(ini)) return avd;
+	const written = avdHomes(userFolder)
+		.map((folder) => join(folder, `${avd}.ini`))
+		.find((path) => existsSync(path));
+	if (written === undefined) {
+		throw new Error(`avdmanager made no ${avd}.ini:\n${output}`);
+	}
+	process.stdout.write(`avdmanager wrote ${written}: moved to ${ini}\n`);
+	copyFileSync(written, ini);
+	rmSync(written);
+	return avd;
+}
+
+/**
  * Boots `device` from a new AVD in `avdFolder`; returns the emulator's process. When it doesn't
  * boot, it is stopped, and the end of its output printed.
  */
 async function boot(device: Device, avdFolder: string): Promise<ChildProcess> {
+	const avd = createAvd(device, avdFolder);
 	const environment = { ...process.env, ANDROID_AVD_HOME: avdFolder };
-	const avd = `stargazing-smoke-${device.name}`;
-	run(
-		tool('cmdline-tools/latest/bin/avdmanager'),
-		[
-			'create',
-			'avd',
-			'--force',
-			'--name',
-			avd,
-			'--package',
-			device.image,
-			'--device',
-			device.profile
-		],
-		// avdmanager asks whether to make a custom hardware profile.
-		{ input: 'no\n', environment }
-	);
 	// The emulator registers with the running adb server, which must be up first.
 	run(tool('platform-tools/adb'), ['start-server']);
 	const log = openSync(emulatorLog(device), 'w');
