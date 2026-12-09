@@ -85,10 +85,14 @@ of the device's time never moves the estimate.
   user's choice: the drift isn't corrected, and the room's states apply all but their position,
   so the seek is never undone on its way (a pause made just before it included). Rejoining ends
   the wait: the room's state then is the room's as of now.
-- **States.** Only a state newer than the last applied counts (its revision). Another movie or
-  episode opens its player's page; the player's page then asks the room where to start
-  (`NowPlaying`'s room hook): the room's position now, paused if the room is. On the same one, the
-  room's provider, speed and playing or paused are applied, then the drift is corrected. A
+- **States.** Only a state newer than the last applied counts (its revision). The room changing
+  its movie or episode (or the one it plays when the participant first joins) opens its player's
+  page; the player's page then asks the room where to start (`NowPlaying`'s room hook): the
+  room's position now, paused if the room is. On the one the player plays, the room's provider,
+  speed and playing or paused are applied, then the drift is corrected. A participant who closed
+  the player and browses isn't pulled back by the others' play, pause, seek or speed (nor by
+  rejoining a room that plays the same): they are recorded, for "Back to the player" or "Catch
+  up". A
   movie or episode the user opens on their own (a player's page, the next episode) is asked of the
   room, from its start. A room's title and episode load whatever the user's content filters
   (`RoomAudience`).

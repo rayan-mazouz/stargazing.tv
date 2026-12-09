@@ -168,6 +168,25 @@ describe('RoomPlayback', () => {
 		expect(opened).toEqual([movie, otherMovie]);
 	});
 
+	it("opens the player's page only when the room's media changes, not while the user browses", () => {
+		const { playback, opened } = inRoom();
+		playback.receive(revised(1), true);
+		expect(opened).toEqual([movie]);
+		// The user closed the player: the others' pause, seek and speed are recorded only.
+		playback.receive(revised(2, { playing: false, position: 120 }), false);
+		playback.receive(revised(3, { position: 300 }), false);
+		playback.receive(revised(4, { speed: 1.5 }), false);
+		expect(opened).toEqual([movie]);
+		expect(playback.state?.speed).toBe(1.5);
+		// Rejoining a room that still plays it opens nothing either.
+		playback.receive(revised(5, { speed: 1.5 }), true);
+		expect(opened).toEqual([movie]);
+		playback.receive(revised(6, { media: { kind: 'movie', id: 551 } }), false);
+		expect(opened).toEqual([movie, otherMovie]);
+		playback.catchUp();
+		expect(opened).toEqual([movie, otherMovie, otherMovie]);
+	});
+
 	it('applies only newer states: pause, speed, provider', async () => {
 		const { playback, player, open, engines } = inRoom();
 		playback.receive(revised(1, { provider: 'Light' }), true);

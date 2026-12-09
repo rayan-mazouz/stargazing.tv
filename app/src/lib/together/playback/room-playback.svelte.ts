@@ -2,9 +2,10 @@
  * Playback in a room (AGENTS.md, Playback sync): applies the room's states to the player, keeps it
  * in sync, and turns the user's own commands into requests.
  *
- * - **The room's states**: only states newer than the one applied count. Another movie or episode
- *   opens its player's page; on the same one, the room's provider, speed, and playing or paused
- *   are applied, then the drift is corrected.
+ * - **The room's states**: only states newer than the one applied count. The room changing its
+ *   movie or episode (or the one it plays on joining) opens its player's page; on the one the
+ *   player plays, the room's provider, speed, and playing or paused are applied, then the drift is
+ *   corrected. Away from the player, the others' play, pause, seek and speed are only recorded.
  * - **Drift**: at each `timeupdate`, against where the room says playback should be (its state and
  *   the room's clock): nudged, or a seek (`drift.ts`). Not while buffering: the participant
  *   catches up by seeking once it plays again; the room doesn't wait for anyone.
@@ -42,6 +43,11 @@ import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import { roomMediaOf, streamMediaOf } from '../room-media.ts';
 import { correctDrift, DRIFT_TOLERANCE } from './drift.ts';
 import { arrivingState, pressPlay } from './local-pause.ts';
+
+/** The movie or episode `state` plays, as the player takes it. */
+function mediaOf(state: RoomState | undefined): StreamMedia | undefined {
+	return state?.media === undefined ? undefined : streamMediaOf(state.media);
+}
 
 /** How long a seek's request waits for the next seek of a quick run (a key held, taps). */
 export const SEEK_REQUEST_DELAY_MS = 300;
@@ -158,22 +164,26 @@ export class RoomPlayback implements NowPlayingRoom {
 	receive(revised: RevisedState, joined: boolean): void {
 		if (!joined && revised.revision <= this.#revision) return;
 		this.#followOwnSeek(revised, joined);
+		const previousMedia = mediaOf(this.#state);
 		this.#revision = revised.revision;
 		this.#state = revised.state;
 		const { player } = this.#context;
-		const roomMedia =
-			revised.state.media === undefined ? undefined : streamMediaOf(revised.state.media);
+		const roomMedia = mediaOf(revised.state);
 		if (roomMedia === undefined) {
 			if (joined && player.media !== undefined) this.#offerPlaying(player.media);
 			return;
 		}
-		const otherMedia = player.media === undefined || !sameMedia(player.media, roomMedia);
-		const arriving = arrivingState(this.#localPause, otherMedia);
+		const arriving = arrivingState({
+			localPause: this.#localPause,
+			playsRoomMedia: player.media !== undefined && sameMedia(player.media, roomMedia),
+			mediaChanged: previousMedia === undefined || !sameMedia(previousMedia, roomMedia)
+		});
 		switch (arriving) {
 			case 'apply':
-			case 'loadPaused':
-				if (otherMedia) this.#context.openPage(roomMedia);
-				else this.#apply();
+				this.#apply();
+				return;
+			case 'open':
+				this.#context.openPage(roomMedia);
 				return;
 			case 'record':
 				return;
@@ -187,7 +197,7 @@ export class RoomPlayback implements NowPlayingRoom {
 	/** Applies the room's latest state, ending a local pause. */
 	catchUp(): void {
 		this.#localPause = false;
-		const media = this.#state?.media === undefined ? undefined : streamMediaOf(this.#state.media);
+		const media = mediaOf(this.#state);
 		const playing = this.#context.player.media;
 		if (media === undefined) return;
 		if (playing === undefined || !sameMedia(playing, media)) this.#context.openPage(media);
@@ -196,7 +206,7 @@ export class RoomPlayback implements NowPlayingRoom {
 
 	opening(item: WatchItem): RoomOpening {
 		const state = this.#state;
-		const media = state?.media === undefined ? undefined : streamMediaOf(state.media);
+		const media = mediaOf(state);
 		if (state !== undefined && media !== undefined && sameMedia(media, item.media)) {
 			const roomTime = this.#context.roomTime() ?? state.at;
 			return {
@@ -429,7 +439,7 @@ export class RoomPlayback implements NowPlayingRoom {
 	#isRoomMedia(): boolean {
 		const state = this.#state;
 		const playing = this.#context.player.media;
-		const media = state?.media === undefined ? undefined : streamMediaOf(state.media);
+		const media = mediaOf(state);
 		return media !== undefined && playing !== undefined && sameMedia(media, playing);
 	}
 }
