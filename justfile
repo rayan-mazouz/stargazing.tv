@@ -98,8 +98,15 @@ build:
     pnpm --dir app exec vite build
     pnpm --dir website exec vite build
 
+# The app's end-to-end build, in app/build-e2e: a production build whose stream API exchange is
+# in the clear, for the suites' fake stream API (docs/architecture/tooling.md)
 [private]
-e2e:
+build-e2e:
+    pnpm --dir app exec vite build --mode e2e
+
+# The app's suite needs ffmpeg, which makes the fake stream host's media
+[private]
+e2e: build-e2e
     pnpm --dir app exec playwright test
     pnpm --dir website exec playwright test
 

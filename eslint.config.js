@@ -96,6 +96,7 @@ export default defineConfig(
 			'website/*.config.{js,ts}',
 			'website/src/env.ts',
 			'packages/*/*.config.ts',
+			'app/tests/global-setup.ts',
 			'desktop/**'
 		],
 		languageOptions: { globals: globals.node }
@@ -157,6 +158,7 @@ export default defineConfig(
 			'app/*.config.{js,ts}',
 			'website/*.config.{js,ts}',
 			'packages/*/*.config.ts',
+			'app/tests/global-setup.ts',
 			'desktop/*.config.ts',
 			'backend/*.config.ts',
 			'backend/src/index.ts',
