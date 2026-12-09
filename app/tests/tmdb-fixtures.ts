@@ -7,11 +7,13 @@
  *   search, Spirited Away, Cyberpunk: Edgerunners and its first season, Denis Villeneuve);
  * - every other list (other discover queries, other searches) with a list of the same kind, so
  *   each home row and browse page has titles; lists have one page, and any later page is empty;
- * - the details of each title a recorded list holds with the recorded title of its kind, its id
- *   swapped, so the home page's featured banner and every card lead to a full page;
+ * - the details of each title a recorded list holds with the recorded title of its kind, its id,
+ *   backdrop and poster swapped for the list item's, so the home page's featured banner and
+ *   every card lead to a full page with the artwork of their card;
  * - anything else with TMDB's own 404;
  * - images with a backdrop-sized or a poster-sized JPEG, by the size the app asks for, so pages
- *   load images of realistic weight.
+ *   load images of realistic weight; the recorded titles' logos with an empty SVG of each logo's
+ *   own dimensions, so a logo keeps the shape TMDB gives it, as the real one does.
  * @module
  */
 
@@ -44,15 +46,25 @@ function recordedBody(name: RecordedFixtureName): Readonly<Record<string, unknow
 	return Object.fromEntries(Object.entries(body));
 }
 
-/** The ids of the titles a recorded list holds. */
-function listedIds(list: Readonly<Record<string, unknown>>): ReadonlySet<string> {
+/** The titles a recorded list holds, by id. */
+function listedTitles(
+	list: Readonly<Record<string, unknown>>
+): ReadonlyMap<string, Readonly<Record<string, unknown>>> {
 	const results = list['results'];
-	if (!Array.isArray(results)) return new Set();
-	const ids = results.flatMap((result: unknown) => {
-		if (typeof result !== 'object' || result === null || !('id' in result)) return [];
-		return typeof result.id === 'number' ? [String(result.id)] : [];
-	});
-	return new Set(ids);
+	if (!Array.isArray(results)) return new Map();
+	return new Map(
+		results.flatMap((result: unknown) => {
+			if (typeof result !== 'object' || result === null || !('id' in result)) return [];
+			if (typeof result.id !== 'number') return [];
+			return [[String(result.id), Object.fromEntries(Object.entries(result))] as const];
+		})
+	);
+}
+
+/** A listed title's artwork, which TMDB's details of that title share with its list item. */
+function listedArtwork(title: Readonly<Record<string, unknown>> | undefined): object {
+	if (title === undefined) return {};
+	return { backdrop_path: title['backdrop_path'], poster_path: title['poster_path'] };
 }
 
 /** `list` as the only page of its list, or an empty page past it. */
@@ -67,8 +79,8 @@ const animeSeries = recordedBody('discover-anime-tv');
 const movie = recordedBody('movie-spirited-away');
 const series = recordedBody('series-cyberpunk-edgerunners');
 const season = recordedBody('season-cyberpunk-edgerunners-1');
-const listedMovies = listedIds(trendingMovies);
-const listedSeries = new Set([...listedIds(trendingSeries), ...listedIds(animeSeries)]);
+const listedMovies = listedTitles(trendingMovies);
+const listedSeries = new Map([...listedTitles(trendingSeries), ...listedTitles(animeSeries)]);
 
 /** TMDB's answer to `url`: the status and the JSON body. */
 function answer(url: URL): { readonly status: number; readonly body: unknown } {
@@ -94,11 +106,11 @@ function answer(url: URL): { readonly status: number; readonly body: unknown } {
 
 	const movieId = /^\/movie\/(\d+)$/.exec(path)?.[1];
 	if (movieId === String(movie['id']) || (movieId !== undefined && listedMovies.has(movieId))) {
-		return found({ ...movie, id: Number(movieId) });
+		return found({ ...movie, ...listedArtwork(listedMovies.get(movieId)), id: Number(movieId) });
 	}
 	const seriesId = /^\/tv\/(\d+)$/.exec(path)?.[1];
 	if (seriesId === String(series['id']) || (seriesId !== undefined && listedSeries.has(seriesId))) {
-		return found({ ...series, id: Number(seriesId) });
+		return found({ ...series, ...listedArtwork(listedSeries.get(seriesId)), id: Number(seriesId) });
 	}
 	const seasonOf = /^\/tv\/(\d+)\/season\/1$/.exec(path)?.[1];
 	if (seasonOf === String(series['id']) || (seasonOf !== undefined && listedSeries.has(seasonOf))) {
@@ -107,6 +119,24 @@ function answer(url: URL): { readonly status: number; readonly body: unknown } {
 	if (path === '/person/137427') return found(recordedBody('person-denis-villeneuve'));
 	return { status: 404, body: NOT_FOUND };
 }
+
+/** The recorded titles' logos: their width and height, by file path. */
+const logoSizes: ReadonlyMap<string, readonly [number, number]> = new Map(
+	[movie, series].flatMap((title) => {
+		const images = title['images'];
+		if (typeof images !== 'object' || images === null || !('logos' in images)) return [];
+		if (!Array.isArray(images.logos)) return [];
+		return images.logos.flatMap((logo: unknown) => {
+			if (typeof logo !== 'object' || logo === null) return [];
+			if (!('file_path' in logo && 'width' in logo && 'height' in logo)) return [];
+			const { file_path: path, width, height } = logo;
+			if (typeof path !== 'string' || typeof width !== 'number' || typeof height !== 'number') {
+				return [];
+			}
+			return [[path, [width, height]] as const];
+		});
+	})
+);
 
 /** Answers a request to TMDB's API. */
 async function answerApi(route: Route): Promise<void> {
@@ -120,12 +150,24 @@ async function answerApi(route: Route): Promise<void> {
 
 /** Answers a request to TMDB's image host: `/t/p/{size}/{file}`. */
 async function answerImage(route: Route): Promise<void> {
-	const size = new URL(route.request().url()).pathname.split('/')[3] ?? '';
+	const [, , , size = '', file = ''] = new URL(route.request().url()).pathname.split('/');
+	const logo = logoSizes.get(`/${file}`);
+	const headers = { 'access-control-allow-origin': '*' };
+	if (logo !== undefined) {
+		const [width, height] = logo;
+		await route.fulfill({
+			status: 200,
+			contentType: 'image/svg+xml',
+			body: `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}"/>`,
+			headers
+		});
+		return;
+	}
 	await route.fulfill({
 		status: 200,
 		contentType: 'image/jpeg',
 		body: BACKDROP_SIZES.has(size) ? backdropImage : posterImage,
-		headers: { 'access-control-allow-origin': '*' }
+		headers
 	});
 }
 
