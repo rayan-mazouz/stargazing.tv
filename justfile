@@ -125,13 +125,15 @@ build-desktop-e2e: build-e2e
 e2e-desktop: build-desktop-e2e
     if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then cd desktop && pnpm exec playwright test; else cd desktop && xvfb-run --auto-servernum pnpm exec playwright test; fi
 
-# The desktop packages this machine can make, in desktop/release; `--signed` (the release) signs
-# them with the self-signed certificates, and needs the app built with DOWNLOAD_APP_PATH (see
-# docs/architecture/releases.md). On Linux, the Linux
-# and Windows packages, in electron-builder's image (Wine for Windows, rpm), as the current user
-# with a home of its own (Wine refuses a prefix it doesn't own), which keeps Electron's downloads
-# and Wine's prefix between runs; XZ_OPT lets xz use every core. Signed, the Windows certificate
-# comes from signing/, which the mounted checkout holds.
+# The desktop packages this machine can make, in desktop/release, then their executables'
+# processors checked (scripts/check-packages.ts), and on Linux, the x64 Linux build started
+# (desktop/tests/packaged). `--signed` (the release) signs them with the self-signed
+# certificates, and needs the app built with DOWNLOAD_APP_PATH (see
+# docs/architecture/releases.md). On Linux, the Linux and Windows packages, in
+# electron-builder's image (Wine for Windows, rpm), as the current user with a home of its own
+# (Wine refuses a prefix it doesn't own), which keeps Electron's downloads and Wine's prefix
+# between runs; XZ_OPT lets xz use every core. Signed, the Windows certificate comes from
+# signing/, which the mounted checkout holds.
 [private]
 [linux]
 package-desktop *flags: build-desktop
@@ -142,6 +144,8 @@ package-desktop *flags: build-desktop
         --volume "$HOME/.cache/stargazing-packaging:/home/builder" \
         --volume "$PWD:$PWD" --workdir "$PWD" \
         {{ builder_image }} node desktop/scripts/package.ts {{flags}} linux windows
+    node desktop/scripts/check-packages.ts linux windows
+    if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then cd desktop && pnpm exec playwright test --config playwright.packaged.config.ts; else cd desktop && xvfb-run --auto-servernum pnpm exec playwright test --config playwright.packaged.config.ts; fi
 
 # The macOS release job's signing keychain, holding the certificate from signing/, trusted for
 # code signing, named to the job's next steps as CSC_KEYCHAIN
@@ -155,12 +159,14 @@ release-keychain:
 package-desktop *flags: build-desktop
     rm -rf desktop/release
     node desktop/scripts/package.ts {{flags}} mac
+    node desktop/scripts/check-packages.ts mac
 
 [private]
 [windows]
 package-desktop *flags: build-desktop
     rm -rf desktop/release
     node desktop/scripts/package.ts {{flags}} windows
+    node desktop/scripts/check-packages.ts windows
 
 [private]
 budgets:
