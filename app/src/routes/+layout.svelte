@@ -52,7 +52,6 @@ once.
 	import AppFrame from '#lib/shell/AppFrame.svelte';
 	import { attachDensity } from '#lib/shell/density.ts';
 	import { ScreenBorder, setScreenBorder } from '#lib/shell/screen-border.svelte.ts';
-	import ScreenBorderSetup from '#lib/shell/ScreenBorderSetup.svelte';
 	import TitlePreviewLayer from '#lib/title/TitlePreviewLayer.svelte';
 	import { setTitlePreview, TitlePreview } from '#lib/title/title-preview.svelte.ts';
 	import { mayInstallUpdate } from '#lib/updates/install-gate.ts';
@@ -212,6 +211,8 @@ once.
 		<RoomBackGuard />
 	</div>
 	{#if screenBorder.setupOpen}
-		<ScreenBorderSetup />
+		{#await import('#lib/shell/ScreenBorderSetup.svelte') then { default: ScreenBorderSetup }}
+			<ScreenBorderSetup />
+		{/await}
 	{/if}
 </div>
