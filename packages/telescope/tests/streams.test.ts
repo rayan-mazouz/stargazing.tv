@@ -130,6 +130,8 @@ describe('stream lookup', () => {
 		expect(stream.encryption).toBeUndefined();
 		expect(stream.byteRangeSegments).toBe(false);
 		expect(stream.duration).toBeCloseTo(120.036584, 9);
+		// Every codec is declared: nothing is probed.
+		expect(stream.probedVariantUrl).toBeUndefined();
 	});
 
 	it("describes Nebula's stream: fMP4, the best variant probed from its init segment", async () => {
@@ -157,6 +159,7 @@ describe('stream lookup', () => {
 				audioGroup: undefined
 			}
 		]);
+		expect(stream.probedVariantUrl).toBe(`${NEBULA}1080p/playlist.jpg`);
 		expect(stream.audioRenditions).toStrictEqual([]);
 		expect(stream.container).toBe('fragmentedMp4');
 		expect(stream.segmentsWrappedInPng).toBe(false);
@@ -190,6 +193,7 @@ describe('stream lookup', () => {
 					'Nebula'
 				)
 			);
+			expect(stream.probedVariantUrl).toBe(stream.variants[0]?.url);
 			return stream.variants.map((variant) => [variant.codecs, variant.width]);
 		};
 		// The separate audio is refused: the video is known, not every codec.
@@ -225,6 +229,7 @@ describe('stream lookup', () => {
 				audioGroup: undefined
 			}
 		]);
+		expect(stream.probedVariantUrl).toBe(POLARIS);
 		expect(stream.container).toBe('mpegTs');
 		expect(stream.segmentsWrappedInPng).toBe(true);
 		expect(stream.duration).toBe(120);
@@ -277,6 +282,8 @@ describe('stream lookup', () => {
 		let stream: Stream | undefined;
 		for await (const report of lookup) stream = streamOf(report);
 		expect(stream?.container).toBe('fragmentedMp4');
+		// Probing it again would fail the same way: it counts as probed.
+		expect(stream?.probedVariantUrl).toBe(`${NEBULA}1080p/playlist.jpg`);
 		expect(stream?.variants.map((variant) => [variant.codecs, variant.width])).toStrictEqual([
 			[undefined, 1920],
 			[undefined, 1280]

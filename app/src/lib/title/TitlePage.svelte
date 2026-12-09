@@ -3,17 +3,19 @@
 A title's page (AGENTS.md, What the interface shows): the hero with the trailer and the IMDb link,
 who directed or created it, the cast, the seasons and episodes of a series (`children`), the
 collection a movie belongs to, the key crew, and recommendations. Sections without data are left
-out. Play, Download, the watchlist, watched marks and Watch together arrive with the milestones
-that build them.
+out. Play starts a movie, or a series from its first episode. Download, the watchlist, watched
+marks and Watch together arrive with the milestones that build them.
 -->
 <script lang="ts">
 	import { buttonVariants } from 'horizon-design';
 	import type { Snippet } from 'svelte';
 	import ExternalIcon from '~icons/mingcute/external-link-line';
+	import PlayIcon from '~icons/mingcute/play-fill';
 	import type { TitleDetails } from '#lib/catalog/title-details.ts';
 	import TmdbImage from '#lib/catalog/TmdbImage.svelte';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import PersonRow from '#lib/person/PersonRow.svelte';
+	import { movieWatchHref, seriesWatchHref } from '#lib/player/watch-links.ts';
 	import TrailerButton from '#lib/trailers/TrailerButton.svelte';
 	import { PagedList } from './paged-list.svelte.ts';
 	import TitleHero from './TitleHero.svelte';
@@ -47,6 +49,13 @@ that build them.
 <article class="flex flex-col gap-10 pb-12">
 	<TitleHero title={details} {details} headingLevel={1} showTagline>
 		{#snippet actions()}
+			<a
+				href={details.kind === 'movie' ? movieWatchHref(details.id) : seriesWatchHref(details.id)}
+				class={buttonVariants({ variant: 'primary', size: 'lg' })}
+			>
+				<PlayIcon aria-hidden="true" />
+				{m.action_play()}
+			</a>
 			{#if details.trailer !== undefined}
 				<TrailerButton trailer={details.trailer} titleName={details.name} />
 			{/if}

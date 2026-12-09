@@ -8,13 +8,23 @@
 
 import * as v from 'valibot';
 import { DEFAULT_CONTENT_FILTERS, type ContentFilters } from '#lib/catalog/content-rules.ts';
+import {
+	DEFAULT_PLAYER_SETTINGS,
+	PLAYER_SETTINGS_ENTRIES,
+	type PlayerSettings
+} from '#lib/player/player-settings.ts';
+import {
+	DEFAULT_SUBTITLE_SETTINGS,
+	SUBTITLE_SETTINGS_ENTRIES,
+	type SubtitleSettings
+} from '#lib/player/subtitles/subtitle-style.ts';
 import type { RecordFormat } from './stored-record.ts';
 
 /** The "Visual effects" setting: decided by the frame-rate watch, or chosen by the user. */
 export type VisualEffectsChoice = 'automatic' | 'full' | 'reduced';
 
 /** The settings of the library. */
-export interface Settings extends ContentFilters {
+export interface Settings extends ContentFilters, PlayerSettings, SubtitleSettings {
 	readonly visualEffects: VisualEffectsChoice;
 }
 
@@ -29,6 +39,9 @@ export interface DeviceSettings {
 	 * input showed it wasn't needed.
 	 */
 	readonly screenBorderChecked: boolean;
+	/** The player's last volume, from 0 to 1: each device keeps its own, as its speakers differ. */
+	readonly volume: number;
+	readonly muted: boolean;
 }
 
 /** The largest screen border, in percent of each edge's screen size. */
@@ -37,6 +50,8 @@ export const MAXIMUM_SCREEN_BORDER = 10;
 /** The settings of a new installation (AGENTS.md, Settled about how we work). */
 export const DEFAULT_SETTINGS: Settings = {
 	...DEFAULT_CONTENT_FILTERS,
+	...DEFAULT_PLAYER_SETTINGS,
+	...DEFAULT_SUBTITLE_SETTINGS,
 	visualEffects: 'automatic'
 };
 
@@ -44,7 +59,9 @@ export const DEFAULT_SETTINGS: Settings = {
 export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
 	visualEffectsReducedByWatch: false,
 	screenBorder: 0,
-	screenBorderChecked: false
+	screenBorderChecked: false,
+	volume: 1,
+	muted: false
 };
 
 /** The stored format of the settings. */
@@ -55,7 +72,9 @@ export const SETTINGS_FORMAT: RecordFormat<Settings> = {
 		showAdult: v.boolean(),
 		showSoftcore: v.boolean(),
 		showSpecials: v.boolean(),
-		visualEffects: v.picklist(['automatic', 'full', 'reduced'])
+		visualEffects: v.picklist(['automatic', 'full', 'reduced']),
+		...PLAYER_SETTINGS_ENTRIES,
+		...SUBTITLE_SETTINGS_ENTRIES
 	})
 };
 
@@ -66,6 +85,8 @@ export const DEVICE_SETTINGS_FORMAT: RecordFormat<DeviceSettings> = {
 	schema: v.object({
 		visualEffectsReducedByWatch: v.boolean(),
 		screenBorder: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(MAXIMUM_SCREEN_BORDER)),
-		screenBorderChecked: v.boolean()
+		screenBorderChecked: v.boolean(),
+		volume: v.pipe(v.number(), v.minValue(0), v.maxValue(1)),
+		muted: v.boolean()
 	})
 };

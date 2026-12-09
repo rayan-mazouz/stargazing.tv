@@ -1,6 +1,7 @@
 /**
  * Tests of the settings state's storage rule: stored settings that couldn't be read are never
- * overwritten, until they are read again or the user resets them.
+ * overwritten, until they are read again or the user resets them; and of what the device keeps
+ * apart from the library's settings.
  * @module
  */
 
@@ -12,13 +13,39 @@ import { SettingsState, type SettingsStore } from './settings-state.svelte.ts';
 const STORED_SETTINGS = {
 	format: 'stargazing.settings',
 	version: 0,
-	value: { showAdult: true, showSoftcore: false, showSpecials: false, visualEffects: 'full' }
+	value: {
+		showAdult: true,
+		showSoftcore: false,
+		showSpecials: false,
+		autoplayNextEpisode: false,
+		skipIntros: true,
+		skipOutros: true,
+		seekStep: 30,
+		timeDisplay: 'remaining',
+		subtitleLanguage: 'fr',
+		subtitleStyle: {
+			size: 'large',
+			textColour: 'yellow',
+			backgroundColour: 'white',
+			backgroundOpacity: 1,
+			edge: 'outline',
+			weight: 'bold',
+			position: 30
+		},
+		visualEffects: 'full'
+	}
 };
 
 const STORED_DEVICE = {
 	format: 'stargazing.device-settings',
 	version: 0,
-	value: { visualEffectsReducedByWatch: false, screenBorder: 3, screenBorderChecked: true }
+	value: {
+		visualEffectsReducedByWatch: false,
+		screenBorder: 3,
+		screenBorderChecked: true,
+		volume: 0.5,
+		muted: true
+	}
 };
 
 /** A store holding `records`, whose reads fail while `failReads` is set; it records writes. */
@@ -62,6 +89,9 @@ describe('SettingsState', () => {
 		expect(settings.storage).toEqual({ kind: 'saving' });
 		expect(settings.showAdult).toBe(true);
 		expect(settings.visualEffects).toBe('full');
+		expect(settings.player.seekStep).toBe(30);
+		expect(settings.subtitles.subtitleLanguage).toBe('fr');
+		expect(settings.subtitles.subtitleStyle.edge).toBe('outline');
 
 		settings.update({ showSpecials: true });
 		await settle();
@@ -131,6 +161,20 @@ describe('SettingsState', () => {
 				showAdult: false,
 				showSoftcore: true,
 				showSpecials: true,
+				autoplayNextEpisode: true,
+				skipIntros: false,
+				skipOutros: false,
+				seekStep: 10,
+				timeDisplay: 'elapsed',
+				subtitleStyle: {
+					size: 'medium',
+					textColour: 'white',
+					backgroundColour: 'black',
+					backgroundOpacity: 0.5,
+					edge: 'shadow',
+					weight: 'regular',
+					position: 10
+				},
 				visualEffects: 'automatic'
 			}
 		});
@@ -185,7 +229,30 @@ describe('SettingsState', () => {
 		expect(store.records.get('device')).toEqual({
 			format: 'stargazing.device-settings',
 			version: 0,
-			value: { visualEffectsReducedByWatch: false, screenBorder: 0, screenBorderChecked: true }
+			value: {
+				visualEffectsReducedByWatch: false,
+				screenBorder: 0,
+				screenBorderChecked: true,
+				volume: 1,
+				muted: false
+			}
 		});
+	});
+
+	it('keeps the volume and mute on the device', async () => {
+		const store = new FakeStore({ settings: STORED_SETTINGS, device: STORED_DEVICE });
+		const settings = await openWith(store);
+		expect(settings.volume).toBe(0.5);
+		expect(settings.muted).toBe(true);
+
+		settings.rememberVolume(1.2, false);
+		expect(settings.volume).toBe(1);
+		settings.rememberVolume(0.25, false);
+		await settle();
+		expect(store.records.get('device')).toEqual({
+			...STORED_DEVICE,
+			value: { ...STORED_DEVICE.value, volume: 0.25, muted: false }
+		});
+		expect(store.records.get('settings')).toEqual(STORED_SETTINGS);
 	});
 });

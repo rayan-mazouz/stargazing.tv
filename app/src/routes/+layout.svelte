@@ -3,10 +3,12 @@
 The root layout: loads the app's stylesheet, starts horizon-design's theme controller (which
 follows the OS until a mode is chosen, and keeps `data-theme` on `<html>` in step) and the
 density (see `density`), connects the shell the app runs in (Android's Back button and invite
-links, the desktop app's invite links; each does nothing outside its shell), provides the settings, the visual effects, the input, the
-screen border and the title preview to every page, and wraps every page in the app's frame.
-Around each navigation it closes the preview, keeps focus where SvelteKit puts it, and gives
-focus back near where it was on going back to a page. Back closes the preview, or the
+links, the desktop app's invite links; each does nothing outside its shell), provides the
+settings, the visual effects, the input, the screen border, the title preview and the player to
+every page, and wraps every page in the app's frame, with the player above the page. Around each
+navigation it closes the preview, keeps focus where SvelteKit puts it, gives focus back near
+where it was on going back to a page, and opens the player's page's movie or episode, or closes
+the player on leaving it (unless it plays in picture-in-picture). Back closes the preview, or the
 screen-border setup, before anything else; the menu action opens the focused card's preview at
 once.
 -->
@@ -15,11 +17,16 @@ once.
 	import { tick, type Snippet } from 'svelte';
 	import * as v from 'valibot';
 	import { afterNavigate, beforeNavigate, snapshot } from '$app/navigation';
+	import { page } from '$app/state';
 	import { setVisualEffects, VisualEffects } from '#lib/effects/visual-effects.svelte.ts';
 	import { InputController, setInput } from '#lib/input/input-controller.ts';
 	import { setSettings } from '#lib/library/settings-state.svelte.ts';
 	import { attachAndroidShell } from '#lib/platform/android-shell.ts';
 	import { attachDesktopShell } from '#lib/platform/desktop-shell.ts';
+	import { loadEpisodeWatchItem } from '#lib/player/load-episode.ts';
+	import { NowPlaying, setNowPlaying } from '#lib/player/now-playing.svelte.ts';
+	import PlayerHost from '#lib/player/PlayerHost.svelte';
+	import { PlayerState, setPlayer } from '#lib/player/player-state.svelte.ts';
 	import AppFrame from '#lib/shell/AppFrame.svelte';
 	import { attachDensity } from '#lib/shell/density.ts';
 	import { ScreenBorder, setScreenBorder } from '#lib/shell/screen-border.svelte.ts';
@@ -66,6 +73,18 @@ once.
 			});
 		}
 	});
+	const player = new PlayerState();
+	const nowPlaying = new NowPlaying(player, (episode, signal) =>
+		loadEpisodeWatchItem(
+			services.catalog,
+			episode.seriesId,
+			episode.seasonNumber,
+			episode.episodeNumber,
+			{ fetch, signal }
+		)
+	);
+	setPlayer(player);
+	setNowPlaying(nowPlaying);
 
 	beforeNavigate(() => {
 		services.navigation.begin();
@@ -75,6 +94,7 @@ once.
 
 	afterNavigate(() => {
 		input.navigationEnded();
+		nowPlaying.navigated(page.data.watch);
 	});
 </script>
 
@@ -92,8 +112,11 @@ once.
 	{@attach attachDesktopShell}
 >
 	<div class="contents" inert={screenBorder.setupOpen}>
-		<AppFrame>
-			{@render children()}
+		<AppFrame immersive={nowPlaying.immersive}>
+			<PlayerHost />
+			<div class={nowPlaying.immersive ? 'hidden' : 'contents'}>
+				{@render children()}
+			</div>
 		</AppFrame>
 		<TitlePreviewLayer />
 	</div>

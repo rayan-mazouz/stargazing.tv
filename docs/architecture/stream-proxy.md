@@ -53,9 +53,20 @@ constructor's body-less statuses.
   `https:host` and `https://@host`), `java.net.URI` refuses most of that but accepts non-ASCII in
   a path and any port. Both proxies apply the same explicit rule to the text instead: RFC 3986's
   characters without `#` or brackets, `https://`, a public domain name and an optional port from
-  1 to 65535. A refused URL is a 400. `URL`'s `href` doesn't always pass (it leaves `|`, `[`,
-  `]`, `{`, `}`, `` ` ``, `^` and a broken escape as they are, and keeps a fragment), so the code
-  that sends URLs through the proxy must write them in the form the rule accepts.
+  1 to 65535. A refused URL is a 400.
+- **The app writes its URLs strictly, once.** The app's proxy URL builder
+  (`streamProxyUrl`, in `#lib/platform/stream-proxy.ts`) hands every URL it sends through the
+  proxy to `strictStreamUrl` (`@stargazing/stream-proxy/stream-url`) first. It parses the URL
+  and writes it back with `URL`, as Chromium would before requesting it (tabs and newlines
+  removed, `\` read as `/`, the host in lower case and in its ASCII form, a default port
+  dropped), drops the fragment, then percent-encodes every character the rule doesn't allow (a
+  `%` that starts no valid escape as `%25`), since `href` leaves `|`, `[`, `]`, `{`, `}`,
+  `` ` ``, `^` and a broken escape as they are; valid escapes stay. It returns a failure, never
+  throws, when no writing can make the URL pass (not a URL, not `https:`, an IP address,
+  `localhost`, a bad port, credentials) or it grows too long. A refused URL is then a failure
+  of that request, never a crash: the player's loader reports it to hls.js as a load error
+  (the stream fails and the next provider takes over), a fetch through the proxy answers 400
+  as the proxy would, and a seek preview shows the time alone. The proxies stay strict.
 - **A redirect resolved as RFC 3986 says.** A reference with a scheme stands on its own, any
   other is resolved against the file it came from (`URI.resolve` gets a query alone wrong, so
   Android handles it), and the target passes the same rule.

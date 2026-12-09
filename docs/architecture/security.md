@@ -12,24 +12,26 @@ SvelteKit from the `csp` option of its Vite plugin, in hash mode: SvelteKit adds
 each inline script it generates (the one that starts the app) to `script-src`. The directives
 come from `contentSecurityPolicyDirectives` in
 `app/src/lib/configuration/content-security-policy.ts`, built from the public configuration and
-TMDB's origins. In production:
+TMDB's and telescope's origins. In production:
 
-| Directive                               | Value                                                                                          | Why                                                          |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `default-src`                           | `'none'`                                                                                       | Everything not listed is refused (frames included)           |
-| `script-src`                            | `'self'` and SvelteKit's hashes                                                                | Our bundles only; never `'unsafe-inline'` or `'unsafe-eval'` |
-| `style-src`                             | `'self'`                                                                                       | Our stylesheet only                                          |
-| `style-src-attr`                        | `'unsafe-hashes'` and one hash                                                                 | See below                                                    |
-| `connect-src`                           | `'self'`, `https://api.themoviedb.org`, `https://api.stargazing.tv`, `wss://api.stargazing.tv` | TMDB, the backend and its sockets                            |
-| `img-src`                               | `'self'`, `https://image.tmdb.org`                                                             | Our assets and TMDB's artwork                                |
-| `font-src`                              | `'self'`                                                                                       | `horizon-design`'s fonts, bundled with the app               |
-| `frame-src`                             | `https://www.youtube-nocookie.com`                                                             | The trailers' embedded player                                |
-| `object-src`, `base-uri`, `form-action` | `'none'`                                                                                       | No plugins, no `<base>`, no form submissions                 |
+| Directive                               | Value                                                                                  | Why                                                                                                                                                              |
+| --------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `default-src`                           | `'none'`                                                                               | Everything not listed is refused (frames included)                                                                                                               |
+| `script-src`                            | `'self'`, `'wasm-unsafe-eval'` and SvelteKit's hashes                                  | Our bundles, and telescope's bundled `crush.wasm`; never `'unsafe-inline'` or `'unsafe-eval'`                                                                    |
+| `style-src`                             | `'self'`                                                                               | Our stylesheet only                                                                                                                                              |
+| `style-src-attr`                        | `'unsafe-hashes'` and one hash                                                         | See below                                                                                                                                                        |
+| `connect-src`                           | `'self'`, TMDB's API, telescope's three services, the backend over `https:` and `wss:` | TMDB; the stream API (`api2.wing.st`), subtitles (`subs2.wing.st`), skip times (`api.theintrodb.org`); the backend and its sockets; `'self'` is the stream proxy |
+| `img-src`                               | `'self'`, `https://image.tmdb.org`                                                     | Our assets, seek-preview sprites through the stream proxy, TMDB's artwork                                                                                        |
+| `media-src`                             | `'self'`, `blob:`                                                                      | The player's media source (Media Source Extensions hands the `<video>` a `blob:` URL)                                                                            |
+| `worker-src`                            | `'self'`                                                                               | hls.js's worker, served from the app's own files                                                                                                                 |
+| `font-src`                              | `'self'`                                                                               | `horizon-design`'s fonts, bundled with the app                                                                                                                   |
+| `frame-src`                             | `https://www.youtube-nocookie.com`                                                     | The trailers' embedded player                                                                                                                                    |
+| `object-src`, `base-uri`, `form-action` | `'none'`                                                                               | No plugins, no `<base>`, no form submissions                                                                                                                     |
 
-Directives arrive with the milestone that first needs them (telescope's origins,
-`'wasm-unsafe-eval'`, `media-src`, `worker-src` and `blob:` images with the player), so the
-policy never allows what the app doesn't use yet. Workers aren't covered by `default-src` alone: without `worker-src` they fall back to `script-src`, which allows only our
-own files.
+Directives arrive with the milestone that first needs them, so the policy never allows what the
+app doesn't use yet. Stream hosts are never allowed: their files come
+through the same-origin stream proxy. telescope's origins are listed in
+`app/src/lib/streams/telescope-origins.ts`, and a test checks telescope calls nothing else.
 
 **The one inline style attribute.** Styles Svelte applies at run time go through the CSSOM
 (`element.style.cssText`), which a policy doesn't restrict. A `style` attribute written in a

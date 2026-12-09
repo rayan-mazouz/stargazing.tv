@@ -1,5 +1,6 @@
 /**
- * Ids from a route's parameters (`/movie/129`, `/series/1399/season/2`): plain digits only, no
+ * Ids from a route's parameters (`/movie/129`, `/series/1399/season/2`, an episode's number in
+ * `/watch/series/1399/2/5`): plain digits only, no
  * sign, leading zero, exponent or space, then the id's own schema. The route matchers
  * (`src/params.ts`) use these, so a parameter reaches a `load` function as a branded id, and
  * writing the id back (`String(id)`) gives the same parameter.
@@ -7,7 +8,14 @@
  */
 
 import * as v from 'valibot';
-import { seasonNumberSchema, tmdbIdSchema, type SeasonNumber, type TmdbId } from './ids.ts';
+import {
+	episodeNumberSchema,
+	seasonNumberSchema,
+	tmdbIdSchema,
+	type EpisodeNumber,
+	type SeasonNumber,
+	type TmdbId
+} from './ids.ts';
 
 const PLAIN_NUMBER = /^(?:0|[1-9]\d{0,15})$/;
 
@@ -28,4 +36,9 @@ export function parseTmdbId(text: string): TmdbId | undefined {
 /** The season number `text` writes, or `undefined`. */
 export function parseSeasonNumber(text: string): SeasonNumber | undefined {
 	return parsePlain(seasonNumberSchema, text);
+}
+
+/** The episode number `text` writes, or `undefined`. */
+export function parseEpisodeNumber(text: string): EpisodeNumber | undefined {
+	return parsePlain(episodeNumberSchema, text);
 }

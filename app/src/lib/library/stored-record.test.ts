@@ -18,6 +18,20 @@ describe('readStoredRecord', () => {
 				showAdult: false,
 				showSoftcore: true,
 				showSpecials: true,
+				autoplayNextEpisode: true,
+				skipIntros: false,
+				skipOutros: false,
+				seekStep: 10,
+				timeDisplay: 'elapsed',
+				subtitleStyle: {
+					size: 'medium',
+					textColour: 'white',
+					backgroundColour: 'black',
+					backgroundOpacity: 0.5,
+					edge: 'shadow',
+					weight: 'regular',
+					position: 10
+				},
 				visualEffects: 'automatic'
 			}
 		});

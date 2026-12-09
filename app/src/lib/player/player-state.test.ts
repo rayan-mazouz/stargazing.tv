@@ -1,0 +1,248 @@
+/**
+ * Tests of the player state class, with a fake `<video>` and fake services: opening plays the
+ * stream the lookup picks, pauses the player didn't command are told apart, a stream that fails
+ * hands over to the next provider from where it stood, playback resumes after the media source
+ * is rebuilt, and closing releases everything.
+ * @module
+ */
+
+import * as v from 'valibot';
+import { describe, expect, it } from 'vitest';
+import { tmdbIdSchema } from '#lib/catalog/ids.ts';
+import { seconds } from '#lib/seconds.ts';
+import { playable, playableVariant } from '#lib/streams/fixtures/streams.ts';
+import type { PlayableStream } from '#lib/streams/playable-stream.ts';
+import type { StreamsError } from '#lib/streams/streams-error.ts';
+import { FakeVideo, fakeServices, settle } from './fixtures/fake-player.ts';
+import { bufferedEndAt, PlayerState, type PlayerEvent } from './player-state.svelte.ts';
+
+const media = { kind: 'movie', id: v.parse(tmdbIdSchema, 27205) } as const;
+
+/** A player attached to a fake video, opened on `media` at 120 s. */
+async function openPlayer(streams: readonly PlayableStream[], lookupError?: StreamsError) {
+	const fake = fakeServices(streams, lookupError);
+	const player = new PlayerState(() => Promise.resolve(fake.services));
+	const video = new FakeVideo();
+	const detach = player.attach(video);
+	const events: PlayerEvent[] = [];
+	player.onEvent((event) => events.push(event));
+	player.open({ media, runtime: seconds(8880), startPosition: seconds(120) });
+	await settle();
+	// The first frames arrive.
+	video.dispatchEvent(new Event('playing'));
+	return { ...fake, player, video, detach, events };
+}
+
+describe('bufferedEndAt', () => {
+	const ranges = [
+		[0, 40],
+		[100, 160]
+	] as const;
+	const buffered = {
+		length: ranges.length,
+		start: (index: number) => ranges[index]?.[0] ?? 0,
+		end: (index: number) => ranges[index]?.[1] ?? 0
+	};
+
+	it('gives the end of the range holding the position, or the position', () => {
+		expect(bufferedEndAt(buffered, seconds(10))).toBe(40);
+		expect(bufferedEndAt(buffered, seconds(100))).toBe(160);
+		expect(bufferedEndAt(buffered, seconds(60))).toBe(60);
+	});
+});
+
+describe('PlayerState', () => {
+	it('plays the stream the lookup picks, from the start position, with skip times alongside', async () => {
+		const { player, video, engines, events } = await openPlayer([playable('Light', 2160)]);
+		expect(engines.map(({ provider, position }) => [provider, position])).toEqual([['Light', 120]]);
+		expect(player.status).toBe('playing');
+		expect(player.stream?.provider).toBe('Light');
+		expect(player.skipSegments.intro).toEqual([{ start: 30, end: 90 }]);
+		expect(video.paused).toBe(false);
+		expect(events).toEqual([
+			{ type: 'opened', media },
+			{ type: 'streamStarted', provider: 'Light', reason: 'first' }
+		]);
+	});
+
+	it('hands the engine the variants of its stream probed after it started', async () => {
+		const light = playable('Light', 2160);
+		const { engines, changeProviders } = await openPlayer([light]);
+		const nebula = playable('Nebula', 1080);
+		changeProviders([{ name: 'Nebula', status: 'playable', stream: nebula }]);
+		expect(engines[0]?.variants).toEqual([]);
+
+		const variants = [...light.variants, playableVariant(1080)];
+		changeProviders([
+			{ name: 'Light', status: 'playable', stream: { ...light, variants } },
+			{ name: 'Nebula', status: 'playable', stream: nebula }
+		]);
+		expect(engines[0]?.variants).toEqual([variants]);
+	});
+
+	it('tells the user’s pause from one the system made', async () => {
+		const { player, video, events } = await openPlayer([playable('Light', 2160)]);
+		player.pause();
+		expect(player.paused).toBe(true);
+		expect(player.pausedBySystem).toBe(false);
+
+		player.play();
+		video.systemPause();
+		expect(player.paused).toBe(true);
+		expect(player.pausedBySystem).toBe(true);
+		expect(events.at(-1)).toEqual({ type: 'pausedBySystem' });
+
+		player.play();
+		expect(player.pausedBySystem).toBe(false);
+	});
+
+	it('never takes the end of the video for a pause', async () => {
+		const { player, video, events } = await openPlayer([playable('Light', 2160)]);
+		video.end();
+		expect(player.ended).toBe(true);
+		expect(player.pausedBySystem).toBe(false);
+		expect(events.at(-1)).toEqual({ type: 'ended' });
+	});
+
+	it('moves to the next provider from the same position when a stream fails', async () => {
+		const { player, video, engines, events } = await openPlayer([
+			playable('Light', 2160),
+			playable('Nebula', 1080)
+		]);
+		video.playTo(600);
+		engines[0]?.fail();
+		await settle();
+		expect(
+			engines.map(({ provider, position, destroyed }) => [provider, position, destroyed])
+		).toEqual([
+			['Light', 120, true],
+			['Nebula', 600, false]
+		]);
+		expect(player.stream?.provider).toBe('Nebula');
+		expect(events.at(-1)).toEqual({
+			type: 'streamStarted',
+			provider: 'Nebula',
+			reason: 'fallback'
+		});
+
+		engines[1]?.fail();
+		await settle();
+		expect(player.status).toBe('failed');
+		expect(player.error).toEqual({ kind: 'playbackFailed' });
+	});
+
+	it('starts the next provider paused when the user paused during the fallback', async () => {
+		const { player, video, engines } = await openPlayer([
+			playable('Light', 2160),
+			playable('Nebula', 1080)
+		]);
+		engines[0]?.fail();
+		// Tearing the engine down reloads the element: paused, without a `pause` event.
+		video.reload();
+		player.pause();
+		expect(player.paused).toBe(true);
+		await settle();
+		expect(engines[1]?.provider).toBe('Nebula');
+		expect(video.paused).toBe(true);
+		expect(player.paused).toBe(true);
+		expect(player.pausedBySystem).toBe(false);
+	});
+
+	it('plays the next provider when the user paused, then played, during the fallback', async () => {
+		const { player, video, engines } = await openPlayer([
+			playable('Light', 2160),
+			playable('Nebula', 1080)
+		]);
+		engines[0]?.fail();
+		video.reload();
+		player.pause();
+		player.play();
+		expect(player.paused).toBe(false);
+		await settle();
+		expect(engines[1]?.provider).toBe('Nebula');
+		expect(video.paused).toBe(false);
+	});
+
+	it('keeps the position while the source is replaced', async () => {
+		const { player, video, engines, events } = await openPlayer([
+			playable('Light', 2160),
+			playable('Nebula', 1080)
+		]);
+		video.playTo(600);
+		engines[0]?.fail();
+		video.reload();
+		video.dispatchEvent(new Event('timeupdate'));
+		await settle();
+		// The new source's element starts at 0 until it seeks to the start position.
+		video.playTo(0);
+		expect(player.position).toBe(600);
+		expect(events.filter((event) => event.type === 'timeUpdated')).toEqual([
+			{ type: 'timeUpdated', position: 600 }
+		]);
+
+		video.playTo(600);
+		video.dispatchEvent(new Event('playing'));
+		video.playTo(601);
+		expect(player.position).toBe(601);
+		expect(engines[1]?.position).toBe(600);
+	});
+
+	it('plays on where it stood, at its speed, after the media source is rebuilt', async () => {
+		const { player, video, engines } = await openPlayer([playable('Light', 2160)]);
+		player.setSpeed(1.5);
+		video.playTo(600);
+		video.reload();
+		engines[0]?.recover();
+		video.dispatchEvent(new Event('timeupdate'));
+		expect(video.playbackRate).toBe(1.5);
+		expect(video.defaultPlaybackRate).toBe(1.5);
+		expect(video.currentTime).toBe(600);
+		expect(video.paused).toBe(false);
+		expect(player.paused).toBe(false);
+		expect(player.position).toBe(600);
+		expect(player.status).toBe('playing');
+	});
+
+	it('stays paused after the media source is rebuilt when the user paused', async () => {
+		const { player, video, engines } = await openPlayer([playable('Light', 2160)]);
+		player.pause();
+		video.reload();
+		engines[0]?.recover();
+		expect(video.paused).toBe(true);
+		expect(player.paused).toBe(true);
+		expect(player.pausedBySystem).toBe(false);
+	});
+
+	it('says why nothing plays', async () => {
+		const { player, engines, events } = await openPlayer([], { kind: 'notAired' });
+		expect(engines).toEqual([]);
+		expect(player.status).toBe('failed');
+		expect(events).toEqual([
+			{ type: 'opened', media },
+			{ type: 'failed', error: { kind: 'notAired' } }
+		]);
+	});
+
+	it('releases the lookup, the engine and the wake lock on close', async () => {
+		const { player, engines, signals, wakeLocks } = await openPlayer([playable('Light', 2160)]);
+		expect(wakeLocks.held).toBe(1);
+		player.close();
+		expect(signals[0]?.aborted).toBe(true);
+		expect(engines[0]?.destroyed).toBe(true);
+		expect(wakeLocks.held).toBe(0);
+		expect(player.status).toBe('idle');
+		expect(player.stream).toBeUndefined();
+	});
+
+	it('waits for its video element before starting a stream', async () => {
+		const fake = fakeServices([playable('Light', 1080)]);
+		const player = new PlayerState(() => Promise.resolve(fake.services));
+		player.open({ media, runtime: undefined, startPosition: seconds(0) });
+		await settle();
+		expect(fake.engines).toEqual([]);
+		const detach = player.attach(new FakeVideo());
+		expect(fake.engines.map((engine) => engine.provider)).toEqual(['Light']);
+		detach();
+		expect(fake.engines[0]?.destroyed).toBe(true);
+	});
+});

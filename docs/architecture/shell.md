@@ -103,7 +103,8 @@ the theme in effect as `data-theme` on `<html>`, following the OS while the choi
 ## Settings
 
 `app/src/lib/library/settings-state.svelte.ts` holds the settings (content filters, visual
-effects) and the device settings (what the frame watch found), read from the library's IndexedDB
+effects, the player's) and the device settings (what the frame watch found, the screen border,
+the player's volume and mute), read from the library's IndexedDB
 database (`library-database.ts`, through `idb`) when the app starts and saved on every change.
 Each is one record in a format with a name and a version (`stored-record.ts`); a record of
 another version, or one that fails its schema, isn't overwritten: the settings fall back to their

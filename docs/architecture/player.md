@@ -1,0 +1,206 @@
+# Streams and the player
+
+How a movie or episode goes from its TMDB ids to frames on screen. The rules themselves are in
+`AGENTS.md` (Streams, Player); this page records how they are built and why.
+
+```
+PlayerState (player-state.svelte.ts)          the one interface: state, commands, events
+  ├─ player-services.ts                       loaded on demand: telescope and hls.js
+  │    ├─ streams/stream-lookup.ts            every provider at once, early start, fallback
+  │    │    ├─ streams/decoding.ts            which variants this device decodes
+  │    │    └─ streams/stream-choice.ts       the early-start rule (pure)
+  │    ├─ streams/fetch-skip-times.ts, fetch-subtitle-list.ts   alongside, never blocking
+  │    └─ player/playback-engine.ts           hls.js, through player/proxy-loader.ts
+  └─ the root layout's <video>                attached once, outlives the player's page
+```
+
+## The streams module
+
+`app/src/lib/streams/` is the only code that imports telescope, and turns its results into the
+app's types (`PlayableStream`, `ProviderState`, `SkipSegments`, `SubtitleSource`). Every request
+to a stream host goes through the stream proxy (`fetchThroughStreamProxy`, a same-origin
+`/stream?url=…` in both shells). Only the modules the player loads on demand import telescope's
+functions (`stream-lookup.ts`, `segments.ts`, `thumbnails.ts`, `fetch-skip-times.ts`,
+`fetch-subtitle-list.ts`); the rest import its types only, so the root layout, which holds the
+player state class, never bundles telescope.
+
+- **Probing.** Nebula's and Polaris's playlists declare no `CODECS`, and Nebula's `RESOLUTION`
+  is a label (its "1080p" measures from 1920×802 to 2592×1080). telescope probes the best
+  variant during the lookup (`probedVariantUrl`: never probed again, even when its media
+  couldn't be read). A provider's stream is checked and ranked at once with its variants
+  already described (codecs declared, or probed by telescope), and is playable as soon as one of
+  them decodes: probing never holds back a stream known to play. `stream-lookup.ts` probes every
+  other variant whose codecs are unknown (`probeVariant`, through the proxy, in parallel) in the
+  background, so each is checked, ranked and named as its media really is, and adds each once
+  checked (the engine's `setVariants`: the quality menu follows); the probes stop with the
+  lookup. While none of the described variants decodes, the start waits on those probes for
+  `PROBE_DEADLINE_MS` (3 s) at most, so the lookup still ends soon after its slowest provider. A
+  variant whose media can't be read, or isn't read by then, is checked as its playlist describes
+  it, with H.264 High and AAC-LC assumed (what both serve) as a last resort.
+- **Decoding.** Each variant is checked with `MediaSource.isTypeSupported` (every codec, in
+  fragmented MP4, which hls.js feeds MSE), then `navigator.mediaCapabilities` for the video at
+  its real size, frame rate, bitrate and dynamic range. A variant decodes or doesn't; whether it
+  decodes smoothly is left out on purpose (the owner's decision): software decoding counts, the
+  stream starts at the best variant that decodes, and the player never lowers it on its own. A
+  stream keeps every variant that decodes (the quality menu).
+  A frame rate neither the playlist nor the media gives (a stream without a fixed rate) is
+  checked at 60 fps, the highest the providers serve, which covers any lower.
+- **Ranking and naming.** Variants and streams rank by nominal height (telescope's
+  `nominalHeight`: the height of a 16:9 picture of the same width or height, 1080 for
+  1920×802, 1458 for 2592×1080), then bandwidth, re-sorted after probing. The quality menu
+  names each by the usual resolution nearest its nominal height (`qualityHeight`: 1458 is
+  "1440p", a 1916×800 "1080p"), with its bitrate when two share a name.
+- **Early start** (`decideStream`). The best playable stream so far starts once no pending
+  provider could beat it, by quality (`qualityHeight`, the snapped height the menu names it by):
+  a provider whose site claims 4K could offer 2160p, any other 1080p (a wider 1080p, such as
+  Nebula's 2592×1080, doesn't hold a 1920×1080 back, and a letterboxed 1916×800 is a 1080p too),
+  and a stream of unknown size (Polaris, when its media can't be read) can be beaten by anyone. A provider whose last two
+  lookups failed (`ProviderHistory`, kept for the session) doesn't hold the start back.
+- **Fallback.** When a stream fails to play, the player asks the same lookup for the best stream
+  of the providers not yet failed, under the same rule.
+- **Why nothing plays**, once every provider answered: `playbackFailed` (streams existed, all
+  failed), `unsupported` (none decodes here), `notAired` (only placeholders: telescope's
+  `unreleased`, never played), `unavailable` (providers failed), `notFound`.
+- Skip times and the subtitle list are fetched in parallel with the lookup; their failure leaves
+  the player without them. The subtitle service's files are kept only on its own origin, which
+  the content security policy allows.
+
+## The playback engine
+
+hls.js 1.7 (full build: Light's audio is a separate rendition), on Media Source Extensions:
+
+- **Requests**: hls.js works with the hosts' real URLs, so relative URLs in playlists resolve as
+  they should; `proxyLoaderClass` wraps its `FetchLoader` to send each request to the stream
+  proxy and puts the real URL back before hls.js reads the answer. Segments of a stream wrapped
+  in PNG images (Polaris) are unwrapped there, before the demuxer.
+- **Worker**: `hls.worker.js`, emitted as a file of the build and passed as `workerPath`, so it is
+  served by `'self'` (no `blob:` worker).
+- **Quality**: `autoStartLoad` off; once the manifest is parsed, the start variant's level is set
+  as a manual level (`loadLevel`), then loading starts. A manual choice uses `currentLevel` (an
+  immediate switch at the same position). Variants are matched with hls.js's levels by URL, then
+  by a declared bandwidth only one level has (never by size: a level's is the playlist's label,
+  a variant's the probed one). A manual level isn't enough on its own: after a load error, hls.js
+  turns adaptive switching back on unless `preserveManualLevelOnError` is set, and even then
+  moves to another level by itself. So the engine sets it, and takes any `LEVEL_SWITCHING` to a
+  level other than the chosen one (compared by playlist URL) as the stream failing: the player
+  moves to the next provider rather than play a lower variant, or one this device may not
+  decode. A level hls.js removes (`LEVELS_UPDATED`) re-matches the menu's levels.
+- **Off**: hls.js's subtitle, caption, metadata-cue and DRM handling (subtitles are our overlay).
+- **Errors**: a media error, hls.js's fatal one or the `<video>` element's own `error` (which
+  hls.js only logs), is recovered once (`recoverMediaError`) and reported as `recovered`; a
+  second one, or any other fatal error, reports `failed`, and the player moves to the next
+  provider at the same position. Recovering reloads the element: it is paused without a `pause`
+  event, back at its default speed and at 0. So the player sets the speed again (and as
+  `defaultPlaybackRate`, which a reload keeps), the position it stood at, and plays again unless
+  the user had paused.
+- `destroy` releases hls.js's listeners, the media source and the worker.
+
+## The player state class
+
+`PlayerState` is created once, in the root layout, and attached to the layout's `<video>` (a
+Svelte attachment), so picture-in-picture survives leaving the player's page; detaching it closes
+the player. Its state is read-only from outside (getters over `$state`), and it changes only
+through its commands. telescope and hls.js load with `player-services.ts` the first time
+something is opened.
+
+**Replacing the source.** Moving to another provider tears the engine down, and recovering from
+a media error rebuilds the media source; both reload the `<video>`: back to 0, with a `timeupdate`. Until the new source can play (`playing` or
+`canplay`), and while no engine is attached, the element's positions are ignored: the player's
+position stays where playback is headed, so a fallback starts where the last one stood, and
+neither the seek bar nor automatic skipping sees the 0.
+
+**Pauses.** `PauseTracker` counts the pauses the player itself asks for. A `pause` event nobody
+asked for is the system's (audio focus, headphones, the picture-in-picture window closed): it
+sets `pausedBySystem` and emits `pausedBySystem`. The end of the video, and the source being
+replaced (until the new one can play), are no pauses.
+
+**Events**: `opened`, `timeUpdated`, `subtitlesListed`, `streamStarted` (with `first`,
+`fallback` or `chosen`), `pausedBySystem`, `ended`, `failed`, `leftPictureInPicture`. The screen
+wake lock is held while the video plays.
+
+## The player's page and its interface
+
+```
+root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in the first bundle
+  └─ PlayerHost.svelte          the <video>, attached once for the app's life
+       └─ PlayerView.svelte      loaded on demand, mounted while an item is open
+            └─ PlayerScreen      the interface's state: controls, subtitles, next episode, …
+/watch/movie/[id], /watch/series/[id]/[season]/[episode]   load a WatchItem (watch-item.ts)
+```
+
+- **Opening and closing.** The player's routes only load a `WatchItem` (the TMDB ids, the runtime,
+  names and artwork, the season's episodes and the next one, from the next season after a
+  season's last). After each navigation the root layout hands `page.data.watch` to `NowPlaying`,
+  which opens it (unless the player holds it already) or, on any other page, closes the player
+  unless it plays in picture-in-picture. Leaving picture-in-picture from another page leads back
+  to the player's page. `/watch/series/[id]` only redirects to the first aired episode.
+- **The view outlives its page.** `PlayerView` (and its `PlayerScreen`) stays mounted, out of
+  sight, while `NowPlaying` holds an item, so what belongs to the video (the subtitles and their
+  offset, the parts skipped, the next-episode card) is still there when picture-in-picture leads
+  back to the player's page. A new video (`opened`) resets it.
+- **Another episode** (the next one, or one of the episode list): on the player's page it
+  replaces the page in the history. In picture-in-picture while another page shows, that page
+  stays: `NowPlaying` loads the episode's watch item itself (`load-episode.ts`, which the
+  episode's route uses too) and opens it, so leaving picture-in-picture leads to the new
+  episode's page.
+- **Layout.** `PlayerHost` sits at the top of the page's `<main>` on the player's page (the
+  picture, then the page's text below), fills the window in cinema mode (`NowPlaying.cinema`,
+  the app's frame hiding around it) and on a phone held sideways (a short landscape viewport), and
+  is out of sight, alive, elsewhere. Fullscreen is the whole document's (`documentElement`), laid
+  out like cinema mode, never the player's element: `horizon-design`'s sheets, dialogs and
+  tooltips are placed at the end of `<body>`, outside the player, and would stay hidden behind
+  an element in fullscreen. A trailer's fullscreen (its frame's) isn't the player's. Leaving the
+  player's page leaves fullscreen. It is always in the dark theme (`data-theme="dark"`), so the
+  picture's surroundings are dark in both themes. Inside that scope, arbitrary CSS uses the raw
+  theme variables (`var(--sunken)`): Tailwind's `--color-*` aliases resolve at the root, in the
+  page's theme.
+- **Attachments run once.** Detaching the `<video>` closes the player, and tearing down the view's
+  attachment stops its timers and requests, so both attachments read nothing reactive
+  (`untrack`): a setting saved while playing must never run them again.
+- **Controls** hide 3 s after the last input while the video plays (`ControlsVisibility`); a
+  paused or loading video, an open panel or a seek preview keeps them. Hidden, they are `inert`,
+  and focus on one of them moves to the picture as they hide (an inert element's focus would fall
+  to the page's body), so keyboard, remote and controller never lose it.
+  The panels (episodes, subtitles, playback settings) are `horizon-design` sheets.
+- **Input.** The view registers a handler for every action of the input module while it shows
+  (`PlayerScreen.action`; see [Input](input.md)): play and pause and seeking wherever the player
+  plays, and on its page, from the picture (or nothing focused), as on a TV's player: left and
+  right seek by the seek step without showing the controls, up, down and `select` bring the
+  controls with the focus on play. On a control, the arrows move focus; the volume is one of the
+  controls (a slider moving by 5 % per arrow), and the arrows never change it directly (`M`
+  mutes). The mute button and the slider show at every width, so keyboard, remote and controller
+  always reach them, a narrow window wrapping the controls onto two rows. Only where the main
+  pointer is touch (`pointer: coarse`) do they make room on narrow screens (mute below 640 px,
+  the slider below 768 px): a phone or tablet has its own volume keys. The rule reads the
+  pointer, never the device. `back` leaves fullscreen, then cinema mode, then goes back (closing the player). The keys no action
+  uses reach the player's shortcuts (`#lib/input/player-shortcuts.ts`); Space plays and pauses
+  only from the picture, since on a control it presses the control.
+- **Seek bar.** Our own `slider`: the buffered range, the intro, recap and credits, and a preview
+  with the provider's sprite (or the time alone). Hovering previews; a drag or the arrows move the
+  preview, releasing or `select` seeks, `back` cancels, so a remote previews before it seeks.
+- **Next episode** (`NextEpisodeCard`): from the credits (or 30 s before the end), a 10 s
+  countdown when "Autoplay next episode" is on; any input stops it, the card stays.
+- **Subtitles** (`SubtitleTrack`): the preferred language is picked once per video, unless the
+  user chose; the timing offset is the video's only; the style is a setting, edited in the
+  settings page and in the player's panel (`SubtitleStyleSettings`).
+- **Audio tracks** are named by language, numbered within one: the providers' own names claim
+  channel layouts their streams don't have.
+- **Media Session**: the title and episode, the poster, and handlers that call the player's
+  commands; reconnected for each video.
+
+## Subtitles and thumbnails
+
+- Files are read with a 4 MiB cap (`MAX_SUBTITLE_FILE_BYTES`), decoded as UTF-16 (by its mark),
+  UTF-8 or else Windows-1252 (older SRT files), and parsed by our SRT and WebVTT readers into
+  cues of plain text: tags, ASS overrides and cue settings are dropped, entities decoded. A file
+  with no cue is `invalid`. A provider's captions are fetched through the proxy, the service's
+  directly, a local file through the same parser.
+- `SubtitleTimeline` finds the cues showing at a moment by binary search, bounded by the longest
+  cue; the timing offset moves in steps of 0.1 s, rounded so repeated presses never drift.
+- Seek previews use only the provider's sprites (telescope's thumbnail index, through the proxy);
+  `seek-preview.ts` holds the geometry. Decoding frames from the stream isn't built (`AGENTS.md`).
+
+## Playing real streams in `just dev`
+
+See [The desktop app](desktop.md): the unpackaged shell serves the same stream proxy at
+`/stream` on the dev server's origin.

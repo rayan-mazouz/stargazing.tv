@@ -17,6 +17,7 @@ function available(provider: string): ProviderReport {
 		url: 'https://host/master.m3u8',
 		headers: {},
 		variants: [],
+		probedVariantUrl: undefined,
 		audioRenditions: [],
 		duration: 3600,
 		container: 'mpegTs',

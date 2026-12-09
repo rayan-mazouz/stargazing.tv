@@ -8,6 +8,7 @@
 
 import type { Config } from '@sveltejs/kit/vite';
 import { TMDB_API_ORIGIN, TMDB_IMAGE_ORIGIN } from '../catalog/tmdb-origins.ts';
+import { TELESCOPE_ORIGINS } from '../streams/telescope-origins.ts';
 import { YOUTUBE_EMBED_ORIGIN } from '../trailers/youtube-embed.ts';
 import type { Origin, PublicConfiguration } from './public-configuration.ts';
 
@@ -57,22 +58,27 @@ export function webSocketOrigin(origin: Origin): HostSource {
 
 /**
  * The directives of the policy, in the form SvelteKit's `csp` option takes (keywords without
- * their quotes).
+ * their quotes). The player needs `'wasm-unsafe-eval'` (telescope runs its bundled `crush.wasm`),
+ * telescope's services, `blob:` media (Media Source Extensions) and its own worker (hls.js's);
+ * stream hosts are reached only through the same-origin stream proxy.
  */
 export function contentSecurityPolicyDirectives(configuration: PublicConfiguration): CspDirectives {
 	const { backendOrigin } = configuration;
 	return {
 		'default-src': ['none'],
-		'script-src': ['self'],
+		'script-src': ['self', 'wasm-unsafe-eval'],
 		'style-src': ['self'],
 		'style-src-attr': ['unsafe-hashes', ROUTE_ANNOUNCER_STYLE_HASH],
 		'connect-src': [
 			'self',
 			TMDB_API_ORIGIN,
+			...TELESCOPE_ORIGINS,
 			httpSource(backendOrigin),
 			webSocketOrigin(backendOrigin)
 		],
 		'img-src': ['self', TMDB_IMAGE_ORIGIN],
+		'media-src': ['self', 'blob:'],
+		'worker-src': ['self'],
 		'font-src': ['self'],
 		'frame-src': [YOUTUBE_EMBED_ORIGIN],
 		'object-src': ['none'],

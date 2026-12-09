@@ -1,0 +1,79 @@
+<!--
+@component
+The player's place in the root layout (AGENTS.md, Player): its `<video>` element, attached to the
+player state class once for the app's life, so picture-in-picture outlives the player's page.
+On the player's page it shows at the top of the page (filling the window in cinema mode and
+fullscreen, and on a phone held sideways), with the player's view over it: subtitles and controls, loaded on demand.
+Elsewhere, while picture-in-picture plays, it stays in the page, out of sight; leaving
+picture-in-picture from another page leads back to the player's page.
+-->
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { getSettings } from '#lib/library/settings-state.svelte.ts';
+	import { getNowPlaying } from './now-playing.svelte.ts';
+	import { getPlayer } from './player-state.svelte.ts';
+	import { watchHref } from './watch-links.ts';
+
+	const player = getPlayer();
+	const nowPlaying = getNowPlaying();
+	const settings = getSettings();
+
+	let host: HTMLElement | undefined = $state();
+
+	/**
+	 * Attaches the element once: nothing read here may make it run again, since detaching closes
+	 * the player.
+	 */
+	function attachVideo(video: HTMLVideoElement): () => void {
+		return untrack(() => attachOnce(video));
+	}
+
+	function attachOnce(video: HTMLVideoElement): () => void {
+		const detach = player.attach(video);
+		player.setVolume(settings.volume);
+		player.setMuted(settings.muted);
+		const stopListening = player.onEvent((event) => {
+			const item = nowPlaying.item;
+			if (event.type !== 'leftPictureInPicture' || item === undefined) return;
+			if (!nowPlaying.onPlayerPage) void goto(watchHref(item.media));
+		});
+		return () => {
+			stopListening();
+			detach();
+		};
+	}
+</script>
+
+<svelte:document
+	onfullscreenchange={() => {
+		nowPlaying.fullscreenChanged();
+	}}
+/>
+
+<div
+	bind:this={host}
+	data-theme="dark"
+	inert={!nowPlaying.onPlayerPage}
+	class={[
+		'isolate overflow-hidden bg-sunken text-fg',
+		nowPlaying.onPlayerPage
+			? [
+					'relative w-full',
+					nowPlaying.immersive
+						? 'h-[calc(100dvh-2*var(--screen-border-y))]'
+						: 'h-[min(56.25vw,calc(100dvh-8rem))] min-h-56 [@media(orientation:landscape)_and_(max-height:30rem)]:fixed [@media(orientation:landscape)_and_(max-height:30rem)]:inset-0 [@media(orientation:landscape)_and_(max-height:30rem)]:z-50 [@media(orientation:landscape)_and_(max-height:30rem)]:h-dvh'
+				]
+			: 'pointer-events-none fixed top-0 left-0 size-px opacity-0'
+	]}
+>
+	<!-- Our own overlay draws the subtitles: the element has no text tracks. -->
+	<video {@attach attachVideo} class="size-full object-contain" playsinline></video>
+	<!-- Mounted while an item is open, out of sight too: its state (the subtitles and their
+	offset, the parts skipped, the next-episode card) is the video's, and outlives the page. -->
+	{#if nowPlaying.item !== undefined && host !== undefined}
+		{#await import('./PlayerView.svelte') then { default: PlayerView }}
+			<PlayerView {host} />
+		{/await}
+	{/if}
+</div>

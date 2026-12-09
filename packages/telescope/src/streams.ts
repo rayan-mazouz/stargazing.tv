@@ -124,6 +124,13 @@ export interface Stream {
 	 */
 	readonly variants: readonly Variant[];
 	/**
+	 * URL of the variant the lookup probed (the best, when its playlist declares no codecs),
+	 * whether its media could be read or not: probing it again with `probeVariant` costs the same
+	 * requests for the same answer, so a variant of this URL whose `codecs` are still `undefined`
+	 * can't be probed. `undefined` when the lookup probed none (every codec declared).
+	 */
+	readonly probedVariantUrl: string | undefined;
+	/**
 	 * Audio tracks served separately from the video, which a player plays
 	 * with the variants of their group and a downloader fetches and muxes
 	 * itself: Light's always, Nebula's on a few titles (Squid Game, Money
@@ -389,6 +396,7 @@ async function inspectStream(
 			variants: probing
 				? [probeBest(best, head.value, rendition), ...others].sort(compareVariants)
 				: master.value.variants,
+			probedVariantUrl: best.codecs === undefined ? best.url : undefined,
 			audioRenditions: master.value.audioRenditions.map((candidate) =>
 				candidate.url === probed?.url ? probed : candidate
 			),

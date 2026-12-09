@@ -83,8 +83,13 @@ What remains: a domain name can still resolve to a private address (DNS rebindin
 would have to resolve names itself to refuse that, and only code already running in the app can
 ask it.
 
-In `just dev`, the page comes from Vite's dev server (its hot reload needs its own origin), so
-the `app` scheme and the proxy exist only in builds and in the smoke test.
+In `just dev`, the page comes from Vite's dev server (its hot reload needs its own origin), where
+the `app` scheme doesn't exist. So that the player still plays real streams there, the unpackaged
+shell intercepts the window's `http:` requests (`development-stream-proxy.ts`): `/stream` on the
+dev server's origin goes to the same `proxyStream`, with the same session and the same request
+filter, and every other request goes on to the network untouched (`net.fetch`, bypassing the
+handler). The page asks the same same-origin `/stream?url=…` as in a build. A packaged app never
+has a dev server origin (`development.ts`), so none of this exists in a release.
 
 ## The trailer player
 

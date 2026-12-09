@@ -7,7 +7,8 @@ page's artwork. The frame keeps within the screen border (the page scrolls under
 of sight, the border above it included). The skip link, which Tab reaches, stays out of spatial
 navigation; entering the navigation with the arrows focuses the current page's link. The frame
 also keeps the browser's `theme-color` in step with the theme in effect, from horizon-design's
-token values.
+token values. While the player is in cinema mode (`immersive`), only the page shows: the header,
+the notice, the footer and the navigation are hidden.
 -->
 <script lang="ts">
 	import {
@@ -34,7 +35,7 @@ token values.
 	import StorageNotice from './StorageNotice.svelte';
 	import Wordmark from './Wordmark.svelte';
 
-	let { children }: { children: Snippet } = $props();
+	let { immersive = false, children }: { immersive?: boolean; children: Snippet } = $props();
 
 	const themeColor = $derived(tokenValues[theme.resolved].background.hex);
 
@@ -88,10 +89,16 @@ token values.
 </svelte:head>
 
 <div
-	class="flex min-h-dvh flex-col bg-background px-(--screen-border-x) pt-(--screen-border-y) pb-[calc(var(--spacing)*16+var(--screen-border-y))] text-fg md:pb-(--screen-border-y)"
+	class={[
+		'flex min-h-dvh flex-col bg-background px-(--screen-border-x) pt-(--screen-border-y) text-fg',
+		immersive
+			? 'pb-(--screen-border-y)'
+			: 'pb-[calc(var(--spacing)*16+var(--screen-border-y))] md:pb-(--screen-border-y)'
+	]}
 >
 	<SkipNav href="#content" class={NOT_NAVIGABLE}>{m.skip_to_content()}</SkipNav>
 	<header
+		hidden={immersive}
 		data-always-in-view
 		class="sticky top-(--screen-border-y) z-30 flex h-16 items-center gap-4 border-b border-border glass px-4 before:absolute before:inset-x-0 before:bottom-full before:h-(--screen-border-y) before:bg-background sm:px-8"
 	>
@@ -144,18 +151,25 @@ token values.
 			</Tooltip>
 		</span>
 	</header>
-	<StorageNotice />
+	{#if !immersive}
+		<StorageNotice />
+	{/if}
 	<main id="content" tabindex="-1" class="flex-1 focus-visible:outline-none">
 		{@render children()}
 	</main>
-	<footer class="flex flex-wrap items-center gap-4 border-t border-border px-4 py-6 sm:px-8">
+	<footer
+		hidden={immersive}
+		class="flex flex-wrap items-center gap-4 border-t border-border px-4 py-6 sm:px-8"
+	>
 		<a href={resolve('/about')} class={buttonVariants({ variant: 'link', size: 'lg' })}>
 			{m.navigation_about()}
 		</a>
 	</footer>
 	<BottomNavigation
 		label={m.navigation_label()}
-		class="inset-x-(--screen-border-x) bottom-(--screen-border-y) md:hidden"
+		class={immersive
+			? 'hidden'
+			: 'inset-x-(--screen-border-x) bottom-(--screen-border-y) md:hidden'}
 		items={destinations.map((destination) => ({
 			label: destination.label,
 			href: destination.href,

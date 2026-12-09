@@ -11,6 +11,8 @@
 
 import { createContext } from 'svelte';
 import type { ContentFilters } from '#lib/catalog/content-rules.ts';
+import { playerSettingsOf, type PlayerSettings } from '#lib/player/player-settings.ts';
+import { subtitleSettingsOf, type SubtitleSettings } from '#lib/player/subtitles/subtitle-style.ts';
 import type { Result } from '#lib/result.ts';
 import { LibraryDatabase, type SettingsRecordKey, type StorageError } from './library-database.ts';
 import {
@@ -88,9 +90,16 @@ export class SettingsState {
 	showSoftcore = $state(DEFAULT_SETTINGS.showSoftcore);
 	showSpecials = $state(DEFAULT_SETTINGS.showSpecials);
 	visualEffects = $state(DEFAULT_SETTINGS.visualEffects);
+	/** The player's settings: change them with {@link SettingsState.update}. */
+	player: PlayerSettings = $state.raw(playerSettingsOf(DEFAULT_SETTINGS));
+	/** The subtitle settings: change them with {@link SettingsState.update}. */
+	subtitles: SubtitleSettings = $state.raw(subtitleSettingsOf(DEFAULT_SETTINGS));
 	visualEffectsReducedByWatch = $state(DEFAULT_DEVICE_SETTINGS.visualEffectsReducedByWatch);
 	screenBorder = $state(DEFAULT_DEVICE_SETTINGS.screenBorder);
 	screenBorderChecked = $state(DEFAULT_DEVICE_SETTINGS.screenBorderChecked);
+	/** The player's volume on this device: change it with {@link SettingsState.rememberVolume}. */
+	volume = $state(DEFAULT_DEVICE_SETTINGS.volume);
+	muted = $state(DEFAULT_DEVICE_SETTINGS.muted);
 	storage: SettingsStorage = $state({ kind: 'saving' });
 
 	readonly #database: SettingsStore | undefined;
@@ -154,6 +163,13 @@ export class SettingsState {
 		this.#save();
 	}
 
+	/** Remembers the player's volume (from 0 to 1) and mute on this device. */
+	rememberVolume(volume: number, muted: boolean): void {
+		this.volume = Math.min(1, Math.max(0, volume));
+		this.muted = muted;
+		this.#save();
+	}
+
 	/**
 	 * Reads the stored settings again after storage failed reading them, and saves again once it
 	 * succeeds. Changes made meanwhile give way to the stored settings.
@@ -192,7 +208,12 @@ export class SettingsState {
 	}
 
 	#settings(): Settings {
-		return { ...this.contentFilters, visualEffects: this.visualEffects };
+		return {
+			...this.contentFilters,
+			...this.player,
+			...this.subtitles,
+			visualEffects: this.visualEffects
+		};
 	}
 
 	#apply(settings: Settings): void {
@@ -200,19 +221,25 @@ export class SettingsState {
 		this.showSoftcore = settings.showSoftcore;
 		this.showSpecials = settings.showSpecials;
 		this.visualEffects = settings.visualEffects;
+		this.player = playerSettingsOf(settings);
+		this.subtitles = subtitleSettingsOf(settings);
 	}
 
 	#applyDevice(device: DeviceSettings): void {
 		this.visualEffectsReducedByWatch = device.visualEffectsReducedByWatch;
 		this.screenBorder = device.screenBorder;
 		this.screenBorderChecked = device.screenBorderChecked;
+		this.volume = device.volume;
+		this.muted = device.muted;
 	}
 
 	#deviceSettings(): DeviceSettings {
 		return {
 			visualEffectsReducedByWatch: this.visualEffectsReducedByWatch,
 			screenBorder: this.screenBorder,
-			screenBorderChecked: this.screenBorderChecked
+			screenBorderChecked: this.screenBorderChecked,
+			volume: this.volume,
+			muted: this.muted
 		};
 	}
 
