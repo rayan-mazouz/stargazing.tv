@@ -1,0 +1,48 @@
+{
+	"prefix": "stargazing-backup-",
+	"extension": ".json",
+	"partialSuffix": ".partial",
+	"deviceIdAlphabet": "0123456789abcdefghjkmnpqrstvwxyz",
+	"deviceIdLength": 8,
+	"pattern": "stargazing-backup-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}Z-[0-9a-hjkmnp-tv-z]{8}\\.json",
+	"maximumBytes": 8388608,
+	"cases": {
+		"backups": [
+			"stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d.json",
+			"stargazing-backup-1999-01-31T23-59-59Z-zzzzzzzz.json",
+			"stargazing-backup-2026-12-07T12-00-00Z-00000000.json"
+		],
+		"partials": ["stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d.json.partial"],
+		"refused": [
+			"",
+			".",
+			"..",
+			"stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d",
+			"stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d.json.partial.partial",
+			"stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d.JSON",
+			"Stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d.json",
+			"stargazing-backup-2026-12-07T12-00-00Z-0A1B2C3D.json",
+			"stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3i.json",
+			"stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3l.json",
+			"stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3o.json",
+			"stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3u.json",
+			"stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3.json",
+			"stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d4.json",
+			"stargazing-backup-2026-12-07T12:00:00Z-0a1b2c3d.json",
+			"stargazing-backup-2026-12-07 12-00-00Z-0a1b2c3d.json",
+			"stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d.json ",
+			" stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d.json",
+			"stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d.json\n",
+			"stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d (1).json",
+			"copy of stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d.json",
+			"../stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d.json",
+			"sub/stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d.json",
+			"sub\\stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d.json",
+			"/stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d.json",
+			"C:\\stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d.json",
+			"stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d.json/",
+			"stargazing-backup-2026-12-07T12-00-00Z-0a1b2c3d.json.tmp",
+			"stargazing-backup-٢٠٢٦-12-07T12-00-00Z-0a1b2c3d.json"
+		]
+	}
+}
