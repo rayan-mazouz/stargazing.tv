@@ -65,6 +65,14 @@ To run the instrumented tests or try the app on an emulator, create one with the
   and `hostname`, written out in `capacitor.config.ts`). There is no `server.url`, no
   `cleartext` and no `allowNavigation`, in any build: the app never loads code from the network.
   Unknown paths get `index.html`, so SvelteKit's routing works on reload.
+- **Content security policy.** The page's policy is a `<meta>` tag, which covers the page alone:
+  worker scripts (hls.js's, the downloads worker) take theirs from their own response, and
+  Capacitor sends none. So every bundled file but the pages carries the same policy as a
+  `Content-Security-Policy` header (`webview/ContentSecurityPolicy.kt`), read back from the
+  bundled `index.html` at start, as the desktop shell does: the header and the page can't drift,
+  and an APK whose page lost its policy doesn't start. Pages keep the tag alone: where the WebView
+  can't add scripts at document start, Capacitor writes its bridge into the page, inline, before
+  the tag, which the header would refuse.
 - **WebView debugging** follows the build: on in debug builds, off in release builds (Capacitor's
   default for `android.webContentsDebuggingEnabled`, derived from the APK's `debuggable` flag).
   Emulator images built as `userdebug` (`ro.debuggable=1`, such as the `google_apis` ones) make

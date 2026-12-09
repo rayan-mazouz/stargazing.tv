@@ -1,6 +1,7 @@
 /*
  * The WebView client of the app: Capacitor's own (which serves the bundled build from
- * `https://localhost`), with three additions. Requests to `https://localhost/stream?url=…` go to
+ * `https://localhost`), with four additions. The bundled files but pages carry the app's content
+ * security policy as a header (ContentSecurityPolicy.kt). Requests to `https://localhost/stream?url=…` go to
  * the stream proxy instead of the bundled files (their bodies adapted to the WebView's range
  * handling, see RangedBody.kt); the trailer player's requests carry the website as their referrer
  * (TrailerPlayerRequests.kt); and navigations follow the rules of Navigation.kt: the app's pages
@@ -41,12 +42,16 @@ class AppWebViewClient(
     // settings can't be read.
     private val userAgent = bridge.webView.settings.userAgentString
 
+    private val policy =
+        policyFromIndexHtml(bridge.context.assets.open(BUNDLED_INDEX_HTML).bufferedReader().use { it.readText() })
+            ?: error("the bundled index.html holds no content security policy")
+
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
         trailerPlayerUrl(request)?.let { url ->
             val response = trailerPlayer.fetch(url, trailerRequestHeaders(request.requestHeaders, userAgent))
             return response?.toWebResourceResponse(0) ?: super.shouldInterceptRequest(view, request)
         }
-        if (!isStreamProxyRequest(request.url)) return super.shouldInterceptRequest(view, request)
+        if (!isStreamProxyRequest(request.url)) return withPolicy(request, super.shouldInterceptRequest(view, request))
         // A proxied file is never a page of the app: shown as a document, it would run on the app's
         // origin.
         if (request.isForMainFrame) return emptyResponse(403).toWebResourceResponse(0)
@@ -82,13 +87,22 @@ class AppWebViewClient(
             null
         }
 
-    private fun isStreamProxyRequest(url: Uri): Boolean =
-        url.path == STREAM_PROXY_PATH &&
-            try {
-                isAppUrl(URI(url.toString()), appOrigin)
-            } catch (error: URISyntaxException) {
-                false
-            }
+    /** [response], with the app's policy when it is one of the bundled files Capacitor serves. */
+    private fun withPolicy(request: WebResourceRequest, response: WebResourceResponse?): WebResourceResponse? {
+        if (response != null && isAppRequest(request.url)) {
+            response.responseHeaders = bundledResponseHeaders(response.responseHeaders, response.mimeType, policy)
+        }
+        return response
+    }
+
+    private fun isAppRequest(url: Uri): Boolean =
+        try {
+            isAppUrl(URI(url.toString()), appOrigin)
+        } catch (error: URISyntaxException) {
+            false
+        }
+
+    private fun isStreamProxyRequest(url: Uri): Boolean = url.path == STREAM_PROXY_PATH && isAppRequest(url)
 
     private fun openInBrowser(url: URI) {
         val intent =
@@ -102,6 +116,9 @@ class AppWebViewClient(
         }
     }
 }
+
+/** The bundled page, in the APK's assets, as Capacitor copies the build there. */
+private const val BUNDLED_INDEX_HTML = "public/index.html"
 
 /** The WebView's response, for a request whose range starts at [rangeStart] (see RangedBody.kt). */
 private fun ProxyResponse.toWebResourceResponse(rangeStart: Long): WebResourceResponse =
