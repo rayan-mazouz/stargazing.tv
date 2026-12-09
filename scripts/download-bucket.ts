@@ -2,10 +2,10 @@
  * Makes sure the download bucket exists and is served at its custom domain, for `just deploy`:
  * the R2 bucket `stargazing-downloads`, public only through the host of `PUBLIC_DOWNLOAD_ORIGIN`
  * (`download.stargazing.tv`; its `r2.dev` address stays off, as R2 creates it), with its feeds
- * cached at the edge (`download-cache-rule.ts`). Every step checks what exists first, so running it
- * again changes nothing. The release recipe fills the bucket;
- * until it does, the website's build finds no `release.json` there and says the first release
- * is coming.
+ * cached at the edge (`download-cache-rule.ts`) and readable by the website's download page
+ * (`download-cors.ts`). Every step checks what exists first, so running it again changes
+ * nothing. The release recipe and `just invite-code` fill the bucket; until they do, the
+ * download page finds no invite pointer there and refuses every code.
  * @module
  */
 
@@ -13,6 +13,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import * as v from 'valibot';
 import { CloudflareApiError, cloudflare } from './cloudflare-api.ts';
 import { ensureFeedCacheRule } from './download-cache-rule.ts';
+import { ensureDownloadCors } from './download-cors.ts';
 
 /** The bucket that holds the latest release. */
 export const BUCKET_NAME = 'stargazing-downloads';
@@ -134,7 +135,7 @@ async function waitUntilActive(
 
 /**
  * Makes sure the download bucket exists and serves `host` (in the zone `zone`), its feeds cached
- * at the edge, waiting until the domain is active so the website's build can read the bucket.
+ * at the edge, readable by the website at `websiteOrigin`, waiting until the domain is active.
  *
  * @throws {Error} When a step fails, naming what the token lacks when it is refused.
  */
@@ -142,6 +143,7 @@ export async function ensureDownloadBucket(
 	accountId: string,
 	host: string,
 	zone: string,
+	websiteOrigin: string,
 	step: (message: string) => void
 ): Promise<void> {
 	try {
@@ -153,4 +155,5 @@ export async function ensureDownloadBucket(
 		throw error;
 	}
 	await ensureFeedCacheRule(zone, host, step);
+	await ensureDownloadCors(accountId, BUCKET_NAME, websiteOrigin, step);
 }

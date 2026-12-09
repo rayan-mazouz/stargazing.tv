@@ -1,15 +1,14 @@
 /**
- * Builds the website (`website/`) with the latest release and deploys it to Cloudflare Pages,
- * production, making sure the setup around it exists, so nothing is ever configured by hand in
- * the dashboard: the download bucket and its custom domain (the host of `PUBLIC_DOWNLOAD_ORIGIN`,
- * see `download-bucket.ts`), the Pages project, its custom domain (the host of
- * `PUBLIC_WEBSITE_ORIGIN`) and its DNS record, both hosts read from `website/.env.production`.
- * Every step is idempotent. Needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (CI's
- * secret and variable). Run through `just deploy`.
+ * Builds the website (`website/`) and deploys it to Cloudflare Pages, production, making sure the
+ * setup around it exists, so nothing is ever configured by hand in the dashboard: the download
+ * bucket, its custom domain (the host of `PUBLIC_DOWNLOAD_ORIGIN`) and the CORS rule that lets
+ * the website's download page read it (see `download-bucket.ts`), the Pages project, its custom
+ * domain (the host of `PUBLIC_WEBSITE_ORIGIN`) and its DNS record, all read from
+ * `website/.env.production`. Every step is idempotent. Needs `CLOUDFLARE_API_TOKEN` and
+ * `CLOUDFLARE_ACCOUNT_ID` (CI's secret and variable). Run through `just deploy`.
  *
- * The build reads the latest release's manifest from the download bucket (see
- * `packages/releases/src/published-release.ts`); before the first release, the download page
- * says the first release is coming.
+ * The build itself reads nothing from the bucket: the download page reads the release in the
+ * visitor's browser, from the invite code they type.
  * @module
  */
 
@@ -32,17 +31,9 @@ function step(message: string): void {
 	process.stdout.write(`${message}\n`);
 }
 
-/**
- * Builds the website for production. Its build reads the latest release from the download
- * bucket (never a manifest file), and fails rather than deploy stale downloads.
- */
+/** Builds the website for production. */
 function buildWebsite(): void {
-	const environment = { ...process.env };
-	delete environment['RELEASE_MANIFEST'];
-	execFileSync('pnpm', ['--dir', 'website', 'exec', 'vite', 'build'], {
-		stdio: 'inherit',
-		env: environment
-	});
+	execFileSync('pnpm', ['--dir', 'website', 'exec', 'vite', 'build'], { stdio: 'inherit' });
 }
 
 const projectSchema = v.object({ subdomain: v.string() });
@@ -128,9 +119,16 @@ async function ensureDnsRecord(host: string, target: string): Promise<void> {
 	});
 }
 
-const host = new URL(productionVariable('website', 'PUBLIC_WEBSITE_ORIGIN')).hostname;
+const websiteOrigin = productionVariable('website', 'PUBLIC_WEBSITE_ORIGIN');
+const host = new URL(websiteOrigin).hostname;
 const downloadHost = new URL(productionVariable('website', 'PUBLIC_DOWNLOAD_ORIGIN')).hostname;
-await ensureDownloadBucket(accountId, downloadHost, await zoneId(downloadHost), step);
+await ensureDownloadBucket(
+	accountId,
+	downloadHost,
+	await zoneId(downloadHost),
+	websiteOrigin,
+	step
+);
 buildWebsite();
 const subdomain = await ensureProject();
 step(`Pages project ${PROJECT_NAME} (${subdomain})`);
