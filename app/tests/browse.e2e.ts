@@ -1,0 +1,79 @@
+/**
+ * Browsing the catalog (AGENTS.md, What the interface shows), from TMDB's recorded fixtures: the
+ * home page's featured title and rows, a card to its title page, a browse page, the search as the
+ * user types, a movie's page, a series with its seasons and episodes, and a person's page.
+ * @module
+ */
+
+import { expect, test } from './app-test.ts';
+
+test('the home page features a title and lists the trending ones, each leading to its page', async ({
+	page
+}) => {
+	await page.goto('/');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home');
+	await expect(page.getByRole('link', { name: 'Details' })).toBeVisible();
+	const movies = page.getByRole('region', { name: 'Trending movies' });
+	await expect(movies.getByRole('listitem').first()).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Trending series' })).toBeVisible();
+
+	const card = movies.getByRole('link').filter({ hasText: 'The Man with the Bag' });
+	await card.click();
+	await expect(page).toHaveURL('/movie/1137888');
+	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Play', exact: true })).toBeVisible();
+});
+
+test('the movies page lists movies', async ({ page }) => {
+	await page.goto('/movies');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Movies');
+	await expect(page.getByRole('link', { name: /^Clayface 2026/ })).toBeVisible();
+});
+
+test('the search shows results as the user types', async ({ page }) => {
+	await page.goto('/search');
+	await page.getByRole('searchbox', { name: 'Search movies, series and people' }).fill('dune');
+	await expect(page).toHaveURL('/search?query=dune');
+	await expect(page.getByRole('link', { name: /^Dune: Part Two/ }).first()).toBeVisible();
+});
+
+test("a movie's page shows what a viewer wants to know", async ({ page }) => {
+	await page.goto('/movie/129');
+	const title = page.getByRole('article');
+	// The title is its logo, named by its alt text.
+	await expect(title.getByRole('heading', { level: 1 })).toHaveAccessibleName('Spirited Away');
+	await expect(title.getByText('Prepare to be spirited away.')).toBeVisible();
+	await expect(title.getByRole('link', { name: 'Hayao Miyazaki', exact: true })).toBeVisible();
+	await expect(
+		page.getByRole('region', { name: 'Cast' }).getByRole('link', { name: /^Rumi Hiiragi/ })
+	).toBeVisible();
+	await expect(title.getByRole('link', { name: 'Play', exact: true })).toHaveAttribute(
+		'href',
+		'/watch/movie/129'
+	);
+});
+
+test("a series' page lists its aired episodes, each to play", async ({ page }) => {
+	await page.goto('/series/105248');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(
+		'Cyberpunk: Edgerunners'
+	);
+	const seasons = page.getByRole('region', { name: 'Seasons' });
+	await expect(seasons.getByRole('heading', { level: 3 })).toHaveCount(10);
+	await expect(seasons.getByRole('link', { name: 'Play episode 1: Let You Down' })).toHaveAttribute(
+		'href',
+		'/watch/series/105248/1/1'
+	);
+});
+
+test("a person's page lists their titles", async ({ page }) => {
+	await page.goto('/person/137427');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Denis Villeneuve');
+	await expect(page.getByRole('heading', { name: 'Titles' })).toBeVisible();
+	await expect(page.getByRole('link', { name: /^Dune: Part Two/ }).first()).toBeVisible();
+});
+
+test("a title TMDB doesn't have shows the not-found page", async ({ page }) => {
+	await page.goto('/movie/999999999');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page not found');
+});
