@@ -14,9 +14,13 @@ and the Android build (`app/android/app/build.gradle`: `versionName`, and
 `versionCode = major × 1,000,000 + minor × 1,000 + patch`). Each part is at most 999, so codes
 order as versions do (`packages/releases/src/version.ts`).
 
-A version is released once: the release refuses one not greater than the published one. The owner
-releases by pushing a tag `v<version>` on a commit of `main` (minor and major bumps); Daily
-maintenance releases the published version with its patch bumped, and tags it afterwards.
+A version is released once: the release refuses one not greater than every version the bucket
+names, in `release.json` or in any feed (`packages/releases/src/published-release.ts`). A release
+that failed after uploading its feeds but before its manifest has already reached the apps
+through those feeds, so its version is used: running it again under the same version would ship
+two different builds as one. The owner releases by pushing a tag `v<version>` on a commit of
+`main` (minor and major bumps); Daily maintenance releases the highest version named with its
+patch bumped, and the release workflow tags it as soon as it is published.
 
 ## The bucket: unlisted downloads
 
@@ -81,30 +85,53 @@ dashes}.json`, holding `{ "format": "stargazing-invite", "version": 0, "appPath"
 `.github/workflows/release.yml`, from a tag `v<version>` (the owner) or called by Daily
 maintenance (with the update test). Every step is a `just` recipe:
 
-| Job                   | Runner         | What it does                                                                                               |
-| --------------------- | -------------- | ---------------------------------------------------------------------------------------------------------- |
-| Check the version     | Linux          | A tag must be on `main`; every secret must be set; `just release-check` (greater than published)           |
-| Linux and Windows     | Linux          | `just release-version`, `just package-desktop --signed` (Windows signed with osslsigncode in Wine's image) |
-| macOS                 | macOS          | A keychain of its own holding the certificate, trusted for code signing; `just package-desktop --signed`   |
-| Android               | Linux          | `just android-signed-apk`: release key from secrets, checked with `apksigner`                              |
-| Update test           | Linux, Windows | Automatic releases only (below)                                                                            |
-| Publish               | Linux          | `just release <version> <folder>`, one at a time (`release-publish`)                                       |
-| Delete older releases | Linux          | `just release-delete-older`, once the publish succeeded                                                    |
+| Job               | Runner         | What it does                                                                                                                        |
+| ----------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Check the version | Linux          | The version is `major.minor.patch`, the commit a full hash; a tag must be on `main`; every secret must be set; `just release-check` |
+| Linux and Windows | Linux          | `just release-version`, `just package-desktop --signed` (Windows signed with osslsigncode in Wine's image)                          |
+| macOS             | macOS          | A keychain of its own holding the certificate, trusted for code signing; `just package-desktop --signed`                            |
+| Android           | Linux          | `just android-signed-apk`: release key from secrets, checked with `apksigner`                                                       |
+| Update test       | Linux, Windows | Automatic releases only (below)                                                                                                     |
+| Publish           | Linux          | `just release <version> <folder>`, then `just release-delete-older <version>`, one at a time (`release-publish`)                    |
+| Tag               | Linux          | Tags the commit `v<version>` once `release.json` names it (git only, the one job with write access)                                 |
 
 `just release` (`scripts/release/release.ts publish`) checks the version again, measures every
-package (size, SHA-256, SHA-512), writes the manifest and the feeds (`release-files.ts`), then
-uploads in the order that keeps the bucket consistent: the new version's files, then the feeds
-and `release.json` last (no document ever names a file that isn't there yet), then purges the
-documents from the edge cache. The download page lists the new release from then on, with no
-deploy. `release-delete-older` then deletes every version folder but the published one and the
-one before it (the greatest version below it), which stays until the next release: a download
-page opened before the release, or an update already under way, may still fetch its files. The
-releases before it, and anything a failed release left, are deleted. A failure before
-`release.json` is uploaded leaves the published release as it was; running the release again
-uploads everything again.
+package (size, SHA-256, SHA-512), refuses one over 300 MB (below), writes the manifest and the
+feeds (`release-files.ts`), then uploads in the order that keeps the bucket consistent: the new
+version's files, then the feeds and `release.json` last (no document ever names a file that isn't
+there yet). Once `release.json` is uploaded the release is published: the script says so in the
+step's output (`published=<version>`), which the workflow passes on as its own `published`
+output, and the Tag job tags it even if a later step fails, so Daily maintenance always finds
+what was shipped. It then purges the documents and the version's files from the edge cache (a
+failed release may have left other files under the same keys). The download page lists the new
+release from then on, with no deploy.
+
+`release-delete-older <version>`, a step of the same job (so in the `release-publish` group: no
+other release runs meanwhile), deletes every version folder but `<version>` and the one before
+it (the greatest version below it), which stays until the next release: a download page opened
+before the release, or an update already under way, may still fetch its files. The releases
+before it, and anything a failed release left, are deleted. If `release.json` no longer names
+`<version>` (a later release replaced it), it deletes nothing: that release cleans up after
+itself. A failure before `release.json` is uploaded leaves the published release as it was; the
+release then runs again under the same version only if no feed reached the apps with it.
+
+The workflow pastes no value from an input or another job into a script: each reaches its step
+through `env:`, the version is checked as `major.minor.patch` and the commit as a full hash
+before any use, and the `just` recipes quote their arguments.
 
 Uploads, listings and deletions use Cloudflare's API directly (`scripts/release/bucket.ts`), not
-`wrangler r2 object`, whose log would print the keys, and so the app path.
+`wrangler r2 object`, whose log would print the keys, and so the app path. That API's Upload
+Object endpoint takes at most 300 MB in one request and has no multipart upload, so the release
+refuses a larger package before uploading anything (today's largest, the Windows installer
+holding both architectures, is well under it). Larger files would need R2's S3-compatible API and
+its multipart upload, whose credentials derive from the same token (the access key id is the
+token's id, the secret the SHA-256 of its value), so no new secret; but it signs every request
+(AWS Signature Version 4), which needs a library: a dependency for the owner to validate first.
+
+No release script prints the app path: none logs an address holding it, and an error a script
+doesn't catch (a network failure quoting its address, a refusal from Cloudflare) is printed with
+the app path masked, its stack left out (`scripts/release/masked-errors.ts`). GitHub also masks
+the secret's exact value in the logs of the jobs it is given to.
 
 ## Keys and certificates
 
@@ -172,9 +199,14 @@ The app decides when (`app/src/lib/updates/`): a check at start and every 6 hour
 each interval counted from the end of the previous check (`update-schedule.ts`). With "Install
 updates automatically" on (default; a setting of the library, so it is backed up), a newer
 release is downloaded in the background and installed; off, the update banner only announces it
-and the user starts it. The banner (under the header, a live region) shows a release waiting for
-the user, a download the user started, "Restart now" (desktop), an installation in progress
-(Android), or a failure with "Try again". Settings show the version, the setting, "Check for
+and the user starts it. On Android, whose installation stops the app, a downloaded release waits
+until installing interrupts nothing: the root layout says so (`mayInstallUpdate`: nothing playing
+or loading; watch together, M10, adds an open room in front), and the state looks again every
+15 seconds (`INSTALL_RETRY_MS`), in front or in the background, then installs. Android's
+confirmation, where it asks for one, comes at that same moment. The banner (under the header, a
+live region) shows a release waiting for the user, a download the user started, "Restart now"
+(desktop), a release waiting for nothing to play, an installation in progress or waiting for
+Android's confirmation (Android), or a failure with "Try again". Settings show the version, the setting, "Check for
 updates" and where the update stands. Outside the shells, or in a build without the app path,
 there are no updates and Settings say so.
 
@@ -196,8 +228,13 @@ The shells do each step, and every answer is validated where it enters the app
   feed's size and SHA-256 (`ApkFile.kt`), checks it again, and hands it to `PackageInstaller`
   with `USER_ACTION_NOT_REQUIRED` on Android 12 and later, which installs silently when this app
   installed the running version, and asks the user otherwise. `InstallStatusReceiver` (not
-  exported) shows Android's confirmation, and reports a failed or declined installation to the
-  page. Android refuses an APK not signed with the installed app's key.
+  exported) hands Android's confirmation to the plugin, which shows it from the activity once the
+  activity is resumed (at once if it is, otherwise when the app is next in front: since Android 10
+  a receiver or an app in the background may not start an activity, and Android would drop it
+  silently), and tells the page it waits (`updateConfirmationWaiting`); a failed or declined
+  installation is reported too (`updateInstallFailed`). A step that fails unexpectedly (a storage
+  error while checking the APK again, an installer refusing the session) resolves as failed and
+  never crashes the app. Android refuses an APK not signed with the installed app's key.
 
 ## Daily maintenance's releases
 
@@ -208,15 +245,19 @@ recognizes a refresh a hotfix already shipped) and `release-plan.ts` decides:
 
 - **Every day, the hotfix**: unshipped `BUILD: refresh crush.wasm` commits are cherry-picked onto
   the published release's tag, tested (`just check-providers`, the live check, and
-  `just full-without-audit`), pushed as `hotfix/<version>` exactly as tested, released, tagged
-  `v<version>`, and the branch deleted. A refresh that reached `main` but failed to ship is
-  shipped by the next day's run.
+  `just full-without-audit`), pushed as `hotfix/<version>` exactly as tested, and released (the
+  release workflow tags `v<version>`); the branch is then deleted whatever the release's outcome,
+  so no run leaves one behind. A refresh that reached `main` but failed to ship is shipped by the
+  next day's run.
 - **Every week, main**: released when every unshipped commit is maintenance's own or a `FIX:`
   inside `packages/telescope/`; otherwise the run notes what waits for the owner. The commit
-  passes `just full-without-audit` first, then is released and tagged.
+  passes `just full-without-audit` first, then is released (and tagged by the release workflow).
 
-Versions only increase: each is the published one plus a patch, and the recipe refuses anything
-else. The tag is pushed only after the release succeeded, so a failed release is simply retried.
+Versions only increase: each is the highest version the bucket names plus a patch, and the recipe
+refuses anything not greater. A release is tagged as soon as `release.json` names it, so the next
+plan always finds the published release's tag; a release that failed before that is retried
+(under a new version if its feeds reached the apps). Should the Tag job itself fail, the next plan
+stops and says so: run that job again.
 The website is deployed only by CI, from the tip of `main`; a release doesn't deploy it.
 
 ## The update test
@@ -231,11 +272,13 @@ as a user does (SIGTERM, `taskkill`), which installs the update, and waits for t
 version (`dpkg-query`, the executable's product version) to be the new one. The release builds are
 tested unchanged: nothing in them knows about the test.
 
-**Android** isn't automated yet: it needs an emulator in CI with the same hosts entry and a
-system-trusted certificate (a `-writable-system` image), and, since an APK installed by `adb`
-isn't installed by the app, a tap on Android's confirmation. Until then, before each release the
-owner starts, check by hand: install the published APK on a phone or TV, start the app, accept
-the update when it appears, and check Settings shows the new version.
+**Android's update isn't tested automatically** (the owner's decision): automatic releases test
+the desktop updates, on x64 Linux and Windows, only. Automating it would need an emulator in CI
+with the same hosts entry and a system-trusted certificate (a `-writable-system` image), and,
+since an APK installed by `adb` isn't installed by the app, a tap on Android's confirmation. The
+owner checks it by hand on each release they start, once it is published: on a phone or a TV
+running the previous release, start the app, let it update (accepting Android's confirmation if
+it asks), and check Settings shows the new version.
 
 The update test runs only for automatic releases: a release the owner starts skips it (the owner
 checks the apps by hand, M11's device testing).

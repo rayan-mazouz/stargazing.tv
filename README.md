@@ -114,15 +114,14 @@ hand, the dashboard-only settings among them.
    - Account › Workers R2 Storage › Edit: the bucket `stargazing-downloads` that holds the
      builds, its custom domain and its CORS policy; the release recipe uploads to it, lists it
      and deletes older releases from it, and the Invite code workflow writes its pointers.
-   - Zone › Cache Purge, for the zone `stargazing.tv` only: each release purges its feeds from
-     the edge cache, and the Invite code workflow its pointers.
+   - Zone › Cache Purge: each release purges its feeds, its manifest and its files from the edge
+     cache, and the Invite code workflow its pointers.
    - Account › Workers Scripts › Edit: the backend Worker and its Durable Objects.
    - Zone › DNS › Edit and Zone › Workers Routes › Edit: the website's, the bucket's and the
      backend's DNS records and routes.
-   - Zone › Cache Rules › Edit: the rule that caches the bucket's update feeds at the edge
-     (`scripts/download-cache-rule.ts`); the deploy only ever writes that one rule.
-   - Zone › Cache Purge › Purge: the release recipe (M9) purges the feeds once a release's are
-     uploaded.
+   - Zone › Cache Rules › Edit: the rule that caches the download domain's `.json` and `.yml`
+     files at the edge (`scripts/download-cache-rule.ts`); the deploy only ever writes that one
+     rule.
 
    Account resources: the account. Zone resources: the zone `stargazing.tv` only. No IP
    filtering, since CI runners change addresses. The Workers permissions are only used from
@@ -154,7 +153,9 @@ hand, the dashboard-only settings among them.
    **Invite code** workflow, which points the code at the downloads (until a release exists, the
    download page says the first release is coming to whoever types it); then publish the first
    release by pushing a tag `v<version>` on `main`
-   (`git tag v0.1.0 origin/main && git push origin v0.1.0`). Neither a release nor a new invite
-   code needs a website deploy.
+   (`git tag v0.1.0 origin/main && git push origin v0.1.0`). Every later release the owner starts
+   is a tag on `main` the same way, and once it is published, check by hand on a phone or a TV that
+   the previous APK updates itself to it (automatic releases test the desktop updates only). Neither
+   a release nor a new invite code needs a website deploy.
 
 Nothing else is changed in the dashboard by hand.
