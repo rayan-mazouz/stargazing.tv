@@ -46,7 +46,15 @@ export const CHANNELS = {
 	/** Main to preload: the app is closing (`AppClosingMessage`). */
 	appClosing: 'app:closing',
 	/** Preload to main: the page is ready to close (`ReadyToCloseMessage`). */
-	readyToClose: 'app:ready-to-close'
+	readyToClose: 'app:ready-to-close',
+	/** Preload to main, answered: check for a newer release ({@link CheckForUpdateMessage}). */
+	checkForUpdate: 'updates:check',
+	/** Preload to main, answered: download that release ({@link DownloadUpdateMessage}). */
+	downloadUpdate: 'updates:download',
+	/** Main to preload: the release download's progress ({@link UpdateProgressMessage}). */
+	updateProgress: 'updates:progress',
+	/** Preload to main: restart into the downloaded release ({@link InstallUpdateMessage}). */
+	installUpdate: 'updates:install'
 } as const;
 
 /** Validates a message's `version` against {@link BRIDGE_VERSION}, naming both on a mismatch. */
@@ -71,7 +79,11 @@ export const desktopBridgeSchema = v.object({
 	finishDownloadFile: v.function(),
 	discardDownloadFile: v.function(),
 	backups: v.function(),
-	listenToAppClosing: v.function()
+	listenToAppClosing: v.function(),
+	checkForUpdate: v.function(),
+	downloadUpdate: v.function(),
+	listenToUpdateProgress: v.function(),
+	installUpdate: v.function()
 });
 
 /** An operation on the backup folder, as the app asks it: a {@link BackupMessage} without its version. */
@@ -128,4 +140,21 @@ export interface DesktopBridge {
 	 * returns settles (or after the shell's own limit). Returns the function that stops listening.
 	 */
 	readonly listenToAppClosing: (listener: () => Promise<void>) => () => void;
+	/**
+	 * Asks the shell whether a newer release exists. Resolves with the shell's reply, which the app
+	 * validates (`updateCheckReplySchema`); never rejects.
+	 */
+	readonly checkForUpdate: () => Promise<unknown>;
+	/**
+	 * Asks the shell to download the release its last check found. Resolves with the shell's reply
+	 * (`updateDownloadReplySchema`) once it is downloaded and verified, or failed; never rejects.
+	 */
+	readonly downloadUpdate: () => Promise<unknown>;
+	/**
+	 * Calls `listener` with the share of the download done so far (0 to 1), validated. Returns the
+	 * function that stops listening.
+	 */
+	readonly listenToUpdateProgress: (listener: (fraction: number) => void) => () => void;
+	/** Quits the app, installs the downloaded release and starts it ("Restart now"). */
+	readonly installUpdate: () => void;
 }

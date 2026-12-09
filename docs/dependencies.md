@@ -43,14 +43,15 @@ template's, and Kotlin is compiled by the Android Gradle plugin.
 
 ## The desktop app
 
-| Package            | Why                                                                                                                                                                  |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `electron`         | The desktop shell. Its binary is downloaded on first use                                                                                                             |
-| `electron-builder` | Packages the desktop app for each platform and flips Electron's fuses. Its `electron-winstaller` (for Squirrel.Windows, which we don't build) runs no install script |
+| Package            | Why                                                                                                                                                                          |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `electron`         | The desktop shell. Its binary is downloaded on first use                                                                                                                     |
+| `electron-builder` | Packages the desktop app for each platform and flips Electron's fuses. Its `electron-winstaller` (for Squirrel.Windows, which we don't build) runs no install script         |
+| `electron-updater` | The desktop app's updates: reads the feeds, downloads and checks the SHA-512, installs on quit (NSIS, Squirrel.Mac, `.deb`, `.rpm`). Kept on electron-builder's release line |
 
 The desktop shell also uses `vite` (bundling the main process and the preload), `valibot` (the
 bridge's schemas), `horizon-design` (the window's background colour) and Playwright (the smoke
-test). `electron-updater` comes with updates (M9).
+test).
 
 ## Security overrides
 
@@ -63,15 +64,16 @@ project owner's approval.
 
 ## Tooling
 
-| Package                                                                        | Why                                                                                                                             |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `typescript`                                                                   | Type checking (6.0: `typescript-eslint` and `svelte-check` don't support 7 yet)                                                 |
-| `svelte-check`                                                                 | Type checks Svelte components and the app's TypeScript                                                                          |
-| `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-svelte`, `globals` | Linting                                                                                                                         |
-| `eslint-config-prettier`                                                       | Turns off the lint rules Prettier owns                                                                                          |
-| `prettier`, `prettier-plugin-svelte`, `prettier-plugin-tailwindcss`            | Formatting, Svelte files, sorted Tailwind classes                                                                               |
-| `@types/node`                                                                  | Node's types, for configuration files and scripts                                                                               |
-| `wrangler`                                                                     | Deploys to Cloudflare Pages (and, later, the backend Worker); serves the website's build as Pages does for its end-to-end suite |
+| Package                                                                        | Why                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `typescript`                                                                   | Type checking (6.0: `typescript-eslint` and `svelte-check` don't support 7 yet)                                                                                                                                       |
+| `svelte-check`                                                                 | Type checks Svelte components and the app's TypeScript                                                                                                                                                                |
+| `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-svelte`, `globals` | Linting                                                                                                                                                                                                               |
+| `eslint-config-prettier`                                                       | Turns off the lint rules Prettier owns                                                                                                                                                                                |
+| `prettier`, `prettier-plugin-svelte`, `prettier-plugin-tailwindcss`            | Formatting, Svelte files, sorted Tailwind classes                                                                                                                                                                     |
+| `@types/node`                                                                  | Node's types, for configuration files and scripts                                                                                                                                                                     |
+| `wrangler`                                                                     | Deploys to Cloudflare Pages (and, later, the backend Worker); serves the website's build as Pages does for its end-to-end suite                                                                                       |
+| `aws4fetch`                                                                    | Signs the release scripts' requests to R2's S3-compatible API (AWS Signature Version 4), for multipart uploads of the packages Cloudflare's API can't take in one request. Release scripts only; no dependencies, MIT |
 
 ## Tests
 

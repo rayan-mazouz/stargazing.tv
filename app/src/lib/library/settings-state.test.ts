@@ -32,7 +32,8 @@ const STORED_SETTINGS = {
 			weight: 'bold',
 			position: 30
 		},
-		visualEffects: 'full'
+		visualEffects: 'full',
+		installUpdatesAutomatically: false
 	}
 };
 
@@ -92,6 +93,7 @@ describe('SettingsState', () => {
 		expect(settings.player.seekStep).toBe(30);
 		expect(settings.subtitles.subtitleLanguage).toBe('fr');
 		expect(settings.subtitles.subtitleStyle.edge).toBe('outline');
+		expect(settings.installUpdatesAutomatically).toBe(false);
 
 		settings.update({ showSpecials: true });
 		await settle();
@@ -175,7 +177,8 @@ describe('SettingsState', () => {
 					weight: 'regular',
 					position: 10
 				},
-				visualEffects: 'automatic'
+				visualEffects: 'automatic',
+				installUpdatesAutomatically: true
 			}
 		});
 	});

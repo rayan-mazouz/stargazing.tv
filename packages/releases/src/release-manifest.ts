@@ -1,24 +1,25 @@
 /**
  * The release manifest, `release.json`: what a release of the app holds (its version, and every
  * build with its platform, architecture, kind, file, size and SHA-256), as the release recipe
- * uploads it with the builds and the website's build reads it. This module owns its format
- * (name, version 0, schema) and its validation; `docs/architecture/website.md` documents it.
+ * writes and uploads with the builds, and the website's build reads. This module owns its format
+ * (name, version 0, schema) and its validation; `docs/architecture/releases.md` documents it.
  *
- * Every build file is in the download bucket, in the release's folder (`/{release}/`): the
- * website builds each download link from the configured origin, the version and the validated
- * file name (see `download-url.ts`), never from a URL found in the manifest.
+ * Every build file is in the download bucket, in the release's folder of the app path's folder
+ * (`/{app path}/{release}/`, `app-path.ts`): download links are built from the origin, the app
+ * path, the version and the validated file name, never from a URL found in the manifest.
  * @module
  */
 
 import * as v from 'valibot';
+import { versionSchema } from './version.ts';
 
 /** The manifest's format name. */
 export const RELEASE_MANIFEST_FORMAT = 'stargazing-release';
 
-/** The one version of the format this website reads (and the release recipe writes). */
+/** The one version of the format the release recipe writes and the website reads. */
 export const RELEASE_MANIFEST_VERSION = 0;
 
-/** The manifest's file name, at the download bucket's root. */
+/** The manifest's file name, in the app path's folder of the download bucket. */
 export const RELEASE_MANIFEST_FILE_NAME = 'release.json';
 
 /** The largest build size believed, 2 GiB: every build is far smaller. */
@@ -79,15 +80,6 @@ function kindOf(build: PlatformKind): {
 	}
 }
 
-/** A version number: `major.minor.patch`, without leading zeros. */
-const releaseVersionSchema = v.pipe(
-	v.string(),
-	v.regex(
-		/^(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})$/,
-		'expected major.minor.patch'
-	)
-);
-
 /**
  * A build's file name: letters, digits, dots, dashes and underscores, so it is safe in a URL
  * path and on every file system as it is.
@@ -144,10 +136,11 @@ function buildKey(build: ReleaseBuild): string {
 	return `${build.platform}/${build.architecture}/${build.kind}`;
 }
 
-const manifestSchema = v.strictObject({
+/** A release manifest, for code that writes one and checks it first. */
+export const releaseManifestSchema = v.strictObject({
 	format: v.literal(RELEASE_MANIFEST_FORMAT),
 	version: v.literal(RELEASE_MANIFEST_VERSION),
-	release: releaseVersionSchema,
+	release: versionSchema,
 	builds: v.pipe(
 		v.array(buildSchema),
 		v.minLength(1, 'expected at least one build'),
@@ -164,7 +157,7 @@ const manifestSchema = v.strictObject({
 });
 
 /** A validated release manifest. */
-export type ReleaseManifest = v.InferOutput<typeof manifestSchema>;
+export type ReleaseManifest = v.InferOutput<typeof releaseManifestSchema>;
 
 /** The result of {@link parseReleaseManifest}: the manifest, or why it was refused. */
 export type ReleaseManifestResult =
@@ -186,10 +179,10 @@ export function parseReleaseManifest(value: unknown): ReleaseManifestResult {
 	if (header.output.version !== RELEASE_MANIFEST_VERSION) {
 		return {
 			ok: false,
-			error: `release manifest version ${JSON.stringify(header.output.version)} is not supported: this website reads version ${String(RELEASE_MANIFEST_VERSION)}`
+			error: `release manifest version ${JSON.stringify(header.output.version)} is not supported: only version ${String(RELEASE_MANIFEST_VERSION)} is read`
 		};
 	}
-	const result = v.safeParse(manifestSchema, value);
+	const result = v.safeParse(releaseManifestSchema, value);
 	if (!result.success) {
 		const problems = result.issues.map(
 			(issue) => `${v.getDotPath(issue) ?? 'manifest'}: ${issue.message}`

@@ -47,6 +47,30 @@ export const originSchema = v.pipe(
 	v.brand('Origin')
 );
 
+/**
+ * Whether `value` is a bare origin served over HTTPS, in every environment: updates are only
+ * ever downloaded over HTTPS.
+ *
+ * @example
+ * isDownloadOrigin('https://download.stargazing.tv'); // true
+ * isDownloadOrigin('http://localhost:8080'); // false
+ */
+export function isDownloadOrigin(value: string): boolean {
+	return isAllowedOrigin(value) && value.startsWith('https:');
+}
+
+/**
+ * Validates the download origin with {@link isDownloadOrigin}. The shells hold their own copy
+ * (the desktop updater's feed, the Android plugin's), which their tests keep equal to the
+ * production value; the page itself never calls it, so the content security policy doesn't
+ * name it.
+ */
+export const downloadOriginSchema = v.pipe(
+	v.string(),
+	v.check(isDownloadOrigin, 'expected a bare origin (no path, no trailing slash) over https'),
+	v.brand('DownloadOrigin')
+);
+
 /** TMDB's API key (version 3): 32 lower-case hexadecimal characters, sent as the `api_key` parameter. */
 export type TmdbApiKey = v.InferOutput<typeof tmdbApiKeySchema>;
 

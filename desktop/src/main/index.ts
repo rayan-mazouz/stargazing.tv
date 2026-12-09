@@ -2,9 +2,9 @@
  * The main process's entry point. Before the app is ready: the privileged `app` scheme, the
  * single-instance lock and the deep link listeners. Once ready: the page's session locked down
  * (permissions, navigation), the trailer player's referrer and clean-up, the `app` scheme's
- * handler (the bundled app and the stream proxy), the downloads' writer, the backup folder and
- * the window. A second
- * launch, or a `stargazing://` link, focuses the running window and hands it the link.
+ * handler (the bundled app and the stream proxy), the downloads' writer, the backup folder, the
+ * updater and the window. A second launch, or a `stargazing://` link, focuses the running window
+ * and hands it the link.
  * @module
  */
 
@@ -28,6 +28,7 @@ import {
 } from './deep-links.ts';
 import { developmentServerOrigin } from './development.ts';
 import { DownloadFiles } from './download-files.ts';
+import { DOWNLOAD_CONFIGURATION_FILE, updateFeedBase } from './download-origin.ts';
 import { filterAppRequests } from './request-filter.ts';
 import { createStreamFetch, streamRequestOptions } from './stream-host.ts';
 import { logError, logWarning } from './log.ts';
@@ -38,6 +39,8 @@ import { receivePageMessages } from './page-messages.ts';
 import { lockPermissions } from './permissions.ts';
 import { clearTrailerData, refuseResponseCookies, sendWebsiteReferrer } from './trailers.ts';
 import { proxyStream, type StreamFetch } from './stream-proxy.ts';
+import { electronUpdaterEngine } from './updater-engine.ts';
+import { DesktopUpdates } from './updates.ts';
 
 /** The in-memory session the stream proxy fetches with: it keeps no cookies, cache or storage. */
 const STREAM_PROXY_PARTITION = 'stream-proxy';
@@ -58,6 +61,7 @@ protocol.registerSchemesAsPrivileged([
 const developmentOrigin = developmentServerOrigin(app.isPackaged, process.env);
 const pageOrigin = developmentOrigin ?? APP_ORIGIN;
 let mainWindow: BrowserWindow | undefined;
+let updates: DesktopUpdates | undefined;
 
 const deepLinks = new DeepLinkDelivery((link: DeepLink) => {
 	const message: DeepLinkMessage = { type: 'deepLink', version: BRIDGE_VERSION, link };
@@ -148,6 +152,30 @@ async function pickBackupFolder(window: BrowserWindow): Promise<string | undefin
 	return picked.canceled ? undefined : picked.filePaths[0];
 }
 
+/** The app path's folder the release's build wrote in, or `undefined` in any other build. */
+function readFeedBase(): string | undefined {
+	try {
+		return updateFeedBase(
+			readFileSync(join(import.meta.dirname, '..', DOWNLOAD_CONFIGURATION_FILE), 'utf8')
+		);
+	} catch {
+		return undefined;
+	}
+}
+
+/** The app's updates, set up the first time the page asks. */
+function desktopUpdates(): DesktopUpdates {
+	if (updates === undefined) {
+		const base = readFeedBase();
+		updates = new DesktopUpdates(
+			base === undefined ? undefined : electronUpdaterEngine(app, base),
+			app.getVersion(),
+			base ?? ''
+		);
+	}
+	return updates;
+}
+
 /** Creates the window, and receives its page's messages. */
 function openMainWindow(downloads: DownloadFiles): void {
 	const window = createMainWindow({
@@ -185,7 +213,12 @@ function openMainWindow(downloads: DownloadFiles): void {
 			dataFolder: app.getPath('userData'),
 			pickFolder: () => pickBackupFolder(window)
 		}),
-		readyToClose: closeHold.pageReady
+		readyToClose: closeHold.pageReady,
+		checkForUpdate: () => desktopUpdates().check(),
+		downloadUpdate: (onProgress) => desktopUpdates().download(onProgress),
+		installUpdate: () => {
+			desktopUpdates().install();
+		}
 	});
 	contents.on('did-start-navigation', (details) => {
 		if (details.isMainFrame && !details.isSameDocument) deepLinks.pageGone();

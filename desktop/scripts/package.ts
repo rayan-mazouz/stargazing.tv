@@ -4,12 +4,24 @@
  * arm64: in one installer on Windows (NSIS installs the right one), as separate files elsewhere.
  *
  * Run by `just package-desktop`, which picks the platforms the machine can build (on Linux, in
- * electron-builder's Docker image, which has Wine for the Windows packages and rpm).
+ * electron-builder's Docker image, which has Wine for the Windows packages and rpm). With
+ * `--signed` (the release recipe), every package is signed with the project's self-signed
+ * certificates: Windows's read from the repository's `signing/` folder
+ * (`@stargazing/releases/signing`), macOS's from the keychain the release sets up
+ * (`CSC_KEYCHAIN`); a missing one stops the build before anything is packaged.
  * @module
  */
 
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import {
+	maskInGitHubActions,
+	readSigning,
+	signingPasswords,
+	signingVariables
+} from '@stargazing/releases/signing';
 import { Arch, Platform, build } from 'electron-builder';
-import { configuration } from '../electron-builder.config.ts';
+import { configuration, signedConfiguration } from '../electron-builder.config.ts';
 
 /** electron-builder's platform for each name the command line takes. */
 const PLATFORMS = { linux: Platform.LINUX, windows: Platform.WINDOWS, mac: Platform.MAC } as const;
@@ -22,9 +34,34 @@ function isPlatformName(name: string): name is keyof typeof PLATFORMS {
 	return Object.hasOwn(PLATFORMS, name);
 }
 
-const names = process.argv.slice(2);
+/** The repository's signing folder (`signing/README.md`). */
+const SIGNING_FOLDER = fileURLToPath(new URL('../../signing', import.meta.url));
+
+const commandLine = process.argv.slice(2);
+const signed = commandLine.includes('--signed');
+const names = commandLine.filter((argument) => argument !== '--signed');
 if (names.length === 0 || !names.every(isPlatformName)) {
-	throw new Error(`usage: package.ts <${Object.keys(PLATFORMS).join('|')}>...`);
+	throw new Error(`usage: package.ts [--signed] <${Object.keys(PLATFORMS).join('|')}>...`);
+}
+if (signed) {
+	if (names.includes('windows')) {
+		const signing = readSigning(SIGNING_FOLDER);
+		if (!signing.ok) throw new Error(`Signed Windows packages need signing/: ${signing.error}`);
+		maskInGitHubActions(signingPasswords(signing.value, 'windows'));
+		// electron-builder reads its Windows certificate from these.
+		Object.assign(process.env, signingVariables(signing.value, 'windows', SIGNING_FOLDER));
+	}
+	if (names.includes('mac') && (process.env['CSC_KEYCHAIN'] ?? '') === '') {
+		throw new Error(
+			'Signed macOS packages need CSC_KEYCHAIN, the keychain holding the certificate (see docs/architecture/releases.md)'
+		);
+	}
+	// A release's packages update themselves: the bundle must hold the app path.
+	if (!existsSync(new URL('../dist/download.json', import.meta.url))) {
+		throw new Error(
+			'Signed packages need DOWNLOAD_APP_PATH when the app is built (see docs/architecture/releases.md)'
+		);
+	}
 }
 
 const projectDir = new URL('..', import.meta.url).pathname;
@@ -35,7 +72,7 @@ for (const name of names) {
 	for (const buildArchitectures of builds) {
 		await build({
 			projectDir,
-			config: configuration,
+			config: signed ? signedConfiguration : configuration,
 			targets: PLATFORMS[name].createTarget(undefined, ...buildArchitectures),
 			publish: 'never'
 		});

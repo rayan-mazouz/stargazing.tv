@@ -1,12 +1,14 @@
 <!--
 @component
 The frame around every page: a link that skips to the content, the header (the wordmark linking
-home, the link to the download page, the language switcher) on a translucent, blurred band that
-stays at the top, the page in `<main>`, and the footer. With reduced transparency, the band is
-opaque.
+home, the link to the download page, the language switcher, the theme switch) on a translucent,
+blurred band that stays at the top, the page in `<main>`, and the footer. With reduced
+transparency, the band is opaque. It starts horizon-design's theme controller, which applies the
+mode chosen with the theme switch (saved in `localStorage`) and follows the system until one is
+chosen.
 -->
 <script lang="ts">
-	import { buttonVariants, SkipNav } from 'horizon-design';
+	import { buttonVariants, SkipNav, theme, ThemeSwitch } from 'horizon-design';
 	import type { Snippet } from 'svelte';
 	import DownloadIcon from '~icons/mingcute/download-2-line';
 	import { page } from '$app/state';
@@ -14,6 +16,7 @@ opaque.
 	import LanguageSwitcher from './LanguageSwitcher.svelte';
 	import { localizedPath } from './links.ts';
 	import SiteFooter from './SiteFooter.svelte';
+	import ThemeColor from './ThemeColor.svelte';
 	import Wordmark from './Wordmark.svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -22,7 +25,9 @@ opaque.
 	const onDownloadPage = $derived(page.url.pathname === downloadPath);
 </script>
 
-<div class="flex min-h-dvh flex-col bg-background text-fg">
+<ThemeColor />
+
+<div class="flex min-h-dvh flex-col bg-background text-fg" {@attach () => theme.initialize()}>
 	<SkipNav href="#content">{m.skip_to_content()}</SkipNav>
 	<header
 		class="sticky top-0 z-20 border-b border-border bg-background/75 backdrop-blur-xl backdrop-saturate-150 reduced-transparency:bg-background reduced-transparency:backdrop-blur-none"
@@ -36,7 +41,7 @@ opaque.
 			>
 				<Wordmark />
 			</a>
-			<div class="flex items-center gap-1">
+			<div class="flex flex-wrap items-center gap-1">
 				<nav aria-label={m.navigation_label()}>
 					<a
 						href={downloadPath}
@@ -52,6 +57,14 @@ opaque.
 					</a>
 				</nav>
 				<LanguageSwitcher />
+				<ThemeSwitch
+					labels={{
+						group: m.theme_label(),
+						system: m.theme_system(),
+						dark: m.theme_dark(),
+						light: m.theme_light()
+					}}
+				/>
 			</div>
 		</div>
 	</header>

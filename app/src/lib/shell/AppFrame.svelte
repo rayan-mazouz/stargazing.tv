@@ -3,12 +3,13 @@
 The app's frame around every page: a link that skips to the content, the header with the wordmark
 (plain branding, neither a link nor focusable), the main navigation (home, the browse pages, search
 and the Library page; a bar at the bottom on narrow screens) and the links to the Downloads and
-Settings pages, the storage notice and the failing-backups banner, the page in `<main>`, and a
-footer linking to the About page. The header is a translucent surface over the page's artwork. The
-frame keeps within the screen border (the page scrolls under the header out of sight, the border
-above it included). The skip link, which Tab reaches, stays out of spatial navigation; entering the
-navigation with the arrows focuses the current page's link, and Left stays on its first link. The
-frame also keeps the browser's `theme-color` in step with the theme in effect, from horizon-design's
+Settings pages, the storage notice, the failing-backups banner and the update banner, the page in
+`<main>`, and a footer linking to the About page. The header is a translucent surface over the
+page's artwork. The frame keeps within the screen border (the page scrolls under the header out
+of sight, the border above it included). The skip link, which Tab reaches, stays out of spatial
+navigation; entering the navigation with the arrows focuses the current page's link, and Left
+stays on its first link. The frame also keeps the browser's `theme-color` in step with the theme
+in effect, from horizon-design's
 token values. While the player is in cinema mode (`immersive`), only the page shows: the header,
 the notice, the footer and the navigation are hidden.
 -->
@@ -36,6 +37,7 @@ the notice, the footer and the navigation are hidden.
 	import { page } from '$app/state';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { NOT_NAVIGABLE } from '#lib/input/spatial-navigation.ts';
+	import UpdateBanner from '#lib/updates/UpdateBanner.svelte';
 	import BackupFailingBanner from './BackupFailingBanner.svelte';
 	import StorageNotice from './StorageNotice.svelte';
 	import Wordmark from './Wordmark.svelte';
@@ -181,6 +183,7 @@ the notice, the footer and the navigation are hidden.
 	{#if !immersive}
 		<StorageNotice />
 		<BackupFailingBanner />
+		<UpdateBanner />
 	{/if}
 	<main id="content" tabindex="-1" class="flex-1 focus-visible:outline-none">
 		{@render children()}

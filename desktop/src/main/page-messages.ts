@@ -4,7 +4,8 @@
  * dropped and logged. The page says it is ready for deep links, and that it is ready to close;
  * and, waiting for the answer, asks to clear the trailer player's data, to write its downloads
  * and for operations on the backup folder (a refused download or backup message is answered as
- * failed).
+ * failed). It asks to check for an update and to download it (each answered with its outcome,
+ * the download's progress sent as it goes), and to restart into the downloaded update.
  * @module
  */
 
@@ -29,6 +30,14 @@ import {
 	type WriteDownloadFileMessage
 } from '@stargazing/bridge/downloads';
 import { clearTrailerDataMessageSchema } from '@stargazing/bridge/trailers';
+import {
+	checkForUpdateMessageSchema,
+	downloadUpdateMessageSchema,
+	installUpdateMessageSchema,
+	type UpdateCheckReply,
+	type UpdateDownloadReply,
+	type UpdateProgressMessage
+} from '@stargazing/bridge/updates';
 import type { IpcMain, IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron';
 import * as v from 'valibot';
 import { BRIDGE_VERSION, CHANNELS } from '@stargazing/bridge/contract';
@@ -85,6 +94,14 @@ export interface PageMessageHandlers {
 	readonly backups: (message: BackupMessage) => Promise<BackupReply<unknown>>;
 	/** The page is done with what it had to do before the window closes. */
 	readonly readyToClose: () => void;
+	/** Check for a newer release. Never rejects. */
+	readonly checkForUpdate: () => Promise<UpdateCheckReply['result']>;
+	/** Download the release the last check found, reporting progress (0 to 1). Never rejects. */
+	readonly downloadUpdate: (
+		onProgress: (fraction: number) => void
+	) => Promise<UpdateDownloadReply['result']>;
+	/** Restart into the downloaded release. */
+	readonly installUpdate: () => void;
 }
 
 /** The answer to a download message that was refused. */
@@ -147,7 +164,18 @@ export function receivePageMessages(
 		);
 		if (ready !== undefined) handlers.deepLinksReady();
 	};
+	const onInstallUpdate = (event: IpcMainEvent, message: unknown): void => {
+		const install = accepted(
+			CHANNELS.installUpdate,
+			installUpdateMessageSchema,
+			expected,
+			event,
+			message
+		);
+		if (install !== undefined) handlers.installUpdate();
+	};
 	ipc.on(CHANNELS.deepLinksReady, onDeepLinksReady);
+	ipc.on(CHANNELS.installUpdate, onInstallUpdate);
 	const onReadyToClose = (event: IpcMainEvent, message: unknown): void => {
 		const ready = accepted(
 			CHANNELS.readyToClose,
@@ -219,9 +247,39 @@ export function receivePageMessages(
 		discardDownloadFileMessageSchema,
 		handlers.discardDownloadFile
 	);
+	ipc.handle(
+		CHANNELS.checkForUpdate,
+		async (event, message: unknown): Promise<UpdateCheckReply> => {
+			const result =
+				accepted(CHANNELS.checkForUpdate, checkForUpdateMessageSchema, expected, event, message) !==
+				undefined
+					? await handlers.checkForUpdate()
+					: ({ kind: 'failed', error: 'unavailable' } as const);
+			return { type: 'updateCheckResult', version: BRIDGE_VERSION, result };
+		}
+	);
+	ipc.handle(
+		CHANNELS.downloadUpdate,
+		async (event, message: unknown): Promise<UpdateDownloadReply> => {
+			const result =
+				accepted(CHANNELS.downloadUpdate, downloadUpdateMessageSchema, expected, event, message) !==
+				undefined
+					? await handlers.downloadUpdate((fraction) => {
+							const progress: UpdateProgressMessage = {
+								type: 'updateProgress',
+								version: BRIDGE_VERSION,
+								fraction
+							};
+							if (!contents.isDestroyed()) contents.send(CHANNELS.updateProgress, progress);
+						})
+					: ({ kind: 'failed', error: 'unavailable' } as const);
+			return { type: 'updateDownloadResult', version: BRIDGE_VERSION, result };
+		}
+	);
 	return () => {
 		ipc.off(CHANNELS.deepLinksReady, onDeepLinksReady);
 		ipc.off(CHANNELS.readyToClose, onReadyToClose);
+		ipc.off(CHANNELS.installUpdate, onInstallUpdate);
 		for (const channel of [
 			CHANNELS.clearTrailerData,
 			CHANNELS.backups,
@@ -229,7 +287,9 @@ export function receivePageMessages(
 			CHANNELS.openDownloadFile,
 			CHANNELS.writeDownloadFile,
 			CHANNELS.finishDownloadFile,
-			CHANNELS.discardDownloadFile
+			CHANNELS.discardDownloadFile,
+			CHANNELS.checkForUpdate,
+			CHANNELS.downloadUpdate
 		]) {
 			ipc.removeHandler(channel);
 		}

@@ -5,9 +5,11 @@ entries, the TV banner, touchscreen and leanback both optional), picture-in-pict
 orientation, App Links for invite links, no cleartext traffic, no Android backup of the app's
 data. Permissions: network access; the storage permission on Android 9 and earlier, for
 downloads and for the backup folder `Documents/stargazing.tv/` on devices without a folder
-picker; "All files access" on those devices (each asked only when its feature is used); the
-others arrive with their features (see docs/architecture/android.md). The queries let the app
-see whether the system has a folder picker and an "All files access" screen.
+picker; "All files access" on those devices (each asked only when its feature is used); and
+installing the app's own updates (asking the user to confirm, or silently on Android 12 and
+later once the app installed the previous version) (see docs/architecture/android.md). The
+queries let the app see whether the system has a folder picker and an "All files access"
+screen. The update installer's status comes back to a receiver no other app can reach.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
@@ -42,6 +44,8 @@ see whether the system has a folder picker and an "All files access" screen.
             <action android:name="android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION" />
         </intent>
     </queries>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
         android:allowBackup="false"
@@ -82,5 +86,9 @@ see whether the system has a folder picker and an "All files access" screen.
                     android:scheme="https" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".updates.InstallStatusReceiver"
+            android:exported="false" />
     </application>
 </manifest>

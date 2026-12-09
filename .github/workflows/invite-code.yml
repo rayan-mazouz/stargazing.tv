@@ -1,0 +1,32 @@
+# Points the invite code at the downloads (docs/architecture/releases.md, Unlisted downloads): run
+# by hand after setting or changing the INVITE_CODE secret. Writes the current code's pointer to
+# the download bucket and deletes every other one, so an earlier code stops finding the
+# downloads. The website needs no deploy: its download page reads the pointer of the code a
+# visitor types. Neither the code, the app path nor a pointer's name is printed.
+name: Invite code
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pointer:
+    name: Write the invite code's pointer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: just invite-code
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
+          INVITE_CODE: ${{ secrets.INVITE_CODE }}

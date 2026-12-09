@@ -26,6 +26,8 @@ export type VisualEffectsChoice = 'automatic' | 'full' | 'reduced';
 /** The settings of the library. */
 export interface Settings extends ContentFilters, PlayerSettings, SubtitleSettings {
 	readonly visualEffects: VisualEffectsChoice;
+	/** Whether updates are downloaded and installed on their own, or only announced. */
+	readonly installUpdatesAutomatically: boolean;
 }
 
 /** The settings of this installation only, never backed up nor restored. */
@@ -52,7 +54,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	...DEFAULT_CONTENT_FILTERS,
 	...DEFAULT_PLAYER_SETTINGS,
 	...DEFAULT_SUBTITLE_SETTINGS,
-	visualEffects: 'automatic'
+	visualEffects: 'automatic',
+	installUpdatesAutomatically: true
 };
 
 /** The device settings of a new installation. */
@@ -71,7 +74,8 @@ export const settingsSchema = v.object({
 	showSpecials: v.boolean(),
 	visualEffects: v.picklist(['automatic', 'full', 'reduced']),
 	...PLAYER_SETTINGS_ENTRIES,
-	...SUBTITLE_SETTINGS_ENTRIES
+	...SUBTITLE_SETTINGS_ENTRIES,
+	installUpdatesAutomatically: v.boolean()
 });
 
 /** The stored format of the settings. */

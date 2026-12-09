@@ -57,7 +57,9 @@ export default defineConfig(
 		'test-results/',
 		'playwright-report/',
 		'.lighthouse/',
-		'.agent/'
+		'.agent/',
+		// The signing material: keys, certificates and their passwords, never rewritten.
+		'signing/'
 	]),
 	{ linterOptions: { reportUnusedDisableDirectives: 'error' } },
 	js.configs.recommended,
@@ -92,7 +94,6 @@ export default defineConfig(
 			'website/scripts/**',
 			'website/*.config.{js,ts}',
 			'website/src/env.ts',
-			'website/src/lib/releases/latest-release-plugin.ts',
 			'packages/*/*.config.ts',
 			'desktop/**'
 		],

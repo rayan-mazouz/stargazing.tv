@@ -1,12 +1,14 @@
 <!--
 @component
 One platform on the download page: its name and logo, what it needs, its builds' download links
-(once there is a release), and how to install. Its `id` is the platform, so a link can lead to it.
+(once an invite code has unlocked a release), and how to install. Its `id` is the platform, so a
+link can lead to it.
 -->
 <script lang="ts">
 	import type { DownloadOrigin } from '#lib/configuration/website-configuration.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
-	import type { Platform, ReleaseManifest } from '#lib/releases/release-manifest.ts';
+	import type { AppPath } from '@stargazing/releases/app-path';
+	import type { Platform, ReleaseManifest } from '@stargazing/releases/release-manifest';
 	import BuildLinks from './BuildLinks.svelte';
 	import InstallSteps from './InstallSteps.svelte';
 	import PlatformIcon from './PlatformIcon.svelte';
@@ -15,16 +17,16 @@ One platform on the download page: its name and logo, what it needs, its builds'
 	let {
 		origin,
 		platform,
-		release
+		unlocked
 	}: {
 		/** The origin of the bucket that holds the builds. */
 		origin: DownloadOrigin;
 		platform: Platform;
-		/** The latest release, or `undefined` before the first. */
-		release: ReleaseManifest | undefined;
+		/** The release an invite code unlocked, and its app path; `undefined` until then. */
+		unlocked: { readonly appPath: AppPath; readonly release: ReleaseManifest } | undefined;
 	} = $props();
 
-	const builds = $derived(release === undefined ? [] : buildsFor(release, platform));
+	const builds = $derived(unlocked === undefined ? [] : buildsFor(unlocked.release, platform));
 	const headingId = $derived(`platform-${platform}`);
 </script>
 
@@ -42,9 +44,9 @@ One platform on the download page: its name and logo, what it needs, its builds'
 			<p class="text-md text-muted">{platformRequirements(platform)}</p>
 		</div>
 	</div>
-	{#if release !== undefined && builds.length > 0}
+	{#if unlocked !== undefined && builds.length > 0}
 		<div class="mt-5">
-			<BuildLinks {origin} release={release.release} {builds} />
+			<BuildLinks {origin} appPath={unlocked.appPath} release={unlocked.release.release} {builds} />
 		</div>
 	{/if}
 	<h4 class="mt-6 text-lg font-semibold">{m.download_install_heading()}</h4>

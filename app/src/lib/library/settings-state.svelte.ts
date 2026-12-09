@@ -83,6 +83,7 @@ export class SettingsState {
 	player: PlayerSettings = $state.raw(playerSettingsOf(DEFAULT_SETTINGS));
 	/** The subtitle settings: change them with {@link SettingsState.update}. */
 	subtitles: SubtitleSettings = $state.raw(subtitleSettingsOf(DEFAULT_SETTINGS));
+	installUpdatesAutomatically = $state(DEFAULT_SETTINGS.installUpdatesAutomatically);
 	visualEffectsReducedByWatch = $state(DEFAULT_DEVICE_SETTINGS.visualEffectsReducedByWatch);
 	screenBorder = $state(DEFAULT_DEVICE_SETTINGS.screenBorder);
 	screenBorderChecked = $state(DEFAULT_DEVICE_SETTINGS.screenBorderChecked);
@@ -221,7 +222,8 @@ export class SettingsState {
 			...this.contentFilters,
 			...this.player,
 			...this.subtitles,
-			visualEffects: this.visualEffects
+			visualEffects: this.visualEffects,
+			installUpdatesAutomatically: this.installUpdatesAutomatically
 		};
 	}
 
@@ -232,6 +234,7 @@ export class SettingsState {
 		this.visualEffects = settings.visualEffects;
 		this.player = playerSettingsOf(settings);
 		this.subtitles = subtitleSettingsOf(settings);
+		this.installUpdatesAutomatically = settings.installUpdatesAutomatically;
 	}
 
 	#applyDevice(device: DeviceSettings): void {

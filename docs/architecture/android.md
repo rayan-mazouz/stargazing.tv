@@ -40,7 +40,7 @@ app/
 | `just android`                       | Builds the app and a debug APK, installs and starts it on the device or emulator |
 | `just lint`                          | Includes Android lint, debug and release, warnings as errors (`app/lint.xml`)    |
 | `just test`                          | Includes the JVM unit tests of the Kotlin code                                   |
-| `just full`                          | Includes the release APK (unsigned until M9), one file for every processor       |
+| `just full`                          | Includes the release APK (unsigned), one file for every processor                |
 | `just android-device-test` (private) | The instrumented tests, on the connected device or emulator                      |
 
 The recipes find the Android SDK through `$ANDROID_HOME`, or `~/Android/Sdk` (Android Studio's
@@ -89,14 +89,17 @@ To run the instrumented tests or try the app on an emulator, create one with the
   locked orientation, `singleTask` so links reach the running app. Permissions: `INTERNET`;
   `WRITE_EXTERNAL_STORAGE` up to Android 9 (`maxSdkVersion="28"`), for downloads (see Downloads)
   and for backups on devices without a folder picker; and `MANAGE_EXTERNAL_STORAGE` on those
-  devices; each asked only when its feature is used ([Backups](backups.md)). The others arrive
-  with their features (M9 updates). `<queries>` let the app see whether the system has a folder
-  picker and an "All files access" screen.
+  devices; each asked only when its feature is used ([Backups](backups.md)); and for updates
+  `REQUEST_INSTALL_PACKAGES` and `UPDATE_PACKAGES_WITHOUT_USER_ACTION` (see
+  [Releases and updates](releases.md#updates-in-the-apps)). `<queries>` let the app see whether
+  the system has a folder picker and an "All files access" screen.
   AndroidX adds its own signature-level `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, which no
   other app can hold and the user never sees.
 - **App Links.** An `autoVerify` intent filter for `https://stargazing.tv/together/*`. Android
-  verifies it against the website's `/.well-known/assetlinks.json`, which lists the release
-  key's fingerprint and so comes with signing (M9); until then Android shows the usual chooser.
+  verifies it against the website's `/.well-known/assetlinks.json`
+  (`website/static/.well-known/`), which names the package and the release key's SHA-256
+  fingerprint: only an app signed with that key opens the links. A debug build isn't, so Android
+  shows it the usual chooser.
 
 ## The stream proxy
 
@@ -367,4 +370,5 @@ Since the minimum is Android 8.0, which has adaptive icons, there are no legacy 
   length the page sees is the body's, and nothing of the WebView's leaks to stream hosts.
 - **Generated Capacitor files are not committed:** the recipes regenerate them, so they always
   match the installed packages' paths.
-- **Version 0.0.0, code 1:** releases set them from M9.
+- **The version from `app/package.json`:** `0.0.0` (code 1) outside releases; a release stamps
+  its version, and the code is derived from it ([Releases and updates](releases.md#versions)).

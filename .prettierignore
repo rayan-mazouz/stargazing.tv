@@ -18,3 +18,5 @@ playwright-report/
 .lighthouse/
 app/android/
 app/src/lib/catalog/fixtures/recorded/
+# The signing material: keys, certificates and their passwords, never rewritten.
+signing/

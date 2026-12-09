@@ -1,6 +1,7 @@
 /**
  * Checks every built page carries the content security policy, exactly as AGENTS.md specifies it
- * for the website (no external origin, no `'wasm-unsafe-eval'`), before any resource, and that
+ * for the website (no external origin but the download bucket's, for reading, no
+ * `'wasm-unsafe-eval'`), before any resource, and that
  * no page holds an inline `style` attribute, which the policy would block. Reads the production
  * build `just full` makes before running this suite.
  * @module
@@ -48,7 +49,7 @@ for (const file of pages) {
 		expect(scriptSource).toMatch(/^script-src 'self'( 'sha256-[A-Za-z0-9+/]{43}=')+$/);
 		expect(directives.filter((directive) => directive !== scriptSource)).toEqual([
 			"default-src 'none'",
-			"connect-src 'self'",
+			"connect-src 'self' https://download.stargazing.tv",
 			"font-src 'self'",
 			"img-src 'self'",
 			"object-src 'none'",

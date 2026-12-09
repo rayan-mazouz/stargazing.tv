@@ -31,4 +31,6 @@ From the repository's root:
   Windows installer (one NSIS installer holding both). macOS packages (`.dmg`, and the `.zip`
   only the updater downloads, per architecture) are made on a Mac.
 
-Packages are unsigned until signing and updates arrive (M9).
+Packages are unsigned; the release signs them (`package.ts --signed`) and builds in the app path
+its updates come from. Updates: `src/main/updates.ts` and `updater-engine.ts`, see
+[Releases and updates](../docs/architecture/releases.md).

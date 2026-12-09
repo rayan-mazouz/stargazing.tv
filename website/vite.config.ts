@@ -1,10 +1,9 @@
 /**
  * The website's build: SvelteKit prerendering every page in English and French
  * (`adapter-static`), with `invite.html` as the client-rendered shell of the invite pages,
- * Tailwind, Paraglide's compiled messages, Mingcute icons, the content security policy, the
- * latest release (from the download bucket, or the manifest file at `RELEASE_MANIFEST`), the
- * browser targets, and
- * the unit tests (Vitest, in Node).
+ * Tailwind, Paraglide's compiled messages, Mingcute icons, the content security policy (built
+ * from the configuration's download origin), the browser targets, and the unit tests (Vitest, in
+ * Node).
  * @module
  */
 
@@ -17,15 +16,11 @@ import * as v from 'valibot';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { messageCompilerOptions } from './i18n.config.ts';
-import { CONTENT_SECURITY_POLICY_DIRECTIVES } from './src/lib/configuration/content-security-policy.ts';
+import { contentSecurityPolicyDirectives } from './src/lib/configuration/content-security-policy.ts';
 import {
 	downloadOriginSchema,
 	type DownloadOrigin
 } from './src/lib/configuration/website-configuration.ts';
-import {
-	latestReleasePlugin,
-	type LatestReleaseSource
-} from './src/lib/releases/latest-release-plugin.ts';
 
 /**
  * The oldest browsers the website supports: the first versions with the CSS Tailwind 4 and
@@ -36,18 +31,6 @@ const BROWSER_TARGET = ['chrome111', 'edge111', 'firefox128', 'safari16.4'];
 /** Every prerendered page, in each language: the French ones are under `/fr`. */
 const PRERENDERED_PAGES = ['/', '/download', '/404', '/fr', '/fr/download', '/fr/404'] as const;
 
-/**
- * Where the download pages' release comes from: a manifest file when `RELEASE_MANIFEST` names one
- * (the tests' fixture, set by `just`'s recipes; a release being previewed), otherwise the
- * download bucket's `release.json` (`just deploy`).
- */
-function releaseSource(origin: DownloadOrigin): LatestReleaseSource {
-	const manifestPath = process.env['RELEASE_MANIFEST'];
-	if (manifestPath !== undefined && manifestPath !== '')
-		return { from: 'file', path: manifestPath };
-	return { from: 'bucket', origin };
-}
-
 /** The download origin of the build's environment (`PUBLIC_DOWNLOAD_ORIGIN`). */
 function downloadOrigin(mode: string): DownloadOrigin {
 	const { PUBLIC_DOWNLOAD_ORIGIN } = loadEnv(mode, import.meta.dirname, 'PUBLIC_');
@@ -55,13 +38,12 @@ function downloadOrigin(mode: string): DownloadOrigin {
 }
 
 export default defineConfig(({ mode }) => {
-	const origin = downloadOrigin(mode);
 	return {
 		plugins: [
 			tailwindcss(),
 			sveltekit({
 				adapter: adapter({ fallback: 'invite.html', strict: true }),
-				csp: { mode: 'hash', directives: CONTENT_SECURITY_POLICY_DIRECTIVES },
+				csp: { mode: 'hash', directives: contentSecurityPolicyDirectives(downloadOrigin(mode)) },
 				prerender: { entries: [...PRERENDERED_PAGES], crawl: true },
 				// Absolute asset paths: Cloudflare Pages serves `404.html` and `invite.html` at any depth.
 				paths: { relative: false },
@@ -75,8 +57,7 @@ export default defineConfig(({ mode }) => {
 				...messageCompilerOptions,
 				strategy: [...messageCompilerOptions.strategy]
 			}),
-			Icons({ compiler: 'svelte' }),
-			latestReleasePlugin(releaseSource(origin), origin)
+			Icons({ compiler: 'svelte' })
 		],
 		server: { port: 5174, strictPort: true },
 		build: { target: BROWSER_TARGET, cssTarget: BROWSER_TARGET },

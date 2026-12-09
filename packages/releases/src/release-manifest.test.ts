@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import releaseFixture from '../../../tests/fixtures/release.json';
+import releaseFixture from './fixtures/release.json' with { type: 'json' };
 import { parseReleaseManifest } from './release-manifest.ts';
 
 /** The fixture with its build number `index` changed by `changes`. */
@@ -43,7 +43,7 @@ describe('parseReleaseManifest', () => {
 
 	it('refuses another version, naming both', () => {
 		expect(refusal({ ...releaseFixture, version: 1 })).toBe(
-			'release manifest version 1 is not supported: this website reads version 0'
+			'release manifest version 1 is not supported: only version 0 is read'
 		);
 	});
 
@@ -51,6 +51,7 @@ describe('parseReleaseManifest', () => {
 		['a version that is not major.minor.patch', { release: '1.4' }],
 		['a version with a leading zero', { release: '1.04.0' }],
 		['a version with a suffix', { release: '1.4.0-beta' }],
+		['a version with a part over 999', { release: '1.1000.0' }],
 		['no build', { builds: [] }],
 		['an unknown field', { channel: 'stable' }]
 	])('refuses %s', (_case, changes) => {

@@ -3,45 +3,29 @@
 The page an invite link opens (`/together/{code}`), for someone who doesn't have the app or opened
 the link outside it: the room code, in the grouped form people read and type, with a button to
 copy it; a button that opens the desktop app on the room (`stargazing://together/{code}`, the link
-the app registers); and the downloads, those for the visitor's device first. Rendered in the
-browser only, from the room code in the address, and never listed by search engines: the code
-is the room's.
+the app registers); and, for someone without the app, the way to the download page, whose builds
+need an invite code (a different code from the room's). Rendered in the browser only, from the
+room code in the address, and never listed by search engines: the code is the room's.
 -->
 <script lang="ts">
 	import { buttonVariants, Clipboard } from 'horizon-design';
 	import { formatRoomCode, type RoomCode } from '@stargazing/room-protocol';
+	import DownloadIcon from '~icons/mingcute/download-2-line';
 	import ExternalIcon from '~icons/mingcute/external-link-line';
 	import GroupIcon from '~icons/mingcute/group-3-line';
-	import BuildLinks from '#lib/download/BuildLinks.svelte';
-	import PlatformIcon from '#lib/download/PlatformIcon.svelte';
-	import { buildsFor, platformName } from '#lib/download/release-builds.ts';
-	import type { DownloadOrigin } from '#lib/configuration/website-configuration.ts';
 	import { localizedPath } from '#lib/frame/links.ts';
 	import NightSky from '#lib/frame/NightSky.svelte';
 	import { m } from '#lib/i18n/messages/messages.js';
-	import type { ReleaseManifest } from '#lib/releases/release-manifest.ts';
-	import { VisitorPlatform } from '#lib/releases/visitor-platform.svelte.ts';
 
 	let {
-		code,
-		origin,
-		release
+		code
 	}: {
 		/** The room's code, in its canonical form. */
 		code: RoomCode;
-		/** The origin of the bucket that holds the builds. */
-		origin: DownloadOrigin;
-		/** The latest release, or `undefined` before the first. */
-		release: ReleaseManifest | undefined;
 	} = $props();
 
 	const displayedCode = $derived(formatRoomCode(code));
 	const appLink = $derived(`stargazing://together/${code}`);
-	const visitor = new VisitorPlatform();
-	const platform = $derived(visitor.platform);
-	const builds = $derived(
-		release === undefined || platform === undefined ? [] : buildsFor(release, platform)
-	);
 </script>
 
 <div class="relative isolate overflow-hidden">
@@ -91,22 +75,12 @@ is the room's.
 <section
 	aria-labelledby="no-app-title"
 	class="mx-auto flex max-w-3xl flex-col items-start gap-4 px-4 pb-24 sm:px-6"
-	{@attach visitor.detect}
 >
 	<h2 id="no-app-title" class="text-2xl font-bold">{m.invite_no_app_heading()}</h2>
 	<p class="text-lg text-fg-2">{m.invite_get_app()}</p>
-	{#if release === undefined}
-		<p class="text-md text-fg-2">{m.download_coming_text()}</p>
-	{:else if platform !== undefined && builds.length > 0}
-		<div class="flex w-full flex-col gap-3">
-			<h3 class="flex items-center gap-2 text-lg font-semibold">
-				<PlatformIcon {platform} class="size-5" />
-				{m.invite_get_for_platform({ platform: platformName(platform) })}
-			</h3>
-			<BuildLinks {origin} release={release.release} {builds} emphasized />
-		</div>
-	{/if}
+	<p class="text-md text-fg-2">{m.invite_code_needed()}</p>
 	<a href={localizedPath('/download')} class={buttonVariants({ variant: 'default', size: 'lg' })}>
-		{m.invite_all_downloads()}
+		<DownloadIcon aria-hidden="true" />
+		{m.invite_downloads()}
 	</a>
 </section>

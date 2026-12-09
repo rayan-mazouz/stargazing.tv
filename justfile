@@ -3,8 +3,6 @@
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# The release manifest the website lists outside deploys: the end-to-end suite's fixture
-release_fixture := justfile_directory() / "website/tests/fixtures/release.json"
 # The Android SDK: $ANDROID_HOME, or Android Studio's default folder on Linux
 android_home := env('ANDROID_HOME', home_directory() / 'Android' / 'Sdk')
 # electron-builder's build image (Wine and rpm), pinned by digest
@@ -29,6 +27,7 @@ check: generate
     pnpm exec tsc --project desktop/tests/tsconfig.json
     pnpm exec tsc --project packages/bridge/tsconfig.json
     pnpm exec tsc --project packages/room-protocol/tsconfig.json
+    pnpm exec tsc --project packages/releases/tsconfig.json
     pnpm exec tsc --project packages/stream-proxy/tsconfig.json
     pnpm exec tsc --project packages/telescope/tsconfig.json
     pnpm exec tsc --project tsconfig.json
@@ -50,14 +49,18 @@ android: build (android-gradle "sync" "installDebug")
 [private]
 full-without-audit: generate format eslint conventions android-lint check test build e2e budgets e2e-desktop package-desktop android-apk
 
-# Build the website with the latest release and deploy it to production (CI runs it on every merge to main)
+# Build the website and deploy it to production (CI runs it on every merge to main)
 deploy: generate
     node scripts/deploy-website.ts
 
-# Run the website's development server (local environment), with the tests' release
+# Publish release <version> from its packages in <folder> to the download bucket (CI runs it from a version tag)
+release version folder:
+    node scripts/release/release.ts publish {{quote(version)}} {{quote(folder)}}
+
+# Run the website's development server (local environment)
 [private]
 website:
-    RELEASE_MANIFEST="{{release_fixture}}" pnpm --dir website exec vite dev
+    pnpm --dir website exec vite dev
 
 # Generate what the code imports but git ignores: SvelteKit's types and tsconfig, Paraglide's messages
 [private]
@@ -86,11 +89,11 @@ conventions:
 audit:
     pnpm audit --audit-level low
 
-# The production builds; the website's lists the tests' release (only `just deploy` reads the bucket's)
+# The production builds of the app and the website
 [private]
 build:
     pnpm --dir app exec vite build
-    RELEASE_MANIFEST="{{release_fixture}}" pnpm --dir website exec vite build
+    pnpm --dir website exec vite build
 
 [private]
 e2e:
@@ -107,32 +110,42 @@ build-desktop: build
 e2e-desktop: build-desktop
     if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then cd desktop && pnpm exec playwright test; else cd desktop && xvfb-run --auto-servernum pnpm exec playwright test; fi
 
-# The desktop packages this machine can make, in desktop/release. On Linux, the Linux and Windows
-# packages, in electron-builder's image (Wine for Windows, rpm), as the current user with a home of
-# its own (Wine refuses a prefix it doesn't own), which keeps Electron's downloads and Wine's prefix
-# between runs; XZ_OPT lets xz use every core.
+# The desktop packages this machine can make, in desktop/release; `--signed` (the release) signs
+# them with the self-signed certificates, and needs the app built with DOWNLOAD_APP_PATH (see
+# docs/architecture/releases.md). On Linux, the Linux
+# and Windows packages, in electron-builder's image (Wine for Windows, rpm), as the current user
+# with a home of its own (Wine refuses a prefix it doesn't own), which keeps Electron's downloads
+# and Wine's prefix between runs; XZ_OPT lets xz use every core. Signed, the Windows certificate
+# comes from signing/, which the mounted checkout holds.
 [private]
 [linux]
-package-desktop: build-desktop
+package-desktop *flags: build-desktop
     rm -rf desktop/release
     mkdir -p "$HOME/.cache/stargazing-packaging"
     docker run --rm --user "$(id -u):$(id -g)" \
         --env HOME=/home/builder --env XZ_OPT=-T0 \
         --volume "$HOME/.cache/stargazing-packaging:/home/builder" \
         --volume "$PWD:$PWD" --workdir "$PWD" \
-        {{ builder_image }} node desktop/scripts/package.ts linux windows
+        {{ builder_image }} node desktop/scripts/package.ts {{flags}} linux windows
+
+# The macOS release job's signing keychain, holding the certificate from signing/, trusted for
+# code signing, named to the job's next steps as CSC_KEYCHAIN
+[private]
+[macos]
+release-keychain:
+    node scripts/release/macos-keychain.ts
 
 [private]
 [macos]
-package-desktop: build-desktop
+package-desktop *flags: build-desktop
     rm -rf desktop/release
-    node desktop/scripts/package.ts mac
+    node desktop/scripts/package.ts {{flags}} mac
 
 [private]
 [windows]
-package-desktop: build-desktop
+package-desktop *flags: build-desktop
     rm -rf desktop/release
-    node desktop/scripts/package.ts windows
+    node desktop/scripts/package.ts {{flags}} windows
 
 [private]
 budgets:
@@ -161,9 +174,51 @@ android-lint: (android-gradle-if-sdk "update" ":app:lintDebug" ":app:lintRelease
 [private]
 android-test: (android-gradle-if-sdk "update" ":app:testDebugUnitTest")
 
-# The release APK, unsigned until releases are signed: app/android/app/build/outputs/apk/release/
+# The release APK, unsigned: app/android/app/build/outputs/apk/release/
 [private]
 android-apk: build (android-gradle-if-sdk "sync" ":app:assembleRelease")
+
+# The release's APK: signed with the release key from signing/, with the app path its updates
+# come from (DOWNLOAD_APP_PATH; see docs/architecture/releases.md), checked with apksigner
+[private]
+android-signed-apk: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ -z "${DOWNLOAD_APP_PATH:-}" ]]; then echo "DOWNLOAD_APP_PATH is not set: the release's APK needs it (see docs/architecture/releases.md)" >&2; exit 1; fi
+    node scripts/release/signing.ts android just android-gradle sync :app:assembleRelease
+    build_tools="$(ls -d "{{android_home}}"/build-tools/* | sort -V | tail -n 1)"
+    "$build_tools/apksigner" verify app/android/app/build/outputs/apk/release/app-release.apk
+
+# Check signing/ holds every key, certificate and password a release signs with
+[private]
+release-signing-check:
+    node scripts/release/signing.ts check
+
+# Refuse release <version> unless it is greater than every version the bucket names
+[private]
+release-check version:
+    node scripts/release/release.ts check {{quote(version)}}
+
+# Make <version> every build's version (app/package.json), before building a release
+[private]
+release-version version:
+    node scripts/release/release.ts set-version {{quote(version)}}
+
+# Delete every release's files but <version>'s and <kept>'s (the versions `just release` gave as
+# `kept`, comma-separated, empty before the first release), if the bucket still publishes <version>
+[private]
+release-delete-older version kept:
+    node scripts/release/release.ts delete-older {{quote(version)}} {{quote(kept)}}
+
+# Lay out release <version>, whose packages are in <folder>, in <target> as the bucket will hold it
+[private]
+release-stage version folder target:
+    node scripts/release/release.ts stage {{quote(version)}} {{quote(folder)}} {{quote(target)}}
+
+# Point the invite code (INVITE_CODE) at the downloads, and retire every other code
+[private]
+invite-code:
+    node scripts/release/invite-code.ts
 
 # The Android app's instrumented tests, on the connected device or emulator
 [private]

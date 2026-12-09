@@ -18,7 +18,7 @@ const EXPECTED_RULE = {
 	ref: 'stargazing_download_feeds',
 	description: 'stargazing.tv: cache the download feeds at the edge (managed by just deploy)',
 	expression:
-		'(http.host eq "download.stargazing.tv" and http.request.uri.path in {"/release.json" "/android.json" "/latest.yml" "/latest-mac.yml" "/latest-linux.yml" "/latest-linux-arm64.yml"})',
+		'(http.host eq "download.stargazing.tv" and http.request.uri.path.extension in {"json" "yml"})',
 	action: 'set_cache_settings',
 	action_parameters: {
 		cache: true,

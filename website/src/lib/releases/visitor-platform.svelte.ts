@@ -6,7 +6,7 @@
  */
 
 import { detectPlatform } from './visitor-platform.ts';
-import type { Platform } from './release-manifest.ts';
+import type { Platform } from '@stargazing/releases/release-manifest';
 
 /** The visitor's platform, once it has been read. */
 export class VisitorPlatform {

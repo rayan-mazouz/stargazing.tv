@@ -2,25 +2,34 @@
  * Our own Capacitor plugin, `Shell`: what the app asks of the Android shell
  * (`app/src/lib/platform/android-plugin.ts`). Clearing what the trailer player left, when its
  * dialog opens and closes; writing downloads into `Download/stargazing.tv/`, which the app's
- * download engine makes (downloads/DownloadWriter.kt); and the backup folder (backups/):
+ * download engine makes (downloads/DownloadWriter.kt); the backup folder (backups/):
  * describing it, letting the user pick it, asking for the access it needs, and listing, writing,
- * reading and deleting backups in it, by name only. Every method is harmless whatever page calls
- * it: each checks every argument, the downloads folder holds only the files the plugin made
- * there, the backup folder only backups, and the permissions are asked of the user. Capacitor
- * runs the methods on its plugins' thread, never the main one, so file work never holds up the
- * interface. A download's failure rejects with one code the app reads (DownloadFileError.kt),
- * never with what the system said; every backup method resolves with `{ ok: true, value }` or
+ * reading and deleting backups in it, by name only; and the app's updates (updates/AppUpdater.kt),
+ * one step at a time on a background thread, with the update download's progress, a
+ * confirmation waiting for the user and failed installations sent as events (`updateProgress`,
+ * `updateConfirmationWaiting`, `updateInstallFailed`). An update step that fails unexpectedly (a
+ * storage error, an installer refusing the session) resolves as failed, never crashes the app.
+ * Android's confirmation of an installation is shown from the activity, as soon as it is in front
+ * (InstallStatusReceiver.kt). Every method is harmless whatever page calls it: each checks every
+ * argument, the downloads folder holds only the files the plugin made there, the backup folder
+ * only backups, the permissions are asked of the user, and an update only ever comes from the
+ * download origin, verified, and Android checks its signature. Capacitor runs the methods on its
+ * plugins' thread, never the main one, so file work never holds up the interface. A download's
+ * failure rejects with one code the app reads (DownloadFileError.kt), never with what the system
+ * said; every backup method resolves with `{ ok: true, value }` or
  * `{ ok: false, error: { kind } }`, which the app validates, and none rejects.
  */
 package tv.stargazing.app
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
 import androidx.activity.result.ActivityResult
+import androidx.lifecycle.Lifecycle
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
@@ -32,9 +41,12 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import org.json.JSONObject
 import tv.stargazing.app.backups.BackupFolder
 import tv.stargazing.app.backups.BackupFolders
@@ -52,12 +64,26 @@ import tv.stargazing.app.downloads.downloadOffset
 import tv.stargazing.app.downloads.downloadSubtitles
 import tv.stargazing.app.downloads.isDownloadBaseName
 import tv.stargazing.app.trailers.clearTrailerData as clearTrailerPlayerData
+import tv.stargazing.app.updates.AppUpdater
+import tv.stargazing.app.updates.InstallConfirmations
+import tv.stargazing.app.updates.InstallFailures
+import tv.stargazing.app.updates.UpdateAnswer
 
 /** The alias of the storage permission, which only Android 9 and earlier ask for. */
 private const val STORAGE = "storage"
 
 /** The folder downloads go to, inside the shared Downloads folder. */
 private const val DOWNLOADS_FOLDER_NAME = "stargazing.tv"
+
+/** The page's view of an update step's outcome (`app/src/lib/platform/android-updates.ts`). */
+private fun UpdateAnswer.toJson(): JSObject =
+    when (this) {
+        UpdateAnswer.UpToDate -> JSObject().put("kind", "upToDate")
+        is UpdateAnswer.Available -> JSObject().put("kind", "available").put("release", release)
+        UpdateAnswer.Downloaded -> JSObject().put("kind", "downloaded")
+        UpdateAnswer.Installing -> JSObject().put("kind", "installing")
+        is UpdateAnswer.Failed -> JSObject().put("kind", "failed").put("error", error)
+    }
 
 /** The app's plugin. */
 @CapacitorPlugin(
@@ -73,6 +99,85 @@ class ShellPlugin : Plugin() {
      * request answers them all.
      */
     private val callsAwaitingStorage = mutableListOf<PluginCall>()
+
+    private lateinit var updater: AppUpdater
+
+    /** Runs the update steps one at a time, off the main thread. */
+    private val updateSteps: ExecutorService = Executors.newSingleThreadExecutor()
+
+    override fun load() {
+        updater = AppUpdater(context.applicationContext)
+        InstallFailures.listener = { notifyListeners("updateInstallFailed", JSObject()) }
+        InstallConfirmations.listener = {
+            notifyListeners("updateConfirmationWaiting", JSObject())
+            bridge.executeOnMainThread { showWaitingConfirmation() }
+        }
+        // A confirmation that arrived before the plugin loaded.
+        bridge.executeOnMainThread { showWaitingConfirmation() }
+    }
+
+    override fun handleOnResume() {
+        showWaitingConfirmation()
+    }
+
+    override fun handleOnDestroy() {
+        InstallFailures.listener = null
+        InstallConfirmations.listener = null
+        updateSteps.shutdown()
+    }
+
+    /** Shows Android's waiting confirmation of an installation, if the activity is in front. */
+    private fun showWaitingConfirmation() {
+        if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        val confirmation = InstallConfirmations.take() ?: return
+        try {
+            activity.startActivity(confirmation)
+        } catch (_: ActivityNotFoundException) {
+            InstallFailures.report()
+        }
+    }
+
+    /**
+     * Runs [step] on the update thread and resolves [call] with its outcome; an unexpected failure
+     * of the step resolves as [failure].
+     */
+    private fun runUpdateStep(
+        call: PluginCall,
+        failure: String,
+        step: () -> UpdateAnswer,
+    ) {
+        updateSteps.execute {
+            val answer =
+                try {
+                    step()
+                } catch (_: IOException) {
+                    UpdateAnswer.Failed(failure)
+                } catch (_: RuntimeException) {
+                    UpdateAnswer.Failed(failure)
+                }
+            call.resolve(answer.toJson())
+        }
+    }
+
+    /** Reads the Android feed: is a newer release out? */
+    @PluginMethod
+    fun checkForUpdate(call: PluginCall) {
+        runUpdateStep(call, "network") { updater.check() }
+    }
+
+    /** Downloads and verifies the release the last check found. */
+    @PluginMethod
+    fun downloadUpdate(call: PluginCall) {
+        runUpdateStep(call, "download") {
+            updater.download { fraction -> notifyListeners("updateProgress", JSObject().put("fraction", fraction)) }
+        }
+    }
+
+    /** Hands the downloaded release to Android's installer. */
+    @PluginMethod
+    fun installUpdate(call: PluginCall) {
+        runUpdateStep(call, "install") { updater.install() }
+    }
 
     /** Clears the trailer player's cookies and storage (TrailerData.kt). */
     @PluginMethod

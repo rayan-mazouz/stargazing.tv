@@ -8,7 +8,7 @@
  */
 
 import * as v from 'valibot';
-import type { Platform } from './release-manifest.ts';
+import type { Platform } from '@stargazing/releases/release-manifest';
 
 /** What the guess reads from `navigator`. */
 export interface NavigatorClues {

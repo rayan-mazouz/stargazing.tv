@@ -18,6 +18,7 @@
 		"@inlang/paraglide-js": "3.2.2",
 		"@inlang/plugin-message-format": "4.6.2",
 		"@playwright/test": "1.65.1",
+		"@stargazing/releases": "workspace:*",
 		"@stargazing/room-protocol": "workspace:*",
 		"@sveltejs/adapter-static": "4.0.1",
 		"@sveltejs/kit": "3.4.1",

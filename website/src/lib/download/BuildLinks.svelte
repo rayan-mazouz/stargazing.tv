@@ -1,7 +1,7 @@
 <!--
 @component
 The download links of one platform's builds: each names its kind and architecture, with its
-size, and points at the file in the download bucket. As many columns as fit at 18 rem each,
+size, and points at the file in the download bucket, under the app path the invite code led to. As many columns as fit at 18 rem each,
 so a label is never cut short in a narrow card. With `emphasized`, the first (the
 platform's main build, its installer) is the page's primary action.
 -->
@@ -10,17 +10,21 @@ platform's main build, its installer) is the page's primary action.
 	import DownloadIcon from '~icons/mingcute/download-2-line';
 	import type { DownloadOrigin } from '#lib/configuration/website-configuration.ts';
 	import { downloadUrl } from '#lib/releases/download-url.ts';
-	import type { ReleaseBuild } from '#lib/releases/release-manifest.ts';
+	import type { AppPath } from '@stargazing/releases/app-path';
+	import type { ReleaseBuild } from '@stargazing/releases/release-manifest';
 	import { buildLabel, formatSize } from './release-builds.ts';
 
 	let {
 		origin,
+		appPath,
 		release,
 		builds,
 		emphasized = false
 	}: {
 		/** The origin of the bucket that holds the builds. */
 		origin: DownloadOrigin;
+		/** The bucket's folder of the releases, which the invite code led to. */
+		appPath: AppPath;
 		/** The release's version, which names its folder in the bucket. */
 		release: string;
 		/** The builds, in the order shown. */
@@ -34,7 +38,7 @@ platform's main build, its installer) is the page's primary action.
 	{#each builds as build, index (build.file)}
 		<li class="flex">
 			<a
-				href={downloadUrl(origin, release, build.file)}
+				href={downloadUrl(origin, appPath, release, build.file)}
 				class={buttonVariants({
 					variant: emphasized && index === 0 ? 'primary' : 'default',
 					size: 'lg',
