@@ -29,7 +29,7 @@ export type TogetherProblem =
 export interface TogetherOptions {
 	readonly settings: Pick<SettingsState, 'displayName'>;
 	readonly player: PlayerState;
-	readonly nowPlaying: Pick<NowPlaying, 'joinRoom' | 'onPlayerPage'>;
+	readonly nowPlaying: Pick<NowPlaying, 'joinRoom' | 'switchTo' | 'media'>;
 	readonly backendOrigin: string;
 	readonly websiteOrigin: string;
 	/** Opens a room's socket; the DOM's `WebSocket` outside tests. */
@@ -149,7 +149,7 @@ export class Together {
 			nowPlaying,
 			...(openSocket === undefined ? {} : { openSocket }),
 			openPage: (media) => {
-				void goto(watchHref(media), { replace: nowPlaying.onPlayerPage });
+				void goto(watchHref(media));
 			},
 			onEnded: (end) => {
 				if (this.#room !== room) return;

@@ -3,8 +3,8 @@
 Watch together in the app's frame: what went wrong last (over the player on its page, see
 `RoomPlayerStatus`), and, while the user is in a room away from its player and from the
 watch-together page (which shows it all), a bar with the room's code, who is in it, whether the
-player in picture-in-picture plays something else than the room, the way back to the player and
-to the room's page. Hidden with the rest of the frame in cinema mode.
+player in picture-in-picture couldn't load or play what the room plays (announced as it
+happens), the way back to the player and to the room's page. Hidden with the rest of the frame in cinema mode.
 -->
 <script lang="ts">
 	import { buttonVariants } from 'horizon-design';
@@ -13,16 +13,22 @@ to the room's page. Hidden with the rest of the frame in cinema mode.
 	import { formatInteger } from '#lib/i18n/format.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getNowPlaying } from '#lib/player/now-playing.svelte.ts';
+	import { getPlayer } from '#lib/player/player-state.svelte.ts';
 	import { watchHref } from '#lib/player/watch-links.ts';
 	import { getTogether } from './together.svelte.ts';
 	import TogetherProblem from './TogetherProblem.svelte';
 
 	const together = getTogether();
 	const nowPlaying = getNowPlaying();
+	const player = getPlayer();
 
 	const room = $derived(together.room);
 	const togetherHref = resolve('/together');
 	const onTogetherPage = $derived(page.url.pathname.startsWith(togetherHref));
+	/** The player in picture-in-picture couldn't load the room's movie or episode, or play it. */
+	const roomMediaFailed = $derived(
+		nowPlaying.switching?.error !== undefined || player.status === 'failed'
+	);
 </script>
 
 {#if !nowPlaying.immersive}
@@ -43,10 +49,9 @@ to the room's page. Hidden with the rest of the frame in cinema mode.
 							count: formatInteger(room.participants.length)
 						})}
 					</p>
-					{#if room.playsElsewhere}
-						<!-- Picture-in-picture kept on what the room left: its commands act here only. -->
-						<p class="text-muted">{m.together_playing_elsewhere()}</p>
-					{/if}
+					<p role="status" class="text-muted">
+						{#if roomMediaFailed}{m.together_room_media_failed()}{/if}
+					</p>
 				</div>
 				<div class="ms-auto flex flex-wrap gap-2">
 					{#if room.media !== undefined}

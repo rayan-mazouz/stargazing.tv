@@ -37,7 +37,7 @@ function together(onJoin: () => void = () => undefined) {
 			}
 		},
 		player: new PlayerState(() => Promise.resolve(fake.services)),
-		nowPlaying: { joinRoom: () => () => undefined, onPlayerPage: false },
+		nowPlaying: { joinRoom: () => () => undefined, switchTo: () => undefined, media: undefined },
 		backendOrigin: 'https://api.stargazing.tv',
 		websiteOrigin: 'https://stargazing.tv',
 		openSocket: (url, socketHandlers) => {

@@ -4,31 +4,43 @@
  * in picture-in-picture as the user browses, and closes the player on leaving its page
  * otherwise. Another episode replaces the player's page; in picture-in-picture while another
  * page shows, the player loads it itself and leaves that page alone, and leaving
- * picture-in-picture leads to the new episode's page. Cinema mode (the player filling the window, everything else hidden) and fullscreen
- * are kept here, so the app's frame can hide around the player. Fullscreen is the whole
- * document's, laid out like cinema mode: the player's menus and dialogs, which horizon-design
- * places at the end of `<body>`, then show in fullscreen too. Light, and in the root layout: the
- * controls and the rest of the player load on demand. In a watch-together room, the room decides
- * where and how each movie or episode opens (see {@link NowPlayingRoom}).
+ * picture-in-picture leads to the new episode's page. A watch-together room's movie or episode
+ * replaces the one open wherever the player shows (`switchTo`): in place, in the same `<video>`
+ * element, so picture-in-picture stays open. Cinema mode (the player filling the
+ * window, everything else hidden) and fullscreen are kept here, so the app's frame can hide
+ * around the player. Fullscreen is the whole document's, laid out like cinema mode: the player's
+ * menus and dialogs, which horizon-design places at the end of `<body>`, then show in fullscreen
+ * too. Light, and in the root layout: the controls and the rest of the player load on demand. In
+ * a watch-together room, the room decides where and how each movie or episode opens (see
+ * {@link NowPlayingRoom}).
  * @module
  */
 
 import { createContext } from 'svelte';
 import { goto } from '$app/navigation';
-import type { CatalogResult } from '#lib/catalog/catalog-error.ts';
+import type { CatalogError, CatalogResult } from '#lib/catalog/catalog-error.ts';
 import type { Episode } from '#lib/catalog/season.ts';
 import type { Seconds } from '#lib/seconds.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import type { PlayerState } from './player-state.svelte.ts';
 import { resumePosition } from './resume-position.ts';
 import { sameMedia, type WatchItem } from './watch-item.ts';
-import { episodeWatchHref } from './watch-links.ts';
+import { episodeWatchHref, watchHref } from './watch-links.ts';
 
 /** Loads the watch item of `media` outside any page (see `load-watch-item.ts`). */
 export type WatchItemLoader = (
 	media: StreamMedia,
 	signal: AbortSignal
 ) => Promise<CatalogResult<WatchItem>>;
+
+/**
+ * The movie or episode a room switches the player to, while it loads, or `error` once it
+ * couldn't (see `NowPlaying.switchTo`).
+ */
+export interface PlayerSwitch {
+	readonly media: StreamMedia;
+	readonly error?: CatalogError | undefined;
+}
 
 /** Where a movie or episode's saved progress stopped, if it has any to resume (the library's). */
 export type SavedPosition = (media: StreamMedia) => Seconds | undefined;
@@ -53,9 +65,13 @@ export class NowPlaying {
 	readonly #player: PlayerState;
 	readonly #loadItem: WatchItemLoader;
 	readonly #savedPosition: SavedPosition;
-	/** The episode loading to play in picture-in-picture, while another page shows. */
+	/**
+	 * The movie or episode loading in place: the next episode in picture-in-picture while another
+	 * page shows, or a room's (`#switch`).
+	 */
 	#loading: AbortController | undefined;
 	#item = $state.raw<WatchItem | undefined>();
+	#switch = $state.raw<PlayerSwitch | undefined>();
 	#onPlayerPage = $state(false);
 	#startPosition = $state<Seconds | undefined>();
 	#fullscreen = $state(false);
@@ -69,9 +85,20 @@ export class NowPlaying {
 		this.#savedPosition = savedPosition;
 	}
 
-	/** The movie or episode open (`undefined` once the player closed). */
+	/** The movie or episode open (`undefined` while the player switches, and once it closed). */
 	get item(): WatchItem | undefined {
 		return this.#item;
+	}
+	/** The room's movie or episode the player switches to, while it loads or once it couldn't. */
+	get switching(): PlayerSwitch | undefined {
+		return this.#switch;
+	}
+	/**
+	 * The movie or episode the player holds: the one open, or the one it switches to.
+	 * `undefined` once the player closed.
+	 */
+	get media(): StreamMedia | undefined {
+		return this.#item?.media ?? this.#switch?.media;
 	}
 	/** Whether the player's page is the page shown. */
 	get onPlayerPage(): boolean {
@@ -132,10 +159,13 @@ export class NowPlaying {
 			this.#cancelLoading();
 			this.#player.close();
 			this.#item = undefined;
+			this.#switch = undefined;
 			this.cinema = false;
 			return;
 		}
+		// A switch to this page's movie or episode ends here: the page loaded it.
 		this.#cancelLoading();
+		this.#switch = undefined;
 		this.#item = watch;
 		const open = this.#player.media;
 		if (open !== undefined && sameMedia(open, watch.media)) return;
@@ -175,8 +205,48 @@ export class NowPlaying {
 		});
 	}
 
-	/** Opens the item again from where it stood: after nothing could play, the user tries again. */
+	/**
+	 * A watch-together room plays `media`: the open player switches to it, wherever it shows. The
+	 * one open stops at once, and the player shows it loads the room's; `media` loads in place,
+	 * without leaving the page shown, in the same `<video>` element (picture-in-picture stays
+	 * open); on the player's page, the page follows once it loaded, replacing the page in the
+	 * history. One that can't load says so (`switching`'s error), with "Try again" (`retry`):
+	 * the player never goes back to the one before. Nothing while the player is closed.
+	 */
+	switchTo(media: StreamMedia): void {
+		if (this.media === undefined) return;
+		this.#cancelLoading();
+		this.#player.close();
+		this.#item = undefined;
+		this.#startPosition = undefined;
+		this.#switch = { media };
+		const controller = new AbortController();
+		this.#loading = controller;
+		void this.#loadItem(media, controller.signal).then((result) => {
+			if (controller.signal.aborted) return;
+			this.#loading = undefined;
+			if (!result.ok) {
+				this.#switch = { media, error: result.error };
+				return;
+			}
+			this.#switch = undefined;
+			this.#item = result.value;
+			this.#resume(result.value);
+			// The page's own load finds the item cached, and the player open on it: it opens once.
+			if (this.#onPlayerPage) void goto(watchHref(media), { replace: true, reset: false });
+		});
+	}
+
+	/**
+	 * Tries again what couldn't open: the item, from where it stood, after nothing could play; or
+	 * the room's movie or episode the player couldn't switch to.
+	 */
 	retry(): void {
+		const switching = this.#switch;
+		if (switching !== undefined) {
+			this.switchTo(switching.media);
+			return;
+		}
 		const item = this.#item;
 		if (item !== undefined) this.#open(item, this.#player.position);
 	}

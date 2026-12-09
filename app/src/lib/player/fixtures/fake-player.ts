@@ -154,7 +154,7 @@ export function fakeServices(
 				success({ ...NO_SKIP_SEGMENTS, intro: [{ start: seconds(30), end: seconds(90) }] })
 			),
 		fetchListedSubtitles: () => Promise.resolve(failure({ kind: 'network' })),
-		startEngine: (_video, stream, position, listener: (event: EngineEvent) => void) => {
+		startEngine: (video, stream, position, listener: (event: EngineEvent) => void) => {
 			const engine: StartedEngine = {
 				provider: stream.provider,
 				position,
@@ -176,6 +176,8 @@ export function fakeServices(
 				},
 				destroy: () => {
 					engine.destroyed = true;
+					// As hls.js detaching the media does: the element reloads, without its source.
+					if (video instanceof FakeVideo) video.reload();
 				}
 			};
 		},

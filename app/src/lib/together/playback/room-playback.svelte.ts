@@ -2,10 +2,13 @@
  * Playback in a room (AGENTS.md, Playback sync): applies the room's states to the player, keeps it
  * in sync, and turns the user's own commands into requests.
  *
- * - **The room's states**: only states newer than the one applied count. The room changing its
- *   movie or episode (or the one it plays on joining) opens its player's page; on the one the
- *   player plays, the room's provider, speed, and playing or paused are applied, then the drift is
- *   corrected. Away from the player, the others' play, pause, seek and speed are only recorded.
+ * - **The room's states**: only states newer than the one applied count. Everyone plays the
+ *   room's movie or episode: an open player switches to it in place wherever it shows (on its
+ *   page, or in picture-in-picture while another page shows); with the player closed, the room
+ *   changing its movie or episode (or the one it plays on joining) opens its player's page. On
+ *   the one the player plays, the room's provider, speed, and playing or paused are applied, then
+ *   the drift is corrected. With the player closed, the others' play, pause, seek and speed are
+ *   only recorded.
  * - **Drift**: at each `timeupdate`, against where the room says playback should be (its state and
  *   the room's clock): nudged, or a seek (`drift.ts`). Not while buffering: the participant
  *   catches up by seeking once it plays again; the room doesn't wait for anyone.
@@ -15,9 +18,9 @@
  *   longer for its request budget, the latest target replacing it). Until the room sends the state
  *   that follows it (made by this participant's seek), the room's position is behind the user's
  *   choice: the drift isn't corrected, and the room's states apply all but their position. While
- *   the connection is down, the commands act here only, as they do on a movie or episode the
- *   room left (open until the room's opens, or kept in picture-in-picture), where play opens the
- *   room's instead.
+ *   the connection is down, the commands act here only. While the player switches to the room's
+ *   movie or episode, nothing reaches the room: a pause becomes a local pause (the room's then
+ *   opens paused), play ends it, and seeks and speeds are dropped.
  * - **Buffering** is reported to the room only once playback has waited for data for a second
  *   (a quick seek's wait, or a run of seeks, never is), and its end once it plays again.
  * - **The local pause**: a pause the player didn't command is the participant's own (see
@@ -45,7 +48,7 @@ import { seconds } from '#lib/seconds.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import { roomMediaOf, streamMediaOf } from '../room-media.ts';
 import { correctDrift, DRIFT_TOLERANCE } from './drift.ts';
-import { arrivingState, pressPlay } from './local-pause.ts';
+import { arrivingState, pressPlay, type PlayerHolding } from './local-pause.ts';
 
 /** The movie or episode `state` plays, as the player takes it. */
 function mediaOf(state: RoomState | undefined): StreamMedia | undefined {
@@ -68,7 +71,7 @@ export type RequestOrigin = 'user' | 'app';
 /** What the room's playback works with. */
 export interface RoomPlaybackContext {
 	readonly player: PlayerState;
-	readonly nowPlaying: Pick<NowPlaying, 'joinRoom'>;
+	readonly nowPlaying: Pick<NowPlaying, 'joinRoom' | 'switchTo' | 'media'>;
 	/** Sends a request to the room: `false` while not joined. */
 	readonly request: (change: RoomChange, origin: RequestOrigin) => boolean;
 	/** Tells the room this participant's status. */
@@ -77,9 +80,12 @@ export interface RoomPlaybackContext {
 	readonly roomTime: () => number | undefined;
 	/** This participant's id, once joined. */
 	readonly self: () => ParticipantId | undefined;
-	/** Whether the player plays another movie or episode than the room's (see `Room`). */
-	readonly playsElsewhere: () => boolean;
-	/** Opens the player's page of `media`. */
+	/**
+	 * The movie or episode of this participant's latest request for one that the room hasn't
+	 * answered yet: what the room plays once it gets there (see `Room`).
+	 */
+	readonly requestedMedia: () => StreamMedia | undefined;
+	/** Opens the player's page of `media`, while the player is closed. */
 	readonly openPage: (media: StreamMedia) => void;
 }
 
@@ -124,21 +130,29 @@ export class RoomPlayback implements NowPlayingRoom {
 	start(): void {
 		const { player, nowPlaying } = this.#context;
 		this.#stops = [
+			// While the player switches to the room's movie or episode (it plays none), the user's
+			// commands reach nothing the room plays: they act here only.
 			player.routeCommands({
 				play: () => {
-					this.#play();
+					if (player.media === undefined) this.#localPause = false;
+					else this.#play();
 				},
 				pause: () => {
+					if (player.media === undefined) {
+						this.#localPause = true;
+						return;
+					}
 					player.applyPause();
 					this.#context.request({ kind: 'pause', position: player.position }, 'user');
 				},
 				seek: (position) => {
+					if (player.media === undefined) return;
 					player.applySeek(position);
-					if (!this.#context.playsElsewhere()) this.#requestSeek(position);
+					this.#requestSeek(position);
 				},
 				setSpeed: (speed) => {
 					// Already the speed (a held `>` at the fastest): no request for nothing.
-					if (speed === player.speed) return;
+					if (player.media === undefined || speed === player.speed) return;
 					player.applySpeed(speed);
 					this.#context.request({ kind: 'speed', speed }, 'user');
 				},
@@ -188,17 +202,37 @@ export class RoomPlayback implements NowPlayingRoom {
 			if (joined && player.media !== undefined) this.#offerPlaying(player.media);
 			return;
 		}
+		this.#follow(roomMedia, previousMedia === undefined || !sameMedia(previousMedia, roomMedia));
+	}
+
+	/** Applies the room's latest state, ending a local pause. */
+	catchUp(): void {
+		this.#localPause = false;
+		const media = mediaOf(this.#state);
+		if (media !== undefined) this.#follow(media, true);
+	}
+
+	/**
+	 * Follows the room playing `media` (`changed`: another than the last state's): applies its
+	 * state to the player playing it, switches the open player to it, or opens its page.
+	 */
+	#follow(media: StreamMedia, changed: boolean): void {
+		const playing = this.#context.player.media;
 		const arriving = arrivingState({
 			localPause: this.#localPause,
-			playsRoomMedia: player.media !== undefined && sameMedia(player.media, roomMedia),
-			mediaChanged: previousMedia === undefined || !sameMedia(previousMedia, roomMedia)
+			playsRoomMedia: playing !== undefined && sameMedia(playing, media),
+			holds: this.#holding(media),
+			mediaChanged: changed
 		});
 		switch (arriving) {
 			case 'apply':
 				this.#apply();
 				return;
+			case 'switch':
+				this.#context.nowPlaying.switchTo(media);
+				return;
 			case 'open':
-				this.#context.openPage(roomMedia);
+				this.#context.openPage(media);
 				return;
 			case 'record':
 				return;
@@ -209,14 +243,16 @@ export class RoomPlayback implements NowPlayingRoom {
 		}
 	}
 
-	/** Applies the room's latest state, ending a local pause. */
-	catchUp(): void {
-		this.#localPause = false;
-		const media = mediaOf(this.#state);
-		const playing = this.#context.player.media;
-		if (media === undefined) return;
-		if (playing === undefined || !sameMedia(playing, media)) this.#context.openPage(media);
-		else this.#apply();
+	/**
+	 * What the player holds, open or switching to, against the room playing `media`: the one
+	 * this participant asked the room for, on its way, counts as the room's.
+	 */
+	#holding(media: StreamMedia): PlayerHolding {
+		const held = this.#context.nowPlaying.media;
+		if (held === undefined) return 'nothing';
+		const requested = this.#context.requestedMedia();
+		const room = sameMedia(held, media) || (requested !== undefined && sameMedia(held, requested));
+		return room ? 'room' : 'other';
 	}
 
 	opening(item: WatchItem): RoomOpening {
@@ -251,15 +287,10 @@ export class RoomPlayback implements NowPlayingRoom {
 	}
 
 	/**
-	 * Play pressed: on a movie or episode the room left, catch up, which opens the room's; out of a
-	 * local pause, catch up first, then ask the room to play if it is paused; otherwise, ask the
-	 * room to play (see `pressPlay`).
+	 * Play pressed: out of a local pause, catch up first, then ask the room to play if it is
+	 * paused; otherwise, ask the room to play (see `pressPlay`).
 	 */
 	#play(): void {
-		if (this.#context.playsElsewhere()) {
-			this.catchUp();
-			return;
-		}
 		const press = pressPlay(this.#localPause, this.#state?.playing ?? false);
 		if (press.catchUp) this.catchUp();
 		if (!press.requestPlay) return;

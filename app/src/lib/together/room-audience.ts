@@ -2,7 +2,8 @@
  * Whom a movie or episode loads for (AGENTS.md, Adult and softcore titles): a room's title and
  * episode load for every participant, whatever their content filters and the unaired rule (a
  * participant of the room chose them); anything else loads as the user browses. The player's
- * pages ask it, through the app's services, before the room's code has loaded.
+ * pages and the player's own loads (the next episode, a room's switch) ask it, through the app's
+ * services, before the room's code has loaded.
  * @module
  */
 

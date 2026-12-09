@@ -8,8 +8,8 @@
  * state answering one answers every earlier one too. Requests beyond the room's budget are held
  * back, keeping the latest intent of each kind in the order last expressed (a held seek takes the
  * latest target, a press of play or pause the last), timed on the monotonic clock; those meant
- * for a movie or episode the room left are dropped, and commands made on one never become
- * requests. A change the room couldn't store or dropped for a spent budget, or one held back as
+ * for a movie or episode the room left are dropped, the player switching to the room's in
+ * place, and commands made during the switch never become requests. A change the room couldn't store or dropped for a spent budget, or one held back as
  * the connection dropped, is said once, back in the room, when it was the user's.
  * @module
  */
@@ -17,16 +17,20 @@
 import { displayNameSchema, roomCodeSchema } from '@stargazing/room-protocol';
 import * as v from 'valibot';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CatalogResult } from '#lib/catalog/catalog-error.ts';
 import { tmdbIdSchema } from '#lib/catalog/ids.ts';
 import { FakeVideo, fakeServices } from '#lib/player/fixtures/fake-player.ts';
-import type { NowPlayingRoom } from '#lib/player/now-playing.svelte.ts';
+import { NowPlaying } from '#lib/player/now-playing.svelte.ts';
 import { PlayerState } from '#lib/player/player-state.svelte.ts';
+import { success } from '#lib/result.ts';
 import { seconds } from '#lib/seconds.ts';
 import { playable } from '#lib/streams/fixtures/streams.ts';
 import type { WatchItem } from '#lib/player/watch-item.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import type { SocketHandlers } from '../socket/room-connection.ts';
 import { Room } from './room.svelte.ts';
+
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 const movieId = v.parse(tmdbIdSchema, 550);
 const movie: StreamMedia = { kind: 'movie', id: movieId };
@@ -66,7 +70,19 @@ async function playingInRoom() {
 	/** When each request was sent, in order. */
 	const requestTimes: number[] = [];
 	let handlers: SocketHandlers | undefined;
-	let joined: NowPlayingRoom | undefined;
+	/** The movies and episodes loading for the player outside a page, until their result. */
+	const loads: {
+		readonly media: StreamMedia;
+		readonly finish: (result: CatalogResult<WatchItem>) => void;
+	}[] = [];
+	const nowPlaying = new NowPlaying(
+		player,
+		(media) =>
+			new Promise((resolve) => {
+				loads.push({ media, finish: resolve });
+			}),
+		() => undefined
+	);
 	/** The player's pages the room opened. */
 	const opened: StreamMedia[] = [];
 	const joinedAt = Date.now();
@@ -80,12 +96,7 @@ async function playingInRoom() {
 		backendOrigin: 'https://api.stargazing.tv',
 		websiteOrigin: 'https://stargazing.tv',
 		player,
-		nowPlaying: {
-			joinRoom: (playback) => {
-				joined = playback;
-				return () => undefined;
-			}
-		},
+		nowPlaying,
 		openPage: (media) => opened.push(media),
 		onEnded: () => undefined,
 		openSocket: (_url, socketHandlers) => {
@@ -108,17 +119,11 @@ async function playingInRoom() {
 	room.start();
 	handlers?.open();
 	handlers?.message(JSON.stringify(welcome));
-	const opening = joined?.opening({
+	nowPlaying.navigated({
 		media: movie,
 		title: { kind: 'movie', id: movieId, name: 'Fight Club' },
 		runtime: seconds(8340),
 		seasonEpisodes: []
-	});
-	player.open({
-		media: movie,
-		runtime: seconds(8340),
-		startPosition: opening?.position ?? seconds(0),
-		paused: opening?.paused ?? false
 	});
 	await vi.advanceTimersByTimeAsync(0);
 	video.dispatchEvent(new Event('playing'));
@@ -156,6 +161,8 @@ async function playingInRoom() {
 		room,
 		player,
 		video,
+		nowPlaying,
+		loads,
 		sent,
 		requestTimes,
 		opened,
@@ -562,8 +569,11 @@ describe('Room', () => {
 		expect(sent.filter(isRequest)).toHaveLength(18);
 	});
 
-	it("keeps commands on the movie the room left here, and opens the room's on play", async () => {
-		const { room, player, sent, opened, server } = await playingInRoom();
+	it("switches the player to the room's new movie, sending nothing during the switch", async () => {
+		const { room, player, video, nowPlaying, loads, sent, opened, server } = await playingInRoom();
+		// The user browses another page while the video plays in picture-in-picture.
+		video.dispatchEvent(new Event('enterpictureinpicture'));
+		nowPlaying.navigated(undefined);
 		server().message(
 			JSON.stringify({
 				type: 'state',
@@ -574,6 +584,7 @@ describe('Room', () => {
 					requestNumber: 0,
 					state: {
 						media: { kind: 'movie', id: 551 },
+						provider: 'Light',
 						speed: 1,
 						playing: true,
 						position: 0,
@@ -582,32 +593,29 @@ describe('Room', () => {
 				}
 			})
 		);
-		expect(opened).toEqual([another.media]);
-		// The other movie's page isn't open yet: the player still plays the one the room left.
-		expect(room.playsElsewhere).toBe(true);
+		// The movie the room left stops at once.
+		expect([player.media, nowPlaying.switching]).toEqual([undefined, { media: another.media }]);
 		player.seek(700);
-		player.pause();
 		player.setSpeed(2);
+		player.pause();
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(sent.filter(isRequest)).toEqual([]);
-		expect([player.position, player.paused, player.speed]).toEqual([700, true, 2]);
+		expect(room.playback.localPause).toBe(true);
+		loads[0]?.finish(success(another));
+		await vi.advanceTimersByTimeAsync(0);
+		// The room's movie opens in place, paused by the user's pause, where the room is.
+		expect([player.media, player.paused, player.position]).toEqual([another.media, true, 1]);
+		expect(opened).toEqual([]);
 		player.play();
-		expect(opened).toEqual([another.media, another.media]);
-		expect(player.paused).toBe(true);
 		await vi.advanceTimersByTimeAsync(1000);
+		expect([room.playback.localPause, player.paused]).toEqual([false, false]);
 		expect(sent.filter(isRequest)).toEqual([]);
 	});
 
 	it('keeps a seek held for the movie the user started, once the room plays it', async () => {
-		const { room, player, video, sent, server } = await playingInRoom();
+		const { player, video, nowPlaying, sent, server } = await playingInRoom();
 		for (let press = 0; press < 17; press++) player.play();
-		const opening = room.playback.opening(another);
-		player.open({
-			media: another.media,
-			runtime: another.runtime,
-			startPosition: opening.position,
-			paused: opening.paused
-		});
+		nowPlaying.navigated(another);
 		await vi.advanceTimersByTimeAsync(0);
 		video.dispatchEvent(new Event('playing'));
 		player.seek(300);

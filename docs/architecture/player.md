@@ -139,7 +139,7 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   episode the library goes on with (see [the library](library.md)), otherwise to the first aired
   episode.
 - **The view outlives its page.** `PlayerView` (and its `PlayerScreen`) stays mounted, out of
-  sight, while `NowPlaying` holds an item, so what belongs to the video (the subtitles and their
+  sight, while `NowPlaying` holds an item (or switches to a room's), so what belongs to the video (the subtitles and their
   offset, the parts skipped, the next-episode card) is still there when picture-in-picture leads
   back to the player's page. A new video (`opened`) resets it.
 - **Another episode** (the next one, or one of the episode list): on the player's page it
@@ -147,6 +147,14 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   stays: `NowPlaying` loads the episode's watch item itself (`load-watch-item.ts`, which the
   player's routes use too) and opens it, so leaving picture-in-picture leads to the new
   episode's page.
+- **A watch-together room's movie or episode** (`NowPlaying.switchTo`, see
+  [Watch together](watch-together.md)) replaces the one open wherever the player shows: the one
+  open stops at once, and the room's loads in place through the same loader, in the same
+  `<video>` element (Chromium keeps the picture-in-picture window on the element while its source
+  changes, as it does for the next episode). On the player's page, the page follows once it
+  loaded, replacing the page in the history; its own load finds the item cached and the player
+  already on it, so the player opens once. While it loads, the player says so; one that can't
+  load says why, with "Try again", and the player never goes back to the one before.
 - **Layout.** `PlayerHost` sits at the top of the page's `<main>` on the player's page (the
   picture, then the page's text below), fills the window in cinema mode (`NowPlaying.cinema`,
   the app's frame hiding around it) and on a phone held sideways (a short landscape viewport), and

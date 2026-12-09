@@ -2,7 +2,8 @@
 @component
 The player's page under the player (the root layout's): the page's title, the heading with the
 movie's or episode's name, its synopsis, "Start over" when it resumed saved progress, and the
-way back to the title's page.
+way back to the title's page. None of it while the player switches to a watch-together room's
+movie or episode, whose page then replaces this one.
 -->
 <script lang="ts">
 	import { Button, buttonVariants } from 'horizon-design';
@@ -35,34 +36,36 @@ way back to the title's page.
 	<title>{m.page_title({ page: m.player_page_title({ name: pageName }) })}</title>
 </svelte:head>
 
-<section class="flex max-w-3xl flex-col gap-3 px-4 py-6 sm:px-8">
-	<h1 class="flex flex-col gap-1">
-		<span class="text-2xl font-bold">{watch.title.name}</span>
-		{#if episodeLabel !== undefined}
-			<span class="text-lg font-medium text-fg-2">{episodeLabel}</span>
+{#if nowPlaying.switching === undefined}
+	<section class="flex max-w-3xl flex-col gap-3 px-4 py-6 sm:px-8">
+		<h1 class="flex flex-col gap-1">
+			<span class="text-2xl font-bold">{watch.title.name}</span>
+			{#if episodeLabel !== undefined}
+				<span class="text-lg font-medium text-fg-2">{episodeLabel}</span>
+			{/if}
+		</h1>
+		{#if watch.overview !== undefined}
+			<p class="max-w-prose text-md text-fg-2">{watch.overview}</p>
 		{/if}
-	</h1>
-	{#if watch.overview !== undefined}
-		<p class="max-w-prose text-md text-fg-2">{watch.overview}</p>
-	{/if}
-	<div class="flex flex-wrap gap-3">
-		{#if nowPlaying.startPosition !== undefined}
-			<Button
-				variant="tint"
-				size="lg"
-				onclick={() => {
-					player.seek(0);
-					player.play();
-				}}
+		<div class="flex flex-wrap gap-3">
+			{#if nowPlaying.startPosition !== undefined}
+				<Button
+					variant="tint"
+					size="lg"
+					onclick={() => {
+						player.seek(0);
+						player.play();
+					}}
+				>
+					{m.player_start_over()}
+				</Button>
+			{/if}
+			<a
+				href={titleHref(watch.title.kind, watch.title.id)}
+				class={buttonVariants({ variant: 'tint', size: 'lg' })}
 			>
-				{m.player_start_over()}
-			</Button>
-		{/if}
-		<a
-			href={titleHref(watch.title.kind, watch.title.id)}
-			class={buttonVariants({ variant: 'tint', size: 'lg' })}
-		>
-			{m.player_back_to_title({ title: watch.title.name })}
-		</a>
-	</div>
-</section>
+				{m.player_back_to_title({ title: watch.title.name })}
+			</a>
+		</div>
+	</section>
+{/if}

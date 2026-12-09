@@ -100,23 +100,35 @@ of the device's time never moves the estimate.
   follows the user's seek (one this participant's seek made), the room's position is behind the
   user's choice: the drift isn't corrected, and the room's states apply all but their position,
   so the seek is never undone on its way (a pause made just before it included). Rejoining ends
-  the wait: the room's state then is the room's as of now. A command on another movie or episode
-  than the room's (or than the one the user just asked the room for, on its way) acts on this
-  player only: the one the room left stays open until the room's page opens, or plays on in
-  picture-in-picture when that page didn't open, and a pause or a seek there would otherwise
-  apply to the room's movie or episode for everyone. Play there catches up instead: it opens the
-  room's. The room's bar in the app's frame says so while picture-in-picture plays it.
-- **States.** Only a state newer than the last applied counts (its revision). The room changing
-  its movie or episode (or the one it plays when the participant first joins) opens its player's
-  page; the player's page then asks the room where to start (`NowPlaying`'s room hook): the
-  room's position now, paused if the room is. On the one the player plays, the room's provider,
-  speed and playing or paused are applied, then the drift is corrected. A participant who closed
-  the player and browses isn't pulled back by the others' play, pause, seek or speed (nor by
-  rejoining a room that plays the same): they are recorded, for "Back to the player" or "Catch
-  up". A
-  movie or episode the user opens on their own (a player's page, the next episode) is asked of the
-  room, from its start. A room's title and episode load whatever the user's content filters
-  (`RoomAudience`).
+  the wait: the room's state then is the room's as of now. While the player switches to the
+  room's movie or episode (below), it plays none, and the user's commands reach nothing the room
+  plays: nothing goes to the room. A pause becomes a local pause, so the room's opens paused
+  (with "Catch up"), and play ends it; seeks and speeds are dropped, since they would apply to a
+  position the user hasn't seen. A request held for the movie or episode the room left, or a
+  seek's request still waiting, is dropped with it.
+- **States.** Only a state newer than the last applied counts (its revision). Everyone always
+  plays the room's movie or episode. An open player that holds another (the room changed it, or
+  rejoining finds the user's own change lost) switches to it in place, wherever it shows
+  (`NowPlaying.switchTo`): on the player's page, or in picture-in-picture while the user browses
+  another page, which stays shown. The one playing stops at once and the player says it loads
+  the room's; its watch item loads through the same loader as the player's pages
+  (`load-watch-item.ts`), into the same `<video>` element, so the picture-in-picture window stays
+  open (desktop's on the element, Android's on the activity). On the player's page, the page
+  follows once the item loaded (replacing it in the history), and opens nothing again. One that
+  can't load (the catalog failing) shows why over the player, with "Try again", and the room's
+  bar says so away from the player, as it does when no stream plays (none found, or placeholders
+  only); the player never goes back to the one before, and the room's next change of movie or
+  episode, or "Try again", tries again. With the player closed, the room changing its movie or
+  episode (or the one it plays when the participant first joins) opens its player's page. Either
+  way, the player asks the room where to start (`NowPlaying`'s room hook): the room's position
+  now, paused if the room is or a local pause holds. On the one the player plays, the room's
+  provider, speed and playing or paused are applied, then the drift is corrected. A participant
+  who closed the player and browses isn't pulled back by the others' play, pause, seek or speed
+  (nor by rejoining a room that plays the same): they are recorded, for "Back to the player" or
+  "Catch up". A movie or episode the user opens on their own (a player's page, the next episode)
+  is asked of the room, from its start, and counts as the room's while that request is on its
+  way, so the others' changes made before it don't switch the player back. A room's title and
+  episode load whatever the user's content filters (`RoomAudience`).
 - **Drift**, at each `timeupdate`, against where the room says playback should be: under 0.3 s
   nothing; up to 2 s the rate is nudged 5 % around the room's speed until within 0.15 s; beyond,
   a seek. Not while buffering: the participant catches up once it plays again, and the room
@@ -133,7 +145,7 @@ of the device's time never moves the estimate.
   to it as soon as it does.
 - **The local pause.** A pause the player didn't command (the system's) is the participant's own:
   never a request; the room plays on; states arriving meanwhile are recorded, a new movie or
-  episode loads paused, nothing resumes playback. "Catch up", or play, applies the room's latest
+  episode loads paused (switched to in place like any other), nothing resumes playback. "Catch up", or play, applies the room's latest
   state; play then asks the room to play only if it is paused, without a position
   (`local-pause.ts`).
 - **In a room**, intros aren't skipped automatically and the next-episode card never counts down;
@@ -148,10 +160,13 @@ of the device's time never moves the estimate.
 - `/together` shows the room the user is in (its code, the invite link with its QR code, who is
   in it, Leave) or the form that joins one; `/together/{code}` is where invite links land (the
   shells' deep links open it).
-- Over the player: paused out of sync with "Catch up", reconnecting, sync may be off, and once
+- Over the player: loading the room's movie or episode, or why it can't, with "Try again";
+  paused out of sync with "Catch up", reconnecting, sync may be off, and once
   out of the room, what went wrong (the room ended, refused the participant, or couldn't be
   created), which fullscreen, cinema mode and a phone in landscape would otherwise hide. In the
-  app's frame away from the player: a bar back to the room, and what went wrong.
+  app's frame away from the player: a bar back to the room (saying, through its live region,
+  when the player in picture-in-picture can't load or play what the room plays), and what went
+  wrong.
 - Notices of what others change ("Alex paused"), who joins and leaves, and the connection (a
   change of the user's that the room couldn't store or dropped for a spent budget, which the
   room's `unavailable` or `tooManyMessages` says, or one still held back for the budget as the
@@ -170,7 +185,9 @@ of the device's time never moves the estimate.
 
 Unit tests cover the clock estimator, drift correction (at speeds other than 1), the local
 pause's rules, the connection (joining, the keep-alive, refusals, reconnection, rejoining,
-leaving), the room's playback on the real player state class with a fake video, and what a
+leaving), the room's playback on the real player state class and `NowPlaying` with a fake video
+(the switch in place, in picture-in-picture or with the page following once, a switch that
+can't load, and the commands during a switch), and what a
 participant sends while playback moves (a key held on seek, buffering, the status interval, the
 user's seek against a room whose clock is known). The backend's
 tests cover the room's side. The end-to-end suite with two and three instances against the local

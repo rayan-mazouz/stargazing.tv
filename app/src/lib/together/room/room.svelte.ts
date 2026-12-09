@@ -86,8 +86,8 @@ export interface RoomOptions {
 	readonly backendOrigin: string;
 	readonly websiteOrigin: string;
 	readonly player: PlayerState;
-	readonly nowPlaying: Pick<NowPlaying, 'joinRoom'>;
-	/** Opens the player's page of `media`. */
+	readonly nowPlaying: Pick<NowPlaying, 'joinRoom' | 'switchTo' | 'media'>;
+	/** Opens the player's page of `media`, while the player is closed. */
 	readonly openPage: (media: StreamMedia) => void;
 	/** The room ended for this participant (left, refused, unreachable). */
 	readonly onEnded: (end: RoomEnd) => void;
@@ -166,7 +166,7 @@ export class Room {
 	 * The movie or episode of this participant's latest request for one, sent or held, that no
 	 * state of the room answered yet: what the room plays once it gets there.
 	 */
-	#requestedMedia = $state.raw<StreamMedia | undefined>();
+	#requestedMedia: StreamMedia | undefined;
 	#heldTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Whether the room dropped the connection having lost a change the user made. */
 	#userChangeLost = false;
@@ -198,7 +198,7 @@ export class Room {
 			},
 			roomTime: () => this.#clock.roomTime(),
 			self: () => this.#self,
-			playsElsewhere: () => this.playsElsewhere,
+			requestedMedia: () => this.#requestedMedia,
 			openPage: options.openPage
 		});
 	}
@@ -236,17 +236,6 @@ export class Room {
 		return media === undefined ? undefined : streamMediaOf(media);
 	}
 
-	/**
-	 * Whether the player plays another movie or episode than the room's (or than the one this
-	 * participant asked the room for, on its way): the one the room left, open until the room's
-	 * opens, or kept in picture-in-picture. Commands on it act here only, never as requests.
-	 */
-	get playsElsewhere(): boolean {
-		const playing = this.#options.player.media;
-		const media = this.#requestedMedia ?? this.media;
-		return playing !== undefined && media !== undefined && !sameMedia(playing, media);
-	}
-
 	/** Connects and joins. */
 	start(): void {
 		this.playback.start();
@@ -264,14 +253,11 @@ export class Room {
 	 * target of a seek, the last press of play or pause) and goes last, after the intents the user
 	 * expressed before it, so the room ends where the user's last command left the player. Another
 	 * movie or episode replaces everything held: it starts afresh (its position, playing, speed
-	 * and provider). `false` when it isn't a request of its own: while not joined or while the
-	 * player plays elsewhere (see `playsElsewhere`; it then acts here only), or when it replaced
-	 * one of its intent held back, which the room answers in its place.
+	 * and provider). `false` when it isn't a request of its own: while not joined, or when it
+	 * replaced one of its intent held back, which the room answers in its place.
 	 */
 	request(change: RoomChange, origin: RequestOrigin): boolean {
 		if (!this.#connection.joined) return false;
-		// A command on the movie or episode the room left would apply to the room's, for everyone.
-		if (change.kind !== 'media' && this.playsElsewhere) return false;
 		const intent = intentOf(change);
 		const replaces = this.#held.some((held) => intentOf(held.change) === intent);
 		this.#held =
