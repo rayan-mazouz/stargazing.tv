@@ -1,8 +1,9 @@
 <!--
 @component
 What went wrong last with watch together (a room that couldn't be created, or one that ended for
-this participant), in a live region, with the action that dismisses it. The player plays on, on
-its own.
+this participant), in a live region, with the action that dismisses it. The live region is
+always there, empty without a problem, so screen readers announce one as it appears. The player
+plays on, on its own.
 -->
 <script lang="ts">
 	import { Alert, Button } from 'horizon-design';

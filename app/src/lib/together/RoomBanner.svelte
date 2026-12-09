@@ -25,8 +25,10 @@ to the player and to the room's page. Hidden with the rest of the frame in cinem
 </script>
 
 {#if !nowPlaying.immersive}
-	<div class="flex flex-col gap-2 px-4 pt-2 empty:hidden sm:px-8">
-		{#if together.problem !== undefined && !onTogetherPage && !nowPlaying.onPlayerPage}
+	<!-- Spaced by margins on what isn't empty: the live region is there, empty, without a problem. -->
+	<div class="flex flex-col px-4 *:not-empty:mt-2 sm:px-8">
+		{#if !onTogetherPage && !nowPlaying.onPlayerPage}
+			<!-- Always there away from the player and the room's page, so a problem is announced. -->
 			<TogetherProblem />
 		{/if}
 		{#if room !== undefined && !nowPlaying.onPlayerPage && !onTogetherPage}
