@@ -482,6 +482,7 @@ export class PlayerScreen {
 			case 'pausedBySystem':
 				this.controls.show();
 				return;
+			case 'playing':
 			case 'paused':
 			case 'closing':
 			case 'leftPictureInPicture':

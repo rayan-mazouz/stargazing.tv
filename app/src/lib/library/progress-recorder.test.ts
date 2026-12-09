@@ -1,6 +1,7 @@
 /**
  * Tests of when the player's progress is saved: every 10 s of playback at most, and on pause,
- * end, close and page hide; never before the video played, nor before 10 s unless watched.
+ * end, close and page hide; never before the video really played, nor before 10 s unless
+ * watched.
  * @module
  */
 
@@ -30,6 +31,11 @@ class FakePlayer implements RecordedPlayer {
 
 	send(event: PlayerEvent): void {
 		this.#listener?.(event);
+	}
+
+	/** The video really starts playing. */
+	starts(): void {
+		this.send({ type: 'playing' });
 	}
 
 	/** Playback reaches `position`. */
@@ -64,6 +70,7 @@ function setUp() {
 describe('ProgressRecorder', () => {
 	it('saves at most every 10 s while the video plays', () => {
 		const { player, saved, wait } = setUp();
+		player.starts();
 		player.playTo(20);
 		wait(9999);
 		player.playTo(30);
@@ -77,6 +84,7 @@ describe('ProgressRecorder', () => {
 
 	it('saves at once on pause, at the end (watched) and on close', () => {
 		const { player, saved } = setUp();
+		player.starts();
 		player.playTo(600);
 		player.send({ type: 'paused' });
 		player.playTo(3000);
@@ -91,6 +99,7 @@ describe('ProgressRecorder', () => {
 
 	it('saves when the page is hidden, the open video only', () => {
 		const { player, recorder, saved } = setUp();
+		player.starts();
 		player.playTo(600);
 		recorder.save();
 		player.send({ type: 'closing', media: movie(1) });
@@ -99,15 +108,23 @@ describe('ProgressRecorder', () => {
 	});
 
 	it('saves nothing of a video that hasn’t played since it opened', () => {
-		const { player, saved } = setUp();
-		player.position = seconds(595);
+		const { player, saved, wait } = setUp();
+		// The start seek moves the position to where the video resumes, while it waits to play.
+		wait(20_000);
+		player.playTo(595);
 		player.send({ type: 'paused' });
 		player.send({ type: 'closing', media: movie(1) });
 		expect(saved).toEqual([]);
+
+		// Once it plays, it is saved.
+		player.starts();
+		player.send({ type: 'paused' });
+		expect(saved.map((each) => each.update.position)).toEqual([595]);
 	});
 
 	it('saves nothing before 10 s, unless the video is watched', () => {
 		const { player, saved } = setUp();
+		player.starts();
 		player.playTo(9);
 		player.send({ type: 'paused' });
 		expect(saved).toEqual([]);
@@ -118,6 +135,7 @@ describe('ProgressRecorder', () => {
 
 	it('counts the credits as watched', () => {
 		const { player, saved } = setUp();
+		player.starts();
 		player.skipSegments = {
 			...NO_SKIP_SEGMENTS,
 			outro: [{ start: seconds(2500), end: seconds(2700) }]

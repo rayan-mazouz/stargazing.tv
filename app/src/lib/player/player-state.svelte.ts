@@ -60,6 +60,8 @@ export type PlayerEvent =
 	| { readonly type: 'opened'; readonly media: StreamMedia }
 	/** The position moved, as playback goes or after a seek. */
 	| { readonly type: 'timeUpdated'; readonly position: Seconds }
+	/** The video really plays: its frames move, at the start or after it waited for data. */
+	| { readonly type: 'playing' }
 	/** The subtitle service's list arrived (the provider's captions come with the stream). */
 	| { readonly type: 'subtitlesListed' }
 	/** The video paused, whoever paused it. */
@@ -262,6 +264,7 @@ export class PlayerState {
 				this.#buffering = false;
 				this.#replacingSource = false;
 				this.#holdWakeLock();
+				if (this.#session?.engine !== undefined) this.#emit({ type: 'playing' });
 			},
 			waiting: () => {
 				this.#buffering = true;

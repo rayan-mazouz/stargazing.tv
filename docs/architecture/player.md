@@ -114,8 +114,9 @@ asked for is the system's (audio focus, headphones, the picture-in-picture windo
 sets `pausedBySystem` and emits `pausedBySystem`. The end of the video, and the source being
 replaced (until the new one can play), are no pauses.
 
-**Events**: `opened`, `timeUpdated`, `subtitlesListed`, `streamStarted` (with `first`,
-`fallback` or `chosen`), `pausedBySystem`, `ended`, `failed`, `leftPictureInPicture`. The screen
+**Events**: `opened`, `timeUpdated`, `playing` (the video really plays, not only seeks),
+`subtitlesListed`, `streamStarted` (with `first`, `fallback` or `chosen`), `paused`,
+`pausedBySystem`, `ended`, `closing`, `failed`, `leftPictureInPicture`. The screen
 wake lock is held while the video plays.
 
 ## The player's page and its interface

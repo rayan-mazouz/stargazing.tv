@@ -61,7 +61,8 @@ describe('PlayerState', () => {
 		expect(video.paused).toBe(false);
 		expect(events).toEqual([
 			{ type: 'opened', media },
-			{ type: 'streamStarted', provider: 'Light', reason: 'first' }
+			{ type: 'streamStarted', provider: 'Light', reason: 'first' },
+			{ type: 'playing' }
 		]);
 	});
 

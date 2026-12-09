@@ -43,7 +43,8 @@ when it changed, when playback last saved it, and whether the user removed its t
 
 - **Saving** (`progress-recorder.ts`): from the player's events, at most every 10 s while it plays
   (`timeUpdated`), and at once on `paused`, `ended` and `closing` (emitted by `PlayerState.close`
-  before it resets), and when the page is hidden. A video that hasn't played since it opened is
+  before it resets), and when the page is hidden. A video that hasn't really played since it
+  opened (the player's `playing` event, not a `timeUpdated` from the seek to where it resumes) is
   never saved (opening and closing it can't move its progress), nor is a position under 10 s that
   isn't watched (leaving a video at once keeps the progress it had).
 - **Watched**: on `ended`, past 90 % of the duration, or once the credits (the last outro
