@@ -126,11 +126,21 @@ export class NowPlaying {
 		return this.#onPlayerPage && (this.cinema || this.#fullscreen);
 	}
 
-	/** Lets `room` decide how each movie or episode opens; returns the function that stops. */
+	/**
+	 * Lets `room` decide how each movie or episode opens; returns the function that stops, as the
+	 * room goes away. A switch to the room's movie or episode ends with it, loading or failed: the
+	 * player stays closed, as the room's can't load without it (its title may be one the user's
+	 * content filters hide).
+	 */
 	joinRoom(room: NowPlayingRoom): () => void {
 		this.#room = room;
 		return () => {
-			if (this.#room === room) this.#room = undefined;
+			if (this.#room !== room) return;
+			this.#room = undefined;
+			if (this.#switch === undefined) return;
+			this.#cancelLoading();
+			this.#switch = undefined;
+			this.#following = undefined;
 		};
 	}
 

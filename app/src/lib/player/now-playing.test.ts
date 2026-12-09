@@ -271,6 +271,32 @@ describe('NowPlaying', () => {
 			expect(nowPlaying.switching).toBeUndefined();
 		});
 
+		it('ends a switch, loading or failed, as the room goes away', async () => {
+			const { player, nowPlaying, loads } = await playingEpisodeOne();
+			const room = { replacement: () => undefined, opening: vi.fn() };
+			let leave = nowPlaying.joinRoom(room);
+			nowPlaying.switchTo(second);
+			leave();
+			expect([nowPlaying.switching, nowPlaying.media, nowPlaying.item]).toEqual([
+				undefined,
+				undefined,
+				undefined
+			]);
+			await loads[0]?.finish(success(watchItem(episode(2))));
+			expect([player.media, nowPlaying.media]).toEqual([undefined, undefined]);
+			// The user opens episode 1 again, in a room again.
+			nowPlaying.navigated(watchItem(episode(1)), true);
+			await settle();
+			leave = nowPlaying.joinRoom(room);
+			nowPlaying.switchTo(second);
+			await loads[1]?.finish(failure({ kind: 'network' }));
+			expect(nowPlaying.switching?.error).toEqual({ kind: 'network' });
+			leave();
+			expect([nowPlaying.switching, nowPlaying.media]).toEqual([undefined, undefined]);
+			expect(room.opening).not.toHaveBeenCalled();
+			expect(goto).not.toHaveBeenCalled();
+		});
+
 		it('drops a switch overtaken by another, or by the user leaving the player', async () => {
 			const { player, nowPlaying, loads } = await playingEpisodeOne();
 			nowPlaying.switchTo(second);
