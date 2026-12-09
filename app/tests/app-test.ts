@@ -1,11 +1,13 @@
 /**
- * The Chromium suite's `test`: every page watched (`page-health.ts`), TMDB from its fixtures, and
- * telescope's services and the stream proxy faked (`services/`). A test changes what the
+ * The Chromium suite's `test`: every page watched (`page-health.ts`), TMDB from its fixtures, the
+ * clock set to the day they were recorded, and telescope's services and the stream proxy faked
+ * (`services/`). A test changes what the
  * providers answer with `test.use({ streamServices })`, and releases a held provider with
  * `releaseProvider`.
  * @module
  */
 
+import { recordedFixture } from '../src/lib/catalog/fixtures/recorded-fixtures.ts';
 import { test as watched, expect } from './page-health.ts';
 import { createStreamHost } from './services/stream-host.ts';
 import { routeStreamProxy } from './services/stream-proxy-route.ts';
@@ -31,6 +33,11 @@ export const test = watched.extend<AppFixtures>({
 		async ({ page, health, streamServices }, use) => {
 			// After `health`, whose refusal of every other request these routes take precedence over.
 			expect(health.problems).toEqual([]);
+			// "Today" is the day TMDB's fixtures were recorded: what is aired doesn't change with
+			// the day the suite runs. Time then flows as usual.
+			await page.clock.install({
+				time: `${recordedFixture('trending-movie').recordedOn}T12:00:00Z`
+			});
 			await routeStreamProxy(page.context(), createStreamHost());
 			await use(await routeStreamServices(page.context(), streamServices));
 		},

@@ -13,12 +13,16 @@ import { routeTmdbFixtures } from './tmdb-fixtures.ts';
 /**
  * Whether a failed request is one a test provokes: a path the app doesn't know (a 404 document
  * in `vite preview`; the shells serve the app), or an error of a faked service (the stream proxy,
- * telescope's APIs), which the suites answer on purpose.
+ * telescope's APIs, TMDB), which the suites answer on purpose.
  */
 function expectedFailure(page: Page, url: string): boolean {
 	if (url === page.url()) return true;
 	const { hostname, pathname } = new URL(url);
-	return (hostname === 'localhost' && pathname === '/stream') || hostname.endsWith('.wing.st');
+	return (
+		(hostname === 'localhost' && pathname === '/stream') ||
+		hostname.endsWith('.wing.st') ||
+		hostname === 'api.themoviedb.org'
+	);
 }
 
 /** Problems seen on the page, checked to be empty after each test. */
