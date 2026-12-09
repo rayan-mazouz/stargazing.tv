@@ -114,7 +114,7 @@ estimate.
   another page, which stays shown. The one playing stops at once and the player says it loads
   the room's; its watch item loads through the same loader as the player's pages
   (`load-watch-item.ts`), into the same `<video>` element, so the picture-in-picture window stays
-  open (desktop's on the element, Android's on the activity). On the player's page, the page
+  open (desktop's, which Chromium keeps on the element). On the player's page, the page
   follows once the item loaded (replacing it in the history), and opens nothing again (a switch
   that began before that page arrived keeps loading, and its own page follows). One that
   can't load (the catalog failing) shows why over the player, with "Try again", and the room's
@@ -126,7 +126,10 @@ estimate.
   rule): the player's page gives way to its title's page (never reopening the one it showed),
   or to the home page when that title is hidden from the user browsing on their own (its watch
   item says so, from the catalog's rules as it loaded), and the picture-in-picture window
-  closes. With the player
+  closes. The Android activity's picture-in-picture isn't built yet (the manifest only declares
+  `supportsPictureInPicture`); once it is, it follows the same rules: a switch in place keeps the
+  activity in picture-in-picture, the room going away mid-switch takes the activity out of
+  picture-in-picture mode, and closing its picture-in-picture window pauses. With the player
   closed, the room changing its movie or episode (or the one it plays when the participant first
   joins) opens its player's page. Either
   way, the player asks the room where to start (`NowPlaying`'s room hook): the room's position
