@@ -26,9 +26,13 @@ LibraryDatabase (library-database.ts, idb)   stores: settings, progress, watchli
   unreadable: nothing is written over it until the user clears the library, and the storage
   notice says so, naming both versions when they differ. A failed read offers to try again.
 - A change writes its entries (and deletes those it drops) in one transaction, so it is stored
-  whole or not at all. Writes are queued in order. A failed write (a full disk) shows the notice,
-  and its keys stay unsaved: each later write stores them again, as memory holds them then, until
-  one succeeds (a failed clear is likewise done again before the next write). Without IndexedDB
+  whole or not at all. The transaction starts in the same task as the change, without waiting for
+  earlier writes (IndexedDB runs them in the order they start), and is committed explicitly
+  (`IDBTransaction.commit()`) as soon as its requests are issued: the interface shows a change at
+  once, and quitting the app or loading another page right after it must not lose it. The
+  settings are saved the same way. A failed write (a full disk) shows the notice, and its keys
+  stay unsaved: the next write stores them again, as memory holds them then (a failed clear is
+  likewise done again by the next write). Without IndexedDB
   the library lives in memory, and the notice says so.
 - Bounds: at most 3000 progress entries (the oldest changed are dropped first) and 1000
   watchlist titles (the oldest added first), so storage and backups can't grow without limit.
@@ -92,6 +96,6 @@ entry, the one changed later wins, the larger position on a tie; the watchlist i
 both, each title keeping its earlier date; the settings come from the backup. The device settings
 are never part of the library, so they are never merged nor restored. The bounds apply to the
 result. A restore replaces both entry stores in one transaction (`LibraryState.replace`, through
-`replaceEntries`), replacing entries that couldn't be read, and saves the settings through
+`writeEntries`, emptying both stores first), replacing entries that couldn't be read, and saves the settings through
 `SettingsState.update`. Both state classes tell their listeners about every change, which the
 backups' scheduler follows.

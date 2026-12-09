@@ -9,7 +9,7 @@ import { displayNameSchema } from '@stargazing/room-protocol';
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { failure, success, type Result } from '#lib/result.ts';
-import type { SettingsRecordKey, StorageError } from './library-database.ts';
+import type { SettingsRecord, SettingsRecordKey, StorageError } from './library-database.ts';
 import { SettingsState, type SettingsStore } from './settings-state.svelte.ts';
 
 const STORED_SETTINGS = {
@@ -69,9 +69,11 @@ class FakeStore implements SettingsStore {
 		);
 	}
 
-	writeSettings(key: SettingsRecordKey, record: unknown): Promise<Result<undefined, StorageError>> {
-		this.writes.push(key);
-		this.records.set(key, record);
+	writeSettings(records: readonly SettingsRecord[]): Promise<Result<undefined, StorageError>> {
+		for (const { key, record } of records) {
+			this.writes.push(key);
+			this.records.set(key, record);
+		}
 		return Promise.resolve(success(undefined));
 	}
 }
@@ -80,7 +82,7 @@ async function openWith(store: FakeStore): Promise<SettingsState> {
 	return SettingsState.open(success(store));
 }
 
-/** Lets the state's queued writes run. */
+/** Lets the state's writes finish. */
 async function settle(): Promise<void> {
 	await new Promise((resolve) => setTimeout(resolve, 0));
 }

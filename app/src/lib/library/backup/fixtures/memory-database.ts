@@ -6,8 +6,9 @@
 
 import { failure, success, type Result } from '#lib/result.ts';
 import type {
-	EntryChange,
+	EntriesWrite,
 	EntryStore,
+	SettingsRecord,
 	SettingsRecordKey,
 	StorageError,
 	StoredEntry
@@ -30,8 +31,8 @@ export class MemoryDatabase implements SettingsStore, LibraryStore {
 		return Promise.resolve(success(this.records.get(key)));
 	}
 
-	writeSettings(key: SettingsRecordKey, record: unknown): Promise<Result<undefined, StorageError>> {
-		this.records.set(key, record);
+	writeSettings(records: readonly SettingsRecord[]): Promise<Result<undefined, StorageError>> {
+		for (const { key, record } of records) this.records.set(key, record);
 		return Promise.resolve(success(undefined));
 	}
 
@@ -42,24 +43,12 @@ export class MemoryDatabase implements SettingsStore, LibraryStore {
 		);
 	}
 
-	changeEntries(store: EntryStore, change: EntryChange): Promise<Result<undefined, StorageError>> {
-		for (const entry of change.put) this.entries[store].set(entry.key, entry.record);
-		for (const key of change.delete) this.entries[store].delete(key);
-		return Promise.resolve(success(undefined));
-	}
-
-	clearEntries(): Promise<Result<undefined, StorageError>> {
-		this.entries.progress.clear();
-		this.entries.watchlist.clear();
-		return Promise.resolve(success(undefined));
-	}
-
-	replaceEntries(
-		progress: readonly StoredEntry[],
-		watchlist: readonly StoredEntry[]
-	): Promise<Result<undefined, StorageError>> {
-		this.entries.progress = new Map(progress.map((entry) => [entry.key, entry.record]));
-		this.entries.watchlist = new Map(watchlist.map((entry) => [entry.key, entry.record]));
+	writeEntries(write: EntriesWrite): Promise<Result<undefined, StorageError>> {
+		for (const store of ['progress', 'watchlist'] as const) {
+			if (write.clear) this.entries[store].clear();
+			for (const entry of write[store].put) this.entries[store].set(entry.key, entry.record);
+			for (const key of write[store].delete) this.entries[store].delete(key);
+		}
 		return Promise.resolve(success(undefined));
 	}
 }

@@ -15,7 +15,7 @@ import type { ContentFilters } from '#lib/catalog/content-rules.ts';
 import { playerSettingsOf, type PlayerSettings } from '#lib/player/player-settings.ts';
 import { subtitleSettingsOf, type SubtitleSettings } from '#lib/player/subtitles/subtitle-style.ts';
 import type { Result } from '#lib/result.ts';
-import type { SettingsRecordKey, StorageError } from './library-database.ts';
+import type { SettingsRecord, SettingsRecordKey, StorageError } from './library-database.ts';
 import {
 	DEFAULT_DEVICE_SETTINGS,
 	DEFAULT_SETTINGS,
@@ -36,7 +36,7 @@ import {
 /** The storage the settings are kept in: the library database, or a fake one in tests. */
 export interface SettingsStore {
 	readSettings(key: SettingsRecordKey): Promise<Result<unknown, StorageError>>;
-	writeSettings(key: SettingsRecordKey, record: unknown): Promise<Result<undefined, StorageError>>;
+	writeSettings(records: readonly SettingsRecord[]): Promise<Result<undefined, StorageError>>;
 }
 
 /** What reading one stored record gave. */
@@ -97,8 +97,6 @@ export class SettingsState {
 
 	readonly #database: SettingsStore | undefined;
 	#listeners: readonly (() => void)[] = [];
-	/** Writes run one after another, so the last change is always the one stored. */
-	#writes: Promise<void> = Promise.resolve();
 
 	private constructor(database: SettingsStore | undefined) {
 		this.#database = database;
@@ -265,14 +263,17 @@ export class SettingsState {
 		if (database === undefined || !mayWrite(this.storage)) return;
 		const settings = storedRecord(SETTINGS_FORMAT, this.#settings());
 		const device = storedRecord(DEVICE_SETTINGS_FORMAT, this.#deviceSettings());
-		this.#writes = this.#writes.then(async () => {
-			const written = await database.writeSettings('settings', settings);
-			const deviceWritten = written.ok ? await database.writeSettings('device', device) : written;
-			if (!mayWrite(this.storage)) return;
-			this.storage = deviceWritten.ok
-				? { kind: 'saving' }
-				: { kind: 'failing', error: deviceWritten.error };
-		});
+		// Started at once, never queued: IndexedDB runs writes in the order they start, so the last
+		// change is the one stored, and its outcome arrives last.
+		void database
+			.writeSettings([
+				{ key: 'settings', record: settings },
+				{ key: 'device', record: device }
+			])
+			.then((written) => {
+				if (!mayWrite(this.storage)) return;
+				this.storage = written.ok ? { kind: 'saving' } : { kind: 'failing', error: written.error };
+			});
 	}
 }
 

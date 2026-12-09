@@ -77,7 +77,7 @@ first). The chosen backup is read and validated in full, then shown (date, devic
 - **Replace**: the library becomes the backup's. With a folder set up, the current library is
   backed up first; if that fails, the user may replace anyway.
 
-Both replace the entries in one IndexedDB transaction (`replaceEntries`) and save the settings
+Both replace the entries in one IndexedDB transaction (`writeEntries`, emptying both stores first) and save the settings
 through `SettingsState`; the device settings (screen border, volume and mute, the visual-effects
 watch) and the backup settings are never touched. Restoring needs the settings readable.
 
