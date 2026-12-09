@@ -2,13 +2,14 @@
  * Tests of playback in a room, on the real player state class with a fake video and services:
  * the user's commands become requests, the room's states are applied (newer revisions only,
  * another media opens its page), the first stream sets the room's provider, drift is corrected
- * at the room's speed, and a pause the player didn't command stays local until "Catch up" or play.
+ * at the room's speed, a pause the player didn't command stays local until "Catch up" or play, and
+ * buffering is reported only once it lasts.
  * @module
  */
 
 import type { RevisedState, RoomChange, RoomState } from '@stargazing/room-protocol';
 import * as v from 'valibot';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { tmdbIdSchema } from '#lib/catalog/ids.ts';
 import { FakeVideo, fakeServices, settle } from '#lib/player/fixtures/fake-player.ts';
 import type { NowPlayingRoom } from '#lib/player/now-playing.svelte.ts';
@@ -302,16 +303,30 @@ describe('RoomPlayback', () => {
 		expect(requests).toEqual([{ kind: 'play' }]);
 	});
 
-	it('reports buffering and the provider played', async () => {
+	it('reports the provider played, and buffering only once it lasts a second', async () => {
 		const { playback, video, statuses, open } = inRoom();
 		playback.receive(revised(1, { provider: 'Light' }), true);
 		await open(movie);
-		video.dispatchEvent(new Event('waiting'));
-		video.dispatchEvent(new Event('playing'));
-		expect(statuses.slice(-2)).toEqual([
-			[true, 'Light'],
-			[false, 'Light']
-		]);
+		vi.useFakeTimers();
+		try {
+			expect(statuses).toEqual([[false, 'Light']]);
+			video.dispatchEvent(new Event('waiting'));
+			vi.advanceTimersByTime(999);
+			video.dispatchEvent(new Event('seeking'));
+			video.dispatchEvent(new Event('playing'));
+			vi.advanceTimersByTime(5000);
+			expect(statuses).toHaveLength(1);
+			video.dispatchEvent(new Event('waiting'));
+			vi.advanceTimersByTime(1000);
+			video.dispatchEvent(new Event('playing'));
+			expect(statuses).toEqual([
+				[false, 'Light'],
+				[true, 'Light'],
+				[false, 'Light']
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('gives the player back on stop', async () => {

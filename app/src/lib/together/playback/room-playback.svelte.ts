@@ -11,6 +11,8 @@
  * - **The user's commands**, which reach the player from any input, go to the room as requests,
  *   applied at once here too, so nothing waits for the round trip. A seek's request waits for the
  *   last of a quick run of seeks. While the connection is down, they act here only.
+ * - **Buffering** is reported to the room only once playback has waited for data for a second
+ *   (a quick seek's wait, or a run of seeks, never is), and its end once it plays again.
  * - **The local pause**: a pause the player didn't command is the participant's own (see
  *   `local-pause.ts`), with "Catch up".
  * - **The provider**: everyone plays the room's. The first stream of a movie or episode sets it.
@@ -40,6 +42,9 @@ import { arrivingState, pressPlay } from './local-pause.ts';
 /** How long a seek's request waits for the next seek of a quick run (a key held, taps). */
 export const SEEK_REQUEST_DELAY_MS = 300;
 
+/** How long playback waits for data before the room is told this participant is buffering. */
+export const BUFFERING_REPORT_DELAY_MS = 1000;
+
 /** What the room's playback works with. */
 export interface RoomPlaybackContext {
 	readonly player: PlayerState;
@@ -66,6 +71,9 @@ export class RoomPlayback implements NowPlayingRoom {
 	#appliedProvider: string | undefined;
 	#nudging = false;
 	#seekTimer: ReturnType<typeof setTimeout> | undefined;
+	#waitingTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Whether the room was last told this participant is buffering. */
+	#reportedBuffering = false;
 	#stops: (() => void)[] = [];
 
 	constructor(context: RoomPlaybackContext) {
@@ -121,6 +129,7 @@ export class RoomPlayback implements NowPlayingRoom {
 	/** Stops: the player is the participant's own again, at its own speed. */
 	stop(): void {
 		clearTimeout(this.#seekTimer);
+		clearTimeout(this.#waitingTimer);
 		for (const stop of this.#stops) stop();
 		this.#stops = [];
 	}
@@ -281,7 +290,6 @@ export class RoomPlayback implements NowPlayingRoom {
 	}
 
 	#onPlayerEvent(event: PlayerEvent): void {
-		const { player } = this.#context;
 		switch (event.type) {
 			case 'timeUpdated':
 				if (this.#isRoomMedia()) this.#correct();
@@ -292,8 +300,11 @@ export class RoomPlayback implements NowPlayingRoom {
 			case 'streamStarted':
 				this.#streamStarted(event.provider, event.reason);
 				return;
-			case 'bufferingChanged':
-				this.#context.reportStatus(event.buffering, player.stream?.provider);
+			case 'waitingChanged':
+				this.#onWaiting(event.waiting);
+				return;
+			case 'closing':
+				this.#onWaiting(false);
 				return;
 			case 'providersChanged':
 				this.#followLateProvider();
@@ -307,7 +318,6 @@ export class RoomPlayback implements NowPlayingRoom {
 			case 'playing':
 			case 'paused':
 			case 'ended':
-			case 'closing':
 			case 'failed':
 			case 'leftPictureInPicture':
 				return;
@@ -318,10 +328,28 @@ export class RoomPlayback implements NowPlayingRoom {
 		}
 	}
 
+	/** Tells the room of buffering once the wait lasts, and of its end if it was told. */
+	#onWaiting(waiting: boolean): void {
+		clearTimeout(this.#waitingTimer);
+		this.#waitingTimer = undefined;
+		if (waiting) {
+			this.#waitingTimer = setTimeout(() => {
+				this.#waitingTimer = undefined;
+				this.#reportBuffering(true);
+			}, BUFFERING_REPORT_DELAY_MS);
+			return;
+		}
+		if (this.#reportedBuffering) this.#reportBuffering(false);
+	}
+
+	#reportBuffering(buffering: boolean): void {
+		this.#reportedBuffering = buffering;
+		this.#context.reportStatus(buffering, this.#context.player.stream?.provider);
+	}
+
 	#streamStarted(provider: string, reason: 'first' | 'fallback' | 'chosen'): void {
 		const state = this.#state;
-		const { player } = this.#context;
-		this.#context.reportStatus(player.buffering, provider);
+		this.#context.reportStatus(this.#reportedBuffering, provider);
 		// A provider chosen here (the user's, or the room's being applied) needs nothing more.
 		if (state?.media === undefined || reason === 'chosen' || !this.#isRoomMedia()) return;
 		if (reason === 'fallback') {

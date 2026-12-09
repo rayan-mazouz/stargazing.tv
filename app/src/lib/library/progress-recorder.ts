@@ -86,7 +86,7 @@ export class ProgressRecorder {
 			case 'streamStarted':
 			case 'failed':
 			case 'leftPictureInPicture':
-			case 'bufferingChanged':
+			case 'waitingChanged':
 			case 'providersChanged':
 				return;
 			default: {

@@ -79,6 +79,10 @@ of the device's time never moves the estimate.
   nothing; up to 2 s the rate is nudged 5 % around the room's speed until within 0.15 s; beyond,
   a seek. Not while buffering: the participant catches up once it plays again, and the room
   doesn't wait for it (its status shows it loading).
+- **Status.** Each participant tells the room whether it is buffering and which provider it
+  plays. Buffering counts once playback has waited for data for a second, so a quick seek, or a
+  key held on seek, never reports it; and statuses are at least 2 s apart (the latest is sent
+  when the interval ends), far under the room's message budget whatever the player does.
 - **The provider.** The first stream of a movie or episode sets the room's provider
   (`firstProvider`, ignored once the room has one). A participant whose stream of the room's
   provider fails falls back to another on its own, and is told that sync may be off; it tries the
@@ -111,6 +115,7 @@ of the device's time never moves the estimate.
 
 Unit tests cover the clock estimator, drift correction (at speeds other than 1), the local
 pause's rules, the connection (joining, the keep-alive, refusals, reconnection, rejoining,
-leaving), and the room's playback on the real player state class with a fake video. The backend's
+leaving), the room's playback on the real player state class with a fake video, and what a
+participant sends while playback moves (a key held on seek, buffering, the status interval). The backend's
 tests cover the room's side. The end-to-end suite with two and three instances against the local
 backend comes with M11.

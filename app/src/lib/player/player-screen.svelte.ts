@@ -495,7 +495,7 @@ export class PlayerScreen {
 			case 'paused':
 			case 'closing':
 			case 'leftPictureInPicture':
-			case 'bufferingChanged':
+			case 'waitingChanged':
 			case 'providersChanged':
 				return;
 			default: {

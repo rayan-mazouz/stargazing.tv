@@ -100,8 +100,11 @@ export type PlayerEvent =
 	| { readonly type: 'failed'; readonly error: StreamsError }
 	/** The picture-in-picture window closed, or the user asked to go back to the app. */
 	| { readonly type: 'leftPictureInPicture' }
-	/** Waiting for data started or ended (see `buffering`). */
-	| { readonly type: 'bufferingChanged'; readonly buffering: boolean }
+	/**
+	 * Playback started or stopped waiting for data: the element's `waiting`, until it can play
+	 * again (a seek alone doesn't count; see `buffering`, which does).
+	 */
+	| { readonly type: 'waitingChanged'; readonly waiting: boolean }
 	/** A provider answered, or the variants of one were checked (see `providers`). */
 	| { readonly type: 'providersChanged' };
 
@@ -150,6 +153,8 @@ export class PlayerState {
 	 */
 	#replacingSource = false;
 	#releaseWakeLock: (() => void) | undefined;
+	/** Waiting for data (the element's `waiting`), until it can play again. */
+	#waiting = false;
 	readonly #listeners = new EventListeners<PlayerEvent>();
 	#route: CommandRoute | undefined;
 	/** The factor the rate is nudged by, around the speed, to catch up with a room (1: none). */
@@ -299,22 +304,26 @@ export class PlayerState {
 				this.#onPause(video);
 			},
 			playing: () => {
-				this.#setBuffering(false);
+				this.#buffering = false;
+				this.#setWaiting(false);
 				this.#replacingSource = false;
 				this.#holdWakeLock();
 				if (this.#session?.engine !== undefined) this.#emit({ type: 'playing' });
 			},
 			waiting: () => {
-				this.#setBuffering(true);
+				this.#buffering = true;
+				this.#setWaiting(true);
 			},
 			seeking: () => {
-				this.#setBuffering(true);
+				this.#buffering = true;
 			},
 			seeked: () => {
-				this.#setBuffering(false);
+				this.#buffering = false;
+				this.#setWaiting(false);
 			},
 			canplay: () => {
-				this.#setBuffering(false);
+				this.#buffering = false;
+				this.#setWaiting(false);
 				this.#replacingSource = false;
 			},
 			ended: () => {
@@ -376,6 +385,7 @@ export class PlayerState {
 		this.#duration = undefined;
 		this.#paused = true;
 		this.#buffering = false;
+		this.#waiting = false;
 		this.#nudge = 1;
 		this.#ended = false;
 		this.#pausedBySystem = false;
@@ -668,7 +678,7 @@ export class PlayerState {
 		if (video === undefined) return;
 		this.#pauses.reset();
 		this.#replacingSource = true;
-		this.#setBuffering(true);
+		this.#buffering = true;
 		this.#applySpeed(video);
 		// Before the metadata loads, this is where the element starts.
 		video.currentTime = this.#position;
@@ -727,10 +737,10 @@ export class PlayerState {
 		this.#releaseWakeLock = undefined;
 	}
 
-	#setBuffering(buffering: boolean): void {
-		if (this.#buffering === buffering) return;
-		this.#buffering = buffering;
-		this.#emit({ type: 'bufferingChanged', buffering });
+	#setWaiting(waiting: boolean): void {
+		if (this.#waiting === waiting) return;
+		this.#waiting = waiting;
+		this.#emit({ type: 'waitingChanged', waiting });
 	}
 
 	#emit(event: PlayerEvent): void {

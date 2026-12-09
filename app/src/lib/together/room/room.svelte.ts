@@ -36,6 +36,12 @@ import {
 	type SocketHandlers
 } from '../socket/room-connection.ts';
 
+/**
+ * The shortest time between two statuses sent to the room: well under its message budget (3 a
+ * second), whatever the player does. A status that comes sooner waits, replaced by any newer one.
+ */
+export const STATUS_INTERVAL_MS = 2000;
+
 /** Where the participant stands with the room. */
 export type RoomStatus = 'connecting' | 'joined' | 'reconnecting' | 'ended';
 
@@ -61,6 +67,12 @@ export interface RoomOptions {
 	readonly openSocket?: (url: URL, handlers: SocketHandlers) => RoomSocketLike;
 }
 
+/** What the room was told of this participant. */
+interface ParticipantStatus {
+	readonly buffering: boolean;
+	readonly provider: string | undefined;
+}
+
 /** One participant's room. */
 export class Room {
 	readonly code: RoomCode;
@@ -76,7 +88,11 @@ export class Room {
 	#everJoined = false;
 	#sampleTimers: ReturnType<typeof setTimeout>[] = [];
 	#sampleInterval: ReturnType<typeof setInterval> | undefined;
-	#reported: { buffering: boolean; provider: string | undefined } | undefined;
+	#reported: ParticipantStatus | undefined;
+	/** The status to send once the interval since the last one has passed. */
+	#pendingStatus: ParticipantStatus | undefined;
+	#statusSentAt = Number.NEGATIVE_INFINITY;
+	#statusTimer: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(options: RoomOptions) {
 		this.code = options.code;
@@ -156,7 +172,10 @@ export class Room {
 				this.#status = 'joined';
 				this.#self = event.welcome.participantId;
 				this.#participants = event.welcome.participants;
+				// A rejoined participant starts without a status: the room is told it again.
+				this.#pendingStatus ??= this.#reported;
 				this.#reported = undefined;
+				this.#sendStatus();
 				if (this.#everJoined) this.#announce(m.together_notice_reconnected());
 				this.#everJoined = true;
 				this.playback.receive(event.welcome.revised, true);
@@ -174,6 +193,7 @@ export class Room {
 				this.#status = 'ended';
 				this.#end = event.end;
 				this.#stopSampling();
+				clearTimeout(this.#statusTimer);
 				this.playback.stop();
 				this.#options.onEnded(event.end);
 				return;
@@ -230,14 +250,41 @@ export class Room {
 	}
 
 	#reportStatus(buffering: boolean, provider: string | undefined): void {
+		this.#pendingStatus = { buffering, provider };
+		this.#sendStatus();
+	}
+
+	/**
+	 * Sends the pending status, unless the room has it already; one sent less than
+	 * `STATUS_INTERVAL_MS` ago makes it wait. One not sent (the connection down) stays pending
+	 * until the next join.
+	 */
+	#sendStatus(): void {
+		const status = this.#pendingStatus;
+		if (status === undefined || this.#statusTimer !== undefined) return;
 		const reported = this.#reported;
-		if (reported?.buffering === buffering && reported.provider === provider) return;
+		if (reported?.buffering === status.buffering && reported.provider === status.provider) {
+			this.#pendingStatus = undefined;
+			return;
+		}
+		const wait = this.#statusSentAt + STATUS_INTERVAL_MS - Date.now();
+		if (wait > 0) {
+			this.#statusTimer = setTimeout(() => {
+				this.#statusTimer = undefined;
+				this.#sendStatus();
+			}, wait);
+			return;
+		}
+		const { buffering, provider } = status;
 		const sent = this.#connection.send({
 			type: 'status',
 			buffering,
 			...(provider === undefined ? {} : { provider })
 		});
-		if (sent) this.#reported = { buffering, provider };
+		if (!sent) return;
+		this.#reported = status;
+		this.#pendingStatus = undefined;
+		this.#statusSentAt = Date.now();
 	}
 
 	/** Says what another participant changed. */
