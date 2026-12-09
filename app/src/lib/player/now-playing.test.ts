@@ -8,8 +8,9 @@
  * giving way to the title's (or to the home page, when that title is hidden from the user), its
  * picture-in-picture window closing, unless the user left the player's page before the switch's
  * page arrived; and so does the room going away while the player holds a movie or episode the
- * user browsing on their own doesn't see. The player's own page changes wait for the user's
- * navigation under way, whose page decides, and are made once it is cancelled.
+ * user browsing on their own doesn't see, judged with the rules of then; a page only the room
+ * could load that arrives once it went away never opens. The player's own page changes wait for
+ * the user's navigation under way, whose page decides, and are made once it is cancelled.
  * @module
  */
 
@@ -25,7 +26,7 @@ import { failure, success } from '#lib/result.ts';
 import { seconds } from '#lib/seconds.ts';
 import { playable } from '#lib/streams/fixtures/streams.ts';
 import { FakeVideo, fakeServices, settle } from './fixtures/fake-player.ts';
-import { NowPlaying } from './now-playing.svelte.ts';
+import { NowPlaying, type NowPlayingRoom } from './now-playing.svelte.ts';
 import { WatchChoices } from './watch-choice.ts';
 import { PlayerState } from './player-state.svelte.ts';
 import type { WatchItem } from './watch-item.ts';
@@ -180,11 +181,12 @@ describe('NowPlaying', () => {
 	describe('switchTo', () => {
 		/**
 		 * A player whose loads wait for `finish`, playing episode 1 on its page, under the catalog's
-		 * `rules` of the moment.
+		 * `rules` of the moment; in `room` if given, joined before (`leave` makes it go away).
 		 */
 		async function playingEpisodeOne(
 			first: WatchItem = watchItem(episode(1)),
-			rules: () => CatalogRules = today
+			rules: () => CatalogRules = today,
+			room?: NowPlayingRoom
 		) {
 			const fake = fakeServices([playable('Light', 1080)]);
 			const choices = new WatchChoices(() => false);
@@ -215,10 +217,21 @@ describe('NowPlaying', () => {
 			player.onEvent((event) => {
 				if (event.type === 'opened') opened.push(event.media);
 			});
+			const leave = room === undefined ? () => undefined : nowPlaying.joinRoom(room);
 			nowPlaying.navigated(first);
 			await settle();
 			vi.mocked(goto).mockClear();
-			return { player, video, nowPlaying, choices, loads, opened, engines: fake.engines, fake };
+			return {
+				player,
+				video,
+				nowPlaying,
+				choices,
+				loads,
+				opened,
+				engines: fake.engines,
+				fake,
+				leave
+			};
 		}
 
 		const second = watchItem(episode(2)).media;
@@ -362,11 +375,12 @@ describe('NowPlaying', () => {
 		});
 
 		it('goes home as the room goes away mid-switch on the page of a title hidden from the user', async () => {
-			const { nowPlaying } = await playingEpisodeOne();
 			// The room's series, which the user's content filters hide, or not aired yet.
-			nowPlaying.navigated(watchItem(episode(1), { title: false }));
-			await settle();
-			const leave = nowPlaying.joinRoom({ opening: vi.fn() });
+			const { nowPlaying, leave } = await playingEpisodeOne(
+				watchItem(episode(1), { title: false }),
+				today,
+				{ opening: vi.fn() }
+			);
 			nowPlaying.switchTo(second);
 			leave();
 			expect(goto).toHaveBeenCalledExactlyOnceWith('/', { replace: true });
@@ -472,12 +486,13 @@ describe('NowPlaying', () => {
 
 		it('closes the player in picture-in-picture as the room goes away, on what the user doesn’t see', async () => {
 			// The room's special, while "Show specials" is off.
-			const { player, video, nowPlaying, fake } = await playingEpisodeOne(
-				watchItem(episode(1), { episode: false })
+			const { player, video, nowPlaying, fake, leave } = await playingEpisodeOne(
+				watchItem(episode(1), { episode: false }),
+				today,
+				{ opening: vi.fn() }
 			);
 			video.dispatchEvent(new Event('enterpictureinpicture'));
 			nowPlaying.navigated(undefined);
-			const leave = nowPlaying.joinRoom({ opening: vi.fn() });
 			leave();
 			await settle();
 			expect([player.status, player.media, nowPlaying.media, nowPlaying.item]).toEqual([
@@ -493,10 +508,11 @@ describe('NowPlaying', () => {
 
 		it("leaves the player's page of what the user doesn't see as the room goes away", async () => {
 			// The room's episode, not aired yet, of a series that has.
-			const { player, nowPlaying, fake } = await playingEpisodeOne(
-				watchItem(episode(1), { episode: false })
+			const { player, nowPlaying, fake, leave } = await playingEpisodeOne(
+				watchItem(episode(1), { episode: false }),
+				today,
+				{ opening: vi.fn() }
 			);
-			const leave = nowPlaying.joinRoom({ opening: vi.fn() });
 			nowPlaying.cinema = true;
 			leave();
 			await settle();
@@ -512,10 +528,11 @@ describe('NowPlaying', () => {
 		it('judges what the user sees as the room goes away, with the settings and day of then', async () => {
 			let rules = rulesOn('2026-12-09', { showAdult: true });
 			// The room's adult series, shown to the user as it loaded.
-			const adult = await playingEpisodeOne(watchItem(episode(1), { title: false }), () => rules);
-			const leaveAdult = adult.nowPlaying.joinRoom({ opening: vi.fn() });
+			const adult = await playingEpisodeOne(watchItem(episode(1), { title: false }), () => rules, {
+				opening: vi.fn()
+			});
 			rules = rulesOn('2026-12-09');
-			leaveAdult();
+			adult.leave();
 			await settle();
 			expect([adult.player.media, adult.nowPlaying.media]).toEqual([undefined, undefined]);
 			expect(goto).toHaveBeenCalledExactlyOnceWith('/', { replace: true });
@@ -523,13 +540,49 @@ describe('NowPlaying', () => {
 			// The room's episode, airing tomorrow as it loaded; the room goes away after midnight.
 			rules = rulesOn('2026-12-09');
 			const tomorrow = watchItem(episode(1, '2026-12-10'));
-			const aired = await playingEpisodeOne(tomorrow, () => rules);
-			const leaveAired = aired.nowPlaying.joinRoom({ opening: vi.fn() });
+			const aired = await playingEpisodeOne(tomorrow, () => rules, { opening: vi.fn() });
 			rules = rulesOn('2026-12-10');
-			leaveAired();
+			aired.leave();
 			await settle();
 			expect(aired.player.media).toEqual(tomorrow.media);
 			expect(goto).not.toHaveBeenCalled();
+		});
+
+		it('never opens, out of a room, the page only the room could load, which gives way', async () => {
+			const player = new PlayerState(() => Promise.resolve(fakeServices([]).services));
+			const nowPlaying = new NowPlaying(
+				player,
+				() => new Promise(() => undefined),
+				() => undefined,
+				new WatchChoices(() => false),
+				today
+			);
+			// The room plays an unaired episode with the player closed: its page is on its way as
+			// the room goes away.
+			let leave = nowPlaying.joinRoom({ opening: vi.fn() });
+			leave();
+			vi.mocked(goto).mockClear();
+			nowPlaying.navigated(watchItem(episode(1), { episode: false }));
+			await settle();
+			expect([player.media, nowPlaying.media, nowPlaying.item]).toEqual([
+				undefined,
+				undefined,
+				undefined
+			]);
+			expect(goto).toHaveBeenCalledExactlyOnceWith('/series/1396', { replace: true });
+			// The room's series, hidden from the user: the home page.
+			leave = nowPlaying.joinRoom({ opening: vi.fn() });
+			leave();
+			vi.mocked(goto).mockClear();
+			nowPlaying.navigated(watchItem(episode(1), { title: false }));
+			await settle();
+			expect(player.media).toBeUndefined();
+			expect(goto).toHaveBeenCalledExactlyOnceWith('/', { replace: true });
+			// In a room, it opens.
+			nowPlaying.joinRoom({ opening: vi.fn() });
+			nowPlaying.navigated(watchItem(episode(1), { title: false }));
+			await settle();
+			expect(player.media).toEqual(watchItem(episode(1)).media);
 		});
 
 		it('never follows a switch while the user goes back, the page reached deciding', async () => {

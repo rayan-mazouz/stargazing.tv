@@ -135,7 +135,9 @@ estimate.
   it showed), or to the home page when that title is hidden from the user too, once any
   navigation of the user's under way is over (the page it reaches decides), and the
   picture-in-picture window closes. A switch whose page the user left before it arrived is open
-  like any other: it plays on if the user sees it. The Android activity's picture-in-picture
+  like any other: it plays on if the user sees it. The room's page opened with the player closed
+  (below) that arrives once the room went away gives way the same, if only the room could load
+  it: out of a room, nothing the user doesn't see opens. The Android activity's picture-in-picture
   isn't built yet (the manifest only declares `supportsPictureInPicture`); once it is, it
   follows the same rules: a switch in place keeps the activity in picture-in-picture, the room
   going away closing the player takes the activity out of picture-in-picture mode, and closing

@@ -164,25 +164,32 @@ export class NowPlaying {
 			const switching = this.#switch !== undefined || this.#following !== undefined;
 			const item = this.#item;
 			if (!switching && (item === undefined || watchItemBrowsable(item, this.#rules()))) return;
-			this.#cancelLoading();
-			this.#player.close();
-			this.#item = undefined;
-			this.#startPosition = undefined;
-			this.#switch = undefined;
-			this.#following = undefined;
-			this.cinema = false;
-			void this.#player.exitPictureInPicture();
-			const page = this.#page;
-			if (!this.#onPlayerPage || page === undefined) return;
-			if (this.#fullscreen) exitFullscreen();
-			const { title } = page;
-			this.#navigate(
-				titleBrowsable(title, this.#rules()) ? titleHref(title.kind, title.id) : resolve('/'),
-				{
-					replace: true
-				}
-			);
+			this.#closeRoomOnly();
 		};
+	}
+
+	/**
+	 * Closes the player on what only a room could load, and its picture-in-picture window; the
+	 * player's page shown gives way to its title's page, or to the home page when that title is
+	 * hidden from the user too.
+	 */
+	#closeRoomOnly(): void {
+		this.#cancelLoading();
+		this.#player.close();
+		this.#item = undefined;
+		this.#startPosition = undefined;
+		this.#switch = undefined;
+		this.#following = undefined;
+		this.cinema = false;
+		void this.#player.exitPictureInPicture();
+		const page = this.#page;
+		if (!this.#onPlayerPage || page === undefined) return;
+		if (this.#fullscreen) exitFullscreen();
+		const { title } = page;
+		const href = titleBrowsable(title, this.#rules())
+			? titleHref(title.kind, title.id)
+			: resolve('/');
+		this.#navigate(href, { replace: true });
 	}
 
 	/** The player fills the screen, or comes back. */
@@ -211,7 +218,10 @@ export class NowPlaying {
 	 * picture-in-picture); leaving the player's page closes the player, unless it plays in
 	 * picture-in-picture. An episode loading for picture-in-picture keeps loading as the user
 	 * browses other pages: only reaching a player's page, or the player closing, cancels it. The
-	 * page following a switch that arrives after a newer one began leaves that one loading.
+	 * page following a switch that arrives after a newer one began leaves that one loading. Out of
+	 * a room, a page only a room could load (the room's page, followed with the player closed,
+	 * arriving after the room went away) never opens: it gives way as the room going away leaves
+	 * the player's page.
 	 */
 	navigated(watch: WatchItem | undefined): void {
 		// Whichever page arrived, the one following a switch no longer can: the user's own
@@ -229,6 +239,10 @@ export class NowPlaying {
 			this.#item = undefined;
 			this.#switch = undefined;
 			this.cinema = false;
+			return;
+		}
+		if (this.#room === undefined && !watchItemBrowsable(watch, this.#rules())) {
+			this.#closeRoomOnly();
 			return;
 		}
 		// The page following a switch arrives once a newer switch, to another movie or episode,
