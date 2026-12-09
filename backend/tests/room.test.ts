@@ -15,7 +15,12 @@ import { MAX_PARTICIPANTS, ROOM_ERROR_CLOSE_CODES } from '@stargazing/room-proto
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import * as v from 'valibot';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LIFE_KEY, STATE_KEY, storedStateSchema } from '../src/rooms/room-records.ts';
+import {
+	LIFE_KEY,
+	MAX_KNOWN_PARTICIPANTS,
+	STATE_KEY,
+	storedStateSchema
+} from '../src/rooms/room-records.ts';
 import { createRoom, RoomSocket, roomStub } from './backend-client.ts';
 
 /** Vitest's matchers, typed as what they match. */
@@ -349,6 +354,48 @@ describe('rejoining and leaving', () => {
 		expect(await socket.refusal()).toEqual({ code: 'unavailable', closeCode: 4012 });
 		first.socket.send({ type: 'clockSample', id: 5 });
 		expect((await first.socket.next('clockReply')).id).toBe(5);
+	});
+
+	it(`forgets the participant who left longest ago beyond ${String(MAX_KNOWN_PARTICIPANTS)}, never one connected`, async () => {
+		const code = await createRoom(address());
+		const stays = await RoomSocket.join(code, address(), 'Stays');
+		const leaves = async (name: string): Promise<{ id: string; token: string }> => {
+			const { socket, welcome } = await RoomSocket.join(code, address(), name);
+			socket.send({ type: 'leave' });
+			await socket.closed;
+			return { id: welcome.participantId, token: welcome.rejoinToken };
+		};
+		const oldest = await leaves('Oldest');
+		const next = await leaves('Next');
+		for (let index = 0; index < MAX_KNOWN_PARTICIPANTS - 3; index++) {
+			await leaves(`P${String(index)}`);
+		}
+		// The room knows 32: Stays, Oldest, Next and 29 others. One more forgets Oldest.
+		const rejoin = async (known: { id: string; token: string }): Promise<RoomSocket> => {
+			const socket = await RoomSocket.open(code, address());
+			socket.send({
+				type: 'join',
+				version: 0,
+				displayName: 'Back',
+				rejoin: { participantId: known.id, token: known.token }
+			});
+			return socket;
+		};
+		const kept = await rejoin(oldest);
+		expect((await kept.next('welcome')).participantId).toBe(oldest.id);
+		kept.send({ type: 'leave' });
+		await kept.closed;
+		await leaves('Newest');
+		expect(await (await rejoin(next)).refusal()).toEqual({
+			code: 'rejoinRefused',
+			closeCode: 4006
+		});
+		const connected = await rejoin({
+			id: stays.welcome.participantId,
+			token: stays.welcome.rejoinToken
+		});
+		expect((await connected.next('welcome')).participantId).toBe(stays.welcome.participantId);
+		expect(await stays.socket.refusal()).toEqual({ code: 'replaced', closeCode: 4011 });
 	});
 
 	it('frees the place of a participant who leaves, and tells the others', async () => {

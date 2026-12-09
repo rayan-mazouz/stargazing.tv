@@ -8,6 +8,7 @@
 import { HTTP_ERROR_STATUSES, ROOMS_PATH, type HttpErrorCode } from '@stargazing/room-protocol';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
+import type { BackendEnvironment } from '../src/environment.ts';
 import { handleRequest } from '../src/http/routes.ts';
 import {
 	APP_ORIGIN,
@@ -30,6 +31,23 @@ async function expectError(response: Response, code: HttpErrorCode): Promise<voi
 	expect(response.headers.get('Cache-Control')).toBe('no-store');
 	const body: unknown = await response.json();
 	expect(body).toEqual({ error: { code, message: anyText } });
+}
+
+/** The error every call to a Durable Object throws once the day's free allowance is spent. */
+const SPENT = new Error('Exceeded allowed volume of requests in Durable Objects free tier.');
+
+/** The Worker's environment with every call to a room failing with `error`. */
+function roomsFailingWith(error: Error): BackendEnvironment {
+	return {
+		...env,
+		ROOMS: {
+			idFromName: (name: string) => env.ROOMS.idFromName(name),
+			get: () => ({
+				create: () => Promise.reject(error),
+				fetch: () => Promise.reject(error)
+			})
+		}
+	};
 }
 
 /** A POST creating a room from `address`, with `init` over the usual. */
@@ -143,17 +161,7 @@ describe('POST /v0/rooms', () => {
 	});
 
 	it("answers capacityExhausted once the day's Durable Objects allowance is spent", async () => {
-		const spent = new Error('Exceeded allowed volume of requests in Durable Objects free tier.');
-		const exhausted = {
-			...env,
-			ROOMS: {
-				idFromName: (name: string) => env.ROOMS.idFromName(name),
-				get: () => ({
-					create: () => Promise.reject(spent),
-					fetch: () => Promise.reject(spent)
-				})
-			}
-		};
+		const exhausted = roomsFailingWith(SPENT);
 		const request = new Request(`https://api.test${ROOMS_PATH}`, {
 			method: 'POST',
 			headers: JSON_HEADERS,
@@ -238,6 +246,17 @@ describe('GET /v0/rooms/{code}/socket', () => {
 			const socket = await RoomSocket.open(code, '10.0.2.1');
 			expect(await socket.refusal()).toEqual({ code: 'roomNotFound', closeCode: 4000 });
 		}
+	});
+
+	it("refuses with capacityExhausted once the day's Durable Objects allowance is spent", async () => {
+		const socket = await RoomSocket.open('7KQ2M9XD', '10.0.2.5', roomsFailingWith(SPENT));
+		expect(await socket.refusal()).toEqual({ code: 'capacityExhausted', closeCode: 4004 });
+	});
+
+	it("refuses with unavailable when the room can't be reached", async () => {
+		const failing = roomsFailingWith(new Error('Network connection lost.'));
+		const socket = await RoomSocket.open('7KQ2M9XD', '10.0.2.6', failing);
+		expect(await socket.refusal()).toEqual({ code: 'unavailable', closeCode: 4012 });
 	});
 
 	it('limits the sockets each network opens, through the socket', async () => {
