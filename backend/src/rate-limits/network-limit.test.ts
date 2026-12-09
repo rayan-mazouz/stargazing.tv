@@ -15,6 +15,10 @@ describe('networkKey', () => {
 		['the next /56', '2001:db8:1:100::1', '2001:db8:1:100::/56'],
 		['leading zeros written out', '2001:0db8:0001:01ff::1', '2001:db8:1:100::/56'],
 		['an embedded IPv4 tail', '::ffff:192.0.2.1', '0:0:0:0::/56'],
+		['groups after the gap', '2001::ab00:1:2:3:4', '2001:0:0:ab00::/56'],
+		['a gap of a single group', '2001:db8::ab00:2:3:4:5', '2001:db8:0:ab00::/56'],
+		['a short head', '2001:db8::1', '2001:db8:0:0::/56'],
+		['an IPv4 tail after the gap', '2001::ab:cd12:2:3:192.0.2.1', '2001:0:ab:cd00::/56'],
 		['the loopback', '::1', '0:0:0:0::/56'],
 		['no address (local tests)', null, 'unknown']
 	])('counts %s', (_case, address, key) => {
