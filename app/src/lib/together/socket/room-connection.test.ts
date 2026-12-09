@@ -219,6 +219,18 @@ describe('RoomConnection', () => {
 		expect(events).toEqual([{ type: 'ended', end: { kind: 'unreachable' } }]);
 	});
 
+	it("says why the room closed the socket as it reconnects: a request it couldn't store", () => {
+		const { sockets, events, room } = connection();
+		room.start();
+		last(sockets).open();
+		last(sockets).receive(welcome);
+		last(sockets).receive({ type: 'error', code: 'unavailable' });
+		last(sockets).end(4012);
+		expect(events.at(-1)).toEqual({ type: 'reconnecting', code: 'unavailable' });
+		vi.advanceTimersByTime(1200);
+		expect(sockets).toHaveLength(2);
+	});
+
 	it('drops a socket whose keep-alives go unanswered, and reconnects', () => {
 		const { sockets, events, room } = connection();
 		room.start();

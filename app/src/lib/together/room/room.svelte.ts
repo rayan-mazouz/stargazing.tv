@@ -188,7 +188,12 @@ export class Room {
 			case 'reconnecting':
 				this.#status = 'reconnecting';
 				this.#stopSampling();
-				this.#announce(m.together_notice_reconnecting());
+				// The room closes a joined socket with `unavailable` when it can't store a request.
+				this.#announce(
+					event.code === 'unavailable'
+						? m.together_notice_change_lost()
+						: m.together_notice_reconnecting()
+				);
 				return;
 			case 'ended':
 				this.#status = 'ended';

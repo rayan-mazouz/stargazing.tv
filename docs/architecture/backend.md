@@ -154,7 +154,9 @@ the app can't tell from a network failure: it says watch together is unavailable
 Inside a room, a write can fail the same way (rows written are the likeliest allowance to run
 out). A join that can't be stored is refused with `capacityExhausted` (`unavailable` for any other
 storage failure, which the app retries); a request that can't be stored closes every socket with
-`capacityExhausted`, since the room can't keep its state any more. Writes the room can do without
+`capacityExhausted`, since the room can't keep its state any more, or for any other storage
+failure only the requester's socket with `unavailable`: the change is lost; the participant
+rejoins and follows the room, and the app tells the user their change didn't reach it. Writes the room can do without
 (its life when the last participant leaves, forgetting old participants) are kept in memory and
 written again later. The room's end stays recoverable, so display names and rejoin tokens are
 deleted as soon as storage allows: the alarm schedules the next one before it writes anything

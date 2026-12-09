@@ -96,8 +96,11 @@ export type ConnectionEvent =
 	| { readonly type: 'joined'; readonly welcome: Extract<RoomMessage, { type: 'welcome' }> }
 	/** A message from the room. */
 	| { readonly type: 'message'; readonly message: JoinedRoomMessage }
-	/** The connection dropped; it is being opened again. */
-	| { readonly type: 'reconnecting' }
+	/**
+	 * The connection dropped; it is being opened again. `code`: why the room closed it, when it
+	 * said (`unavailable`: the room couldn't store what was sent, a request's change is lost).
+	 */
+	| { readonly type: 'reconnecting'; readonly code: RoomErrorCode | 'unknown' | undefined }
 	/** The room ended for this participant; nothing more happens. */
 	| { readonly type: 'ended'; readonly end: RoomEnd };
 
@@ -295,7 +298,7 @@ export class RoomConnection {
 			this.#end({ kind: 'unreachable' });
 			return;
 		}
-		if (wasJoined) this.#options.listener({ type: 'reconnecting' });
+		if (wasJoined) this.#options.listener({ type: 'reconnecting', code });
 		const backoff = Math.min(MAX_RECONNECT_DELAY_MS, RECONNECT_DELAY_MS * 2 ** this.#attempts);
 		this.#scheduleReconnect(code === 'rateLimited' ? RATE_LIMITED_DELAY_MS : backoff);
 	}

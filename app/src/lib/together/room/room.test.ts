@@ -125,7 +125,7 @@ async function playingInRoom() {
 		};
 		handlers?.message(JSON.stringify(message));
 	}
-	return { player, video, sent, roomTime, receiveState };
+	return { room, player, video, sent, roomTime, receiveState, handlers };
 }
 
 /** Whether `message` is a clock sample the participant sent. */
@@ -219,6 +219,16 @@ describe('Room', () => {
 		await vi.advanceTimersByTimeAsync(5000);
 		video.playTo(400.3);
 		expect(player.position).toBe(405);
+	});
+
+	it("tells the user their change didn't reach the room when the room couldn't store it", async () => {
+		const { room, player, sent, handlers } = await playingInRoom();
+		player.pause();
+		expect(sent).toEqual([{ type: 'request', change: { kind: 'pause', position: 100 } }]);
+		handlers?.message(JSON.stringify({ type: 'error', code: 'unavailable' }));
+		handlers?.close(4012);
+		expect(room.status).toBe('reconnecting');
+		expect(room.notice?.text).toBe("Your change didn't reach the room. Reconnecting…");
 	});
 
 	it('keeps statuses apart by their interval, sending the latest', async () => {

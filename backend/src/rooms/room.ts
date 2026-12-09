@@ -390,8 +390,8 @@ export class Room extends DurableObject<Env> {
 
 	/**
 	 * A request couldn't be stored: with the day's allowance spent, the room can't keep its state
-	 * any more, and everyone is told; for anything else, the participant who asked is (it
-	 * reconnects and asks again).
+	 * any more, and everyone is told; for anything else, the participant who asked is told
+	 * `unavailable`: the change is lost; the participant rejoins and follows the room.
 	 */
 	async #refuseRequest(socket: WebSocket, code: RoomErrorCode): Promise<void> {
 		const refused = code === 'capacityExhausted' ? this.#joinedSockets() : [socket];
