@@ -6,8 +6,9 @@
 
 import { failure, success, type Result } from '#lib/result.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
-import type { PlayableStream } from '#lib/streams/playable-stream.ts';
+import type { PlayableStream, PlayableVariant } from '#lib/streams/playable-stream.ts';
 import { NO_SKIP_SEGMENTS } from '#lib/streams/skip-times.ts';
+import type { ProviderState } from '#lib/streams/stream-lookup.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
 import type { EngineEvent } from '../playback-engine.ts';
 import type { PlayerServices, PlayerVideo } from '../player-services.ts';
@@ -78,6 +79,8 @@ export interface StartedEngine {
 	readonly fail: () => void;
 	/** The engine rebuilds the media source after a media error. */
 	readonly recover: () => void;
+	/** The variants handed to it after it started, in order. */
+	readonly variants: (readonly PlayableVariant[])[];
 	destroyed: boolean;
 }
 
@@ -90,6 +93,8 @@ export interface FakeServices {
 	readonly signals: AbortSignal[];
 	/** How many wake locks are held. */
 	readonly wakeLocks: { held: number };
+	/** Replaces the lookups' provider states, telling their listeners. */
+	readonly changeProviders: (states: readonly ProviderState[]) => void;
 }
 
 /** Fake services: the lookup hands out `streams` in order, skipping failed providers. */
@@ -100,14 +105,21 @@ export function fakeServices(
 	const engines: StartedEngine[] = [];
 	const signals: AbortSignal[] = [];
 	const wakeLocks = { held: 0 };
+	let providers: readonly ProviderState[] = [];
+	const listeners = new Set<() => void>();
 	const services: PlayerServices = {
 		lookUp: (_media, _runtime, signal) => {
 			signals.push(signal);
 			if (lookupError !== undefined) return Promise.resolve(failure(lookupError));
 			return Promise.resolve(
 				success({
-					providers: [],
-					subscribe: () => () => undefined,
+					get providers() {
+						return providers;
+					},
+					subscribe: (listener) => {
+						listeners.add(listener);
+						return () => listeners.delete(listener);
+					},
 					pick: (excluded): Promise<Result<PlayableStream, StreamsError>> => {
 						const next = streams.find((stream) => !excluded.has(stream.provider));
 						return Promise.resolve(
@@ -132,12 +144,16 @@ export function fakeServices(
 				recover: () => {
 					listener({ type: 'recovered' });
 				},
+				variants: [],
 				destroyed: false
 			};
 			engines.push(engine);
 			return {
 				setQuality: () => undefined,
 				setAudioTrack: () => undefined,
+				setVariants: (variants) => {
+					engine.variants.push(variants);
+				},
 				destroy: () => {
 					engine.destroyed = true;
 				}
@@ -151,7 +167,11 @@ export function fakeServices(
 		},
 		togglePictureInPicture: () => Promise.resolve()
 	};
-	return { services, engines, signals, wakeLocks };
+	const changeProviders = (states: readonly ProviderState[]): void => {
+		providers = states;
+		for (const listener of listeners) listener();
+	};
+	return { services, engines, signals, wakeLocks, changeProviders };
 }
 
 /** Lets the player's promises run. */

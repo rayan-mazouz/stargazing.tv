@@ -27,10 +27,16 @@ player state class, never bundles telescope.
 - **Probing.** Nebula's and Polaris's playlists declare no `CODECS`, and Nebula's `RESOLUTION`
   is a label (its "1080p" measures from 1920×802 to 2592×1080). telescope probes the best
   variant during the lookup (`probedVariantUrl`: never probed again, even when its media
-  couldn't be read); `stream-lookup.ts` probes every other variant whose codecs are
-  unknown (`probeVariant`, through the proxy, in parallel) before checking it, so each is checked,
-  ranked and named as its media really is. A variant whose media can't be read is checked as its
-  playlist describes it, with H.264 High and AAC-LC assumed (what both serve) as a last resort.
+  couldn't be read). A provider's stream is checked and ranked at once with its variants
+  already described (codecs declared, or probed by telescope), and is playable as soon as one of
+  them decodes: probing never holds back a stream known to play. `stream-lookup.ts` probes every
+  other variant whose codecs are unknown (`probeVariant`, through the proxy, in parallel) in the
+  background, so each is checked, ranked and named as its media really is, and adds each once
+  checked (the engine's `setVariants`: the quality menu follows); the probes stop with the
+  lookup. While none of the described variants decodes, the start waits on those probes for
+  `PROBE_DEADLINE_MS` (3 s) at most, so the lookup still ends soon after its slowest provider. A
+  variant whose media can't be read, or isn't read by then, is checked as its playlist describes
+  it, with H.264 High and AAC-LC assumed (what both serve) as a last resort.
 - **Decoding.** Each variant is checked with `MediaSource.isTypeSupported` (every codec, in
   fragmented MP4, which hls.js feeds MSE), then `navigator.mediaCapabilities` for the video at
   its real size, frame rate, bitrate and dynamic range. A variant decodes or doesn't; whether it

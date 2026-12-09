@@ -5,7 +5,7 @@
  */
 
 import type { Provider, ProviderReport, Stream, Variant } from '@stargazing/telescope';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { episodeNumberSchema, seasonNumberSchema, tmdbIdSchema } from '#lib/catalog/ids.ts';
 import { seconds } from '#lib/seconds.ts';
 import * as v from 'valibot';
@@ -14,6 +14,7 @@ import { telescopeStream, telescopeVariant } from './fixtures/streams.ts';
 import { ProviderHistory } from './provider-history.ts';
 import {
 	lookUpStreams,
+	PROBE_DEADLINE_MS,
 	type FindStreams,
 	type ProbeVariant,
 	type StreamLookup
@@ -76,6 +77,38 @@ function reportQueue(): {
 const unreadable: ProbeVariant = () =>
 	Promise.resolve({ ok: false, error: { kind: 'network', message: 'offline' } });
 
+/** A probe each call of which waits for the test's answer, or for its signal to abort. */
+function controlledProbe() {
+	const calls: {
+		readonly url: string;
+		readonly signal: AbortSignal | undefined;
+		/** Answers with what the media says, or as unreadable (`undefined`). */
+		readonly answer: (found: Partial<Variant> | undefined) => void;
+	}[] = [];
+	const probe: ProbeVariant = (_stream, variant, options) =>
+		new Promise((resolve) => {
+			options?.signal?.addEventListener(
+				'abort',
+				() => {
+					resolve({ ok: false, error: { kind: 'aborted', message: 'aborted' } });
+				},
+				{ once: true }
+			);
+			calls.push({
+				url: variant.url,
+				signal: options?.signal,
+				answer: (found) => {
+					resolve(
+						found === undefined
+							? { ok: false, error: { kind: 'invalidResponse', message: 'unreadable' } }
+							: { ok: true, value: { ...variant, ...found } }
+					);
+				}
+			});
+		});
+	return { probe, calls };
+}
+
 /** Starts a lookup over a report queue. */
 async function start(
 	history = new ProviderHistory(),
@@ -118,6 +151,10 @@ function settle(): Promise<void> {
 function statuses(lookup: StreamLookup): string[] {
 	return lookup.providers.map((state) => `${state.name}: ${state.status}`);
 }
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe('lookUpStreams', () => {
 	it('asks telescope with the proxy fetch, the signal and the runtime', async () => {
@@ -177,22 +214,9 @@ describe('lookUpStreams', () => {
 		]);
 	});
 
-	it('probes the variants a playlist leaves undescribed, and ranks them as probed', async () => {
-		const probed: string[] = [];
-		const media: Readonly<Record<string, Partial<Variant>>> = {
-			// The playlist's "1080p" is a 2592×1080 needing High 5.0; its "720p" is HEVC.
-			'https://cdn.example.com/1080.m3u8': { width: 2592, height: 1080, codecs: 'avc1.640032' },
-			'https://cdn.example.com/720.m3u8': { width: 1280, height: 720, codecs: 'hvc1.1.6.L93.B0' }
-		};
-		const probe: ProbeVariant = (_stream, variant) => {
-			probed.push(variant.url);
-			const found = media[variant.url];
-			return Promise.resolve(
-				found === undefined
-					? { ok: false, error: { kind: 'invalidResponse', message: 'unreadable' } }
-					: { ok: true, value: { ...variant, ...found } }
-			);
-		};
+	it('starts with the variants described, then adds the others as probed', async () => {
+		vi.useFakeTimers();
+		const { probe, calls } = controlledProbe();
 		const { lookup, queue } = await start(undefined, undefined, probe);
 		const declared = telescopeVariant(2160, { codecs: 'avc1.640033,mp4a.40.2', bandwidth: 1 });
 		queue.send(
@@ -207,15 +231,27 @@ describe('lookUpStreams', () => {
 		);
 		const picked = await lookup.pick(new Set());
 		if (!picked.ok) throw new Error('expected a stream');
-		expect(probed).toEqual([
-			declared.url,
+		// The declared 4K starts while the others are still being probed.
+		expect(picked.value.variants.map(({ height }) => height)).toEqual([2160]);
+		expect(calls.map(({ url }) => url)).toEqual([
 			'https://cdn.example.com/1080.m3u8',
 			'https://cdn.example.com/720.m3u8',
 			'https://cdn.example.com/480.m3u8'
 		]);
-		// HEVC doesn't decode here; the unreadable 480p is checked with the assumed H.264 and AAC.
+		// Background probes have no deadline of their own.
+		await vi.advanceTimersByTimeAsync(PROBE_DEADLINE_MS * 2);
+		expect(calls.map(({ signal }) => signal?.aborted)).toEqual([false, false, false]);
+
+		// The playlist's "1080p" is a 2592×1080 needing High 5.0; its "720p" is HEVC; its 480p
+		// can't be read, and is checked with the assumed H.264 and AAC.
+		calls[0]?.answer({ width: 2592, height: 1080, codecs: 'avc1.640032' });
+		calls[1]?.answer({ width: 1280, height: 720, codecs: 'hvc1.1.6.L93.B0' });
+		calls[2]?.answer(undefined);
+		await vi.advanceTimersByTimeAsync(0);
+		const [light] = lookup.providers;
+		if (light?.status !== 'playable') throw new Error('expected Light playable');
 		expect(
-			picked.value.variants.map(({ width, height, nominalHeight }) => [
+			light.stream.variants.map(({ width, height, nominalHeight }) => [
 				width,
 				height,
 				nominalHeight
@@ -225,6 +261,73 @@ describe('lookUpStreams', () => {
 			[2592, 1080, 1458],
 			[853, 480, 480]
 		]);
+	});
+
+	it('waits on probing while nothing described decodes, until the deadline', async () => {
+		vi.useFakeTimers();
+		const { probe, calls } = controlledProbe();
+		const { lookup, queue } = await start(undefined, undefined, probe);
+		// telescope probed the best variant: HEVC, which doesn't decode here.
+		const stream = {
+			...telescopeStream('Nebula', [
+				telescopeVariant(1080, { codecs: 'hvc1.1.6.L120.B0,mp4a.40.2' }),
+				telescopeVariant(720)
+			]),
+			probedVariantUrl: 'https://cdn.example.com/1080.m3u8'
+		};
+		queue.send(available(stream));
+		queue.send({ provider: 'Light', status: 'notFound', reason: '404' });
+		queue.send({ provider: 'Polaris', status: 'notFound', reason: '404' });
+		let picked: number | string | undefined;
+		void lookup.pick(new Set()).then((result) => {
+			picked = result.ok ? result.value.startVariant.height : result.error.kind;
+		});
+		await vi.advanceTimersByTimeAsync(PROBE_DEADLINE_MS - 1);
+		expect(picked).toBeUndefined();
+		expect(statuses(lookup)).toEqual(['Light: notFound', 'Nebula: pending', 'Polaris: notFound']);
+
+		// Past the deadline, the 720p is checked as its playlist describes it.
+		await vi.advanceTimersByTimeAsync(1);
+		expect(calls.map(({ signal }) => signal?.aborted)).toEqual([true]);
+		expect(picked).toBe(720);
+	});
+
+	it('starts as soon as a probe the start waits on finds a variant that decodes', async () => {
+		vi.useFakeTimers();
+		const { probe, calls } = controlledProbe();
+		const { lookup, queue } = await start(undefined, undefined, probe);
+		const stream = {
+			...telescopeStream('Nebula', [
+				telescopeVariant(1080, { codecs: 'hvc1.1.6.L120.B0,mp4a.40.2' }),
+				telescopeVariant(720),
+				telescopeVariant(480)
+			]),
+			probedVariantUrl: 'https://cdn.example.com/1080.m3u8'
+		};
+		queue.send(available(stream));
+		queue.send({ provider: 'Light', status: 'notFound', reason: '404' });
+		queue.send({ provider: 'Polaris', status: 'notFound', reason: '404' });
+		await vi.advanceTimersByTimeAsync(1000);
+		calls[0]?.answer({ width: 1280, height: 534, codecs: 'avc1.64001f,mp4a.40.2' });
+		const picked = await lookup.pick(new Set());
+		expect(picked.ok && picked.value.startVariant.width).toBe(1280);
+		// The 480p's probe goes on in the background, past the deadline.
+		await vi.advanceTimersByTimeAsync(PROBE_DEADLINE_MS);
+		expect(calls.map(({ signal }) => signal?.aborted)).toEqual([false, false]);
+	});
+
+	it('stops probing when the lookup is stopped', async () => {
+		const { probe, calls } = controlledProbe();
+		const { lookup, queue, controller } = await start(undefined, undefined, probe);
+		const declared = telescopeVariant(1080, { codecs: 'avc1.640028,mp4a.40.2' });
+		queue.send(available(telescopeStream('Nebula', [declared, telescopeVariant(720)])));
+		await settle();
+		expect(calls.map(({ signal }) => signal?.aborted)).toEqual([false]);
+		controller.abort();
+		await settle();
+		expect(calls.map(({ signal }) => signal?.aborted)).toEqual([true]);
+		const [, nebula] = lookup.providers;
+		expect(nebula?.status === 'playable' && nebula.stream.variants.length).toBe(1);
 	});
 
 	it('never probes again the variant telescope probed, checking it with the assumed codecs', async () => {

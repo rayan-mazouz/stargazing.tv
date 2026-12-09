@@ -10,7 +10,7 @@ import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { tmdbIdSchema } from '#lib/catalog/ids.ts';
 import { seconds } from '#lib/seconds.ts';
-import { playable } from '#lib/streams/fixtures/streams.ts';
+import { playable, playableVariant } from '#lib/streams/fixtures/streams.ts';
 import type { PlayableStream } from '#lib/streams/playable-stream.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
 import { FakeVideo, fakeServices, settle } from './fixtures/fake-player.ts';
@@ -63,6 +63,21 @@ describe('PlayerState', () => {
 			{ type: 'opened', media },
 			{ type: 'streamStarted', provider: 'Light', reason: 'first' }
 		]);
+	});
+
+	it('hands the engine the variants of its stream probed after it started', async () => {
+		const light = playable('Light', 2160);
+		const { engines, changeProviders } = await openPlayer([light]);
+		const nebula = playable('Nebula', 1080);
+		changeProviders([{ name: 'Nebula', status: 'playable', stream: nebula }]);
+		expect(engines[0]?.variants).toEqual([]);
+
+		const variants = [...light.variants, playableVariant(1080)];
+		changeProviders([
+			{ name: 'Light', status: 'playable', stream: { ...light, variants } },
+			{ name: 'Nebula', status: 'playable', stream: nebula }
+		]);
+		expect(engines[0]?.variants).toEqual([variants]);
 	});
 
 	it('tells the user’s pause from one the system made', async () => {

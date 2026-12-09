@@ -1,9 +1,9 @@
 /**
  * The stream lookup of one movie or episode: asks every verified provider at once (telescope's
  * `findStreams`), keeps each provider's state as its report arrives, checks which of its variants
- * this device decodes (probing first the codecs, picture size and frame rate a playlist leaves
- * out, with telescope's `probeVariant`), and hands the player a stream as soon as the early-start rule allows
- * (`stream-choice.ts`). Placeholders are never played: a provider that served one is
+ * this device decodes (probing, with telescope's `probeVariant`, the codecs, picture size and
+ * frame rate a playlist leaves out, without holding back a stream already known to play), and
+ * hands the player a stream as soon as the early-start rule allows (`stream-choice.ts`). Placeholders are never played: a provider that served one is
  * `unreleased`. After a stream fails to play, the next one comes from the same lookup.
  * @module
  */
@@ -14,7 +14,6 @@ import {
 	type FailureStatus,
 	type Provider,
 	type ProviderReport,
-	type Stream,
 	type StreamLookup as TelescopeLookup,
 	type Variant
 } from '@stargazing/telescope';
@@ -51,6 +50,13 @@ export interface StreamLookupOptions {
 	/** Fetches stream hosts' files: through the stream proxy in the app. */
 	readonly fetch: StreamHostFetch;
 }
+
+/**
+ * How long a provider's start waits on probing its variants, when none of those already described
+ * decodes here: past it, a variant not probed yet is checked as its playlist describes it. A few
+ * seconds, so a lookup still ends soon after its slowest provider answers (telescope's 8 s).
+ */
+export const PROBE_DEADLINE_MS = 3000;
 
 /** telescope's `findStreams`, replaced in tests. */
 export type FindStreams = typeof findStreams;
@@ -140,58 +146,90 @@ export class StreamLookup {
 		});
 	}
 
-	/** Reads `reports` until they end, then marks any provider that never reported as failed. */
+	/**
+	 * Reads `reports` until they end, marks any provider that never reported as failed, then
+	 * waits for the variants still being probed.
+	 */
 	async consume(reports: AsyncIterable<ProviderReport>): Promise<void> {
+		const reported = new Set<string>();
 		const checks: Promise<void>[] = [];
 		try {
 			for await (const report of reports) {
+				reported.add(report.provider);
 				checks.push(this.#receive(report));
 			}
 		} catch {
 			// The reports stopped early; the providers left are marked below.
 		}
+		for (const { name } of this.#providers) {
+			if (!reported.has(name)) this.#set({ name, status: 'failed' });
+		}
 		await Promise.all(checks);
-		for (const state of this.#states.values()) {
-			if (state.status === 'pending') this.#set({ name: state.name, status: 'failed' });
-		}
-		this.#changed();
-	}
-
-	/** Takes in one provider's report, checking its variants' decoding first. */
-	async #receive(report: ProviderReport): Promise<void> {
-		this.#options.history.record(report.provider, report.status);
-		if (report.status !== 'available') {
-			this.#set({ name: report.provider, status: report.status });
-			return;
-		}
-		const { stream } = report;
-		const decodable = await Promise.all(
-			stream.variants.map((variant) => this.#decodable(stream, variant))
-		).catch(() => []);
-		const playable = playableStream(
-			stream,
-			decodable.flatMap((variant) => variant ?? [])
-		);
-		this.#set(
-			playable === undefined
-				? { name: report.provider, status: 'undecodable' }
-				: { name: report.provider, status: 'playable', stream: playable }
-		);
 	}
 
 	/**
-	 * `variant` as its media describes it, when this device decodes it: probed first when its
-	 * playlist leaves its codecs out, unless telescope probed it already during the lookup (the
-	 * best one). A variant whose media can't be read is checked as its playlist describes it,
-	 * with the codecs the providers serve assumed (`decoding.ts`).
+	 * Takes in one provider's report. Its stream is checked and ranked at once with the variants
+	 * already described (their codecs declared, or probed by telescope), and becomes playable as
+	 * soon as one of them decodes here. The others are probed in the background, each added once
+	 * checked (the quality menu follows). While none decodes, the start waits on those probes,
+	 * for `PROBE_DEADLINE_MS` at most: past it, a variant not probed yet is checked as its
+	 * playlist describes it.
 	 */
-	async #decodable(stream: Stream, variant: Variant): Promise<Variant | undefined> {
-		if (variant.url === stream.probedVariantUrl) return this.#checked(variant);
-		const probed = await this.#probe(stream, variant, {
-			fetch: this.#options.fetch,
-			signal: this.#options.signal
-		});
-		return this.#checked(probed.ok ? probed.value : variant);
+	async #receive(report: ProviderReport): Promise<void> {
+		const name = report.provider;
+		this.#options.history.record(name, report.status);
+		if (report.status !== 'available') {
+			this.#set({ name, status: report.status });
+			return;
+		}
+		const { stream } = report;
+		/** Each variant checked so far, as described when this device decodes it. */
+		const checked = new Map<Variant, Variant | undefined>();
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const update = (): void => {
+			if (this.#options.signal.aborted) return;
+			const decodable = stream.variants.flatMap((variant) => checked.get(variant) ?? []);
+			const playable = playableStream(stream, decodable);
+			if (playable !== undefined) {
+				clearTimeout(timer);
+				this.#set({ name, status: 'playable', stream: playable });
+			} else if (checked.size === stream.variants.length) {
+				this.#set({ name, status: 'undecodable' });
+			}
+		};
+		const described = (variant: Variant): boolean =>
+			variant.codecs !== undefined || variant.url === stream.probedVariantUrl;
+		await Promise.all(
+			stream.variants.filter(described).map(async (variant) => {
+				checked.set(variant, await this.#checked(variant));
+			})
+		);
+		update();
+		const unprobed = stream.variants.filter((variant) => !described(variant));
+		if (unprobed.length === 0 || this.#options.signal.aborted) return;
+		// By hand: `AbortSignal.any` needs Chromium 116, and the app supports Chromium 111.
+		const probing = new AbortController();
+		const stop = (): void => {
+			probing.abort();
+		};
+		this.#options.signal.addEventListener('abort', stop, { once: true });
+		if (this.#states.get(name)?.status === 'pending') timer = setTimeout(stop, PROBE_DEADLINE_MS);
+		const options = { fetch: this.#options.fetch, signal: probing.signal };
+		try {
+			await Promise.all(
+				unprobed.map(async (variant) => {
+					const probed = await this.#probe(stream, variant, options)
+						// A bug in the probe leaves the variant as its playlist describes it.
+						.catch(() => undefined);
+					const found = probed?.ok === true ? probed.value : variant;
+					checked.set(variant, await this.#checked(found));
+					update();
+				})
+			);
+		} finally {
+			clearTimeout(timer);
+			this.#options.signal.removeEventListener('abort', stop);
+		}
 	}
 
 	/** `variant`, when this device decodes it as described. */

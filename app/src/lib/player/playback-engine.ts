@@ -60,6 +60,11 @@ export interface PlaybackEngine {
 	setQuality(variant: PlayableVariant): void;
 	/** Switches to the audio track `id`. */
 	setAudioTrack(id: number): void;
+	/**
+	 * Takes the stream's variants anew, once more of them were checked (probed after the stream
+	 * started): the qualities follow. Every variant given before is among them.
+	 */
+	setVariants(variants: readonly PlayableVariant[]): void;
 	/** Stops loading, releases the media source and every listener. */
 	destroy(): void;
 }
@@ -102,6 +107,7 @@ export function startPlaybackEngine(
 	listener: (event: EngineEvent) => void
 ): PlaybackEngine {
 	const hls = new Hls(configurationFor(stream, startPosition));
+	let variants = stream.variants;
 	let options: readonly QualityOption[] = [];
 	/** The variant chosen (the start variant, or the user's), the only one hls.js may load. */
 	let chosen: PlayableVariant | undefined;
@@ -120,7 +126,7 @@ export function startPlaybackEngine(
 	};
 	const matchLevels = (): void => {
 		const levels = hls.levels.map((level) => ({ url: level.uri, bitrate: level.bitrate }));
-		options = qualityOptions(levels, stream.variants);
+		options = qualityOptions(levels, variants);
 	};
 	const currentVariant = (): PlayableVariant | undefined =>
 		options.find((option) => option.level === hls.currentLevel)?.variant;
@@ -201,6 +207,14 @@ export function startPlaybackEngine(
 		},
 		setAudioTrack(id) {
 			if (!failed) hls.audioTrack = id;
+		},
+		setVariants(updated) {
+			if (updated === variants) return;
+			variants = updated;
+			// Before the manifest is parsed, its levels are matched with these then.
+			if (failed || chosen === undefined) return;
+			matchLevels();
+			listener({ type: 'qualities', options, current: currentVariant() ?? chosen });
 		},
 		destroy() {
 			failed = true;

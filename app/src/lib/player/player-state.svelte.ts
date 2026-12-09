@@ -464,9 +464,22 @@ export class PlayerState {
 		session.source = source.value;
 		this.#providers = source.value.providers;
 		session.stopListening = source.value.subscribe(() => {
-			if (session === this.#session) this.#providers = source.value.providers;
+			if (session !== this.#session) return;
+			this.#providers = source.value.providers;
+			this.#followVariants(session);
 		});
 		await this.#playNext(session, startPosition, 'first');
+	}
+
+	/**
+	 * Hands the engine the variants of the stream playing checked since it started (probed in the
+	 * background by the lookup), so the quality menu lists them.
+	 */
+	#followVariants(session: PlayerSession): void {
+		const playing = this.#stream;
+		const state = this.#providers.find((provider) => provider.name === playing?.provider);
+		if (state?.status !== 'playable' || state.stream.playlistUrl !== playing?.playlistUrl) return;
+		session.engine?.setVariants(state.stream.variants);
 	}
 
 	/** Starts the best stream not yet failed, once the early-start rule allows. */
