@@ -57,8 +57,10 @@ the segment files and are left out.
 **Resuming**: the order depends only on the segment lists, so a run given a resume point looks
 up the same provider, finds the same quality, checks the segment counts, and goes on with the
 next piece at the saved offset. Anything else (the provider gone, another layout) starts over
-from the best stream. Every write cuts the file at its offset first, so bytes written after the
-last saved point are replaced; a file shorter than the offset (`shorter`) starts over too.
+from the best stream, and a run that starts over saves its own empty point before its first
+write, so a pause never resumes an earlier point onto the new bytes. Every write cuts the file at
+its offset first, so bytes written after the last saved point are replaced; a file shorter than
+the offset (`shorter`) starts over too.
 
 ## Writing through the shells
 
@@ -105,7 +107,8 @@ in the root layout) announces each download that finishes or fails, whatever the
 ## Testing
 
 Unit tests: the segment lists (telescope), AES-128 on a NIST-based vector, the muxer on Nebula's
-real init segments and hand-built fragments, the order and resume rule, file names, SRT, the
+real init segments and hand-built fragments, the order and resume rule, the engine's resume
+points, file names, SRT, the
 queue, media fetching (fake timers), the state class with a fake shell, runner and store, the
 bridge's schemas and the desktop writer over a temporary folder; the Android writer's rules in
 JVM tests. The end-to-end download suite against the fake stream host comes with M11.

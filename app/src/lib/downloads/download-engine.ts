@@ -275,6 +275,19 @@ export class DownloadRun {
 	): Promise<Result<undefined, DownloadError>> {
 		const order = downloadOrder(source.layout);
 		let { written, offset, fragments } = from;
+		const point = (): ResumePoint => ({
+			provider: source.stream.provider,
+			variant: source.variant,
+			extension: extensionOf(source.layout),
+			videoSegments: source.layout.video.length,
+			audioSegments: source.layout.audio?.length ?? 0,
+			written,
+			offset,
+			fragments
+		});
+		// Starting over: the point saved before the first write is this one's, so a pause never
+		// resumes another provider's (or another run's) point onto these bytes.
+		if (written === 0) this.#output.progress(point(), 0);
 		for (const piece of order.slice(written)) {
 			const bytes = await this.#pieceBytes(source, piece, fragments + 1);
 			if (!bytes.ok) return bytes;
@@ -284,19 +297,7 @@ export class DownloadRun {
 			written += 1;
 			offset += bytes.value.bytes.byteLength;
 			fragments += bytes.value.fragments;
-			this.#output.progress(
-				{
-					provider: source.stream.provider,
-					variant: source.variant,
-					extension: extensionOf(source.layout),
-					videoSegments: source.layout.video.length,
-					audioSegments: source.layout.audio?.length ?? 0,
-					written,
-					offset,
-					fragments
-				},
-				written / order.length
-			);
+			this.#output.progress(point(), written / order.length);
 		}
 		return success(undefined);
 	}
