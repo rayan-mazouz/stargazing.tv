@@ -18,6 +18,7 @@ it (see `list-place`).
 	import { resolve } from '$app/paths';
 	import type { ResolvedPathname } from '$app/types';
 	import { browseHref } from '#lib/browse/browse-links.ts';
+	import { FeaturedBanner } from '#lib/home/featured-banner.svelte.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getLibrary } from '#lib/library/library-state.svelte.ts';
 	import { isEmptyList, LibraryLists } from '#lib/library/library-lists.svelte.ts';
@@ -51,6 +52,7 @@ it (see `list-place`).
 	const libraryLists = new LibraryLists(library, data.services.catalog);
 	const libraryHref = resolve('/library');
 
+	const featured = $derived(new FeaturedBanner(data.featured));
 	const catalog = $derived(data.services.catalog);
 	const trendingMovies: PagedList<TitleSummary> = $derived(
 		place.restored('trending-movies') ?? new PagedList(data.trendingMovies)
@@ -88,18 +90,25 @@ it (see `list-place`).
 
 <h1 class="sr-only">{m.home_title()}</h1>
 
-{#if data.featured !== undefined}
-	{@const featured = data.featured}
-	<TitleHero title={featured.title} details={featured.details} headingLevel={2} clampOverview>
+{#if featured.current.status !== 'none'}
+	{@const current = featured.current}
+	{@const details = current.status === 'loaded' ? current.details : undefined}
+	<TitleHero
+		title={current.title}
+		{details}
+		loading={current.status === 'loading'}
+		headingLevel={2}
+		clampOverview
+	>
 		{#snippet actions()}
 			<a
-				href={titleHref(featured.title.kind, featured.title.id)}
+				href={titleHref(current.title.kind, current.title.id)}
 				class={buttonVariants({ variant: 'primary', size: 'lg' })}
 			>
 				{m.action_details()}
 			</a>
-			{#if featured.details?.trailer !== undefined}
-				<TrailerButton trailer={featured.details.trailer} titleName={featured.title.name} />
+			{#if details?.trailer !== undefined}
+				<TrailerButton trailer={details.trailer} titleName={current.title.name} />
 			{/if}
 		{/snippet}
 	</TitleHero>
