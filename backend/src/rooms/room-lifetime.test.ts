@@ -1,11 +1,12 @@
 /**
- * Tests of a room's life: the sockets the presence check closes, and what the alarm does with an
- * empty room, a full one, one whose sockets were lost, and one past its 24 hours.
+ * Tests of a room's life: the sockets the presence check closes, what the alarm does with an empty
+ * room, a full one, one whose sockets were lost, and one past its 24 hours, and when a room is
+ * over.
  * @module
  */
 
 import { describe, expect, it } from 'vitest';
-import { lifeAtAlarm, newRoomLife, socketExpiry } from './room-lifetime.ts';
+import { lifeAtAlarm, newRoomLife, roomIsOver, socketExpiry } from './room-lifetime.ts';
 
 const HOUR = 3_600_000;
 
@@ -64,5 +65,17 @@ describe('lifeAtAlarm', () => {
 			end: false,
 			life: { ...life, occupied: false, lastConnectedAt: HOUR }
 		});
+	});
+});
+
+describe('roomIsOver', () => {
+	const life = newRoomLife(0);
+
+	it('is over past 24 hours, or empty for a minute, and not while anyone is connected', () => {
+		expect(roomIsOver(life, 2, 24 * HOUR)).toBe(true);
+		expect(roomIsOver(life, 0, 60_000)).toBe(true);
+		expect(roomIsOver(life, 0, 59_999)).toBe(false);
+		expect(roomIsOver(life, 1, 60_000)).toBe(false);
+		expect(roomIsOver({ ...life, occupied: true }, 0, HOUR)).toBe(false);
 	});
 });

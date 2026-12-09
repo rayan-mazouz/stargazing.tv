@@ -59,7 +59,7 @@ kept, once later versions exist, to tell `/v0/` apps to update (`versionMismatch
 | `roomFull`          | 4001  | room    | 8 participants are in it                             |
 | `versionMismatch`   | 4002  | room    | The `join` carries another protocol version          |
 | `rateLimited`       | 4003  | Worker  | Too many sockets from this network                   |
-| `capacityExhausted` | 4004  | Worker  | The day's Durable Objects allowance is spent         |
+| `capacityExhausted` | 4004  | both    | The day's Durable Objects allowance is spent         |
 | `roomEnded`         | 4005  | room    | The room ended (empty for a minute, or 24 hours old) |
 | `rejoinRefused`     | 4006  | room    | The rejoin token doesn't match                       |
 | `invalidMessages`   | 4007  | room    | 10 invalid messages on this socket                   |
@@ -67,7 +67,7 @@ kept, once later versions exist, to tell `/v0/` apps to update (`versionMismatch
 | `joinTimeout`       | 4009  | room    | No `join` within 30 s                                |
 | `presenceTimeout`   | 4010  | room    | No keep-alive for 90 s                               |
 | `replaced`          | 4011  | room    | The same participant rejoined on another socket      |
-| `unavailable`       | 4012  | Worker  | The room couldn't be reached for another reason      |
+| `unavailable`       | 4012  | both    | The room couldn't be reached, or couldn't store      |
 
 A room that doesn't exist refuses without writing anything: the object reads its (empty) storage
 and answers.
@@ -145,6 +145,18 @@ recognizes it (`capacity.ts`) and answers `capacityExhausted` itself, as an HTTP
 refusal; the app says watch together is unavailable until the allowances reset, in the user's
 time. When the Worker's own allowance is spent, Cloudflare answers without CORS headers, which
 the app can't tell from a network failure: it says watch together is unavailable right now.
+
+Inside a room, a write can fail the same way (rows written are the likeliest allowance to run
+out). A join that can't be stored is refused with `capacityExhausted` (`unavailable` for any other
+storage failure, which the app retries); a request that can't be stored closes every socket with
+`capacityExhausted`, since the room can't keep its state any more. Writes the room can do without
+(its life when the last participant leaves, forgetting old participants) are kept in memory and
+written again later. The room's end stays recoverable, so display names and rejoin tokens are
+deleted as soon as storage allows: the alarm schedules the next one before it writes anything
+else, an alarm that finds the room already ended deletes whatever is left, and a socket or a
+message that reaches a room that is over (past its 24 hours, or empty for a minute) ends it, in
+case its alarm was lost. When even scheduling the alarm fails, the alarm fails, and the runtime
+retries it a few times.
 
 ## The free plan's budget
 

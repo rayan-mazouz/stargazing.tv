@@ -2,14 +2,16 @@
  * Tests of the Room Durable Object over real sockets: joining and what it refuses (a room that
  * doesn't exist, another protocol version, a full room, a bad rejoin token), requests ordered with
  * revisions, clock replies, statuses, rejoining and being replaced, leaving, the keep-alive kept
- * outside the protocol, limits (invalid messages, flooding, size), hibernation and waking, and
- * the alarm: presence, the empty-room end, the 24-hour end, everything deleted.
+ * outside the protocol, limits (invalid messages, flooding, size), hibernation and waking, the
+ * alarm (presence, the empty-room end, the 24-hour end, everything deleted), and storage failing
+ * (the day's allowance spent, or anything else): refusals the app can read, and an end that is
+ * done again until everything is deleted.
  * @module
  */
 
 import { MAX_PARTICIPANTS, ROOM_ERROR_CLOSE_CODES } from '@stargazing/room-protocol';
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LIFE_KEY } from '../src/rooms/room-records.ts';
 import { createRoom, RoomSocket, roomStub } from './backend-client.ts';
 
@@ -48,6 +50,24 @@ async function rewriteLife(code: string, change: Record<string, number | boolean
 	});
 	await evictDurableObject(stub);
 }
+
+/** The error a Durable Object's storage throws once the day's free allowance is spent. */
+const SPENT = new Error('Exceeded allowed volume of rows written in Durable Objects free tier.');
+
+/** Makes the room's storage `method` fail with `error`, until the test ends. */
+async function failStorage(
+	code: string,
+	method: 'put' | 'deleteAll',
+	error: Error = SPENT
+): Promise<void> {
+	await runInDurableObject(roomStub(code), (_room, state) => {
+		vi.spyOn(state.storage, method).mockRejectedValue(error);
+	});
+}
+
+afterEach(() => {
+	vi.restoreAllMocks();
+});
 
 /** Everything the room stores. */
 async function stored(code: string): Promise<Map<string, unknown>> {
@@ -439,5 +459,69 @@ describe('the alarm', () => {
 		await runDurableObjectAlarm(roomStub(code));
 		expect(await socket.refusal()).toEqual({ code: 'roomEnded', closeCode: 4005 });
 		expect((await stored(code)).size).toBe(0);
+	});
+});
+
+describe('storage failing', () => {
+	it("refuses a join with capacityExhausted once the day's allowance is spent", async () => {
+		const code = await createRoom(address());
+		await failStorage(code, 'put');
+		const socket = await RoomSocket.open(code, address());
+		socket.send({ type: 'join', version: 0, displayName: 'Alex' });
+		expect(await socket.refusal()).toEqual({ code: 'capacityExhausted', closeCode: 4004 });
+	});
+
+	it('refuses a join with unavailable when storage fails otherwise', async () => {
+		const code = await createRoom(address());
+		await failStorage(code, 'put', new Error('Network connection lost.'));
+		const socket = await RoomSocket.open(code, address());
+		socket.send({ type: 'join', version: 0, displayName: 'Alex' });
+		expect(await socket.refusal()).toEqual({ code: 'unavailable', closeCode: 4012 });
+	});
+
+	it("tells everyone capacityExhausted when a request can't be stored", async () => {
+		const code = await createRoom(address());
+		const alex = await RoomSocket.join(code, address(), 'Alex');
+		const sam = await RoomSocket.join(code, address(), 'Sam');
+		await failStorage(code, 'put');
+		alex.socket.send({ type: 'request', change: { kind: 'play' } });
+		for (const socket of [alex.socket, sam.socket]) {
+			expect(await socket.refusal()).toEqual({ code: 'capacityExhausted', closeCode: 4004 });
+		}
+	});
+
+	it('ends the room again at the next alarm when deleting it failed', async () => {
+		const code = await createRoom(address());
+		await rewriteLife(code, { endsAt: Date.now() - 1 });
+		await failStorage(code, 'deleteAll');
+		await runDurableObjectAlarm(roomStub(code));
+		expect((await stored(code)).size).toBeGreaterThan(0);
+		const alarm = await runInDurableObject(roomStub(code), (_room, state) =>
+			state.storage.getAlarm()
+		);
+		expect(alarm).toBeGreaterThan(Date.now());
+		vi.restoreAllMocks();
+		expect(await runDurableObjectAlarm(roomStub(code))).toBe(true);
+		expect((await stored(code)).size).toBe(0);
+		expect(
+			await runInDurableObject(roomStub(code), (_room, state) => state.storage.getAlarm())
+		).toBeNull();
+	});
+
+	it('ends a room that is over on a socket or a message, its alarm lost', async () => {
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		await runInDurableObject(roomStub(code), (_room, state) => state.storage.deleteAlarm());
+		await rewriteLife(code, { endsAt: Date.now() - 1 });
+		socket.send({ type: 'clockSample', id: 1 });
+		expect(await socket.refusal()).toEqual({ code: 'roomEnded', closeCode: 4005 });
+		expect((await stored(code)).size).toBe(0);
+
+		const empty = await createRoom(address());
+		await runInDurableObject(roomStub(empty), (_room, state) => state.storage.deleteAlarm());
+		await rewriteLife(empty, { lastConnectedAt: Date.now() - 60_000 });
+		const late = await RoomSocket.open(empty, address());
+		expect(await late.refusal()).toEqual({ code: 'roomNotFound', closeCode: 4000 });
+		expect((await stored(empty)).size).toBe(0);
 	});
 });

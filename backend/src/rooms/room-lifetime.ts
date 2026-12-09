@@ -54,6 +54,15 @@ export function socketExpiry(
 }
 
 /**
+ * Whether the room is over at `now`, with `connected` participants: past its longest life, or
+ * nobody in it for `EMPTY_ROOM_TIMEOUT_MS`. Any wake of the room ends it then, not only its alarm.
+ */
+export function roomIsOver(life: RoomLife, connected: number, now: number): boolean {
+	if (now >= life.endsAt) return true;
+	return connected === 0 && !life.occupied && now - life.lastConnectedAt >= EMPTY_ROOM_TIMEOUT_MS;
+}
+
+/**
  * What the alarm does with the room's life at `now`, with `connected` participants: end it, or
  * keep it with the life to store (changed only when nobody is connected any more, which happens
  * without a close event when the runtime restarts), or keep it as it is.
@@ -63,10 +72,7 @@ export function lifeAtAlarm(
 	connected: number,
 	now: number
 ): { readonly end: true } | { readonly end: false; readonly life: RoomLife | undefined } {
-	if (now >= life.endsAt) return { end: true };
-	if (connected > 0) return { end: false, life: undefined };
-	if (life.occupied)
-		return { end: false, life: { ...life, occupied: false, lastConnectedAt: now } };
-	if (now - life.lastConnectedAt >= EMPTY_ROOM_TIMEOUT_MS) return { end: true };
-	return { end: false, life: undefined };
+	if (roomIsOver(life, connected, now)) return { end: true };
+	if (connected > 0 || !life.occupied) return { end: false, life: undefined };
+	return { end: false, life: { ...life, occupied: false, lastConnectedAt: now } };
 }

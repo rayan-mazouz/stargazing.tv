@@ -11,6 +11,14 @@
  * each new state, with the next revision, to everyone. The alarm, every minute, checks presence
  * and ends the room once it has been empty for a minute or has lived 24 hours; ending closes every
  * socket and deletes everything stored. Nothing about a room is ever logged.
+ *
+ * Storage can fail, the day's free allowance spent above all (`capacity.ts`): a join or a request
+ * that can't be stored is refused (`capacityExhausted`, which the app shows as unavailable until
+ * midnight UTC, or `unavailable` for anything else), and the room's end stays recoverable. The
+ * next alarm is scheduled before anything else is written, and an end whose deletion failed is
+ * done again by the next alarm; a socket or a message ends a room that is over, should its alarm
+ * have been lost. So display names and rejoin tokens are deleted, at worst once the allowance is
+ * back.
  * @module
  */
 
@@ -34,12 +42,15 @@ import {
 } from '@stargazing/room-protocol';
 import { DurableObject } from 'cloudflare:workers';
 import * as v from 'valibot';
+import { logError } from '../log.ts';
+import { isCapacityExhausted } from './capacity.ts';
 import { fullBudget, spendMessage, type MessageBudget } from './message-budget.ts';
 import { applyChange } from './room-changes.ts';
 import {
 	ALARM_INTERVAL_MS,
 	lifeAtAlarm,
 	newRoomLife,
+	roomIsOver,
 	socketExpiry,
 	type RoomLife
 } from './room-lifetime.ts';
@@ -103,8 +114,9 @@ export class Room extends DurableObject<Env> {
 		const now = Date.now();
 		const life = newRoomLife(now);
 		const revised: RevisedState = { revision: 0, state: initialRoomState(now) };
-		await this.ctx.storage.put({ [LIFE_KEY]: life, [STATE_KEY]: revised });
+		// First: should the records fail, the alarm finds no room and deletes whatever was written.
 		await this.ctx.storage.setAlarm(now + ALARM_INTERVAL_MS);
+		await this.ctx.storage.put({ [LIFE_KEY]: life, [STATE_KEY]: revised });
 		this.#life = life;
 		this.#revised = revised;
 		return true;
@@ -117,20 +129,20 @@ export class Room extends DurableObject<Env> {
 		}
 		const pair = new WebSocketPair();
 		const [client, server] = [pair[0], pair[1]];
-		const now = Date.now();
-		if (this.#life !== undefined && now >= this.#life.endsAt) await this.#end();
+		await this.#endIfOver();
 		if (this.#life === undefined) {
 			server.accept();
 			closeWithError(server, 'roomNotFound');
 			return new Response(null, { status: 101, webSocket: client });
 		}
 		this.ctx.acceptWebSocket(server);
-		const attachment: SocketAttachment = { connectedAt: now, invalidMessages: 0 };
+		const attachment: SocketAttachment = { connectedAt: Date.now(), invalidMessages: 0 };
 		server.serializeAttachment(attachment);
 		return new Response(null, { status: 101, webSocket: client });
 	}
 
 	override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+		await this.#endIfOver();
 		const attachment = readAttachment(socket);
 		if (attachment === undefined || this.#life === undefined) {
 			closeWithError(socket, this.#life === undefined ? 'roomEnded' : 'unavailable');
@@ -177,11 +189,19 @@ export class Room extends DurableObject<Env> {
 		await this.#departed(socket);
 	}
 
-	/** Every minute: presence, the room's end, the next alarm. */
+	/**
+	 * Every minute: the next alarm first, then presence and the room's end. A room with no life
+	 * left (an end whose deletion failed, records that failed as it was created) is deleted again.
+	 * When even the next alarm can't be scheduled, the alarm fails, and the runtime retries it.
+	 */
 	override async alarm(): Promise<void> {
 		const life = this.#life;
-		if (life === undefined) return;
 		const now = Date.now();
+		await this.ctx.storage.setAlarm(now + ALARM_INTERVAL_MS);
+		if (life === undefined) {
+			await this.#deleteEverything();
+			return;
+		}
 		let presenceChanged = false;
 		for (const socket of openSockets(this.ctx.getWebSockets())) {
 			const attachment = readAttachment(socket);
@@ -210,10 +230,9 @@ export class Room extends DurableObject<Env> {
 		}
 		if (next.life !== undefined) {
 			this.#life = next.life;
-			await this.ctx.storage.put(LIFE_KEY, next.life);
+			await this.#tolerate('storing the life', () => this.ctx.storage.put(LIFE_KEY, next.life));
 		}
 		if (presenceChanged) this.#broadcastParticipants(connected);
-		await this.ctx.storage.setAlarm(now + ALARM_INTERVAL_MS);
 	}
 
 	/** Reads what the room stored; a room whose records can't be read is ended. */
@@ -262,7 +281,7 @@ export class Room extends DurableObject<Env> {
 	): Promise<void> {
 		switch (message.type) {
 			case 'request':
-				await this.#request(attachment.participant.id, message.change);
+				await this.#request(socket, attachment.participant.id, message.change);
 				return;
 			case 'clockSample':
 				send(socket, { type: 'clockReply', id: message.id, roomTime: Date.now() });
@@ -316,13 +335,17 @@ export class Room extends DurableObject<Env> {
 			token,
 			joinedAt: now
 		};
-		this.#known.set(id, participant);
+		const occupiedLife: RoomLife = { ...life, occupied: true };
 		const writes: Record<string, unknown> = { [participantKey(id)]: participant };
-		if (!life.occupied) {
-			this.#life = { ...life, occupied: true };
-			writes[LIFE_KEY] = this.#life;
+		if (!life.occupied) writes[LIFE_KEY] = occupiedLife;
+		try {
+			await this.ctx.storage.put(writes);
+		} catch (error) {
+			await this.#close(socket, storageRefusal('storing a participant', error));
+			return;
 		}
-		await this.ctx.storage.put(writes);
+		this.#known.set(id, participant);
+		this.#life = occupiedLife;
 		await this.#forgetOldParticipants();
 		const joined: JoinedAttachment = {
 			...attachment,
@@ -341,7 +364,7 @@ export class Room extends DurableObject<Env> {
 		this.#broadcastParticipants(connected, socket);
 	}
 
-	async #request(participant: ParticipantId, change: RoomChange): Promise<void> {
+	async #request(socket: WebSocket, participant: ParticipantId, change: RoomChange): Promise<void> {
 		const current = this.#revised;
 		if (current === undefined) return;
 		const state = applyChange(current.state, change, Date.now());
@@ -352,10 +375,25 @@ export class Room extends DurableObject<Env> {
 			change: change.kind,
 			state
 		};
+		try {
+			await this.ctx.storage.put(STATE_KEY, revised);
+		} catch (error) {
+			await this.#refuseRequest(socket, storageRefusal('storing a state', error));
+			return;
+		}
 		this.#revised = revised;
-		await this.ctx.storage.put(STATE_KEY, revised);
 		const message: RoomMessage = { type: 'state', revised };
-		for (const socket of this.#joinedSockets()) send(socket, message);
+		for (const other of this.#joinedSockets()) send(other, message);
+	}
+
+	/**
+	 * A request couldn't be stored: with the day's allowance spent, the room can't keep its state
+	 * any more, and everyone is told; for anything else, the participant who asked is (it
+	 * reconnects and asks again).
+	 */
+	async #refuseRequest(socket: WebSocket, code: RoomErrorCode): Promise<void> {
+		const refused = code === 'capacityExhausted' ? this.#joinedSockets() : [socket];
+		for (const other of refused) await this.#close(other, code);
 	}
 
 	#status(
@@ -383,8 +421,10 @@ export class Room extends DurableObject<Env> {
 		const remaining = this.#joinedSockets().filter((other) => other !== socket);
 		if (readAttachment(socket)?.participant !== undefined) this.#broadcastParticipants(remaining);
 		if (remaining.length > 0 || !life.occupied) return;
-		this.#life = { ...life, occupied: false, lastConnectedAt: Date.now() };
-		await this.ctx.storage.put(LIFE_KEY, this.#life);
+		// Kept in memory whatever storage does: the alarm ends the room from it.
+		const emptyLife: RoomLife = { ...life, occupied: false, lastConnectedAt: Date.now() };
+		this.#life = emptyLife;
+		await this.#tolerate('storing the life', () => this.ctx.storage.put(LIFE_KEY, emptyLife));
 	}
 
 	/** Forgets the participants who last joined longest ago, beyond those the room remembers. */
@@ -399,7 +439,18 @@ export class Room extends DurableObject<Env> {
 			.slice(0, this.#known.size - MAX_KNOWN_PARTICIPANTS)
 			.map(([id]) => id);
 		for (const id of forgotten) this.#known.delete(id);
-		await this.ctx.storage.delete(forgotten.map(participantKey));
+		// Left over, they are forgotten again at a later join, and deleted with the room anyway.
+		await this.#tolerate('forgetting participants', () =>
+			this.ctx.storage.delete(forgotten.map(participantKey))
+		);
+	}
+
+	/** Ends the room if it is over, whatever woke it: its alarm may have been lost. */
+	async #endIfOver(): Promise<void> {
+		const life = this.#life;
+		if (life !== undefined && roomIsOver(life, this.#joinedSockets().length, Date.now())) {
+			await this.#end();
+		}
 	}
 
 	/** Ends the room: every socket told and closed, everything stored deleted. */
@@ -408,8 +459,30 @@ export class Room extends DurableObject<Env> {
 		this.#life = undefined;
 		this.#revised = undefined;
 		this.#known.clear();
-		await this.ctx.storage.deleteAlarm();
-		await this.ctx.storage.deleteAll();
+		await this.#deleteEverything();
+	}
+
+	/**
+	 * Deletes everything stored, then the alarm. When the deletion fails, the alarm stays (an alarm
+	 * that runs with no life left calls this again; see `alarm`).
+	 */
+	async #deleteEverything(): Promise<void> {
+		await this.#tolerate('deleting the room', async () => {
+			await this.ctx.storage.deleteAll();
+			await this.ctx.storage.deleteAlarm();
+		});
+	}
+
+	/**
+	 * Runs a write the room can do without (it keeps working from memory, and a later wake writes
+	 * or deletes again), logging a failure unless it is the day's allowance, which is expected.
+	 */
+	async #tolerate(what: string, write: () => Promise<unknown>): Promise<void> {
+		try {
+			await write();
+		} catch (error) {
+			if (!isCapacityExhausted(error)) logError(what, error);
+		}
 	}
 
 	async #invalid(socket: WebSocket, attachment: SocketAttachment): Promise<void> {
@@ -449,6 +522,16 @@ export class Room extends DurableObject<Env> {
 			if (socket !== except) send(socket, message);
 		}
 	}
+}
+
+/**
+ * The refusal of a join or a request whose write failed: `capacityExhausted` once the day's
+ * allowance is spent, `unavailable` (logged) for anything else.
+ */
+function storageRefusal(what: string, error: unknown): RoomErrorCode {
+	if (isCapacityExhausted(error)) return 'capacityExhausted';
+	logError(what, error);
+	return 'unavailable';
 }
 
 /** The sockets still open (a socket being closed is no longer in the room). */
