@@ -104,8 +104,8 @@ describe('POST /v0/rooms', () => {
 	});
 
 	it('limits each network', async () => {
-		const environment = { ...env, ROOM_CREATION_LIMIT: countingLimit(20) };
-		for (let index = 0; index < 20; index++) {
+		const environment = { ...env, ROOM_CREATION_LIMIT: countingLimit(5) };
+		for (let index = 0; index < 5; index++) {
 			expect((await postRoom('10.0.1.1', { environment })).status).toBe(201);
 		}
 		const refused = await postRoom('10.0.1.1', { environment });

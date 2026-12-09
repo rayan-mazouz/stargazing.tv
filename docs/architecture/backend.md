@@ -146,7 +146,7 @@ stop a flood or code guessing.
 
 | Binding               | Limit                | Why this much                                                                                                                                                                                                                            |
 | --------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ROOM_CREATION_LIMIT` | 20 rooms a minute    | A school or a mobile carrier puts many people behind one address; nobody creates more than a room or two a minute                                                                                                                        |
+| `ROOM_CREATION_LIMIT` | 5 rooms a minute     | A school or a mobile carrier puts many people behind one address, yet nobody creates more than a room or two a minute. A room created and never joined still costs about 7 rows written (its records, its alarms, its deletion)          |
 | `ROOM_SOCKET_LIMIT`   | 120 sockets a minute | Each participant opens one socket, plus reconnections: a full room reconnecting at once is 8, so 120 covers many rooms behind one address. Guessing stays impractical: with a thousand rooms open, one guess in about a billion hits one |
 
 The binding is generally available; Cloudflare's documentation lists no plan restriction for it.
