@@ -184,6 +184,15 @@ describe('DownloadFiles', () => {
 		expect((await files.openFile(target, 'mp4')).type).toBe('downloadFailed');
 	});
 
+	it('forgets a target discarded before it opened a file', async () => {
+		const files = await writer();
+		const target = await chosen(files, join(downloads, 'Movie'));
+		expect((await files.discard(target)).type).toBe('downloadDone');
+		const targets: unknown = JSON.parse(await readFile(join(data, DOWNLOAD_TARGETS_FILE), 'utf8'));
+		expect(targets).toMatchObject({ targets: [] });
+		expect((await files.openFile(target, 'mp4')).type).toBe('downloadFailed');
+	});
+
 	it('keeps its targets across launches, and ignores an invalid file of them', async () => {
 		const files = await writer();
 		const target = await chosen(files, join(downloads, 'Movie'));

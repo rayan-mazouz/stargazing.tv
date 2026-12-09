@@ -70,6 +70,8 @@ export function androidDownloadFiles(plugin: AndroidShellPlugin): DownloadFiles 
 		async discard(file) {
 			const discarded = await call(nothing, () => plugin.discardDownload({ file }));
 			return discarded.ok ? success(undefined) : discarded;
-		}
+		},
+		// The target is only a base name: the plugin keeps nothing to forget.
+		forget: () => Promise.resolve(success(undefined))
 	};
 }

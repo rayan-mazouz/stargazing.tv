@@ -183,6 +183,12 @@ describe('downloadFiles', () => {
 		expect(await files.open(TARGET, 'mp4', undefined)).toEqual({ ok: true, value: TARGET });
 	});
 
+	it('forgets a target without a file by discarding it', async () => {
+		const { files, calls } = writerAnswering({ type: 'downloadDone', version: 0 });
+		expect(await files.forget(TARGET)).toEqual({ ok: true, value: undefined });
+		expect(calls).toEqual([['discardDownloadFile', TARGET]]);
+	});
+
 	it("passes the shell's failures, and turns invalid answers into failures", async () => {
 		const full = writerAnswering({ type: 'downloadFailed', version: 0, error: 'full' });
 		expect(

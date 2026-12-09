@@ -45,8 +45,10 @@ export interface DownloadFiles {
 		file: string,
 		subtitles: DownloadSubtitles | undefined
 	): Promise<Result<string, DownloadFileError>>;
-	/** Deletes the partial `file`. */
+	/** Deletes the partial `file`, and forgets its target. */
 	discard(file: string): Promise<Result<undefined, DownloadFileError>>;
+	/** Forgets `target`, for which no file was opened (its download removed before it began). */
+	forget(target: string): Promise<Result<undefined, DownloadFileError>>;
 }
 
 /** The shell's download writer, or `undefined` outside the shells. */

@@ -92,6 +92,10 @@ export function desktopDownloadFiles(bridge: DownloadBridge): DownloadFiles {
 		},
 		async discard(file) {
 			return done(await ask(() => bridge.discardDownloadFile(file)));
+		},
+		// The file is the target: discarding a target without a file forgets it.
+		async forget(target) {
+			return done(await ask(() => bridge.discardDownloadFile(target)));
 		}
 	};
 }

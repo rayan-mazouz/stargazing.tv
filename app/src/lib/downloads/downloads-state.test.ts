@@ -72,6 +72,10 @@ class FakeFiles implements DownloadFiles {
 		this.calls.push(['discard', file]);
 		return Promise.resolve(success(undefined));
 	}
+	forget(target: string): Promise<Result<undefined, DownloadFileError>> {
+		this.calls.push(['forget', target]);
+		return Promise.resolve(success(undefined));
+	}
 }
 
 /** One run the fake runner holds: its job, its page handlers, and how to end it. */
@@ -254,6 +258,21 @@ describe('DownloadsState', () => {
 		expect(state.downloads).toEqual([]);
 		expect(files.calls).toContainEqual(['discard', 'file-target-Movie 1 (2010)']);
 		expect(store.records.size).toBe(0);
+	});
+
+	it('forgets the target of a download removed before it opened its file', async () => {
+		const { state, files } = await setUp();
+		for (const id of [1, 2, 3]) await state.add(movie(id), undefined);
+		const running = idOf(state, movie(1).media);
+		const queued = idOf(state, movie(3).media);
+		state.remove(running);
+		state.remove(queued);
+		await settle();
+		// The waiting one at once, the running one once its run stopped.
+		expect(files.calls.filter(([call]) => call === 'forget' || call === 'discard')).toEqual([
+			['forget', 'target-Movie 3 (2010)'],
+			['forget', 'target-Movie 1 (2010)']
+		]);
 	});
 
 	it('reads the list back, restarting what ran and setting aside what it cannot read', async () => {

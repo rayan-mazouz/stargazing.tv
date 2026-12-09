@@ -101,7 +101,8 @@ start. The worker starts with the first running download and ends with the last
 (`download-worker-client.ts`), so nothing of the engine (telescope included) is loaded otherwise.
 
 Cancelling (after a confirmation) or removing an unfinished download stops its run and deletes its
-partial file; removing a finished one leaves its file. A live region (`DownloadAnnouncer.svelte`,
+partial file (or, when it never opened one, has the shell forget its target); removing a finished
+one leaves its file. A live region (`DownloadAnnouncer.svelte`,
 in the root layout) announces each download that finishes or fails, whatever the page.
 
 ## Testing

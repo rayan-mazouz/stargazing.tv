@@ -395,13 +395,16 @@ export class DownloadsState {
 		this.#update(id, { status: 'failed', failure: reason });
 	}
 
-	/** Removes `download` from the list, deleting its partial file when it has one. */
+	/**
+	 * Removes `download` from the list. An unfinished one's partial file is deleted, or its target
+	 * forgotten when it never opened one, so the shell keeps nothing of it.
+	 */
 	#forget(download: Download): void {
 		this.#downloads = this.#downloads.filter((each) => each.id !== download.id);
 		this.#write((store) => store.delete([download.id]));
-		if (download.status !== 'finished' && download.file !== undefined) {
-			void this.#files?.discard(download.file);
-		}
+		if (download.status === 'finished') return;
+		if (download.file === undefined) void this.#files?.forget(download.target);
+		else void this.#files?.discard(download.file);
 	}
 
 	#find(id: string): Download | undefined {
