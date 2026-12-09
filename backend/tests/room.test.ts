@@ -1,0 +1,439 @@
+/**
+ * Tests of the Room Durable Object over real sockets: joining and what it refuses (a room that
+ * doesn't exist, another protocol version, a full room, a bad rejoin token), requests ordered with
+ * revisions, clock replies, statuses, rejoining and being replaced, leaving, the keep-alive kept
+ * outside the protocol, limits (invalid messages, flooding, size), hibernation and waking, and
+ * the alarm: presence, the empty-room end, the 24-hour end, everything deleted.
+ * @module
+ */
+
+import { MAX_PARTICIPANTS, ROOM_ERROR_CLOSE_CODES } from '@stargazing/room-protocol';
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import { LIFE_KEY } from '../src/rooms/room-records.ts';
+import { createRoom, RoomSocket, roomStub } from './backend-client.ts';
+
+/** Vitest's matchers, typed as what they match. */
+const anyId: unknown = expect.stringMatching(/^[0-9a-f-]{36}$/u);
+const anyToken: unknown = expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u);
+const anyTime: unknown = expect.any(Number);
+
+/** Each test's own network, so the per-network limits never meet. */
+let network = 0;
+function address(): string {
+	network++;
+	return `10.1.${String(Math.floor(network / 250))}.${String(network % 250)}`;
+}
+
+/** Moves every socket's connection time `milliseconds` into the past. */
+async function ageSockets(code: string, milliseconds: number): Promise<void> {
+	await runInDurableObject(roomStub(code), (_room, state) => {
+		for (const socket of state.getWebSockets()) {
+			const attachment: unknown = socket.deserializeAttachment();
+			if (typeof attachment !== 'object' || attachment === null || !('connectedAt' in attachment))
+				continue;
+			const connectedAt = Number(attachment.connectedAt);
+			socket.serializeAttachment({ ...attachment, connectedAt: connectedAt - milliseconds });
+		}
+	});
+}
+
+/** Rewrites the room's stored life with `change`, then evicts it so it reads it back on waking. */
+async function rewriteLife(code: string, change: Record<string, number | boolean>): Promise<void> {
+	const stub = roomStub(code);
+	await runInDurableObject(stub, async (_room, state) => {
+		const life: unknown = await state.storage.get(LIFE_KEY);
+		if (typeof life !== 'object' || life === null) throw new Error('no life stored');
+		await state.storage.put(LIFE_KEY, { ...life, ...change });
+	});
+	await evictDurableObject(stub);
+}
+
+/** Everything the room stores. */
+async function stored(code: string): Promise<Map<string, unknown>> {
+	return runInDurableObject(roomStub(code), (_room, state) => state.storage.list());
+}
+
+describe('joining', () => {
+	it('refuses a room that was never created, writing nothing', async () => {
+		const socket = await RoomSocket.open('7KQ2M9XD', address());
+		expect(await socket.refusal()).toEqual({
+			code: 'roomNotFound',
+			closeCode: ROOM_ERROR_CLOSE_CODES.roomNotFound
+		});
+		expect((await stored('7KQ2M9XD')).size).toBe(0);
+		expect(
+			await runInDurableObject(roomStub('7KQ2M9XD'), (_room, state) => state.storage.getAlarm())
+		).toBeNull();
+	});
+
+	it('welcomes a participant with its id, rejoin token, the state and the participants', async () => {
+		const code = await createRoom(address());
+		const { welcome } = await RoomSocket.join(code, address(), ' Alex​ ');
+		expect(welcome).toEqual({
+			type: 'welcome',
+			participantId: anyId,
+			rejoinToken: anyToken,
+			revised: {
+				revision: 0,
+				state: { speed: 1, playing: false, position: 0, at: anyTime }
+			},
+			participants: [{ id: welcome.participantId, displayName: 'Alex', buffering: false }]
+		});
+	});
+
+	it('tells the others who joined', async () => {
+		const code = await createRoom(address());
+		const first = await RoomSocket.join(code, address(), 'Alex');
+		const second = await RoomSocket.join(code, address(), 'Sam');
+		expect(second.welcome.participants.map((participant) => participant.displayName)).toEqual([
+			'Alex',
+			'Sam'
+		]);
+		const participants = await first.socket.next('participants');
+		expect(participants.participants.map((participant) => participant.displayName)).toEqual([
+			'Alex',
+			'Sam'
+		]);
+	});
+
+	it('refuses another protocol version, whatever its join holds', async () => {
+		const code = await createRoom(address());
+		const socket = await RoomSocket.open(code, address());
+		socket.send({ type: 'join', version: 1, somethingNew: true });
+		expect(await socket.refusal()).toEqual({ code: 'versionMismatch', closeCode: 4002 });
+	});
+
+	it(`refuses a participant beyond ${String(MAX_PARTICIPANTS)}`, async () => {
+		const code = await createRoom(address());
+		const network = address();
+		for (let index = 0; index < MAX_PARTICIPANTS; index++)
+			await RoomSocket.join(code, network, `P${String(index)}`);
+		const socket = await RoomSocket.open(code, network);
+		socket.send({ type: 'join', version: 0, displayName: 'Late' });
+		expect(await socket.refusal()).toEqual({ code: 'roomFull', closeCode: 4001 });
+	});
+
+	it('refuses a second join on the same socket as an invalid message', async () => {
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		for (let index = 0; index < 10; index++)
+			socket.send({ type: 'join', version: 0, displayName: 'Again' });
+		expect(await socket.refusal()).toEqual({ code: 'invalidMessages', closeCode: 4007 });
+	});
+});
+
+describe('requests', () => {
+	it('applies each request, sending the next revision to everyone with who made it', async () => {
+		const code = await createRoom(address());
+		const alex = await RoomSocket.join(code, address(), 'Alex');
+		const sam = await RoomSocket.join(code, address(), 'Sam');
+		alex.socket.send({
+			type: 'request',
+			change: { kind: 'media', media: { kind: 'movie', id: 550 }, playing: false, position: 12 }
+		});
+		for (const socket of [alex.socket, sam.socket]) {
+			const { revised } = await socket.next('state');
+			expect(revised).toEqual({
+				revision: 1,
+				changedBy: alex.welcome.participantId,
+				change: 'media',
+				state: {
+					media: { kind: 'movie', id: 550 },
+					speed: 1,
+					playing: false,
+					position: 12,
+					at: anyTime
+				}
+			});
+		}
+		sam.socket.send({ type: 'request', change: { kind: 'play' } });
+		sam.socket.send({ type: 'request', change: { kind: 'pause', position: 30 } });
+		const played = await alex.socket.next('state');
+		const paused = await alex.socket.next('state');
+		expect([played.revised.revision, played.revised.change, played.revised.state.playing]).toEqual([
+			2,
+			'play',
+			true
+		]);
+		expect([
+			paused.revised.revision,
+			paused.revised.changedBy,
+			paused.revised.state.playing,
+			paused.revised.state.position
+		]).toEqual([3, sam.welcome.participantId, false, 30]);
+	});
+
+	it('sends nothing for a request that changes nothing', async () => {
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		socket.send({
+			type: 'request',
+			change: { kind: 'firstProvider', media: { kind: 'movie', id: 1 }, provider: 'Light' }
+		});
+		socket.send({ type: 'clockSample', id: 1 });
+		expect((await socket.next('clockReply')).id).toBe(1);
+	});
+
+	it('gives a new joiner the latest state', async () => {
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		socket.send({ type: 'request', change: { kind: 'speed', speed: 1.5 } });
+		await socket.next('state');
+		const late = await RoomSocket.join(code, address(), 'Late');
+		expect(late.welcome.revised.revision).toBe(1);
+		expect(late.welcome.revised.state.speed).toBe(1.5);
+	});
+
+	it("answers clock samples with the room's clock", async () => {
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		const before = Date.now();
+		socket.send({ type: 'clockSample', id: 7 });
+		const reply = await socket.next('clockReply');
+		expect(reply.id).toBe(7);
+		expect(reply.roomTime).toBeGreaterThanOrEqual(before);
+	});
+
+	it('shares statuses with everyone', async () => {
+		const code = await createRoom(address());
+		const alex = await RoomSocket.join(code, address(), 'Alex');
+		const sam = await RoomSocket.join(code, address(), 'Sam');
+		await alex.socket.next('participants');
+		sam.socket.send({ type: 'status', buffering: true, provider: 'Nebula' });
+		const { participants } = await alex.socket.next('participants');
+		expect(participants[1]).toEqual({
+			id: sam.welcome.participantId,
+			displayName: 'Sam',
+			buffering: true,
+			provider: 'Nebula'
+		});
+	});
+
+	it('treats any message before joining as invalid', async () => {
+		const code = await createRoom(address());
+		const socket = await RoomSocket.open(code, address());
+		for (let index = 0; index < 10; index++)
+			socket.send({ type: 'request', change: { kind: 'play' } });
+		expect(await socket.refusal()).toEqual({ code: 'invalidMessages', closeCode: 4007 });
+	});
+});
+
+describe('rejoining and leaving', () => {
+	it('lets a participant back with its token, as the same participant', async () => {
+		const code = await createRoom(address());
+		const first = await RoomSocket.join(code, address());
+		first.socket.close();
+		await first.socket.closed;
+		const socket = await RoomSocket.open(code, address());
+		socket.send({
+			type: 'join',
+			version: 0,
+			displayName: 'Alex again',
+			rejoin: { participantId: first.welcome.participantId, token: first.welcome.rejoinToken }
+		});
+		const welcome = await socket.next('welcome');
+		expect(welcome.participantId).toBe(first.welcome.participantId);
+		expect(welcome.rejoinToken).toBe(first.welcome.rejoinToken);
+		expect(welcome.participants).toEqual([
+			{ id: first.welcome.participantId, displayName: 'Alex again', buffering: false }
+		]);
+	});
+
+	it("refuses a token that doesn't match", async () => {
+		const code = await createRoom(address());
+		const first = await RoomSocket.join(code, address());
+		const socket = await RoomSocket.open(code, address());
+		socket.send({
+			type: 'join',
+			version: 0,
+			displayName: 'Mallory',
+			rejoin: { participantId: first.welcome.participantId, token: 'B'.repeat(43) }
+		});
+		expect(await socket.refusal()).toEqual({ code: 'rejoinRefused', closeCode: 4006 });
+	});
+
+	it('replaces the socket of a participant who rejoins on another', async () => {
+		const code = await createRoom(address());
+		const first = await RoomSocket.join(code, address());
+		const socket = await RoomSocket.open(code, address());
+		socket.send({
+			type: 'join',
+			version: 0,
+			displayName: 'Alex',
+			rejoin: { participantId: first.welcome.participantId, token: first.welcome.rejoinToken }
+		});
+		expect(await first.socket.refusal()).toEqual({ code: 'replaced', closeCode: 4011 });
+		expect((await socket.next('welcome')).participants).toHaveLength(1);
+	});
+
+	it('frees the place of a participant who leaves, and tells the others', async () => {
+		const code = await createRoom(address());
+		const alex = await RoomSocket.join(code, address(), 'Alex');
+		const sam = await RoomSocket.join(code, address(), 'Sam');
+		await alex.socket.next('participants');
+		sam.socket.send({ type: 'leave' });
+		expect((await sam.socket.closed).code).toBe(1000);
+		expect(
+			(await alex.socket.next('participants')).participants.map(
+				(participant) => participant.displayName
+			)
+		).toEqual(['Alex']);
+	});
+});
+
+describe('limits', () => {
+	it('never counts the keep-alive, answered without our code', async () => {
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		for (let index = 0; index < 40; index++) {
+			socket.send('ping');
+			expect(await socket.nextFrame()).toBe('pong');
+		}
+		socket.send({ type: 'clockSample', id: 1 });
+		expect((await socket.next('clockReply')).id).toBe(1);
+	});
+
+	it('closes a socket that keeps sending invalid messages', async () => {
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		for (let index = 0; index < 9; index++) socket.send('{"type":"chat"}');
+		socket.send({ type: 'clockSample', id: 2 });
+		expect((await socket.next('clockReply')).id).toBe(2);
+		socket.send('not json');
+		expect(await socket.refusal()).toEqual({ code: 'invalidMessages', closeCode: 4007 });
+	});
+
+	it('counts a message over 16 KiB as invalid, without reading it', async () => {
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		const oversized = JSON.stringify({
+			type: 'status',
+			buffering: false,
+			padding: 'x'.repeat(17 * 1024)
+		});
+		for (let index = 0; index < 10; index++) socket.send(oversized);
+		expect(await socket.refusal()).toEqual({ code: 'invalidMessages', closeCode: 4007 });
+	});
+
+	it('closes a socket that floods the room', async () => {
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		for (let index = 0; index < 60; index++) socket.send({ type: 'clockSample', id: index });
+		const error = await socket.next('error');
+		expect(error.code).toBe('tooManyMessages');
+		expect((await socket.closed).code).toBe(4008);
+	});
+});
+
+describe('hibernation', () => {
+	it('keeps the participants, the state and the sockets across hibernation', async () => {
+		const code = await createRoom(address());
+		const alex = await RoomSocket.join(code, address(), 'Alex');
+		const sam = await RoomSocket.join(code, address(), 'Sam');
+		await alex.socket.next('participants');
+		alex.socket.send({ type: 'request', change: { kind: 'seek', position: 42 } });
+		await sam.socket.next('state');
+		await alex.socket.next('state');
+		await evictDurableObject(roomStub(code));
+		sam.socket.send({ type: 'request', change: { kind: 'play' } });
+		const { revised } = await alex.socket.next('state');
+		expect([revised.revision, revised.changedBy, revised.state.position]).toEqual([
+			2,
+			sam.welcome.participantId,
+			42
+		]);
+		sam.socket.send({ type: 'status', buffering: true });
+		const { participants } = await alex.socket.next('participants');
+		expect(
+			participants.map((participant) => [participant.displayName, participant.buffering])
+		).toEqual([
+			['Alex', false],
+			['Sam', true]
+		]);
+	});
+});
+
+describe('the alarm', () => {
+	it("runs every minute from the room's creation", async () => {
+		const code = await createRoom(address());
+		const alarm = await runInDurableObject(roomStub(code), (_room, state) =>
+			state.storage.getAlarm()
+		);
+		expect(alarm).toBeGreaterThan(Date.now());
+		expect(alarm).toBeLessThanOrEqual(Date.now() + 60_000);
+	});
+
+	it('frees the place of a participant whose keep-alives stopped', async () => {
+		const code = await createRoom(address());
+		const alex = await RoomSocket.join(code, address(), 'Alex');
+		await ageSockets(code, 91_000);
+		const sam = await RoomSocket.join(code, address(), 'Sam');
+		expect(await runDurableObjectAlarm(roomStub(code))).toBe(true);
+		expect(await alex.socket.refusal()).toEqual({ code: 'presenceTimeout', closeCode: 4010 });
+		const { participants } = await sam.socket.next('participants');
+		expect(participants.map((participant) => participant.displayName)).toEqual(['Sam']);
+	});
+
+	it('keeps a participant whose keep-alives arrive', async () => {
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		await ageSockets(code, 91_000);
+		socket.send('ping');
+		expect(await socket.nextFrame()).toBe('pong');
+		await runDurableObjectAlarm(roomStub(code));
+		socket.send({ type: 'clockSample', id: 3 });
+		expect((await socket.next('clockReply')).id).toBe(3);
+	});
+
+	it('closes a socket that never joined', async () => {
+		const code = await createRoom(address());
+		const socket = await RoomSocket.open(code, address());
+		await ageSockets(code, 31_000);
+		await runDurableObjectAlarm(roomStub(code));
+		expect(await socket.refusal()).toEqual({ code: 'joinTimeout', closeCode: 4009 });
+	});
+
+	it('ends a room nobody has been in for a minute, deleting everything', async () => {
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		socket.close();
+		await socket.closed;
+		await runDurableObjectAlarm(roomStub(code));
+		expect((await stored(code)).size).toBeGreaterThan(0);
+		await rewriteLife(code, { lastConnectedAt: Date.now() - 60_000 });
+		await runDurableObjectAlarm(roomStub(code));
+		expect((await stored(code)).size).toBe(0);
+		expect(
+			await runInDurableObject(roomStub(code), (_room, state) => state.storage.getAlarm())
+		).toBeNull();
+		const late = await RoomSocket.open(code, address());
+		expect(await late.refusal()).toEqual({ code: 'roomNotFound', closeCode: 4000 });
+	});
+
+	it('ends a room whose creator never connected', async () => {
+		const code = await createRoom(address());
+		await rewriteLife(code, {
+			lastConnectedAt: Date.now() - 60_000,
+			createdAt: Date.now() - 60_000
+		});
+		await runDurableObjectAlarm(roomStub(code));
+		expect((await stored(code)).size).toBe(0);
+	});
+
+	it('starts the empty-room minute when the runtime lost the sockets without a close', async () => {
+		const code = await createRoom(address());
+		await rewriteLife(code, { occupied: true, lastConnectedAt: Date.now() - 3_600_000 });
+		await runDurableObjectAlarm(roomStub(code));
+		expect((await stored(code)).size).toBeGreaterThan(0);
+	});
+
+	it('ends every room after 24 hours, telling everyone in it', async () => {
+		const code = await createRoom(address());
+		const { socket } = await RoomSocket.join(code, address());
+		await rewriteLife(code, { endsAt: Date.now() - 1 });
+		await runDurableObjectAlarm(roomStub(code));
+		expect(await socket.refusal()).toEqual({ code: 'roomEnded', closeCode: 4005 });
+		expect((await stored(code)).size).toBe(0);
+	});
+});

@@ -15,6 +15,7 @@ website/.svelte-kit/
 website/src/lib/i18n/messages/
 website/project.inlang/cache/
 .wrangler/
+backend/worker-configuration.d.ts
 vite.config.ts.timestamp-*
 
 # Test output

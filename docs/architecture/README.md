@@ -21,7 +21,8 @@ in the same commit as the code it describes.
 | [Downloads](downloads.md)                          | The engine in its worker, muxing, resuming, the shells' writers         |
 | [Backups](backups.md)                              | Backup files, the folder on each shell, rotation, schedule, restore     |
 | [Releases and updates](releases.md)                | Versions, the bucket, the release recipe, signing, updates, maintenance |
+| [The backend](backend.md)                          | The Worker, the Room Durable Object, limits, the free plan's budget     |
+| [Watch together](watch-together.md)                | The room protocol, joining, the clock, playback sync, local pauses      |
 
 The overall picture (the app in its desktop and Android shells, TMDB, telescope and the stream
 proxy, the player, the website and the backend Worker) is in `AGENTS.md`, Architecture.
-Pages for the backend and watch together come with the milestones that build them.
