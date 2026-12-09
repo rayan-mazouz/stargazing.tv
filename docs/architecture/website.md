@@ -173,11 +173,17 @@ and buttons with horizon-design's focus ring on `:focus-visible`, at least 48 px
 touch density, `data-density="touch"` in `app.html`), and a skip
 link leads to the content. There are no screenshots of the app yet.
 
-**Theme.** The website has no theme setting: it follows the system's. `static/theme.js`, a
-classic script in `<head>`, sets horizon-design's `data-theme` before the first paint and again
-when the system's theme changes; without scripts, the page stays in the dark theme `app.html`
-sets. The browser's interface colour (`theme-color`, one per theme) is filled in from
-horizon-design's token values while prerendering (`src/hooks.server.ts`).
+**Theme.** The header's theme switch (horizon-design's `ThemeSwitch`: system, dark, light)
+sets the theme; the system's is followed until the visitor chooses one. The choice is kept the
+way the kit keeps the app's: horizon-design's theme controller, started by the site's frame
+(`src/lib/frame/SiteFrame.svelte`), saves the mode in `localStorage` (`horizon-theme`), and
+`static/theme.js`, a classic script in `<head>`, reads it and sets `data-theme` before the first
+paint, so a page never flashes the other theme. It is a file, not an inline script, so the
+content security policy needs no exception for it. Without scripts, the page stays in the dark
+theme `app.html` sets. The browser's interface colour (`theme-color`) is horizon-design's
+background of the theme in effect (`src/lib/frame/ThemeColor.svelte`): one tag per system theme
+while the theme follows the system (prerendered with every page), that theme's alone once one is
+chosen.
 
 ## Tests
 

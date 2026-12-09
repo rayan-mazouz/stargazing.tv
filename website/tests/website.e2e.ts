@@ -121,6 +121,34 @@ test('the language switcher leads to the same page in the other language, and ba
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });
 
+test.describe('the theme switch', () => {
+	test.use({ colorScheme: 'dark' });
+
+	test('applies the chosen theme, and keeps it on every page until the system is chosen again', async ({
+		page
+	}) => {
+		const html = page.locator('html');
+		await page.goto('/');
+		await expect(html).toHaveAttribute('data-theme', 'dark');
+		const light = page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Light' });
+		await light.click();
+		await expect(light).toHaveAttribute('aria-pressed', 'true');
+		await expect(html).toHaveAttribute('data-theme', 'light');
+		await expect(page.locator('meta[name="theme-color"]')).toHaveCount(1);
+
+		await page.goto('/fr/download');
+		await expect(html).toHaveAttribute('data-theme', 'light');
+		await page
+			.getByRole('group', { name: 'Thème' })
+			.getByRole('button', { name: 'Système' })
+			.click();
+		await expect(html).toHaveAttribute('data-theme', 'dark');
+		await expect(page.locator('meta[name="theme-color"]')).toHaveCount(2);
+		await page.reload();
+		await expect(html).toHaveAttribute('data-theme', 'dark');
+	});
+});
+
 test('the links between pages stay in the page language', async ({ page }) => {
 	await page.goto('/fr');
 	await page.getByRole('link', { name: "Télécharger l'app" }).first().click();
