@@ -133,19 +133,23 @@ export class NowPlaying {
 
 	/**
 	 * Lets `room` decide how each movie or episode opens; returns the function that stops, as the
-	 * room goes away. A switch to the room's movie or episode ends with it, loading or failed, and
-	 * closes the player, as the room's can't load without it (it may be unaired, or hidden by the
-	 * user's content filters): the player's page gives way to its title's page, or to the home page
-	 * when that title is hidden from the user too (the movie or episode it shows is no longer the
-	 * one playing, and never opens again), and the picture-in-picture window closes.
+	 * room goes away. A switch to the room's movie or episode ends with it, loading, failed, or
+	 * open while its page is on its way, and closes the player, as the room's can't load without
+	 * it (it may be unaired, or hidden by the user's content filters): the player's page gives way
+	 * to its title's page, or to the home page when that title is hidden from the user too (the
+	 * movie or episode it shows is no longer the one playing, and never opens again), and the
+	 * picture-in-picture window closes.
 	 */
 	joinRoom(room: NowPlayingRoom): () => void {
 		this.#room = room;
 		return () => {
 			if (this.#room !== room) return;
 			this.#room = undefined;
-			if (this.#switch === undefined) return;
+			if (this.#switch === undefined && this.#following === undefined) return;
 			this.#cancelLoading();
+			this.#player.close();
+			this.#item = undefined;
+			this.#startPosition = undefined;
 			this.#switch = undefined;
 			this.#following = undefined;
 			this.cinema = false;

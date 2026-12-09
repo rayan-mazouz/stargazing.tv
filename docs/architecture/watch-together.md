@@ -121,11 +121,12 @@ estimate.
   bar says so away from the player, as it does when no stream plays (none found, or placeholders
   only); the player never goes back to the one before, and the room's next change of movie or
   episode, or "Try again", tries again. The room going away (left, or ended) ends a switch,
-  loading or failed, and closes the player, since the room's movie or episode loads only for the
-  room (whatever the user's content filters and the unaired rule): the player's page gives way to
-  its title's page (never reopening the one it showed), or to the home page when that title is
-  hidden from the user browsing on their own (its watch item says so, from the catalog's rules as
-  it loaded), and the picture-in-picture window closes. With the player
+  loading, failed, or loaded with its page on the way, and closes the player, since the room's
+  movie or episode loads only for the room (whatever the user's content filters and the unaired
+  rule): the player's page gives way to its title's page (never reopening the one it showed),
+  or to the home page when that title is hidden from the user browsing on their own (its watch
+  item says so, from the catalog's rules as it loaded), and the picture-in-picture window
+  closes. With the player
   closed, the room changing its movie or episode (or the one it plays when the participant first
   joins) opens its player's page. Either
   way, the player asks the room where to start (`NowPlaying`'s room hook): the room's position
@@ -210,7 +211,7 @@ Unit tests cover the clock estimator, drift correction (at speeds other than 1),
 pause's rules, the connection (joining, the keep-alive, refusals, reconnection, rejoining,
 leaving), the room's playback on the real player state class and `NowPlaying` with a fake video
 (the switch in place, in picture-in-picture or with the page following once, a switch that
-can't load, and the commands during a switch), and what a
+can't load, the room going away during one, and the commands during a switch), and what a
 participant sends while playback moves (a key held on seek, buffering, the status interval, the
 user's seek against a room whose clock is known). The backend's
 tests cover the room's side. The end-to-end suite with two and three instances against the local

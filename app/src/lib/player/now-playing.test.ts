@@ -4,8 +4,9 @@
  * opens where its saved progress stopped; a room's movie or episode replaces the one open at
  * once, in place in picture-in-picture, its page following on the player's page, and one that
  * can't load says so until it is tried again, never going back to the one before; the room going
- * away mid-switch closes the player, its page giving way to the title's (or to the home page, when
- * that title is hidden from the user), its picture-in-picture window closing.
+ * away mid-switch, or while the page of its switch is on its way, closes the player, its page
+ * giving way to the title's (or to the home page, when that title is hidden from the user), its
+ * picture-in-picture window closing.
  * @module
  */
 
@@ -319,6 +320,36 @@ describe('NowPlaying', () => {
 			nowPlaying.switchTo(second);
 			leave();
 			expect(goto).toHaveBeenCalledExactlyOnceWith('/', { replace: true });
+		});
+
+		it('closes the player as the room goes away while the page of its switch is on its way', async () => {
+			const { player, nowPlaying, loads, fake } = await playingEpisodeOne();
+			const room = {
+				opening: vi.fn(() => ({ position: seconds(0), paused: false }))
+			};
+			const leave = nowPlaying.joinRoom(room);
+			nowPlaying.cinema = true;
+			nowPlaying.switchTo(second);
+			await loads[0]?.finish(success(watchItem(episode(2))));
+			expect(player.media).toEqual(second);
+			vi.mocked(goto).mockClear();
+			leave();
+			await settle();
+			expect([player.status, player.media, nowPlaying.media, nowPlaying.item]).toEqual([
+				'idle',
+				undefined,
+				undefined,
+				undefined
+			]);
+			expect(nowPlaying.cinema).toBe(false);
+			expect(fake.pictureInPicture.exits).toBe(0);
+			// The series' page takes the place of the player's page of episode 1, and of the
+			// navigation to episode 2's, which would load it as the user browses.
+			expect(goto).toHaveBeenCalledExactlyOnceWith('/series/1396', { replace: true });
+			nowPlaying.navigated(undefined);
+			await settle();
+			expect(player.media).toBeUndefined();
+			expect(room.opening).toHaveBeenCalledOnce();
 		});
 
 		it('closes the picture-in-picture window as the room goes away mid-switch', async () => {
