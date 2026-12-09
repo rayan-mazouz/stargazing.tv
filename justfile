@@ -262,7 +262,9 @@ android-device-test: build (android-gradle "sync" ":app:connectedDebugAndroidTes
 
 # Runs Gradle tasks in the Android project, after `cap update` (Capacitor's generated Gradle files)
 # or `cap sync` (those, and the web build copied into the project). Capacitor refuses to run
-# without a web build, so a checkout that has none builds the app first.
+# without a web build, so a checkout that has none builds the app first. In CI, without a Gradle
+# daemon: one left running would hold its memory through the rest of `just full`, which the
+# runner doesn't have to spare.
 [private]
 android-gradle capacitor *tasks:
     #!/usr/bin/env bash
@@ -270,7 +272,7 @@ android-gradle capacitor *tasks:
     if [[ ! -f app/build/index.html ]]; then pnpm --dir app exec vite build; fi
     mkdir -p app/android/app/src/main/assets
     pnpm --dir app exec cap {{capacitor}} android
-    cd app/android && ANDROID_HOME="{{android_home}}" ./gradlew --console=plain {{tasks}}
+    cd app/android && ANDROID_HOME="{{android_home}}" ./gradlew --console=plain ${CI:+--no-daemon} {{tasks}}
 
 [private]
 android-gradle-if-sdk capacitor *tasks:
