@@ -7,6 +7,7 @@ the connection is down it says so.
 -->
 <script lang="ts">
 	import { Badge, Button, Clipboard, QrCode } from 'horizon-design';
+	import { formatInteger } from '#lib/i18n/format.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import type { Room } from './room/room.svelte.ts';
 	import { getTogether } from './together.svelte.ts';
@@ -55,7 +56,7 @@ the connection is down it says so.
 
 	<div class="flex flex-col gap-2">
 		<h3 class="text-lg font-semibold">
-			{m.together_participants({ count: String(room.participants.length) })}
+			{m.together_participants({ count: formatInteger(room.participants.length) })}
 		</h3>
 		<ul class="flex flex-col gap-1">
 			{#each room.participants as participant (participant.id)}

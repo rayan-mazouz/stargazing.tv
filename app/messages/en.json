@@ -510,7 +510,7 @@
 	"together_creation_disabled": "New rooms can't be started right now. Try again later.",
 	"together_capacity_exhausted": "Watch together is unavailable until {time}. You keep watching on your own.",
 	"together_room_not_found": "This room doesn't exist, or it has ended.",
-	"together_room_full": "This room is full: it holds 8 people at most.",
+	"together_room_full": "This room is full: it holds {max} people at most.",
 	"together_version_mismatch": "This room needs a newer version of the app. Update the app to join it.",
 	"together_room_ended": "The room has ended. You keep watching on your own.",
 	"together_replaced": "You joined this room again from somewhere else, which took over.",

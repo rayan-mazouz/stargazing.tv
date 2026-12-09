@@ -7,6 +7,7 @@ complete (on Enter or leaving the field). `value` is the text typed, for the for
 <script lang="ts">
 	import { MAX_DISPLAY_NAME_LENGTH } from '@stargazing/room-protocol';
 	import { Field, Input } from 'horizon-design';
+	import { formatInteger } from '#lib/i18n/format.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
 	import { readDisplayName, saveDisplayName } from './display-name-draft.ts';
@@ -22,8 +23,8 @@ complete (on Enter or leaving the field). `value` is the text typed, for the for
 
 <Field
 	label={m.together_display_name()}
-	helperText={m.together_display_name_help({ max: String(MAX_DISPLAY_NAME_LENGTH) })}
-	errorText={m.together_display_name_invalid({ max: String(MAX_DISPLAY_NAME_LENGTH) })}
+	helperText={m.together_display_name_help({ max: formatInteger(MAX_DISPLAY_NAME_LENGTH) })}
+	errorText={m.together_display_name_invalid({ max: formatInteger(MAX_DISPLAY_NAME_LENGTH) })}
 	{invalid}
 >
 	<Input

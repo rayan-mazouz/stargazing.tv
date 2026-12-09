@@ -6,8 +6,9 @@
  * @module
  */
 
+import { MAX_PARTICIPANTS } from '@stargazing/room-protocol';
 import { m } from '#lib/i18n/messages/messages.js';
-import { formatClockTime } from '#lib/i18n/format.ts';
+import { formatClockTime, formatInteger } from '#lib/i18n/format.ts';
 import type { TogetherProblem } from './together.svelte.ts';
 
 /** The next midnight UTC after `now` (milliseconds since the Unix epoch): when allowances reset. */
@@ -47,7 +48,7 @@ export function problemMessage(problem: TogetherProblem, now: number): string {
 		case 'roomNotFound':
 			return m.together_room_not_found();
 		case 'roomFull':
-			return m.together_room_full();
+			return m.together_room_full({ max: formatInteger(MAX_PARTICIPANTS) });
 		case 'versionMismatch':
 			return m.together_version_mismatch();
 		case 'capacityExhausted':

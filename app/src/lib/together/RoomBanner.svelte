@@ -9,6 +9,7 @@ to the player and to the room's page. Hidden with the rest of the frame in cinem
 	import { buttonVariants } from 'horizon-design';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { formatInteger } from '#lib/i18n/format.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getNowPlaying } from '#lib/player/now-playing.svelte.ts';
 	import { watchHref } from '#lib/player/watch-links.ts';
@@ -35,7 +36,7 @@ to the player and to the room's page. Hidden with the rest of the frame in cinem
 				<p class="text-md">
 					{m.together_banner({
 						code: room.displayCode,
-						count: String(room.participants.length)
+						count: formatInteger(room.participants.length)
 					})}
 				</p>
 				<div class="ms-auto flex flex-wrap gap-2">
