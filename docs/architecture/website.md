@@ -126,7 +126,11 @@ can only point at the bucket's own files.
 `src/lib/releases/latest-release-plugin.ts` serves it to the pages as the module
 `virtual:latest-release` (`latestRelease`, or `undefined` before the first release). For a deploy,
 it reads `{PUBLIC_DOWNLOAD_ORIGIN}/release.json` from the R2 bucket, which holds the latest
-release (`src/lib/releases/published-release.ts`), and validates it in full. A 404, and only a
+release (`src/lib/releases/published-release.ts`), and validates it in full. The download domain
+caches `release.json` at the edge (see [Tooling](tooling.md#deploy)), so the build asks for it
+with a query string of its own (`?build=` and a random UUID): Cloudflare's cache key includes the
+query string, so the answer always comes from the bucket, never from a copy cached before the
+latest release. A 404, and only a
 404, means no release yet: the download page then says the first release is coming. Anything
 else (another status, a redirect, a network error, an invalid manifest) fails the build, so a
 deploy never ships stale or missing downloads. CI deploys on every merge to `main`, and the

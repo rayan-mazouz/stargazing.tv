@@ -13,6 +13,11 @@ import { latestPublishedRelease, type Fetch } from './published-release.ts';
 const origin = v.parse(downloadOriginSchema, 'https://download.stargazing.tv');
 const MANIFEST_URL = 'https://download.stargazing.tv/release.json';
 
+/** The manifest's address with a query string: each read adds its own. */
+function isManifestUrl(url: string): boolean {
+	return url.startsWith(`${MANIFEST_URL}?`);
+}
+
 /** A fake `fetch` answering the manifest's address with `status` and `body`. */
 function fakeFetch(
 	status: number,
@@ -21,7 +26,7 @@ function fakeFetch(
 	const requests: { url: string; init: RequestInit }[] = [];
 	const fetch: Fetch = (url, init) => {
 		requests.push({ url, init });
-		if (url !== MANIFEST_URL) return Promise.reject(new TypeError('fetch failed'));
+		if (!isManifestUrl(url)) return Promise.reject(new TypeError('fetch failed'));
 		return Promise.resolve(new Response(body, { status }));
 	};
 	return { fetch, requests };
@@ -36,6 +41,16 @@ describe('latestPublishedRelease', () => {
 		});
 		expect(requests).toHaveLength(1);
 		expect(requests[0]?.init.redirect).toBe('error');
+	});
+
+	it('reads past the edge cache, with a query string no other read has used', async () => {
+		const { fetch, requests } = fakeFetch(200, JSON.stringify(releaseFixture));
+		await latestPublishedRelease(origin, fetch);
+		await latestPublishedRelease(origin, fetch);
+		const [first, second] = requests.map(({ url }) => new URL(url));
+		expect(`${first?.origin ?? ''}${first?.pathname ?? ''}`).toBe(MANIFEST_URL);
+		expect(first?.searchParams.get('build')).toMatch(/^[0-9a-f-]{36}$/);
+		expect(second?.searchParams.get('build')).not.toBe(first?.searchParams.get('build'));
 	});
 
 	it('says there is no release when the bucket has no manifest', async () => {

@@ -4,6 +4,11 @@
  * yet" is decided only by the bucket answering 404 for the manifest; any other failure (another
  * status, a redirect, a network error, a body too large, invalid JSON, an invalid manifest) is an
  * error, so a build never deploys stale or missing downloads by mistake.
+ *
+ * The download domain caches the manifest at the edge (see `scripts/download-cache-rule.ts`), so
+ * each read carries a query string of its own: the cache key includes it, and a key the cache has
+ * never seen is read from the bucket itself. A build right after a release thus never lists the
+ * release before it.
  * @module
  */
 
@@ -37,10 +42,11 @@ export async function latestPublishedRelease(
 	fetchFunction: Fetch = fetch
 ): Promise<PublishedReleaseResult> {
 	const url = new URL(`/${RELEASE_MANIFEST_FILE_NAME}`, origin).href;
+	const freshUrl = `${url}?${new URLSearchParams({ build: crypto.randomUUID() }).toString()}`;
 	let text: string;
 	try {
 		// The bucket serves its files directly: a redirect would lead somewhere it doesn't own.
-		const response = await fetchFunction(url, {
+		const response = await fetchFunction(freshUrl, {
 			redirect: 'error',
 			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
 		});
