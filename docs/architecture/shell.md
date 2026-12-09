@@ -13,11 +13,11 @@ functions run in the browser only.
 
 - A "Skip to content" link (`horizon-design`'s `SkipNav`), first in the tab order, that moves
   focus to `<main id="content">`.
-- The header, a translucent `glass` surface that stays at the top: the wordmark, linking home, the
-  main navigation (Home, Movies, Series, Anime, Search), whose current entry carries
-  `aria-current="page"`, and Settings. Below the `md` breakpoint the navigation moves to
-  `horizon-design`'s `BottomNavigation`. Links use `horizon-design`'s button styles, which carry
-  its focus ring on `:focus-visible` only. Each target is at least 48 px tall.
+- The header, a translucent `glass` surface that stays at the top: the wordmark (branding only: not
+  a link, not focusable, not selectable), the main navigation (Home, Movies, Series, Anime, Search),
+  whose current entry carries `aria-current="page"`, and Settings. Below the `md` breakpoint the
+  navigation moves to `horizon-design`'s `BottomNavigation`. Links use `horizon-design`'s button
+  styles, which carry its focus ring on `:focus-visible` only. Each target is at least 48 px tall.
 - The frame keeps within the screen border, and the TV layout scales it on a screen with no
   pointing device ([Input, focus and the TV layout](input.md)).
 - The storage notice (`StorageNotice.svelte`), in a live region, while settings aren't saved, and
@@ -130,7 +130,8 @@ languages can be added. Paraglide's message-format plugin is a pinned dev depend
 **The wordmark** (`app/src/lib/shell/Wordmark.svelte`) is the name set in `horizon-design`'s
 typeface, bold, with ".tv" filled with a galaxy: layered gradients of the theme's primary, accent
 and info colours, clipped to the letters. It is text (its accessible name is the name) and its
-colours are the theme's variables, so it follows the theme. The header shows it, linking home.
+colours are the theme's variables, so it follows the theme. The header shows it as plain branding,
+not a link: Home is in the navigation.
 
 **The icon** is "tv" in white, in the same typeface and weight, on a rounded tile of the same
 galaxy, from the dark theme's tokens. `app/scripts/generate-artwork.ts` renders it with

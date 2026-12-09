@@ -1,14 +1,14 @@
 <!--
 @component
-The app's frame around every page: a link that skips to the content, the header with the wordmark,
-the main navigation (home, the browse pages, search and the Library page; a bar at the bottom on
-narrow screens) and the links to the Downloads and Settings pages, the storage notice and the
-failing-backups banner, the page in
-`<main>`, and a footer linking to the About page. The header is a translucent surface over the
-page's artwork. The frame keeps within the screen border (the page scrolls under the header out
-of sight, the border above it included). The skip link, which Tab reaches, stays out of spatial
-navigation; entering the navigation with the arrows focuses the current page's link. The frame
-also keeps the browser's `theme-color` in step with the theme in effect, from horizon-design's
+The app's frame around every page: a link that skips to the content, the header with the wordmark
+(plain branding, neither a link nor focusable), the main navigation (home, the browse pages, search
+and the Library page; a bar at the bottom on narrow screens) and the links to the Downloads and
+Settings pages, the storage notice and the failing-backups banner, the page in `<main>`, and a
+footer linking to the About page. The header is a translucent surface over the page's artwork. The
+frame keeps within the screen border (the page scrolls under the header out of sight, the border
+above it included). The skip link, which Tab reaches, stays out of spatial navigation; entering the
+navigation with the arrows focuses the current page's link, and Left stays on its first link. The
+frame also keeps the browser's `theme-color` in step with the theme in effect, from horizon-design's
 token values. While the player is in cinema mode (`immersive`), only the page shows: the header,
 the notice, the footer and the navigation are hidden.
 -->
@@ -114,16 +114,15 @@ the notice, the footer and the navigation are hidden.
 		data-always-in-view
 		class="sticky top-(--screen-border-y) z-30 flex h-16 items-center gap-4 border-b border-border glass px-4 before:absolute before:inset-x-0 before:bottom-full before:h-(--screen-border-y) before:bg-background sm:px-8"
 	>
-		<a
-			href={resolve('/')}
-			class={buttonVariants({ variant: 'ghost', size: 'lg', className: 'px-2' })}
-		>
+		<!-- Branding only: Home is in the navigation. Its text names the app once to assistive technology. -->
+		<span class="cursor-default px-2 select-none">
 			<Wordmark />
-		</a>
+		</span>
 		<nav
 			aria-label={m.navigation_label()}
 			class="hidden md:block"
 			data-focus={current === undefined ? undefined : linkId(current)}
+			data-block-exit="left"
 		>
 			<ul class="flex items-center gap-1">
 				{#each destinations as destination (destination.href)}
