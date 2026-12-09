@@ -6,7 +6,9 @@
  * participant joins, so the drift is corrected as in a real room: the user's own seek holds until
  * the room's state follows it. Requests are numbered across the participant's sockets, and a
  * state answering one answers every earlier one too. Requests beyond the room's budget are held
- * back, a held seek taking the latest target. A change the room couldn't store or dropped for a
+ * back, keeping the latest intent of each kind in the order last expressed (a held seek takes the
+ * latest target, a press of play or pause the last); those meant
+ * for a movie or episode the room left are dropped. A change the room couldn't store or dropped for a
  * spent budget, or one held back as the connection dropped, is said once, back in the room, when
  * it was the user's.
  * @module
@@ -477,6 +479,116 @@ describe('Room', () => {
 		requestTimes.forEach((time, index) => {
 			expect(index + 1).toBeLessThanOrEqual(20 + Math.floor((time - first) / 2000));
 		});
+	});
+
+	it('sends only the last of play and pause pressed again and again beyond the budget', async () => {
+		const { player, sent } = await playingInRoom();
+		// 41 presses: pause, play, pause… the last a pause.
+		for (let press = 0; press <= 40; press++) {
+			if (press % 2 === 0) player.pause();
+			else player.play();
+		}
+		await vi.advanceTimersByTimeAsync(60_000);
+		const changes = sent.filter(isRequest).map((message) => message.change);
+		// 18 at once, then the last press alone, 2 s later.
+		expect(changes).toEqual([
+			...Array.from({ length: 18 }, (_, press) =>
+				press % 2 === 0 ? { kind: 'pause', position: 100 } : { kind: 'play' }
+			),
+			{ kind: 'pause', position: 100 }
+		]);
+		expect(player.paused).toBe(true);
+	});
+
+	it('sends the latest intents held back in the order the user last expressed them', async () => {
+		const { player, sent } = await playingInRoom();
+		for (let press = 0; press < 18; press++) player.play();
+		player.seek(500);
+		await vi.advanceTimersByTimeAsync(300);
+		player.pause();
+		player.seek(600);
+		await vi.advanceTimersByTimeAsync(10_000);
+		// The room ends paused at 600, as the player: the pause at 500, then the seek to 600.
+		expect(sent.filter(isRequest).slice(18)).toEqual([
+			{ type: 'request', requestNumber: 18, change: { kind: 'pause', position: 500 } },
+			{ type: 'request', requestNumber: 19, change: { kind: 'seek', position: 600 } }
+		]);
+		expect(player.paused).toBe(true);
+		expect(player.position).toBe(600);
+	});
+
+	it('drops the requests held or waiting for a movie the room left for another', async () => {
+		const { player, sent, server } = await playingInRoom();
+		for (let press = 0; press < 18; press++) player.play();
+		player.seek(500);
+		await vi.advanceTimersByTimeAsync(300);
+		player.pause();
+		// A seek whose request waits for the end of a quick run of seeks.
+		player.seek(700);
+		// Before the budget allows them, someone else starts another movie.
+		server().message(
+			JSON.stringify({
+				type: 'state',
+				revised: {
+					revision: 2,
+					changedBy: OTHER,
+					change: 'media',
+					requestNumber: 0,
+					state: {
+						media: { kind: 'movie', id: 551 },
+						speed: 1,
+						playing: true,
+						position: 0,
+						at: 3300
+					}
+				}
+			})
+		);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(sent.filter(isRequest)).toHaveLength(18);
+	});
+
+	it('keeps a seek held for the movie the user started, once the room plays it', async () => {
+		const { room, player, video, sent, server } = await playingInRoom();
+		for (let press = 0; press < 17; press++) player.play();
+		const opening = room.playback.opening(another);
+		player.open({
+			media: another.media,
+			runtime: another.runtime,
+			startPosition: opening.position,
+			paused: opening.paused
+		});
+		await vi.advanceTimersByTimeAsync(0);
+		video.dispatchEvent(new Event('playing'));
+		player.seek(300);
+		await vi.advanceTimersByTimeAsync(300);
+		server().message(
+			JSON.stringify({
+				type: 'state',
+				revised: {
+					revision: 2,
+					changedBy: PARTICIPANT,
+					change: 'media',
+					requestNumber: 17,
+					state: {
+						media: { kind: 'movie', id: 551 },
+						speed: 1,
+						playing: true,
+						position: 0,
+						at: 3000
+					}
+				}
+			})
+		);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(sent.filter(isRequest).slice(17)).toEqual([
+			{
+				type: 'request',
+				requestNumber: 17,
+				change: { kind: 'media', media: { kind: 'movie', id: 551 } }
+			},
+			{ type: 'request', requestNumber: 18, change: { kind: 'seek', position: 300 } }
+		]);
 	});
 
 	it("tells the user that changes held for the budget didn't reach the room", async () => {

@@ -28,6 +28,7 @@ import { m } from '#lib/i18n/messages/messages.js';
 import { formatNameList, formatPlaybackTime } from '#lib/i18n/format.ts';
 import type { NowPlaying } from '#lib/player/now-playing.svelte.ts';
 import type { PlayerState } from '#lib/player/player-state.svelte.ts';
+import { sameMedia } from '#lib/player/watch-item.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import { JOIN_SAMPLES, JOIN_SAMPLE_SPACING_MS, SAMPLE_INTERVAL_MS } from '../clock/clock-offset.ts';
 import { ClockSampler } from '../clock/clock-sampler.ts';
@@ -96,6 +97,18 @@ export interface RoomOptions {
 interface HeldRequest {
 	readonly change: RoomChange;
 	readonly origin: RequestOrigin;
+	/** What the player played as it was asked for: what it was meant for. */
+	readonly media: StreamMedia | undefined;
+}
+
+/**
+ * The intent a change expresses, of which only the latest held back counts: a play and a pause
+ * are one (playing or paused), every other kind is its own.
+ */
+type RequestIntent = 'playing' | Exclude<RoomChange['kind'], 'play' | 'pause'>;
+
+function intentOf(change: RoomChange): RequestIntent {
+	return change.kind === 'play' || change.kind === 'pause' ? 'playing' : change.kind;
 }
 
 /** A request sent that no state of the room has answered yet. */
@@ -138,7 +151,10 @@ export class Room {
 	#unanswered: SentRequest[] = [];
 	/** What is left of the request budget on the current socket. */
 	#requestBudget: Budget = fullBudget(REQUEST_BUDGET, Date.now());
-	/** The requests waiting for the request budget, in order: sent as soon as it allows. */
+	/**
+	 * The requests waiting for the request budget, in order: sent as soon as it allows. At most
+	 * one of each intent, the latest (see `request`).
+	 */
 	#held: HeldRequest[] = [];
 	#heldTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Whether the room dropped the connection having lost a change the user made. */
@@ -220,17 +236,22 @@ export class Room {
 	}
 
 	/**
-	 * Asks the room for `change`, at once, or once the request budget allows: those held back go
-	 * in order, but a seek replaces the one held, its target the user's latest. `false` when it
-	 * isn't a request of its own: while not joined (it then acts here only), or when it replaced a
-	 * seek held back, which the room answers in its place.
+	 * Asks the room for `change`, at once, or once the request budget allows. Those held back keep
+	 * the user's latest intent only: `change` replaces the one held of its intent (the latest
+	 * target of a seek, the last press of play or pause) and goes last, after the intents the user
+	 * expressed before it, so the room ends where the user's last command left the player. Another
+	 * movie or episode replaces everything held: it starts afresh (its position, playing, speed
+	 * and provider). `false` when it isn't a request of its own: while not joined (it then acts
+	 * here only), or when it replaced one of its intent held back, which the room answers in its
+	 * place.
 	 */
 	request(change: RoomChange, origin: RequestOrigin): boolean {
 		if (!this.#connection.joined) return false;
-		const heldSeek = this.#held.findIndex((held) => held.change.kind === 'seek');
-		const replaces = change.kind === 'seek' && heldSeek !== -1;
-		if (replaces) this.#held.splice(heldSeek, 1);
-		this.#held.push({ change, origin });
+		const intent = intentOf(change);
+		const replaces = this.#held.some((held) => intentOf(held.change) === intent);
+		this.#held =
+			change.kind === 'media' ? [] : this.#held.filter((held) => intentOf(held.change) !== intent);
+		this.#held.push({ change, origin, media: this.#options.player.media });
 		this.#sendHeld();
 		return !replaces;
 	}
@@ -259,6 +280,18 @@ export class Room {
 			this.#nextRequestNumber++;
 			this.#unanswered.push({ requestNumber, origin: next.origin });
 		}
+	}
+
+	/**
+	 * Forgets the requests held back that were meant for `left`, which the room no longer plays:
+	 * the change of movie or episode overtook them (a seek or a pause carries only a position).
+	 * A movie or episode the user picked stays: it is a change of its own.
+	 */
+	#dropHeldFor(left: StreamMedia): void {
+		this.#held = this.#held.filter(
+			(held) =>
+				held.change.kind === 'media' || held.media === undefined || !sameMedia(held.media, left)
+		);
 	}
 
 	/** Forgets the requests held back: they never reach the room. */
@@ -336,11 +369,17 @@ export class Room {
 
 	#onMessage(message: Extract<ConnectionEvent, { type: 'message' }>['message']): void {
 		switch (message.type) {
-			case 'state':
+			case 'state': {
+				const left = this.media;
 				this.#answered(message.revised);
 				this.#noticeChange(message.revised);
 				this.playback.receive(message.revised, false);
+				const media = this.media;
+				if (left !== undefined && (media === undefined || !sameMedia(left, media))) {
+					this.#dropHeldFor(left);
+				}
 				return;
+			}
 			case 'participants':
 				this.#announceArrivals(this.#participants, message.participants);
 				this.#participants = message.participants;

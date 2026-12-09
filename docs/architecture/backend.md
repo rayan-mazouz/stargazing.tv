@@ -116,7 +116,7 @@ Hibernation API: an idle room is evicted from memory and costs no duration.
   | Budget              | Burst | Then         | Why this much                                                                                                                                                                                   |
   | ------------------- | ----- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | A socket's messages | 30    | 1 a second   | A join, its 5 clock samples, a status and the first requests fit the burst; the app then sends a status at most every 2 s, a clock sample every 3 minutes, and requests under their own budget  |
-  | A socket's requests | 20    | 1 every 2 s  | The app keeps the same budget (`REQUEST_RATE`, shared through the room protocol) less a reserve for the network's delays, holding requests back beyond it, a held seek taking the latest target |
+  | A socket's requests | 20    | 1 every 2 s  | The app keeps the same budget (`REQUEST_RATE`, shared through the room protocol) less a reserve for the network's delays, holding requests back beyond it, the latest of each kind only         |
   | The room's changes  | 100   | 1 every 10 s | Only changes that are stored count (a request that changes nothing doesn't). A busy room of 8 makes a few dozen an hour; 100 cover everyone picking a title, its episode and a provider at once |
 
 - **The alarm**, every minute from the room's creation to its end: closes sockets that never

@@ -172,6 +172,14 @@ export class RoomPlayback implements NowPlayingRoom {
 		this.#state = revised.state;
 		const { player } = this.#context;
 		const roomMedia = mediaOf(revised.state);
+		// The room left what the player plays: the user's seek in it is overtaken, its request
+		// (waiting, or held back by the room) never sent.
+		const left =
+			previousMedia !== undefined &&
+			(roomMedia === undefined || !sameMedia(previousMedia, roomMedia));
+		if (left && player.media !== undefined && sameMedia(player.media, previousMedia)) {
+			this.#dropOwnSeek();
+		}
 		if (roomMedia === undefined) {
 			if (joined && player.media !== undefined) this.#offerPlaying(player.media);
 			return;
@@ -282,7 +290,10 @@ export class RoomPlayback implements NowPlayingRoom {
 		return this.#seekTimer !== undefined || this.#awaitedSeeks > 0;
 	}
 
-	/** Forgets the user's seek, as another movie or episode opens or the room is left. */
+	/**
+	 * Forgets the user's seek, as another movie or episode opens or the room plays another, or
+	 * the room is left.
+	 */
 	#dropOwnSeek(): void {
 		clearTimeout(this.#seekTimer);
 		this.#seekTimer = undefined;

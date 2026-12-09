@@ -85,8 +85,15 @@ of the device's time never moves the estimate.
   (through the player's `apply…` methods) and goes to the room as a request; a quick run of seeks
   sends only its last, with that seek's target. The app keeps the room's request budget
   (`REQUEST_RATE` in the room protocol, less a reserve of 2 for the network's delays): beyond it,
-  requests are held back and sent in order as soon as it allows, a new seek replacing the one held,
-  so the room never closes the socket for ordinary use and the last seek always arrives. Play always asks (outside a local pause), even
+  requests are held back and sent as soon as it allows, so the room never closes the socket for
+  ordinary use. Only the latest
+  intent of each kind is held: a new seek replaces the one held, a play or a pause the held play
+  or pause, a speed or a provider the held one, and goes last, so the room ends where the user's
+  last commands left the player (play and pause pressed again and again send only the last press,
+  without flipping the room for everyone). Another movie or episode replaces everything held, as
+  it starts afresh; and once the room plays another movie or episode than the one a held request
+  was meant for (a seek or a pause carries only a position), that request is dropped, overtaken
+  rather than lost. Play always asks (outside a local pause), even
   when the room's last state plays: the user's pause may still be on its way, and the room makes
   no state of a play while it plays. The room's states come back through the same
   `apply…` methods, so they are never mistaken for the user's. Until the room sends the state that
