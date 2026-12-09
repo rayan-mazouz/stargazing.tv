@@ -64,6 +64,10 @@ export class Together {
 	get busy(): boolean {
 		return this.#busy;
 	}
+	/** Whether a room is being joined by its code (not one the user is starting). */
+	get joining(): boolean {
+		return this.#joins > 0 && !this.#busy;
+	}
 	/** Whether a room is being created or joined. */
 	get entering(): boolean {
 		return this.#busy || this.#joins > 0;

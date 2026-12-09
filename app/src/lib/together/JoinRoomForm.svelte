@@ -77,7 +77,7 @@ is off and says so.
 	{/if}
 	<div>
 		<Button type="submit" variant="primary" size="lg" disabled={together.entering}>
-			{together.entering ? m.together_connecting() : m.together_join()}
+			{together.joining ? m.together_connecting() : m.together_join()}
 		</Button>
 	</div>
 </form>
