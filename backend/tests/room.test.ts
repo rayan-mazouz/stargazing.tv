@@ -335,6 +335,22 @@ describe('rejoining and leaving', () => {
 		expect((await socket.next('welcome')).participants).toHaveLength(1);
 	});
 
+	it('keeps the socket of a participant whose rejoin on another fails to be stored', async () => {
+		const code = await createRoom(address());
+		const first = await RoomSocket.join(code, address());
+		await failStorage(code, 'put', new Error('Network connection lost.'));
+		const socket = await RoomSocket.open(code, address());
+		socket.send({
+			type: 'join',
+			version: 0,
+			displayName: 'Alex',
+			rejoin: { participantId: first.welcome.participantId, token: first.welcome.rejoinToken }
+		});
+		expect(await socket.refusal()).toEqual({ code: 'unavailable', closeCode: 4012 });
+		first.socket.send({ type: 'clockSample', id: 5 });
+		expect((await first.socket.next('clockReply')).id).toBe(5);
+	});
+
 	it('frees the place of a participant who leaves, and tells the others', async () => {
 		const code = await createRoom(address());
 		const alex = await RoomSocket.join(code, address(), 'Alex');

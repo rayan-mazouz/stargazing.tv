@@ -356,11 +356,13 @@ export class Room extends DurableObject<Env> {
 			}
 			id = message.rejoin.participantId;
 			token = known.token;
-			for (const other of this.#joinedSockets()) {
-				if (readAttachment(other)?.participant?.id === id) closeWithError(other, 'replaced');
-			}
 		}
-		if (this.#joinedSockets().length >= MAX_PARTICIPANTS) {
+		// The participant's other sockets are replaced only once this one is stored: should the
+		// write fail, the participant keeps the socket it had.
+		const replaced = this.#joinedSockets().filter(
+			(other) => readAttachment(other)?.participant?.id === id
+		);
+		if (this.#joinedSockets().length - replaced.length >= MAX_PARTICIPANTS) {
 			await this.#close(socket, 'roomFull');
 			return;
 		}
@@ -379,6 +381,7 @@ export class Room extends DurableObject<Env> {
 			await this.#close(socket, storageRefusal('storing a participant', error));
 			return;
 		}
+		for (const other of replaced) closeWithError(other, 'replaced');
 		this.#known.set(id, participant);
 		this.#life = occupiedLife;
 		await this.#forgetOldParticipants();

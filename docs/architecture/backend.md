@@ -95,8 +95,8 @@ Hibernation API: an idle room is evicted from memory and costs no duration.
   would also freeze the Page Visibility API, which the app saves progress and backups on.)
 - **Joining** (`join`): a new participant gets a random id (`crypto.randomUUID`) and a rejoin
   token (32 bytes of `crypto.getRandomValues`, base64url); a returning one sends its id and token,
-  compared with `crypto.subtle.timingSafeEqual`, and any other socket it still has is closed
-  (`replaced`). The room then sends `welcome` (the id, the token, the state, the participants) and
+  compared with `crypto.subtle.timingSafeEqual`, and once its join is stored, any other socket it
+  still has is closed (`replaced`: should the write fail, it keeps the one it had). The room then sends `welcome` (the id, the token, the state, the participants) and
   the new `participants` to everyone else.
 - **Requests** are applied in arrival order, from where playback stands when each arrives
   (`room-changes.ts`), each new state stored and sent to everyone with the next revision, the
