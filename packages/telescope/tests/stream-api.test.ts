@@ -6,7 +6,8 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { ProviderResult } from '../src/provider-failure.ts';
-import { fetchProviders, parseProviderReply, sealRequest } from '../src/stream-api.ts';
+import { sealRequest } from '../src/sealed-exchange.ts';
+import { fetchProviders, parseProviderReply } from '../src/stream-api.ts';
 import { fixtureJson, fixtureText } from './helpers.ts';
 
 /** The value of a successful result; fails the test on a failure. */
