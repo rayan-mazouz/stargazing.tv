@@ -77,7 +77,8 @@ generate:
 format:
     pnpm exec prettier --write --log-level warn .
 
-# Typed linting of the whole workspace needs more than Node's default heap (about 2 GiB on CI).
+# Typed linting of the whole workspace needs more than Node's default heap: about 4 GiB at its
+# peak (3 GiB runs out), which the CI runner's 8 GB hold, since nothing else runs meanwhile.
 [private]
 eslint:
     NODE_OPTIONS=--max-old-space-size=6144 pnpm exec eslint --max-warnings 0 .

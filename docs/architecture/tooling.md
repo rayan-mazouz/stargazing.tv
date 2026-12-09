@@ -170,7 +170,34 @@ a workflow's token start no workflow); a dispatched run deploys like a push, and
 package. Every action is pinned to a commit SHA, and checkouts don't keep the job's token. The
 shared setup (pnpm, Node, `just`, the dependencies, and when asked Playwright's Chromium, JDK 21,
 and for the desktop suite and packages Electron's downloads cached and, on Linux, its sandbox
-allowed) is the composite action `.github/actions/setup`.
+allowed) is the composite action `.github/actions/setup`; a job that runs `just full` asks for
+all of it with `full`, which also makes room on the runner and logs its resources (below).
+
+### The runner
+
+`just full` runs on GitHub's standard Linux runner for private repositories: 2 CPUs, 8 GB of
+memory, and only 14 GB of free disk guaranteed (the public repositories' runner has twice the
+CPUs and memory). The first run there lost contact with GitHub after 65 minutes, which leaves no
+log at all; measured on 2 CPUs, `just full` overran both its disk and, at times, its memory:
+
+- **Disk**: `just full` writes more than 14 GB, most of it in the desktop packages' stage
+  (electron-builder's image, about 6.5 GB once pulled, Wine's prefix, Electron's downloads, and
+  the packages of both architectures, about 2 GB). So the setup first removes the toolchains the
+  runner image preinstalls and nothing here uses (.NET, GHC, Swift, Boost, CodeQL and the Android
+  NDKs: the app has no native code), as GitHub advises (actions/runner-images#2840): `full`, and
+  `free-disk` for the release's Linux packages.
+- **Memory**: ESLint's typed linting peaks at about 4 GiB (with 3 GiB it runs out), alone.
+  Gradle's daemon and Kotlin's, about 2.7 GB together, stayed up from the Android lint to the end
+  of the run, through the suites, Lighthouse and Wine; Kotlin now compiles inside Gradle's daemon,
+  which in CI stops with each build. Vitest and Playwright size their workers to the CPUs (one
+  each), and the desktop suites run one at a time.
+- **Evidence**: from the setup on, memory, swap and free disk are logged every 10 seconds; the
+  `Resources` step closing each `just full` job (`.github/actions/report-resources`, even when it
+  fails) prints the peaks and any process the kernel killed for memory, and keeps the log as the
+  artifact `resources-<job>` for a week.
+
+One job runs all of `just full`, as in Daily maintenance, rather than several in parallel: each
+would repeat the setup and the builds, which costs more minutes than the wall time it saves.
 
 ### CI minutes
 

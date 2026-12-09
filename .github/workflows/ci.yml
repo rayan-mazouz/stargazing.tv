@@ -2,13 +2,15 @@
 # formatting was committed), check, test, the production and end-to-end builds, the end-to-end
 # suites, the budgets, and the packages Linux can make: Linux and Windows (Wine, in
 # electron-builder's image) for x64 and arm64, checked by their executables' headers, and the
-# Android APK. The macOS packages, ten times dearer in CI minutes, are built on pushes to main
-# (and on demand) only, as are the smoke tests of the Windows installer (on a Windows runner) and
-# of the APK (on an emulated phone and TV), from the packages the Linux job made. The website is deployed after a push to main passes, only if that commit
-# is still the tip of main: a run that finishes late never replaces a newer deploy. Nothing
-# reaches main or production without them. Daily maintenance dispatches it on main after pushing
-# there, since pushes made with a workflow's token start no workflow. The CI minutes this costs
-# are in docs/architecture/tooling.md.
+# Android APK, in one job on the private repository's small runner, which the setup makes room on
+# and whose resources it logs (docs/architecture/tooling.md, The runner). The macOS packages, ten
+# times dearer in CI minutes, are built on pushes to main (and on demand) only, as are the smoke
+# tests of the Windows installer (on a Windows runner) and of the APK (on an emulated phone and
+# TV), from the packages the Linux job made. The website is deployed after a push to main passes,
+# only if that commit is still the tip of main: a run that finishes late never replaces a newer
+# deploy. Nothing reaches main or production without them. Daily maintenance dispatches it on
+# main after pushing there, since pushes made with a workflow's token start no workflow. The CI
+# minutes this costs are in docs/architecture/tooling.md.
 name: CI
 
 on:
@@ -40,9 +42,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          browsers: 'true'
-          android: 'true'
-          desktop: 'true'
+          full: 'true'
       - run: just full
         env:
           CI: 'true'
@@ -64,6 +64,9 @@ jobs:
           path: app/android/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 1
+      - name: Resources
+        if: always()
+        uses: ./.github/actions/report-resources
 
   windows-smoke:
     name: Windows installer smoke test

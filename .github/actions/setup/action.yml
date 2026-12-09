@@ -2,7 +2,11 @@
 # just, the workspace's dependencies from the lockfile, and when asked, Playwright's Chromium
 # (cached), JDK 21 for the Android project
 # (the runner has the Android SDK), and for the desktop suite and packages, Electron's downloads
-# cached and, on Linux, its sandbox allowed.
+# cached and, on Linux, its sandbox allowed. A job that runs `just full` asks for all of it, and
+# for the room it needs on Linux: the runner of a private repository guarantees only 14 GB of free
+# disk, less than `just full` writes, so the toolchains the project never uses are removed first.
+# Its memory, swap and disk are logged from then on, for `.github/actions/report-resources`
+# (docs/architecture/tooling.md, CI).
 name: Set up
 description: Install the toolchain and the workspace's dependencies
 inputs:
@@ -15,16 +19,48 @@ inputs:
   desktop:
     description: Whether to cache Electron's downloads and allow its sandbox, for `just full`
     default: 'false'
+  free-disk:
+    description: Whether to remove the preinstalled toolchains the project never uses, on Linux, for electron-builder's image and the packages
+    default: 'false'
+  full:
+    description: Whether the job runs `just full`, which needs everything above, and its resources logged
+    default: 'false'
 runs:
   using: composite
   steps:
+    # One line every 10 seconds: memory and swap used, memory available, and the disk's free
+    # space, in MiB, then the three processes holding the most memory. It runs until the job ends.
+    - if: inputs.full == 'true' && runner.os == 'Linux'
+      run: |
+        log="$RUNNER_TEMP/resources.log"
+        nohup bash -c '
+          while true; do
+            memory="$(free -m | awk "/^Mem:/ { printf \"used=%s available=%s\", \$3, \$7 } /^Swap:/ { printf \" swap=%s\", \$3 }")"
+            disk="$(df -m --output=avail / | tail -n 1 | tr -d " ")"
+            processes="$(ps -eo rss=,comm= --sort=-rss | head -n 3 | awk "{ printf \"%s:%dM \", \$2, \$1 / 1024 }")"
+            echo "$(date -u +%H:%M:%S) $memory disk=$disk $processes"
+            sleep 10
+          done' >> "$log" 2>&1 &
+        free -m
+        swapon --show
+        df -h /
+      shell: bash
+    # The toolchains the runner image preinstalls that nothing here uses (.NET, Haskell, Swift,
+    # Boost, CodeQL, the Android NDKs: the app has no native code), as GitHub's maintainers advise
+    # for a job that needs more than the guaranteed free disk (actions/runner-images#2840).
+    - if: (inputs.free-disk == 'true' || inputs.full == 'true') && runner.os == 'Linux'
+      run: |
+        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
+          /usr/local/share/boost /opt/hostedtoolcache/CodeQL ${ANDROID_HOME:+"$ANDROID_HOME/ndk"}
+        df -h /
+      shell: bash
     - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: .node-version
         cache: pnpm
     - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
-    - if: inputs.desktop == 'true'
+    - if: inputs.desktop == 'true' || inputs.full == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -35,22 +71,22 @@ runs:
       shell: bash
     # Ubuntu keeps unprivileged user namespaces from programs AppArmor doesn't know, and Electron's
     # sandbox needs them: the desktop smoke test launches Electron.
-    - if: inputs.desktop == 'true' && runner.os == 'Linux'
+    - if: (inputs.desktop == 'true' || inputs.full == 'true') && runner.os == 'Linux'
       run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       shell: bash
-    - if: inputs.browsers == 'true'
+    - if: inputs.browsers == 'true' || inputs.full == 'true'
       id: playwright
       run: echo "version=$(pnpm --dir app exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
       shell: bash
-    - if: inputs.browsers == 'true'
+    - if: inputs.browsers == 'true' || inputs.full == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-    - if: inputs.browsers == 'true'
+    - if: inputs.browsers == 'true' || inputs.full == 'true'
       run: pnpm --dir app exec playwright install --with-deps chromium
       shell: bash
-    - if: inputs.android == 'true'
+    - if: inputs.android == 'true' || inputs.full == 'true'
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: temurin

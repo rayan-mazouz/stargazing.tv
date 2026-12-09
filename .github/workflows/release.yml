@@ -129,6 +129,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           desktop: 'true'
+          free-disk: 'true'
       - run: just release-version "$VERSION"
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
