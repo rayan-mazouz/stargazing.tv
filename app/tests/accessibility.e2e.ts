@@ -126,10 +126,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
 		test('the title preview passes axe', async ({ page }) => {
 			await page.goto('/');
 			await settle(page, 'Home');
-			await page.locator('main li a[href^="/movie/"]').first().focus();
-			await page.keyboard.press('ContextMenu');
-			// The preview repeats the card's page for the pointer: it is hidden from assistive technology.
-			await expect(page.locator('[aria-hidden="true"].fixed')).toBeVisible();
+			const card = page.locator('main li a[href^="/movie/"]').first();
+			await card.scrollIntoViewIfNeeded();
+			const preview = page.locator('[aria-hidden="true"].fixed');
+			// The menu action opens the focused card's preview; a scroll still settling closes it.
+			await expect(async () => {
+				await card.focus();
+				await page.keyboard.press('ContextMenu');
+				await expect(preview).toBeVisible({ timeout: 1000 });
+			}).toPass();
 			await expectNoAxeViolations(page);
 		});
 
