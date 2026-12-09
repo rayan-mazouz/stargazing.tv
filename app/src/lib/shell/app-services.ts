@@ -2,7 +2,9 @@
  * What the whole app shares, created once by the root layout's `load` function before any page
  * loads: the settings and the rest of the library (read from the device first, so the content
  * filters apply from the first request and the first page shows what was watched), the
- * downloads (whose interrupted ones start again), the catalog client, and the navigation's signal. Child `load` functions read them with
+ * downloads (whose interrupted ones start again), the backups (their scheduler; writing and
+ * restoring load on demand), the catalog client, and the navigation's signal. Child `load`
+ * functions read them with
  * `await parent()`; components read the settings through context.
  * @module
  */
@@ -13,6 +15,8 @@ import { systemClock } from '#lib/clock.ts';
 import { DownloadDatabase } from '#lib/downloads/download-database.ts';
 import { DownloadWorkerClient } from '#lib/downloads/download-worker-client.ts';
 import { DownloadsState } from '#lib/downloads/downloads-state.svelte.ts';
+import { BackupSettingsState } from '#lib/library/backup/backup-settings-state.svelte.ts';
+import { Backups } from '#lib/library/backup/backups.svelte.ts';
 import { LibraryDatabase } from '#lib/library/library-database.ts';
 import { LibraryState } from '#lib/library/library-state.svelte.ts';
 import { SettingsState } from '#lib/library/settings-state.svelte.ts';
@@ -24,6 +28,7 @@ export interface AppServices {
 	readonly settings: SettingsState;
 	readonly library: LibraryState;
 	readonly downloads: DownloadsState;
+	readonly backups: Backups;
 	readonly catalog: CatalogClient;
 	readonly navigation: NavigationSignal;
 }
@@ -35,16 +40,30 @@ export async function createAppServices(): Promise<AppServices> {
 		DownloadDatabase.open(),
 		shellDownloadFiles()
 	]);
-	const [settings, library, downloads] = await Promise.all([
+	const [settings, library, backupSettings, downloads] = await Promise.all([
 		SettingsState.open(database),
 		LibraryState.open(database),
+		BackupSettingsState.open(database),
 		DownloadsState.open({ files, store: downloadDatabase, runner: new DownloadWorkerClient() })
 	]);
+	const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const catalog = new CatalogClient({
 		apiKey: PUBLIC_TMDB_API_KEY,
-		timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+		timeZone,
 		clock: systemClock,
 		contentFilters: () => settings.contentFilters
 	});
-	return { settings, library, downloads, catalog, navigation: new NavigationSignal() };
+	const backups = new Backups({
+		backupSettings,
+		library,
+		settings,
+		clock: systemClock,
+		timeZone,
+		loadRunBackup: async () => (await import('#lib/library/backup/backup-run.ts')).runBackup,
+		findEarlierBackup: async () =>
+			(await import('#lib/library/backup/restore-offer.ts')).findEarlierBackup()
+	});
+	// On a first launch, a backup an earlier install left may be waiting.
+	void backups.lookForEarlierBackups();
+	return { settings, library, downloads, backups, catalog, navigation: new NavigationSignal() };
 }
