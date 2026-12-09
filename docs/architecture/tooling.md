@@ -95,10 +95,13 @@ The packages are started too, from outside, since nothing can drive a packaged a
   remote debugging switches, exiting before it opens anything.
 - **The APK** (`just android-smoke`, `app/scripts/android-smoke.ts`), on an emulated phone and
   an emulated Android TV, scripted with the SDK's own tools: each AVD made in a temporary folder,
-  booted headless, its network off, the APK installed (a release's, signed with the release key;
+  booted headless with KVM (CI's job opens `/dev/kvm` to the runner's user with a udev rule), one
+  at a time, with 2 GiB of memory, its network off, the APK installed (a release's, signed with the release key;
   otherwise the unsigned one of `just android-apk`, signed with a key made for the run) and
   started from the device's launcher entry (`LAUNCHER`, `LEANBACK_LAUNCHER`); it passes when the
-  WebView's accessibility tree shows the home page and no crash was reported.
+  WebView's accessibility tree shows the home page and no crash was reported. Each emulator's
+  output, and the device's log when the app fails, are kept in `app/android/build/smoke-logs/`,
+  the artifact `android-smoke-logs` when the job fails.
 - **The update test**, before every automatic release: the published build of x64 Linux and
   Windows updating itself to the new one ([Releases and updates](releases.md#the-update-test)).
   `desktop/scripts/check-packages.ts` checks after every packaging that each package is named as

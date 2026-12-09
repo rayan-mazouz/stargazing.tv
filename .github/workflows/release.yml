@@ -235,7 +235,7 @@ jobs:
     name: APK smoke test
     needs: [prepare, android]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -256,6 +256,14 @@ jobs:
       - run: just android-smoke "packages/stargazing-$VERSION.apk"
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+      - name: Keep the emulators' output
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-smoke-logs
+          path: app/android/build/smoke-logs/
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The update test (AGENTS.md, Daily maintenance): the published build installed, then updating
   # itself to this one, served from this runner as the bucket will serve it. Automatic releases
