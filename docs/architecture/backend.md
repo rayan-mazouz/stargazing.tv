@@ -251,10 +251,9 @@ What one network can spend with valid traffic alone, at the limits above:
   about 50,000 rows a day if kept up around the clock.
 
 So spending a day's allowance takes a dozen rooms held at their budgets all day, or room creation
-at its limit all day, where a single room's 8 sockets used to spend it in about 70 minutes. Floods
-of requests are stopped before the Worker by the zone's rate limiting rule (see The rate limiting
-rule); anything slower that still runs away shows in Cloudflare's analytics, and the kill switch
-stops it.
+at its limit all day. Floods of requests are stopped before the Worker by the zone's rate limiting
+rule (see The rate limiting rule); anything slower that still runs away shows in Cloudflare's
+analytics, and the kill switch stops it.
 
 ## Privacy
 

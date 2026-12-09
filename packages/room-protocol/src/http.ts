@@ -38,7 +38,7 @@ export const HTTP_ERROR_STATUSES = {
 	payloadTooLarge: 413,
 	/** The body isn't what the route takes. */
 	invalidRequest: 400,
-	/** This network made too many requests lately: `Retry-After` says when to try again. */
+	/** This network made too many requests lately: it may again within a minute. */
 	rateLimited: 429,
 	/** Room creation is switched off (the kill switch). */
 	roomCreationDisabled: 503,
