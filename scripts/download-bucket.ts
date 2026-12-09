@@ -1,8 +1,9 @@
 /**
  * Makes sure the download bucket exists and is served at its custom domain, for `just deploy`:
  * the R2 bucket `stargazing-downloads`, public only through the host of `PUBLIC_DOWNLOAD_ORIGIN`
- * (`download.stargazing.tv`; its `r2.dev` address stays off, as R2 creates it). Every step checks
- * what exists first, so running it again changes nothing. The release recipe fills the bucket;
+ * (`download.stargazing.tv`; its `r2.dev` address stays off, as R2 creates it), with its feeds
+ * cached at the edge (`download-cache-rule.ts`). Every step checks what exists first, so running it
+ * again changes nothing. The release recipe fills the bucket;
  * until it does, the website's build finds no `release.json` there and says the first release
  * is coming.
  * @module
@@ -11,6 +12,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as v from 'valibot';
 import { CloudflareApiError, cloudflare } from './cloudflare-api.ts';
+import { ensureFeedCacheRule } from './download-cache-rule.ts';
 
 /** The bucket that holds the latest release. */
 const BUCKET_NAME = 'stargazing-downloads';
@@ -131,8 +133,8 @@ async function waitUntilActive(
 }
 
 /**
- * Makes sure the download bucket exists and serves `host` (in the zone `zone`), waiting until
- * the domain is active so the website's build can read the bucket.
+ * Makes sure the download bucket exists and serves `host` (in the zone `zone`), its feeds cached
+ * at the edge, waiting until the domain is active so the website's build can read the bucket.
  *
  * @throws {Error} When a step fails, naming what the token lacks when it is refused.
  */
@@ -150,4 +152,5 @@ export async function ensureDownloadBucket(
 		if (error instanceof CloudflareApiError) throw explained(error);
 		throw error;
 	}
+	await ensureFeedCacheRule(zone, host, step);
 }

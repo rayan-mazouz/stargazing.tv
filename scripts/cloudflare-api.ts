@@ -37,6 +37,19 @@ export function requiredEnvironment(name: string): string {
 	return value;
 }
 
+/** What a call sends besides its path: the method (`GET` by default) and a JSON body. */
+export interface CloudflareRequest {
+	readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH';
+	readonly body?: unknown;
+}
+
+/** The signature of {@link cloudflare}, so a script's tests can hand it a fake API. */
+export type CloudflareCall = <Schema extends v.GenericSchema>(
+	path: string,
+	schema: Schema,
+	init?: CloudflareRequest
+) => Promise<v.InferOutput<Schema>>;
+
 /**
  * Calls the API and validates the result with `schema`.
  *
@@ -45,7 +58,7 @@ export function requiredEnvironment(name: string): string {
 export async function cloudflare<Schema extends v.GenericSchema>(
 	path: string,
 	schema: Schema,
-	init: { method?: 'GET' | 'POST' | 'PUT'; body?: unknown } = {}
+	init: CloudflareRequest = {}
 ): Promise<v.InferOutput<Schema>> {
 	const response = await fetch(`${API_BASE}${path}`, {
 		method: init.method ?? 'GET',
