@@ -26,8 +26,10 @@ LibraryDatabase (library-database.ts, idb)   stores: settings, progress, watchli
   unreadable: nothing is written over it until the user clears the library, and the storage
   notice says so, naming both versions when they differ. A failed read offers to try again.
 - A change writes its entries (and deletes those it drops) in one transaction, so it is stored
-  whole or not at all. Writes are queued in order. A failed write (a full disk) shows the notice
-  until a write succeeds; without IndexedDB the library lives in memory, and the notice says so.
+  whole or not at all. Writes are queued in order. A failed write (a full disk) shows the notice,
+  and its keys stay unsaved: each later write stores them again, as memory holds them then, until
+  one succeeds (a failed clear is likewise done again before the next write). Without IndexedDB
+  the library lives in memory, and the notice says so.
 - Bounds: at most 3000 progress entries (the oldest changed are dropped first) and 1000
   watchlist titles (the oldest added first), so storage and backups can't grow without limit.
 - Times are ISO 8601 strings in UTC, always in `toISOString`'s form (`timestamp.ts`), so they

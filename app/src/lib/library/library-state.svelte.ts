@@ -13,7 +13,7 @@
 import { createContext } from 'svelte';
 import type { TitleKey } from '#lib/catalog/ids.ts';
 import { systemClock, type Clock } from '#lib/clock.ts';
-import type { Result } from '#lib/result.ts';
+import { success, type Result } from '#lib/result.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import {
@@ -23,9 +23,10 @@ import {
 	watchedTitles,
 	type ContinueWatchingPick
 } from './continue-watching.ts';
-import type { EntryChange, EntryStore, LibraryDatabase, StorageError } from './library-database.ts';
+import type { EntryStore, LibraryDatabase, StorageError } from './library-database.ts';
 import { mayWrite, type StorageStatus } from './storage-status.ts';
 import {
+	changeOf,
 	noEntries,
 	readEntries,
 	withChanges,
@@ -128,6 +129,18 @@ export class LibraryState {
 	readonly #clock: Clock;
 	/** Writes run one after another, in the order of the changes. */
 	#writes: Promise<void> = Promise.resolve();
+	/**
+	 * The keys whose entry on the device may differ from the one in memory, by store, as failed
+	 * writes leave them: the next write stores them again. Only queued writes change them.
+	 */
+	readonly #unsaved: Record<EntryStore, Set<string>> = {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping of writes, never shown
+		progress: new Set(),
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping of writes, never shown
+		watchlist: new Set()
+	};
+	/** Clearing the stored entries hasn't succeeded yet: the next write clears them first. */
+	#clearPending = false;
 
 	private constructor(store: LibraryStore | undefined, clock: Clock) {
 		this.#store = store;
@@ -232,16 +245,16 @@ export class LibraryState {
 		if (this.#watchlist.has(key) === inWatchlist) return;
 		if (!inWatchlist) {
 			this.#watchlist = withoutEntry(this.#watchlist, key);
-			this.#write('watchlist', { put: [], delete: [key] });
+			this.#write('watchlist', [key]);
 			return;
 		}
-		const { entries, change } = withChanges(
+		const { entries, keys } = withChanges(
 			this.#watchlist,
 			[{ title: { kind: title.kind, id: title.id }, addedAt: now(this.#clock) }],
 			WATCHLIST_RULES
 		);
 		this.#watchlist = entries;
-		this.#write('watchlist', change);
+		this.#write('watchlist', keys);
 	}
 
 	/**
@@ -255,7 +268,10 @@ export class LibraryState {
 		if (store === undefined) return;
 		if (!mayWrite(this.storage)) this.storage = { kind: 'saving' };
 		this.#writes = this.#writes.then(async () => {
-			this.#settle(await store.clearEntries());
+			this.#clearPending = true;
+			this.#unsaved.progress.clear();
+			this.#unsaved.watchlist.clear();
+			this.#settle(await this.#flush(store));
 		});
 	}
 
@@ -285,17 +301,51 @@ export class LibraryState {
 
 	#putProgress(changed: readonly ProgressEntry[]): void {
 		if (changed.length === 0) return;
-		const { entries, change } = withChanges(this.#progress, changed, PROGRESS_RULES);
+		const { entries, keys } = withChanges(this.#progress, changed, PROGRESS_RULES);
 		this.#progress = entries;
-		this.#write('progress', change);
+		this.#write('progress', keys);
 	}
 
-	#write(store: EntryStore, change: EntryChange): void {
+	/** Stores the entries at `keys` of `store` as they are in memory when the write runs. */
+	#write(store: EntryStore, keys: readonly string[]): void {
 		const database = this.#store;
 		if (database === undefined || !mayWrite(this.storage)) return;
 		this.#writes = this.#writes.then(async () => {
-			this.#settle(await database.changeEntries(store, change));
+			for (const key of keys) this.#unsaved[store].add(key);
+			this.#settle(await this.#flush(database));
 		});
+	}
+
+	/**
+	 * Clears the stored entries when a clear is pending, then writes every unsaved entry from
+	 * memory; what succeeds is no longer unsaved, so a failed write is stored with the next one.
+	 */
+	async #flush(database: LibraryStore): Promise<Result<undefined, StorageError>> {
+		if (this.#clearPending) {
+			const cleared = await database.clearEntries();
+			if (!cleared.ok) return cleared;
+			this.#clearPending = false;
+			// The device no longer holds anything: whatever memory holds is unsaved.
+			for (const key of this.#progress.keys()) this.#unsaved.progress.add(key);
+			for (const key of this.#watchlist.keys()) this.#unsaved.watchlist.add(key);
+		}
+		const stores = [
+			{
+				name: 'progress',
+				change: changeOf(this.#progress, this.#unsaved.progress, PROGRESS_FORMAT)
+			},
+			{
+				name: 'watchlist',
+				change: changeOf(this.#watchlist, this.#unsaved.watchlist, WATCHLIST_FORMAT)
+			}
+		] as const;
+		for (const { name, change } of stores) {
+			if (change.put.length === 0 && change.delete.length === 0) continue;
+			const written = await database.changeEntries(name, change);
+			if (!written.ok) return written;
+			this.#unsaved[name].clear();
+		}
+		return success(undefined);
 	}
 
 	/** Records how a write went, unless the stored entries may no longer be written meanwhile. */

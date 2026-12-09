@@ -21,10 +21,14 @@ import {
 
 const NOON = '2026-12-07T12:00:00.000Z';
 
-/** A store holding entries, whose reads fail while `failReads` is set, and writes while `failWrites` is. */
+/**
+ * A store holding entries, whose reads fail while `failReads` is set, writes while `failWrites`
+ * is, and clearing while `failClear` is.
+ */
 class FakeStore implements LibraryStore {
 	failReads = false;
 	failWrites: StorageError | undefined;
+	failClear = false;
 	readonly stores: Record<EntryStore, Map<string, unknown>> = {
 		progress: new Map(),
 		watchlist: new Map()
@@ -54,6 +58,7 @@ class FakeStore implements LibraryStore {
 
 	clearEntries(): Promise<Result<undefined, StorageError>> {
 		this.cleared += 1;
+		if (this.failClear) return Promise.resolve(failure({ kind: 'failed' }));
 		this.stores.progress.clear();
 		this.stores.watchlist.clear();
 		return Promise.resolve(success(undefined));
@@ -175,6 +180,52 @@ describe('LibraryState', () => {
 		library.setInWatchlist(title('movie', 2), true);
 		await settle();
 		expect(library.storage).toEqual({ kind: 'saving' });
+	});
+
+	it('stores what a failed write didn’t with the next write, deletions included', async () => {
+		const store = new FakeStore([progress(movie(1), { position: 600 })]);
+		const library = await openWith(store);
+		library.setInWatchlist(title('movie', 1), true);
+		await settle();
+		store.failWrites = { kind: 'full' };
+		library.setInWatchlist(title('movie', 1), false);
+		library.setInWatchlist(title('tv', 2), true);
+		library.record(movie(1), { position: seconds(700), duration: undefined, watched: false });
+		await settle();
+		expect(library.storage).toEqual({ kind: 'failing', error: { kind: 'full' } });
+
+		store.failWrites = undefined;
+		library.setInWatchlist(title('tv', 3), true);
+		await settle();
+		expect(library.storage).toEqual({ kind: 'saving' });
+		expect([...store.stores.watchlist.keys()]).toEqual(['tv:2', 'tv:3']);
+		expect(store.stores.progress.get('movie:1')).toEqual(
+			storedRecord(PROGRESS_FORMAT, progress(movie(1), { position: 700, changedAt: NOON }))
+		);
+		// Once stored, an entry isn't written again.
+		library.setInWatchlist(title('tv', 4), true);
+		await settle();
+		expect(store.changes.at(-1)).toMatchObject({
+			store: 'watchlist',
+			change: { put: [{ key: 'tv:4' }], delete: [] }
+		});
+	});
+
+	it('clears the stored library with the next write when clearing failed', async () => {
+		const store = new FakeStore([progress(movie(1), { position: 600 })]);
+		const library = await openWith(store);
+		store.failClear = true;
+		library.clear();
+		await settle();
+		expect(library.storage).toEqual({ kind: 'failing', error: { kind: 'failed' } });
+
+		store.failClear = false;
+		library.setInWatchlist(title('tv', 2), true);
+		await settle();
+		expect(store.cleared).toBe(2);
+		expect(library.storage).toEqual({ kind: 'saving' });
+		expect([...store.stores.progress.keys()]).toEqual([]);
+		expect([...store.stores.watchlist.keys()]).toEqual(['tv:2']);
 	});
 
 	it('writes nothing after a failed read, until reading again succeeds', async () => {

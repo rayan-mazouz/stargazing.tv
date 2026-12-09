@@ -1,7 +1,7 @@
 /**
  * The library's entries by key, as the library state holds them: immutable maps, replaced on each
  * change. Reading them from their stored records (each validated, and kept under its own key
- * only), and changing them within their bound, which says what to write and delete on the device.
+ * only), changing them within their bound, and what to write and delete to store them.
  * @module
  */
 
@@ -52,29 +52,38 @@ export function readEntries<Entry>(
 }
 
 /**
- * `entries` with `changed` set, and without the oldest beyond the maximum; and the change to store,
- * the dropped entries' deletions included.
+ * `entries` with `changed` set, and without the oldest beyond the maximum; and the keys whose
+ * entry changed, the dropped ones included.
  */
 export function withChanges<Entry>(
 	entries: Entries<Entry>,
 	changed: readonly Entry[],
 	rules: EntryRules<Entry>
-): { readonly entries: Entries<Entry>; readonly change: EntryChange } {
+): { readonly entries: Entries<Entry>; readonly keys: readonly string[] } {
 	const next = new Map(entries);
 	for (const entry of changed) next.set(rules.keyOf(entry), entry);
 	const dropped = oldestBeyond([...next.values()], rules.maximum, rules.time).map(rules.keyOf);
 	for (const key of dropped) next.delete(key);
-	const kept = changed.filter((entry) => next.has(rules.keyOf(entry)));
-	return {
-		entries: next,
-		change: {
-			put: kept.map((entry) => ({
-				key: rules.keyOf(entry),
-				record: storedRecord(rules.format, entry)
-			})),
-			delete: dropped
-		}
-	};
+	return { entries: next, keys: [...changed.map(rules.keyOf), ...dropped] };
+}
+
+/**
+ * What to store so that the entries at `keys` on the device are those of `entries`: each one
+ * `entries` holds is written, each other one deleted.
+ */
+export function changeOf<Entry>(
+	entries: Entries<Entry>,
+	keys: Iterable<string>,
+	format: RecordFormat<Entry>
+): EntryChange {
+	const put: StoredEntry[] = [];
+	const deleted: string[] = [];
+	for (const key of new Set(keys)) {
+		const entry = entries.get(key);
+		if (entry === undefined) deleted.push(key);
+		else put.push({ key, record: storedRecord(format, entry) });
+	}
+	return { put, delete: deleted };
 }
 
 /** `entries` without the entry at `key`. */
