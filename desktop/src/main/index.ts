@@ -1,13 +1,16 @@
 /**
- * The main process's entry point. Before the app is ready: the privileged `app` scheme, the
- * single-instance lock and the deep link listeners. Once ready: the spellchecker off, the page's
- * session locked down (permissions, navigation), the trailer player's referrer and clean-up, the
- * `app` scheme's handler (the bundled app and the stream proxy), the downloads' writer, the backup
- * folder, the updater and the window. A second launch, or a `stargazing://` link, focuses the
- * running window and hands it the link.
+ * The main process's entry point. First of all, a packaged app started with a debugging switch
+ * ends (`refuse-debugging.ts`, imported first so that it runs first). Before the app is ready:
+ * the privileged `app` scheme, the single-instance lock and the deep link listeners. Once ready:
+ * the spellchecker off, the page's session locked down (permissions, navigation), the trailer
+ * player's referrer and clean-up, the `app` scheme's handler (the bundled app and the stream
+ * proxy), the downloads' writer, the backup folder, the updater and the window. A second launch,
+ * or a `stargazing://` link, focuses the running window and hands it the link.
  * @module
  */
 
+// Imported first: its check runs before any other module of the shell.
+import './refuse-debugging.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AppClosingMessage } from '@stargazing/bridge/backups';

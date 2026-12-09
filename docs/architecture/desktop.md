@@ -143,11 +143,26 @@ sandboxed frame (AGENTS.md, Trailers). `trailers.ts`:
   an empty language list, set in the same task as the session's first use (the download starts in
   a later one), leaves nothing to download. The packaged app's smoke test checks the app asks for
   no host outside its services.
+- **Debugging switches** (`refuse-debugging.ts`, `debugging-switches.ts`): a packaged app started
+  with `--remote-debugging-port` or `--remote-debugging-pipe` (in any spelling Chromium accepts,
+  which `app.commandLine.hasSwitch` sees) writes its refusal to standard error and exits with
+  code 2. The check is the main script's first import, so it runs before any other module of the
+  shell, before any scheme, session or window. Chromium reads these switches only once Electron has run
+  the main script's first pass (an ES module's whole evaluation included; checked by removing the
+  switch there, which keeps the port closed), so exiting there means the port or pipe never opens:
+  no `DevToolsActivePort` file is written. What remains: Node's inspector switches are refused by
+  the fuses instead; Chromium switches that change how the app runs without opening a channel into
+  it (a proxy, `--ignore-certificate-errors`, `--no-sandbox`) still work, as they do for any
+  Chromium program. A program able to start the app with chosen switches runs as the user and can
+  read the user's files anyway; the refusal keeps it from driving the running app. The unpackaged
+  app (`just dev`, the desktop suite) keeps the switches, which Playwright needs.
 - **Fuses**, flipped in every package (`electron-builder.config.ts`): `runAsNode`,
   `NODE_OPTIONS` and the inspector arguments off; ASAR integrity validation and loading the app
-  only from the ASAR on; cookie encryption on; no `file://` privileges. With the inspector off,
-  Playwright can't drive a package: the end-to-end suite launches the shell unpackaged
-  (`dist-e2e/`, with the app's end-to-end build; see [Tooling](tooling.md#end-to-end-tests)).
+  only from the ASAR on; cookie encryption on; no `file://` privileges. With the inspector and
+  the debugging switches refused, Playwright can't drive a package: the end-to-end suite launches
+  the shell unpackaged (`dist-e2e/`, with the app's end-to-end build; see
+  [Tooling](tooling.md#end-to-end-tests)), and the packaged app's smoke test watches a package
+  from outside (`tests/packaged/`).
 - **Window state** (`window-state.ts`): size, position and maximized state in
   `window-state.json` (format `stargazing-window-state`, version 0), validated on reading, written
   atomically on close; kept only if the title bar is on a current display.
