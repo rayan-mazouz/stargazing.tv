@@ -5,16 +5,19 @@
  * @module
  */
 
-import { movieWatchItem } from '#lib/player/watch-item.ts';
+import { loadWatchItem } from '#lib/player/load-watch-item.ts';
 import { loadContext } from '#lib/shell/load-context.ts';
 import { pageValue } from '#lib/shell/page-errors.ts';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ parent, fetch, params }) => {
 	const { services } = await parent();
-	const audience = services.roomAudience.of({ kind: 'movie', id: params.id });
-	const movie = pageValue(
-		await services.catalog.movie(params.id, loadContext(services, fetch), audience)
+	const media = { kind: 'movie', id: params.id } as const;
+	const result = await loadWatchItem(
+		services.catalog,
+		media,
+		loadContext(services, fetch),
+		services.roomAudience.of(media)
 	);
-	return { watch: movieWatchItem(movie) };
+	return { watch: pageValue(result) };
 };

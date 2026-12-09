@@ -16,7 +16,7 @@ import { firstPage, type Page, type PageSource } from '#lib/catalog/list-cursor.
 import { titleSummaryOf } from '#lib/catalog/title-details.ts';
 import type { TitleSummary } from '#lib/catalog/title-summary.ts';
 import type { CatalogContext } from '#lib/catalog/tmdb-endpoint.ts';
-import { loadEpisodeWatchItem } from '#lib/player/load-episode.ts';
+import { loadEpisodeWatchItem } from '#lib/player/load-watch-item.ts';
 import type { EpisodeReference } from '#lib/player/next-episode.ts';
 import { failure, success } from '#lib/result.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';

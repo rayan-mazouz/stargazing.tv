@@ -24,9 +24,9 @@ import { resumePosition } from './resume-position.ts';
 import { sameMedia, type WatchItem } from './watch-item.ts';
 import { episodeWatchHref } from './watch-links.ts';
 
-/** Loads the watch item of `episode` outside any page (see `load-episode.ts`). */
-export type EpisodeLoader = (
-	episode: Episode,
+/** Loads the watch item of `media` outside any page (see `load-watch-item.ts`). */
+export type WatchItemLoader = (
+	media: StreamMedia,
 	signal: AbortSignal
 ) => Promise<CatalogResult<WatchItem>>;
 
@@ -51,7 +51,7 @@ export interface NowPlayingRoom {
 /** The movie or episode the player holds, and how it shows. */
 export class NowPlaying {
 	readonly #player: PlayerState;
-	readonly #loadEpisode: EpisodeLoader;
+	readonly #loadItem: WatchItemLoader;
 	readonly #savedPosition: SavedPosition;
 	/** The episode loading to play in picture-in-picture, while another page shows. */
 	#loading: AbortController | undefined;
@@ -63,9 +63,9 @@ export class NowPlaying {
 	/** Cinema mode: the player fills the app's window, everything else hidden. */
 	cinema = $state(false);
 
-	constructor(player: PlayerState, loadEpisode: EpisodeLoader, savedPosition: SavedPosition) {
+	constructor(player: PlayerState, loadItem: WatchItemLoader, savedPosition: SavedPosition) {
 		this.#player = player;
-		this.#loadEpisode = loadEpisode;
+		this.#loadItem = loadItem;
 		this.#savedPosition = savedPosition;
 	}
 
@@ -158,7 +158,13 @@ export class NowPlaying {
 		if (this.#item === undefined) return;
 		const controller = new AbortController();
 		this.#loading = controller;
-		void this.#loadEpisode(episode, controller.signal).then((result) => {
+		const media: StreamMedia = {
+			kind: 'episode',
+			seriesId: episode.seriesId,
+			season: episode.seasonNumber,
+			episode: episode.episodeNumber
+		};
+		void this.#loadItem(media, controller.signal).then((result) => {
 			if (controller.signal.aborted || this.#item === undefined || this.#onPlayerPage) return;
 			this.#loading = undefined;
 			// The episode can't be loaded (offline, or hidden meanwhile): the player stays on the

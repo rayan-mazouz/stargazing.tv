@@ -38,7 +38,7 @@ once.
 	import { setStorageRecovery } from '#lib/library/storage-recovery.svelte.ts';
 	import { attachAndroidShell } from '#lib/platform/android-shell.ts';
 	import { attachDesktopShell } from '#lib/platform/desktop-shell.ts';
-	import { loadEpisodeWatchItem } from '#lib/player/load-episode.ts';
+	import { loadWatchItem } from '#lib/player/load-watch-item.ts';
 	import { NowPlaying, setNowPlaying } from '#lib/player/now-playing.svelte.ts';
 	import PlayerHost from '#lib/player/PlayerHost.svelte';
 	import { PlayerState, setPlayer } from '#lib/player/player-state.svelte.ts';
@@ -102,20 +102,8 @@ once.
 	const player = new PlayerState();
 	const nowPlaying = new NowPlaying(
 		player,
-		(episode, signal) =>
-			loadEpisodeWatchItem(
-				services.catalog,
-				episode.seriesId,
-				episode.seasonNumber,
-				episode.episodeNumber,
-				{ fetch, signal },
-				services.roomAudience.of({
-					kind: 'episode',
-					seriesId: episode.seriesId,
-					season: episode.seasonNumber,
-					episode: episode.episodeNumber
-				})
-			),
+		(media, signal) =>
+			loadWatchItem(services.catalog, media, { fetch, signal }, services.roomAudience.of(media)),
 		(media) => services.library.savedPosition(media)
 	);
 	const recorder = new ProgressRecorder(player, services.library, systemClock);

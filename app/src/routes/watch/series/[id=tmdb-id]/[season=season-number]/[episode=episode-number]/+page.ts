@@ -7,26 +7,23 @@
  * @module
  */
 
-import { loadEpisodeWatchItem } from '#lib/player/load-episode.ts';
+import { loadWatchItem } from '#lib/player/load-watch-item.ts';
 import { loadContext } from '#lib/shell/load-context.ts';
 import { pageValue } from '#lib/shell/page-errors.ts';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ parent, fetch, params }) => {
 	const { services } = await parent();
-	const context = loadContext(services, fetch);
 	const media = {
 		kind: 'episode',
 		seriesId: params.id,
 		season: params.season,
 		episode: params.episode
 	} as const;
-	const result = await loadEpisodeWatchItem(
+	const result = await loadWatchItem(
 		services.catalog,
-		params.id,
-		params.season,
-		params.episode,
-		context,
+		media,
+		loadContext(services, fetch),
 		services.roomAudience.of(media)
 	);
 	return { watch: pageValue(result) };

@@ -144,8 +144,8 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   back to the player's page. A new video (`opened`) resets it.
 - **Another episode** (the next one, or one of the episode list): on the player's page it
   replaces the page in the history. In picture-in-picture while another page shows, that page
-  stays: `NowPlaying` loads the episode's watch item itself (`load-episode.ts`, which the
-  episode's route uses too) and opens it, so leaving picture-in-picture leads to the new
+  stays: `NowPlaying` loads the episode's watch item itself (`load-watch-item.ts`, which the
+  player's routes use too) and opens it, so leaving picture-in-picture leads to the new
   episode's page.
 - **Layout.** `PlayerHost` sits at the top of the page's `<main>` on the player's page (the
   picture, then the page's text below), fills the window in cinema mode (`NowPlaying.cinema`,

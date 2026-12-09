@@ -1,18 +1,21 @@
 /**
- * Tests of loading an episode's watch item: the next season is loaded only after a season's last
- * episode, and a catalog failure, or an episode the season doesn't hold, is the result.
+ * Tests of loading a watch item: a movie's, as the room's audience asks for it; an episode's, the
+ * next season loaded only after a season's last episode; and a catalog failure, or an episode the
+ * season doesn't hold, is the result.
  * @module
  */
 
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import type { CatalogResult } from '#lib/catalog/catalog-error.ts';
+import type { TitleAudience } from '#lib/catalog/content-rules.ts';
 import { tmdbId } from '#lib/catalog/fixtures/values.ts';
 import { episodeNumberSchema, seasonNumberSchema, type SeasonNumber } from '#lib/catalog/ids.ts';
+import type { MovieDetails } from '#lib/catalog/movie-details.ts';
 import type { Season } from '#lib/catalog/season.ts';
 import type { SeasonSummary, SeriesDetails } from '#lib/catalog/series-details.ts';
 import { failure, success } from '#lib/result.ts';
-import { loadEpisodeWatchItem, type EpisodeCatalog } from './load-episode.ts';
+import { loadEpisodeWatchItem, loadWatchItem, type EpisodeCatalog } from './load-watch-item.ts';
 
 const seriesId = tmdbId(1396);
 const seasonNumber = (value: number) => v.parse(seasonNumberSchema, value);
@@ -63,6 +66,58 @@ function fakeCatalog(seriesResult: CatalogResult<SeriesDetails> = success(series
 }
 
 const context = { fetch, signal: new AbortController().signal };
+
+const movie: MovieDetails = {
+	kind: 'movie',
+	id: tmdbId(550),
+	name: 'Fight Club',
+	genres: [],
+	cast: [],
+	crew: [],
+	recommendations: [],
+	isAnime: false,
+	directors: [],
+	runtimeMinutes: 139
+};
+
+describe('loadWatchItem', () => {
+	it("loads a movie's watch item for the audience asked", async () => {
+		const audiences: TitleAudience[] = [];
+		const { catalog: episodes } = fakeCatalog();
+		const catalog = {
+			...episodes,
+			movie: (_id: unknown, _context: unknown, audience: TitleAudience = 'browsing') => {
+				audiences.push(audience);
+				return Promise.resolve(success(movie));
+			}
+		};
+		const result = await loadWatchItem(catalog, { kind: 'movie', id: movie.id }, context, 'room');
+		expect(result.ok && [result.value.media, result.value.runtime]).toEqual([
+			{ kind: 'movie', id: 550 },
+			8340
+		]);
+		expect(audiences).toEqual(['room']);
+	});
+
+	it("loads an episode's watch item, or fails as the catalog does", async () => {
+		const { catalog: episodes } = fakeCatalog();
+		const catalog = {
+			...episodes,
+			movie: () => Promise.resolve(failure({ kind: 'notFound' as const }))
+		};
+		const media = {
+			kind: 'episode',
+			seriesId,
+			season: seasonNumber(1),
+			episode: episodeNumber(1)
+		} as const;
+		const result = await loadWatchItem(catalog, media, context);
+		expect(result.ok && result.value.media).toEqual(media);
+		expect(await loadWatchItem(catalog, { kind: 'movie', id: movie.id }, context)).toEqual(
+			failure({ kind: 'notFound' })
+		);
+	});
+});
 
 describe('loadEpisodeWatchItem', () => {
 	it('names the next episode within the season, loading no other season', async () => {
