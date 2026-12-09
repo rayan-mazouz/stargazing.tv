@@ -60,6 +60,8 @@ export class Backups {
 	running = $state(false);
 	/** A backup an earlier install left, offered for restore while the library is empty. */
 	offer: ListedBackup | undefined = $state();
+	/** Whether an offer was made in this session: its dialog, once loaded, stays mounted. */
+	offered = $state(false);
 
 	readonly #context: BackupsContext;
 	/** The backup being written. */
@@ -123,7 +125,9 @@ export class Backups {
 		}
 		const found = await this.#context.findEarlierBackup(backupSettings.current.deviceId);
 		// The library may have changed while the folder was read.
-		if (found !== undefined && this.#context.library.isEmpty) this.offer = found;
+		if (found === undefined || !this.#context.library.isEmpty) return;
+		this.offer = found;
+		this.offered = true;
 	}
 
 	/** The user answered the offer (restored, or declined): it isn't made again. */

@@ -147,9 +147,9 @@ once.
 		</AppFrame>
 		<TitlePreviewLayer />
 		<DownloadAnnouncer />
-		{#if services.backups.offer !== undefined}
+		{#if services.backups.offered}
 			{#await import('#lib/library/backup/RestoreOfferDialog.svelte') then { default: RestoreOfferDialog }}
-				<RestoreOfferDialog offer={services.backups.offer} />
+				<RestoreOfferDialog />
 			{/await}
 		{/if}
 	</div>

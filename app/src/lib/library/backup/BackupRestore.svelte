@@ -36,8 +36,9 @@ Results are announced in the section's status (`onStatus`).
 	const id = $props.id();
 
 	let fileInput: HTMLInputElement | undefined = $state();
-	/** The backup whose deletion is being confirmed. */
+	/** The backup whose deletion is asked for, kept while its dialog closes. */
 	let deleting: ListedBackup | undefined = $state();
+	let confirmingDeletion = $state(false);
 
 	const listing = $derived(section.listing);
 
@@ -101,6 +102,7 @@ Results are announced in the section's status (`onStatus`).
 								aria-describedby={timeId}
 								onclick={() => {
 									deleting = backup;
+									confirmingDeletion = true;
 								}}
 							>
 								{m.backups_delete_action()}
@@ -149,22 +151,18 @@ Results are announced in the section's status (`onStatus`).
 
 <RestoreDialog {flow} {thisDevice} />
 
-{#if deleting !== undefined}
-	{@const backup = deleting}
-	<AlertDialog
-		title={m.backups_delete_title()}
-		description={m.backups_delete_description({
-			time: backupTime(backup.madeAt),
-			device: deviceName(backup.deviceId, thisDevice)
-		})}
-		cancelLabel={m.action_cancel()}
-		actionLabel={m.backups_delete_action()}
-		open
-		onOpenChange={(details) => {
-			if (!details.open) deleting = undefined;
-		}}
-		onAction={() => {
-			void deleteBackup(backup);
-		}}
-	/>
-{/if}
+<AlertDialog
+	title={m.backups_delete_title()}
+	description={deleting === undefined
+		? ''
+		: m.backups_delete_description({
+				time: backupTime(deleting.madeAt),
+				device: deviceName(deleting.deviceId, thisDevice)
+			})}
+	cancelLabel={m.action_cancel()}
+	actionLabel={m.backups_delete_action()}
+	bind:open={confirmingDeletion}
+	onAction={() => {
+		if (deleting !== undefined) void deleteBackup(deleting);
+	}}
+/>

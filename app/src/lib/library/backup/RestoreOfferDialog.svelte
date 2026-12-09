@@ -4,7 +4,8 @@ The offer to restore a backup an earlier install left (AGENTS.md, Backups): on a
 empty library, on Android without a folder picker, the newest backup found in
 Documents/stargazing.tv. Restore reads it, validates it in full and makes it the library (there is
 nothing to merge with); Not now, or closing, declines. Either way the offer isn't made again.
-Loaded on demand by the root layout while an offer stands.
+Loaded on demand by the root layout once an offer is made, then kept mounted so it closes as any
+dialog does.
 -->
 <script lang="ts">
 	import { Button, Dialog } from 'horizon-design';
@@ -16,16 +17,19 @@ Loaded on demand by the root layout while an offer stands.
 	import { readFolderBackup, restoreBackup, type ListedBackup } from './backup-restore.ts';
 	import { getBackups } from './backups.svelte.ts';
 
-	let { offer }: { offer: ListedBackup } = $props();
-
 	const backups = getBackups();
+	/**
+	 * The backup offered, kept while the dialog closes: the dialog mounts with the session's one
+	 * offer (an answered offer isn't made again).
+	 */
+	const shown = backups.offer;
 	const library = getLibrary();
 	const settings = getSettings();
 
 	let restoring = $state(false);
 	let failure = $state<string | undefined>();
 
-	async function restore(): Promise<void> {
+	async function restore(offer: ListedBackup): Promise<void> {
 		restoring = true;
 		failure = undefined;
 		const folder = await shellBackupFolder();
@@ -53,9 +57,11 @@ Loaded on demand by the root layout while an offer stands.
 
 <Dialog
 	title={m.backups_offer_title()}
-	description={m.backups_offer_description({ time: backupTime(offer.madeAt) })}
+	description={shown === undefined
+		? ''
+		: m.backups_offer_description({ time: backupTime(shown.madeAt) })}
 	closeLabel={m.action_close()}
-	open
+	open={backups.offer !== undefined}
 	onOpenChange={(details) => {
 		if (!details.open && !restoring) backups.answerOffer();
 	}}
@@ -78,7 +84,7 @@ Loaded on demand by the root layout while an offer stands.
 			autofocus
 			disabled={restoring}
 			onclick={() => {
-				void restore();
+				if (backups.offer !== undefined) void restore(backups.offer);
 			}}
 		>
 			{restoring ? m.backups_restoring() : m.backups_offer_restore()}
