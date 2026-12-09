@@ -83,7 +83,9 @@ of the device's time never moves the estimate.
   for everyone (play, pause, seek, speed, provider) to the room (`routeCommands`), whatever input
   they came from (controls, keys, the Media Session). Each applies at once on this player
   (through the player's `apply…` methods) and goes to the room as a request; a quick run of seeks
-  sends only its last, with that seek's target. The room's states come back through the same
+  sends only its last, with that seek's target. Play always asks (outside a local pause), even
+  when the room's last state plays: the user's pause may still be on its way, and the room makes
+  no state of a play while it plays. The room's states come back through the same
   `apply…` methods, so they are never mistaken for the user's. Until the room sends the state that
   follows the user's seek (one this participant's seek made), the room's position is behind the
   user's choice: the drift isn't corrected, and the room's states apply all but their position,

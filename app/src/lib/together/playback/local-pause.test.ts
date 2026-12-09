@@ -32,16 +32,16 @@ describe('arrivingState', () => {
 });
 
 describe('pressPlay', () => {
-	it('catches up without a request while the room plays', () => {
+	it('catches up without a request during a local pause while the room plays', () => {
 		expect(pressPlay(true, true)).toEqual({ catchUp: true, requestPlay: false });
-		expect(pressPlay(false, true)).toEqual({ catchUp: true, requestPlay: false });
 	});
 
-	it('catches up, then asks the room to play, while the room is paused', () => {
+	it('catches up, then asks the room to play, during a local pause while the room is paused', () => {
 		expect(pressPlay(true, false)).toEqual({ catchUp: true, requestPlay: true });
 	});
 
-	it('only asks the room to play when nothing is out of sync', () => {
+	it('always asks the room to play outside a local pause, its own pause maybe on its way', () => {
 		expect(pressPlay(false, false)).toEqual({ catchUp: false, requestPlay: true });
+		expect(pressPlay(false, true)).toEqual({ catchUp: false, requestPlay: true });
 	});
 });

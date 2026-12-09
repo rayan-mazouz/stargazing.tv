@@ -235,7 +235,10 @@ export class RoomPlayback implements NowPlayingRoom {
 		);
 	}
 
-	/** Play pressed: catch up first, then ask the room to play if it is paused. */
+	/**
+	 * Play pressed: out of a local pause, catch up first, then ask the room to play if it is
+	 * paused; otherwise, ask the room to play (see `pressPlay`).
+	 */
 	#play(): void {
 		const press = pressPlay(this.#localPause, this.#state?.playing ?? false);
 		if (press.catchUp) this.catchUp();

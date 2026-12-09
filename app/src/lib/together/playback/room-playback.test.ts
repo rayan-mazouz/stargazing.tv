@@ -445,6 +445,37 @@ describe('RoomPlayback', () => {
 		expect(requests).toEqual([]);
 	});
 
+	it('asks the room to play after a quick pause, the room still playing as far as it knows', async () => {
+		const { playback, player, requests, open } = inRoom();
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(movie);
+		requests.length = 0;
+		player.pause();
+		player.play();
+		expect(requests).toEqual([{ kind: 'pause', position: 100 }, { kind: 'play' }]);
+		expect(player.paused).toBe(false);
+		// The room applies both in order: paused, then playing again, for everyone.
+		playback.receive(
+			{
+				...revised(2, { provider: 'Light', playing: false, position: 100 }),
+				changedBy: SELF,
+				change: 'pause',
+				requestNumber: 0
+			},
+			false
+		);
+		playback.receive(
+			{
+				...revised(3, { provider: 'Light', position: 100 }),
+				changedBy: SELF,
+				change: 'play',
+				requestNumber: 1
+			},
+			false
+		);
+		expect(player.paused).toBe(false);
+	});
+
 	it('catches up on play, asking the room to play only while it is paused', async () => {
 		const { playback, player, video, requests, open } = inRoom();
 		playback.receive(revised(1, { provider: 'Light' }), true);

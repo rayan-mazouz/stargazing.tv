@@ -50,12 +50,18 @@ export function arrivingState({
 export interface PlayPress {
 	/** Apply the room's latest state first (it ends a local pause). */
 	readonly catchUp: boolean;
-	/** Ask the room to play (only while it is paused; such a request carries no position). */
+	/** Ask the room to play (such a request carries no position). */
 	readonly requestPlay: boolean;
 }
 
 /** What pressing play does, while `localPause` holds, when the room is `roomPlaying`. */
 export function pressPlay(localPause: boolean, roomPlaying: boolean): PlayPress {
-	// A participant paused while the room plays is out of sync either way: catching up resumes it.
-	return { catchUp: localPause || roomPlaying, requestPlay: !roomPlaying };
+	// Paused out of sync while the room plays: catching up resumes playback, and nothing changes
+	// for the others.
+	if (localPause) return { catchUp: true, requestPlay: !roomPlaying };
+	// Outside a local pause, play always asks: the user's pause may still be on its way to the room
+	// (whose state then says it plays), and a play behind it must not be lost. The room makes no
+	// state of a play while it plays (`applyChange` in the backend's `room-changes.ts`), so the
+	// request costs no message to anyone.
+	return { catchUp: false, requestPlay: true };
 }
