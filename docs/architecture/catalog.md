@@ -151,9 +151,11 @@ for every user.
   only up to its last aired one, since TMDB counts announced episodes too: the latest itself, or
   the one before it when it airs after the user's today (TMDB's day may be ahead). That season is
   hidden when none of its episodes has aired: its latest is after today and is its episode 0 or
-  1 (TMDB's season dates are too unreliable to infer an aired episode 0 before an episode 1, so
-  a season that has aired only its episode 0 stays hidden until its episode 1 airs). **Episodes**: only those whose air date has come; a season none of whose
-  episodes has aired is `notFound`.
+  its episode 1. TMDB's season dates are too unreliable to infer an aired episode 0 before that
+  episode 1, so a season that has aired only its episode 0 is hidden while TMDB already lists
+  episode 1 as the latest and the user's today hasn't reached its date (about a day at most),
+  and shows again once episode 1 airs. **Episodes**: only those whose air date has come; a
+  season none of whose episodes has aired is `notFound`.
 
 ### Content filters
 

@@ -60,7 +60,10 @@ export interface SeasonSummary {
 	 * one, so an aired episode 0 adds nothing to it.
 	 */
 	readonly episodeCount: number;
-	/** Whether it shows to the user browsing on their own: it has aired. Always, except in a room's series. */
+	/**
+	 * Whether it shows to the user browsing on their own: it counts as aired (see
+	 * `airedEpisodes`). Always, except in a room's series.
+	 */
 	readonly browsable: boolean;
 }
 
@@ -167,7 +170,10 @@ type LastEpisode = v.InferOutput<typeof lastEpisodeSchema>;
 interface AiredEpisodes {
 	/** The number of its last aired episode, 0 when none after an episode 0 has. */
 	readonly lastNumber: number;
-	/** Whether any of its episodes has aired. */
+	/**
+	 * Whether it counts as aired: false when its unaired latest is its episode 0 or 1, even after
+	 * an aired episode 0 (see `airedEpisodes`).
+	 */
 	readonly hasAired: boolean;
 }
 
@@ -175,8 +181,8 @@ interface AiredEpisodes {
  * How far the season of TMDB's `latest` episode has aired by `today`. TMDB picks its latest
  * episode by its own date, which may be a day ahead of the user's: an episode after `today` caps
  * its season just before it, and leaves it unaired when it is its episode 0 or 1, since TMDB's
- * season dates are too unreliable to tell an aired episode 0 before it (such a season stays
- * hidden until its episode 1 airs).
+ * season dates are too unreliable to tell an aired episode 0 before it (such a season is hidden
+ * only while TMDB lists that episode 1 as its latest and `today` hasn't reached its date).
  */
 function airedEpisodes(latest: LastEpisode, today: CalendarDate): AiredEpisodes {
 	const number = latest.episode_number;
