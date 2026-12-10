@@ -18,6 +18,7 @@ import { fetchThroughStreamProxy } from '#lib/platform/stream-proxy.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
 import { fetchSeekThumbnails, type SeekThumbnails } from '#lib/streams/thumbnails.ts';
+import { ADJUST_END_EVENT } from '#lib/input/focused-control.ts';
 import type { InputAction } from '#lib/input/actions.ts';
 import { playerShortcut, type PlayerShortcut } from '#lib/input/player-shortcuts.ts';
 import { moveFocus } from '#lib/input/spatial-navigation.ts';
@@ -273,7 +274,13 @@ export class PlayerScreen {
 		});
 		this.#connectMediaSession();
 		if (this.player.stream !== undefined) this.#loadThumbnails();
+		// Ending a control's adjusting is input like any key: the controls stay to show the result.
+		const onAdjustEnd = (): void => {
+			this.input();
+		};
+		host.addEventListener(ADJUST_END_EVENT, onAdjustEnd);
 		return () => {
+			host.removeEventListener(ADJUST_END_EVENT, onAdjustEnd);
 			this.#host = undefined;
 			stopListening();
 			this.#disconnectMediaSession();

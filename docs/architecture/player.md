@@ -220,8 +220,12 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   back, left and right moving between them. `back` on a control first takes the focus to the picture (the controls
   hiding), as down from the bar below does; then it leaves fullscreen, then cinema mode, then goes
   back (closing the player). The keys no action uses reach the player's shortcuts
-  (`#lib/input/player-shortcuts.ts`); Space plays and pauses only from the picture, since on a
-  control it presses the control.
+  (`#lib/input/player-shortcuts.ts`); Space plays and pauses from the picture, since on a control
+  it presses the control. The one exception is the skip button while it holds the focus it took
+  by itself as it showed, for a remote, keyboard or controller user on the picture
+  (`data-focus-taken`, cleared as that focus goes): Space still plays and pauses, and left and
+  right still seek, as from the picture; `select` skips. A skip button the user moved to is a
+  control like any other. Ending a control's adjusting counts as input: the controls stay.
 - **Seek bar.** Our own `slider`: the buffered range, the intro, recap and credits, and a preview
   with the provider's sprite (or the time alone). Hovering previews; a drag or the arrows move the
   preview, releasing or `select` seeks, `back` cancels, so a remote previews before it seeks.

@@ -41,9 +41,10 @@ held returns to the picture.
 	function focusForRemote(wrapper: HTMLElement): () => void {
 		const button = wrapper.querySelector('button');
 		if (button !== null && input.lastInput !== 'pointer' && screen.focusOnPicture()) {
-			// Marked while it keeps that focus: the picture's keys (Space, left and right) still act.
-			button.setAttribute(FOCUS_TAKEN, '');
 			button.focus({ focusVisible: true });
+			// Marked while it keeps that focus, if it took it (an inert or hidden player can't): the
+			// picture's keys (Space, left and right) still act.
+			if (document.activeElement === button) button.setAttribute(FOCUS_TAKEN, '');
 		}
 		return () => {
 			if (focused) screen.focusPicture();

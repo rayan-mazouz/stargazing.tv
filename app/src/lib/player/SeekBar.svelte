@@ -101,7 +101,10 @@ preview, so the bar is our own `slider`.
 	 */
 	function endPreviewWithAdjusting(bar: HTMLElement): () => void {
 		const end = (event: Event): void => {
-			if (event instanceof CustomEvent && preview !== undefined) endPreview(event.detail === true);
+			// The arrows' preview only: a mouse hovering the bar previews too, never to seek there.
+			if (event instanceof CustomEvent && pressed && preview !== undefined) {
+				endPreview(event.detail === true);
+			}
 		};
 		bar.addEventListener(ADJUST_END_EVENT, end);
 		return () => {

@@ -28,7 +28,8 @@ export const ADJUSTING = 'data-adjusting';
 /**
  * The event `select` or `back` dispatches on an `ADJUST_ON_SELECT` control as it ends its
  * adjusting: its `detail` is `true` for `select` (keep what was adjusted, as the seek bar seeks
- * to its preview), `false` for `back` (drop it). Only the control hears it.
+ * to its preview), `false` for `back` (drop it). It bubbles from the control (the player counts it as input), and no
+ * page's action handler runs.
  */
 export const ADJUST_END_EVENT = 'adjustend';
 

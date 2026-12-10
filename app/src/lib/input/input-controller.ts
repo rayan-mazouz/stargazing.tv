@@ -421,7 +421,7 @@ export class InputController {
 			// Only the control hears it end: no page's handler (the player's Back, a room's) acts on it.
 			adjustable.removeAttribute(ADJUSTING);
 			adjustable.dispatchEvent(
-				new CustomEvent<boolean>(ADJUST_END_EVENT, { detail: action === 'select' })
+				new CustomEvent<boolean>(ADJUST_END_EVENT, { detail: action === 'select', bubbles: true })
 			);
 			return true;
 		}
