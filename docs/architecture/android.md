@@ -313,7 +313,12 @@ of the plugin, called by `app/src/lib/platform/android-picture-in-picture.ts`:
   2.39:1 either way), where the picture shows in the page (its bounds in the window, for the
   entering animation, the whole page when the ratio was narrowed), and the buttons with their names
   (from the app's message catalog) and the seek step. The app sends it again only when it
-  changes, and when the page is resized or scrolled (at most once a frame). Android keeps what a
+  changes, and when the page is resized or scrolled (once the scroll has stopped for 100 ms: each
+  message is a call on Android's main thread, and `scrollend` only comes with Chromium 114). The
+  plugin asks Android again only when what a call carries changes
+  (`pictureinpicture/WindowParameters.kt`; a scroll of the picture partly off the page, or by less
+  than a pixel, changes nothing), and makes the buttons again only when they, their names or the
+  playing state change. Android keeps what a
   call leaves unset, so a size not known yet (a switch to another movie or episode) keeps the
   window's shape. It keeps the animation's bounds too, even past a call giving none or empty
   ones (`PictureInPictureParams.copyOnlySet`), so without a picture to start from the plugin gives

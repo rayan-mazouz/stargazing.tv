@@ -30,14 +30,16 @@ const CONTROLS: PictureInPictureControls = {
 	nextEpisode: undefined
 };
 
-/** A page of 400 × 800 CSS pixels, whose frames run when the test says. */
+/** A page of 400 × 800 CSS pixels, whose time passes when the test says. */
 class FakePage extends EventTarget {
 	innerWidth = 400;
 	innerHeight = 800;
-	readonly frames = new Map<number, FrameRequestCallback>();
+	/** The timers set, by id: when each is due and what it runs. */
+	readonly timers = new Map<number, { readonly due: number; readonly handler: () => void }>();
 	/** The options of the last listener added, by event type. */
 	readonly options = new Map<string, unknown>();
-	#nextFrame = 1;
+	#now = 0;
+	#nextTimer = 1;
 
 	override addEventListener(
 		type: string,
@@ -48,21 +50,24 @@ class FakePage extends EventTarget {
 		super.addEventListener(type, listener, options);
 	}
 
-	requestAnimationFrame(callback: FrameRequestCallback): number {
-		const id = this.#nextFrame++;
-		this.frames.set(id, callback);
+	setTimeout(handler: () => void, delay: number): number {
+		const id = this.#nextTimer++;
+		this.timers.set(id, { due: this.#now + delay, handler });
 		return id;
 	}
 
-	cancelAnimationFrame(id: number): void {
-		this.frames.delete(id);
+	clearTimeout(id: number): void {
+		this.timers.delete(id);
 	}
 
-	/** Runs the frames requested so far. */
-	runFrames(): void {
-		const callbacks = [...this.frames.values()];
-		this.frames.clear();
-		for (const callback of callbacks) callback(0);
+	/** Lets `ms` milliseconds pass, running the timers due meanwhile. */
+	elapse(ms: number): void {
+		this.#now += ms;
+		for (const [id, timer] of this.timers) {
+			if (timer.due > this.#now) continue;
+			this.timers.delete(id);
+			timer.handler();
+		}
 	}
 }
 
@@ -209,17 +214,20 @@ describe('connectAndroidPictureInPicture', () => {
 		expect([sent.length, sent.at(-1)?.width]).toEqual([3, 1280]);
 	});
 
-	it('tells the plugin where the picture moved once a frame as anything scrolls', async () => {
+	it('tells the plugin where the picture moved once anything stops scrolling', async () => {
 		const { pictureInPicture, sent, video, page } = await connected();
 		// Scrolls don't bubble: heard as they pass the page, whatever element scrolls.
 		expect(page.options.get('scroll')).toEqual({ capture: true, passive: true });
 		pictureInPicture?.update({ playing: true, controls: CONTROLS });
+		video.box = { left: 0, top: -36, width: 400, height: 300 };
+		page.dispatchEvent(new Event('scroll'));
+		page.elapse(60);
 		video.box = { left: 0, top: -136, width: 400, height: 300 };
 		page.dispatchEvent(new Event('scroll'));
-		page.dispatchEvent(new Event('scroll'));
-		expect([sent.length, page.frames.size]).toEqual([1, 1]);
-		page.runFrames();
-		expect(sent.length).toBe(2);
+		page.elapse(99);
+		expect([sent.length, page.timers.size]).toEqual([1, 1]);
+		page.elapse(1);
+		expect([sent.length, page.timers.size]).toEqual([2, 0]);
 		expect(sent.at(-1)?.picture).toEqual({ left: 0, top: -0.123125, width: 1, height: 0.28125 });
 	});
 
@@ -261,7 +269,8 @@ describe('connectAndroidPictureInPicture', () => {
 		await settle();
 		page.dispatchEvent(new Event('resize'));
 		page.dispatchEvent(new Event('scroll'));
-		expect(page.frames.size).toBe(0);
+		page.elapse(100);
+		expect(page.timers.size).toBe(0);
 		expect([fake.listening(), sent.at(-1), sent.length]).toEqual([0, { playing: false }, 2]);
 	});
 });

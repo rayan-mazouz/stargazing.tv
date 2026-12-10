@@ -4,7 +4,8 @@
  * hears how the video plays (whether it plays, which alone lets leaving the app enter the
  * window; the picture's size, which shapes the window; where it shows in the page, for the
  * entering animation; the window's buttons and their names), sent again only when that changes, and
- * whenever the page is resized or scrolled (the picture moves; a scroll at most once a frame).
+ * whenever the page is resized or scrolled (the picture moves; a scroll once it settles, since each
+ * message is a call on Android's main thread).
  * Every event the plugin sends is validated here before the player hears of it.
  * @module
  */
@@ -24,6 +25,12 @@ import type {
 
 /** The largest picture side, in pixels, the plugin takes (`WindowPlayback.kt`). */
 const MAX_PICTURE_SIDE = 16_384;
+
+/**
+ * How long, in milliseconds, scrolling must stop before the plugin hears where the picture moved:
+ * a timer rather than `scrollend`, which Chromium has only from 114 on.
+ */
+const SCROLL_SETTLE_MS = 100;
 
 const describeSchema = v.object({ supported: v.boolean() });
 
@@ -54,13 +61,12 @@ export interface MeasuredVideo extends EventTarget {
 	getBoundingClientRect(): PageBox;
 }
 
-/** The page the window follows: its size, its resizes and scrolls, and its frames. */
-export interface WindowPage
-	extends
-		Pick<EventTarget, 'addEventListener' | 'removeEventListener'>,
-		Pick<Window, 'requestAnimationFrame' | 'cancelAnimationFrame'> {
+/** The page the window follows: its size, its resizes and scrolls, and its timers. */
+export interface WindowPage extends Pick<EventTarget, 'addEventListener' | 'removeEventListener'> {
 	readonly innerWidth: number;
 	readonly innerHeight: number;
+	setTimeout(handler: () => void, delay: number): number;
+	clearTimeout(id: number): void;
 }
 
 /** Scrolls of any element of the page, heard as they pass the page (they don't bubble). */
@@ -199,12 +205,13 @@ export async function connectAndroidPictureInPicture(
 			if (control !== undefined) listener({ type: 'control', control });
 		})
 	];
-	let frame: number | undefined;
+	let settling: number | undefined;
 	const scrolled = (): void => {
-		frame ??= page.requestAnimationFrame(() => {
-			frame = undefined;
+		if (settling !== undefined) page.clearTimeout(settling);
+		settling = page.setTimeout(() => {
+			settling = undefined;
 			send();
-		});
+		}, SCROLL_SETTLE_MS);
 	};
 	video.addEventListener('resize', send);
 	page.addEventListener('resize', send);
@@ -227,7 +234,7 @@ export async function connectAndroidPictureInPicture(
 			video.removeEventListener('resize', send);
 			page.removeEventListener('resize', send);
 			page.removeEventListener('scroll', scrolled, SCROLLS);
-			if (frame !== undefined) page.cancelAnimationFrame(frame);
+			if (settling !== undefined) page.clearTimeout(settling);
 			void plugin.setPictureInPicture({ playing: false }).catch(() => undefined);
 		}
 	};

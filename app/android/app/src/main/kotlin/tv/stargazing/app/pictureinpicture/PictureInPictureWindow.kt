@@ -13,8 +13,10 @@
  * state class. Leaving the window on the app's request (the room going away mid-switch) closes it,
  * as the user's dismissing it does: the activity goes to the background, stopped. (The zoom the
  * WebView keeps from shrinking into the window is undone by its client, webview/PageScale.kt.)
- * What Android refuses of a request is asked again with less (WindowRequest.kt). Every call is on
- * the main thread.
+ * What Android refuses of a request is asked again with less (WindowRequest.kt). The app describes
+ * the video again as its page scrolls: Android is asked again only when what the window takes of it
+ * changes, and the buttons are made again only when they, their names or the playing state change
+ * (WindowParameters.kt). Every call is on the main thread.
  */
 package tv.stargazing.app.pictureinpicture
 
@@ -63,6 +65,17 @@ class PictureInPictureWindow(
 
     private var playback = WindowPlayback(playing = false, pictureSize = null, picture = null, controls = null)
 
+    /** The parameters Android last took whole; `null` when it took less, or nothing yet. */
+    private var applied: WindowParameters? = null
+
+    /** The buttons [actions] were made for. */
+    private var actionsFor: WindowButtons? = null
+
+    private var actions: List<RemoteAction> = emptyList()
+
+    /** How many buttons the device shows: asking Android is a call to the system. */
+    private val maxButtons by lazy { activity.maxNumPictureInPictureActions }
+
     private val receiver =
         object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
@@ -86,13 +99,15 @@ class PictureInPictureWindow(
     /** Follows [playback]: the window's shape and buttons, and whether leaving the app enters it. */
     fun update(playback: WindowPlayback) {
         this.playback = playback
-        if (supported) firstAccepted { request -> activity.setPictureInPictureParams(params(request)) }
+        if (!supported) return
+        val parameters = parameters()
+        if (parameters != applied) ask(parameters) { params -> activity.setPictureInPictureParams(params) }
     }
 
     /** Enters the window; whether the activity is in it. */
     fun enter(): Boolean {
         if (!supported) return false
-        return firstAccepted { request -> activity.enterPictureInPictureMode(params(request)) } ?: false
+        return ask(parameters()) { params -> activity.enterPictureInPictureMode(params) } ?: false
     }
 
     /**
@@ -119,49 +134,68 @@ class PictureInPictureWindow(
     }
 
     /**
-     * The window's parameters for the current playback, as much as [request] holds. Android keeps
-     * the parameters a call leaves unset, so an aspect ratio still unknown (a switch to another
-     * movie or episode), or left out, keeps the last one, and the window its shape.
+     * What [call] answers for the fullest request of [parameters] Android takes (firstAccepted),
+     * remembering them as applied only when it takes them whole, so that a request with less is
+     * asked again in full next time.
      */
-    private fun params(request: WindowRequest): PictureInPictureParams {
-        val builder = PictureInPictureParams.Builder().setActions(if (request.buttons) actions() else emptyList())
-        val size = playback.pictureSize?.takeIf { request.aspectRatio }
-        if (size != null) {
-            val ratio = windowAspectRatio(size)
-            builder.setAspectRatio(Rational(ratio.width, ratio.height))
-        }
-        sourceRect(size)?.let(builder::setSourceRectHint)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setAutoEnterEnabled(playback.playing)
-        return builder.build()
+    private fun <T> ask(
+        parameters: WindowParameters,
+        call: (PictureInPictureParams) -> T,
+    ): T? {
+        val taken = firstAccepted { request -> request to call(params(parameters, request)) }
+        applied = parameters.takeIf { taken?.first == WindowRequest.FULL }
+        return taken?.second
+    }
+
+    /** The parameters for the current playback, the page where the WebView shows. */
+    private fun parameters(): WindowParameters {
+        val page =
+            webView()?.let { view ->
+                val origin = IntArray(2)
+                view.getLocationInWindow(origin)
+                WindowRect(origin[0], origin[1], origin[0] + view.width, origin[1] + view.height)
+            }
+        return windowParameters(playback, page, maxButtons)
     }
 
     /**
-     * Where the entering animation starts from in the window: the picture of [size], or the whole
-     * page (sourceHint); `null` before the WebView shows.
+     * The window's parameters, as much of [parameters] as [request] holds. Android keeps the
+     * parameters a call leaves unset, so an aspect ratio still unknown (a switch to another movie
+     * or episode), or left out, keeps the last one, and the window its shape.
      */
-    private fun sourceRect(size: Ratio?): Rect? {
-        val view = webView() ?: return null
-        val origin = IntArray(2)
-        view.getLocationInWindow(origin)
-        val page = WindowRect(origin[0], origin[1], origin[0] + view.width, origin[1] + view.height)
-        val bounds = sourceHint(playback.picture, size, page)
-        return Rect(bounds.left, bounds.top, bounds.right, bounds.bottom)
+    private fun params(
+        parameters: WindowParameters,
+        request: WindowRequest,
+    ): PictureInPictureParams {
+        val builder = PictureInPictureParams.Builder().setActions(if (request.buttons) actions(parameters.buttons) else emptyList())
+        val ratio = parameters.aspectRatio?.takeIf { request.aspectRatio }
+        if (ratio != null) builder.setAspectRatio(Rational(ratio.width, ratio.height))
+        val hint = if (ratio != null) parameters.sourceHint else parameters.page
+        hint?.let { bounds -> builder.setSourceRectHint(Rect(bounds.left, bounds.top, bounds.right, bounds.bottom)) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setAutoEnterEnabled(parameters.playing)
+        return builder.build()
     }
 
-    /** The window's buttons, as many as the device shows. */
-    private fun actions(): List<RemoteAction> {
-        val controls = playback.controls ?: return emptyList()
+    /** The `RemoteAction`s of [buttons], made again only when they change. */
+    private fun actions(buttons: WindowButtons?): List<RemoteAction> {
+        if (buttons != actionsFor) {
+            actions = buttons?.let(::remoteActions) ?: emptyList()
+            actionsFor = buttons
+        }
+        return actions
+    }
+
+    private fun remoteActions(buttons: WindowButtons): List<RemoteAction> {
+        val controls = buttons.controls
         val (backward, forward) = seekIcons(controls.seekStep)
-        val nextEpisode = controls.nextEpisode
-        val buttons = windowButtons(playback.playing, nextEpisode != null, activity.maxNumPictureInPictureActions)
-        return buttons.mapNotNull { control ->
+        return buttons.shown.mapNotNull { control ->
             when (control) {
                 WindowControl.PLAY -> action(control, controls.play, R.drawable.picture_in_picture_play)
                 WindowControl.PAUSE -> action(control, controls.pause, R.drawable.picture_in_picture_pause)
                 WindowControl.SEEK_BACKWARD -> action(control, controls.seekBackward, backward)
                 WindowControl.SEEK_FORWARD -> action(control, controls.seekForward, forward)
                 WindowControl.NEXT_EPISODE ->
-                    nextEpisode?.let { label -> action(control, label, R.drawable.picture_in_picture_next_episode) }
+                    controls.nextEpisode?.let { label -> action(control, label, R.drawable.picture_in_picture_next_episode) }
             }
         }
     }
