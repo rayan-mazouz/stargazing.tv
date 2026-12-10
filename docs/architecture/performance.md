@@ -24,9 +24,9 @@ Why these figures (set in M11, once the player, the library, downloads and backu
 
 - **First screen, 175 KiB**: what the home page needs today (169 KiB) with a little room. It holds
   the shell, the catalog, the library, input and focus, i18n, and `horizon-design`'s components,
-  among them the tooltip's positioning code, which the kit loads eagerly (about 18 KiB; asked to
-  load on demand upstream). Everything else (the player, downloads, backups, watch together,
-  dialogs) loads on demand.
+  among them the tooltip's positioning code, which the kit loaded eagerly then (about 18 KiB;
+  on demand since `horizon-design` 3.5.0). Everything else (the player, downloads, backups, a
+  watch-together room, dialogs) loads on demand.
 - **Largest chunk, 60 KiB**: no chunk of ours, nor any other dependency's, may grow past it, so
   code keeps being split by route and feature. The largest today is the downloads worker (59 KiB).
 - **hls.js, 185 KiB**: hls.js is one module of about 174 KiB that can't be split, and it loads
@@ -95,6 +95,28 @@ At M11 (medians of three runs, the app over HTTP/2):
 
 JavaScript: 169 KiB for the first screen, 59 KiB for the largest chunk of ours (the downloads
 worker) and 174 KiB for hls.js. Scores vary by two or three points from one run to the next.
+
+With watch together (M10) and `horizon-design` 3.5.0 in, measured again: the first screen had
+grown to 186 KiB, over its budget. `horizon-design` 3.5.0 loads its tooltip's positioning on
+demand (about 18 KiB less), but the room's Back guard, in the root layout, brought its
+confirmation's alert dialog (dialog, focus trap, dismissable layers) to every page, and the title
+page's Watch together button its display name dialog (dialog, field, input): both now load the
+first time they ask (`RoomLeaveDialog`, `StartRoomDialog`). The room's light frame stays (the
+watch-together state, its banner and notices, the room protocol's schemas: about 10 KiB); the room
+itself loads on demand when the user starts or joins one.
+
+| Measure                        | Before  | After   |
+| ------------------------------ | ------- | ------- |
+| First screen (gzip)            | 186 KiB | 166 KiB |
+| Title page's JavaScript (gzip) | 218 KiB | 204 KiB |
+| Largest chunk of ours (gzip)   | 59 KiB  | 59 KiB  |
+| hls.js (gzip)                  | 174 KiB | 174 KiB |
+
+Lighthouse after (medians of three runs, the app over HTTP/2): home 69, title page 73, website
+100 and 100, accessibility 100 everywhere; LCP 6.6 s and 5.8 s, TBT 363 ms and 223 ms, CLS 0.
+These were measured on a machine busy with other work, which lengthens the main thread's tasks
+that Total Blocking Time counts: the same build measured minutes apart scored 52 to 76 on the
+home page, and M11's build measured there at the same time scored no better.
 
 Where the app's time goes under the mobile profile: the first paint comes at 0.9 s; the largest
 one is the backdrop at the top of the page, which waits for the library to be read and TMDB's
