@@ -3,22 +3,28 @@
  * each title's name, artwork and facts (cached), and applies its rules, so a title the user's
  * content filters hide drops out of the lists. A list loads {@link LIBRARY_PAGE_SIZE} titles at a
  * time, as catalog lists do. For a series, "continue watching" also says which episode plays:
- * its place's, or the aired episode after it once it is watched, which needs its season.
+ * its place's, or the aired episode after it once it is watched (or when the user can't open its
+ * place's on their own, as after a room), which needs its season.
  * Marking a whole series needs its episodes, a few seasons at a time.
  * @module
  */
 
 import type { CatalogClient } from '#lib/catalog/catalog-client.ts';
-import type { CatalogResult } from '#lib/catalog/catalog-error.ts';
+import type { CatalogError, CatalogResult } from '#lib/catalog/catalog-error.ts';
 import type { TitleKey, TmdbId } from '#lib/catalog/ids.ts';
 import type { SeriesDetails } from '#lib/catalog/series-details.ts';
 import { firstPage, type Page, type PageSource } from '#lib/catalog/list-cursor.ts';
 import { titleSummaryOf } from '#lib/catalog/title-details.ts';
 import type { TitleSummary } from '#lib/catalog/title-summary.ts';
 import type { CatalogContext } from '#lib/catalog/tmdb-endpoint.ts';
-import { loadEpisodeWatchItem } from '#lib/player/load-watch-item.ts';
-import type { EpisodeReference } from '#lib/player/next-episode.ts';
-import { failure, success } from '#lib/result.ts';
+import {
+	catalogAudience,
+	loadEpisodeWatchItem,
+	type WatchAudience
+} from '#lib/player/load-watch-item.ts';
+import { nextEpisode, type EpisodeReference } from '#lib/player/next-episode.ts';
+import { seasonAfter } from '#lib/player/watch-item.ts';
+import { failure, success, type Failure } from '#lib/result.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import { pickTitle, type ContinueWatchingPick } from './continue-watching.ts';
 import { titleKey } from './watch-progress.ts';
@@ -43,37 +49,78 @@ export async function titleSummary(
 	return details.error.kind === 'notFound' ? success(undefined) : details;
 }
 
+/** Whom each episode of a series loads for on its player's page (see `RoomAudience`). */
+export type EpisodeAudience = (episode: EpisodeReference) => WatchAudience;
+
+/** Every episode loads as the user browses. */
+const browsing: EpisodeAudience = () => 'browsing';
+
+/** `result`'s failure, or no episode when it is `notFound`. */
+function noEpisodeIfNotFound(result: Failure<CatalogError>): CatalogResult<undefined> {
+	return result.error.kind === 'notFound' ? success(undefined) : result;
+}
+
 /**
- * The episode of `seriesId` that follows `after`, aired and shown, or `undefined` when there is
- * none (after the last aired episode, or when `after` itself is no longer shown).
+ * The first episode of `seriesId` after `after` whose player's page loads for `audience` (aired,
+ * and for the user browsing, shown: see `nextEpisode`), or `undefined` when there is none. `after`
+ * itself may no longer load (an episode watched in a room, which the user can't open on their
+ * own).
  */
 export async function episodeAfter(
 	catalog: LibraryCatalog,
 	seriesId: TmdbId,
 	after: EpisodeReference,
-	context: CatalogContext
+	context: CatalogContext,
+	audience: WatchAudience = 'browsing'
 ): Promise<CatalogResult<EpisodeReference | undefined>> {
-	const item = await loadEpisodeWatchItem(catalog, seriesId, after.season, after.episode, context);
-	if (!item.ok) return item.error.kind === 'notFound' ? success(undefined) : item;
-	const next = item.value.next;
-	return success(
-		next === undefined ? undefined : { season: next.seasonNumber, episode: next.episodeNumber }
-	);
+	const titleAudience = catalogAudience(audience);
+	const [seriesResult, seasonResult] = await Promise.all([
+		catalog.series(seriesId, context, titleAudience),
+		catalog.season(seriesId, after.season, context, titleAudience)
+	]);
+	if (!seriesResult.ok) return noEpisodeIfNotFound(seriesResult);
+	if (!seasonResult.ok && seasonResult.error.kind !== 'notFound') return seasonResult;
+	// A season the catalog hides (the specials, or none of it aired) has no episode to go on with.
+	const inSeason = seasonResult.ok ? nextEpisode(after, [seasonResult.value]) : undefined;
+	if (inSeason !== undefined) return success(inSeason);
+	const followingNumber = seasonAfter(seriesResult.value, after.season);
+	if (followingNumber === undefined) return success(undefined);
+	const following = await catalog.season(seriesId, followingNumber, context, titleAudience);
+	if (!following.ok) return noEpisodeIfNotFound(following);
+	return success(nextEpisode(after, [following.value]));
 }
 
-/** The episode a series' pick plays, or `undefined` when there is none to go on with. */
+/**
+ * The episode a series' pick plays, or `undefined` when there is none to go on with: the pick's
+ * own when its player's page loads for `audienceOf` it, otherwise the first one after it that
+ * does (see {@link episodeAfter}), so a pick never leads to the not-found page.
+ */
 export async function pickedEpisode(
 	catalog: LibraryCatalog,
 	pick: ContinueWatchingPick,
-	context: CatalogContext
+	context: CatalogContext,
+	audienceOf: EpisodeAudience = browsing
 ): Promise<CatalogResult<EpisodeReference | undefined>> {
 	switch (pick.kind) {
 		case 'movie':
 			return success(undefined);
-		case 'episode':
-			return success(pick.episode);
+		case 'episode': {
+			const audience = audienceOf(pick.episode);
+			const { season, episode } = pick.episode;
+			const item = await loadEpisodeWatchItem(
+				catalog,
+				pick.seriesId,
+				season,
+				episode,
+				context,
+				audience
+			);
+			if (item.ok) return success(pick.episode);
+			if (item.error.kind !== 'notFound') return item;
+			return episodeAfter(catalog, pick.seriesId, pick.episode, context, audience);
+		}
 		case 'nextEpisode':
-			return episodeAfter(catalog, pick.seriesId, pick.after, context);
+			return episodeAfter(catalog, pick.seriesId, pick.after, context, audienceOf(pick.after));
 		default: {
 			const unknownPick: never = pick;
 			return unknownPick;
