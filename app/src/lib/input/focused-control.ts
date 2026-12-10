@@ -25,6 +25,13 @@ export const ADJUST_ON_SELECT = { [ADJUST_ON_SELECT_ATTRIBUTE]: '' } as const;
 /** The attribute the input module sets on an `ADJUST_ON_SELECT` control while it is adjusted. */
 export const ADJUSTING = 'data-adjusting';
 
+/**
+ * The event `select` or `back` dispatches on an `ADJUST_ON_SELECT` control as it ends its
+ * adjusting: its `detail` is `true` for `select` (keep what was adjusted, as the seek bar seeks
+ * to its preview), `false` for `back` (drop it). Only the control hears it.
+ */
+export const ADJUST_END_EVENT = 'adjustend';
+
 /** The orientation of a control that changes with the arrows. */
 export type Orientation = 'horizontal' | 'vertical';
 

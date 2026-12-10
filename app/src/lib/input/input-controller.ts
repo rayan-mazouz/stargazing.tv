@@ -32,6 +32,7 @@ import {
 import { backStep } from './back-step.ts';
 import { FocusKeeper, type FocusPlace } from './focus-keeper.ts';
 import {
+	ADJUST_END_EVENT,
 	ADJUSTING,
 	adjustableOf,
 	describeControl,
@@ -408,8 +409,8 @@ export class InputController {
 
 	/**
 	 * `select` on a control that adjusts on it starts adjusting it; `select` or `back` while it is
-	 * adjusted ends that, after the control's own handlers (the seek bar seeks, or cancels its
-	 * preview). `undefined` when the focused element isn't such a control, or `back` reaches one
+	 * adjusted ends that, telling only the control (`ADJUST_END_EVENT`: the seek bar seeks, or
+	 * cancels its preview). `undefined` when the focused element isn't such a control, or `back` reaches one
 	 * not adjusted.
 	 */
 	#adjust(action: 'select' | 'back'): boolean | undefined {
@@ -417,10 +418,11 @@ export class InputController {
 		const adjustable = active === null ? undefined : adjustableOf(active);
 		if (adjustable === undefined) return undefined;
 		if (adjustable.hasAttribute(ADJUSTING)) {
-			// The handlers run while it is still marked as adjusted, so only the control's own act
-			// (the seek bar seeks, or cancels its preview); a page's (the player's Back) leaves it.
-			(this.#handlers.get(action) ?? []).toReversed().some((handler) => handler());
+			// Only the control hears it end: no page's handler (the player's Back, a room's) acts on it.
 			adjustable.removeAttribute(ADJUSTING);
+			adjustable.dispatchEvent(
+				new CustomEvent<boolean>(ADJUST_END_EVENT, { detail: action === 'select' })
+			);
 			return true;
 		}
 		if (action === 'back') return undefined;

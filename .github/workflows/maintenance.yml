@@ -346,6 +346,8 @@ jobs:
     # Only release.yml's tag job, which runs git alone, writes.
     permissions:
       contents: write
+      # The release reads whether CI passed on what it releases.
+      actions: read
     uses: ./.github/workflows/release.yml
     with:
       ref: ${{ needs.push-hotfix.outputs.commit }}
@@ -425,6 +427,8 @@ jobs:
     # Only release.yml's tag job, which runs git alone, writes.
     permissions:
       contents: write
+      # The release reads whether CI passed on what it releases.
+      actions: read
     uses: ./.github/workflows/release.yml
     with:
       ref: ${{ needs.plan-weekly.outputs.base }}

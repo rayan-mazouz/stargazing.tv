@@ -11,8 +11,7 @@ preview, so the bar is our own `slider`.
 -->
 <script lang="ts">
 	import { m } from '#lib/i18n/messages/messages.js';
-	import { ADJUST_ON_SELECT } from '#lib/input/focused-control.ts';
-	import { getInput } from '#lib/input/input-controller.ts';
+	import { ADJUST_END_EVENT, ADJUST_ON_SELECT } from '#lib/input/focused-control.ts';
 	import { formatPlaybackTime } from '#lib/i18n/format.ts';
 	import type { Seconds } from '#lib/seconds.ts';
 	import type { SkipRange } from '#lib/streams/skip-times.ts';
@@ -25,8 +24,6 @@ preview, so the bar is our own `slider`.
 	} from './thumbnails/seek-preview.ts';
 
 	let { screen }: { screen: PlayerScreen } = $props();
-
-	const input = getInput();
 
 	/** The preview's width, in pixels. */
 	const PREVIEW_WIDTH = 176;
@@ -98,21 +95,17 @@ preview, so the bar is our own `slider`.
 		startPreview(movePreview(preview ?? player.position, steps, screen.seekStep, duration));
 	}
 
-	/** While a preview of the arrows or a drag is under way, `select` seeks and `back` cancels. */
-	function handlePreviewActions(): () => void {
-		const stopSelect = input.handle('select', () => {
-			if (!pressed || preview === undefined) return false;
-			endPreview(true);
-			return true;
-		});
-		const stopBack = input.handle('back', () => {
-			if (!pressed || preview === undefined) return false;
-			endPreview(false);
-			return true;
-		});
+	/**
+	 * When the input module ends the bar's adjusting, `select` seeks to the arrows' preview and
+	 * `back` cancels it (`ADJUST_END_EVENT`).
+	 */
+	function endPreviewWithAdjusting(bar: HTMLElement): () => void {
+		const end = (event: Event): void => {
+			if (event instanceof CustomEvent && preview !== undefined) endPreview(event.detail === true);
+		};
+		bar.addEventListener(ADJUST_END_EVENT, end);
 		return () => {
-			stopSelect();
-			stopBack();
+			bar.removeEventListener(ADJUST_END_EVENT, end);
 		};
 	}
 
@@ -157,7 +150,7 @@ preview, so the bar is our own `slider`.
 		if (!pressed) endPreview(false);
 	}}
 	onkeydown={onKeyDown}
-	{@attach handlePreviewActions}
+	{@attach endPreviewWithAdjusting}
 	onblur={() => {
 		endPreview(false);
 	}}

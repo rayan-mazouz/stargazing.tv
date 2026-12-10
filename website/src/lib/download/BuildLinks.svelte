@@ -43,7 +43,8 @@ platform's main build, its installer) is the page's primary action.
 				class={buttonVariants({
 					variant: emphasized && index === 0 ? 'primary' : 'default',
 					size: 'lg',
-					className: 'h-auto min-h-control-lg flex-1 justify-start py-2 text-start'
+					className:
+						'h-auto min-h-control-lg flex-1 justify-start py-2 text-start whitespace-normal'
 				})}
 			>
 				<DownloadIcon aria-hidden="true" />

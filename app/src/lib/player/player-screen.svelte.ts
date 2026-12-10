@@ -102,18 +102,23 @@ function isEditable(target: EventTarget | null): boolean {
 
 /**
  * Whether `action` acts as from the picture: the focus is on it (see {@link isPlayerFocus}), or,
- * for left and right, on the skip button that took it as it showed, so the arrows keep seeking
+ * for left and right, on the skip button while it holds the focus it took as it showed, so the arrows keep seeking
  * through the part it skips (`select` still presses the button).
  */
 function fromPicture(action: InputAction, target: Element | null): boolean {
 	if (isPlayerFocus(target)) return true;
 	if (action !== 'left' && action !== 'right') return false;
-	return isSkipButton(target);
+	return skipTookFocus(target);
 }
 
-/** Whether `target` is the skip button (intro, recap, credits). */
-function isSkipButton(target: EventTarget | null): boolean {
-	return target instanceof Element && target.closest('[data-skip-button]') !== null;
+/**
+ * Whether `target` is the skip button holding the focus it took as it showed (`SkipButton`), not
+ * one the user moved to: that one is a control like any other.
+ */
+function skipTookFocus(target: EventTarget | null): boolean {
+	return (
+		target instanceof Element && target.closest('[data-skip-button][data-focus-taken]') !== null
+	);
 }
 
 /** Whether `target` is the seek bar (not while it is adjusted, whose arrows are its own). */
@@ -297,9 +302,9 @@ export class PlayerScreen {
 		if (event.defaultPrevented || this.panel !== undefined || isEditable(event.target)) return;
 		const match = playerShortcut(event);
 		if (match === undefined) return;
-		// Space plays or pauses from the picture, and from the skip button that took the focus as it
-		// showed (which the user never moved there); on any other control, Space presses it.
-		if (event.key === ' ' && !isPlayerFocus(event.target) && !isSkipButton(event.target)) return;
+		// Space plays or pauses from the picture, and from the skip button while it holds the focus
+		// it took as it showed (the user never moved there); on any other control, Space presses it.
+		if (event.key === ' ' && !isPlayerFocus(event.target) && !skipTookFocus(event.target)) return;
 		event.preventDefault();
 		if (match.runs) this.run(match.shortcut);
 	}
@@ -429,17 +434,13 @@ export class PlayerScreen {
 		this.controls.hide();
 	}
 
-	/**
-	 * Whether one of the player's controls has the focus (not the picture, nor a panel's), and isn't
-	 * being adjusted: Back then ends the adjusting alone.
-	 */
+	/** Whether one of the player's controls has the focus (not the picture, nor a panel's). */
 	#onControl(): boolean {
 		const active = document.activeElement;
 		return (
 			this.panel === undefined &&
 			!isPlayerFocus(active) &&
 			active !== null &&
-			active.closest('[data-adjusting]') === null &&
 			this.#host?.contains(active) === true
 		);
 	}

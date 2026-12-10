@@ -12,7 +12,7 @@
 # browser. A failure before release.json is uploaded leaves the published release as it was; once
 # it is, the release is tagged `v<version>` (if the owner's tag isn't already there) and the
 # workflow's `published` output names the version, even if a later step fails. The caller grants
-# `contents: write`, which only the tag job uses. Secrets reach only the steps that use them, and
+# `contents: write`, which only the tag job uses, and `actions: read`, for the check of CI. Secrets reach only the steps that use them, and
 # are never printed; neither are the signing passwords, masked before use. Values from inputs and other jobs reach scripts only through `env:`, and the
 # version is checked as major.minor.patch before any use.
 name: Release
@@ -99,14 +99,15 @@ jobs:
             echo "::error::$GITHUB_REF_NAME is not on main: only a commit of main is released by hand."
             exit 1
           fi
-      # A release the owner starts ships a tree that passed `just full`: CI's run of the push to
-      # main for that very commit (an automatic release runs it itself before calling this).
+      # A release the owner starts ships a tree that passed `just full`: a CI run on main for that
+      # very commit, from its push or, for maintenance's pushes (whose token starts no workflow),
+      # dispatched (an automatic release runs `just full` itself before calling this).
       - name: CI passed on this commit
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" --jq '.total_count')
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&status=success" --jq '.total_count')
           if [ "$passed" -lt 1 ]; then
             echo "::error::CI hasn't passed on $GITHUB_SHA: once it has, re-run this release."
             exit 1

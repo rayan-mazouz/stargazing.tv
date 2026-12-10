@@ -25,6 +25,9 @@ held returns to the picture.
 
 	const input = getInput();
 
+	/** The mark of the button while it holds the focus it took by itself, as it showed. */
+	const FOCUS_TAKEN = 'data-focus-taken';
+
 	const skip = $derived(screen.activeSkip);
 
 	/** Whether the button has the focus, kept as it changes: removing it would drop the focus. */
@@ -38,6 +41,8 @@ held returns to the picture.
 	function focusForRemote(wrapper: HTMLElement): () => void {
 		const button = wrapper.querySelector('button');
 		if (button !== null && input.lastInput !== 'pointer' && screen.focusOnPicture()) {
+			// Marked while it keeps that focus: the picture's keys (Space, left and right) still act.
+			button.setAttribute(FOCUS_TAKEN, '');
 			button.focus({ focusVisible: true });
 		}
 		return () => {
@@ -53,7 +58,10 @@ held returns to the picture.
 		class="absolute right-4 bottom-32 sm:right-8"
 		{@attach focusForRemote}
 		onfocusin={() => (focused = true)}
-		onfocusout={() => (focused = false)}
+		onfocusout={(event) => {
+			focused = false;
+			if (event.target instanceof Element) event.target.removeAttribute(FOCUS_TAKEN);
+		}}
 	>
 		<Button
 			variant="art"
