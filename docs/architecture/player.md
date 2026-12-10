@@ -207,7 +207,8 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
 - **Input.** The view registers a handler for every action of the input module while it shows
   (`PlayerScreen.action`; see [Input](input.md)): play and pause and seeking wherever the player
   plays, and on its page, from the picture (or nothing focused), as on a TV's player: left and
-  right seek by the seek step without showing the controls, up, down and `select` bring the
+  right seek by the seek step and show the controls, the focus staying on the picture, up, down and
+  `select` bring the
   controls with the focus on play. On a control, the arrows move focus; the volume is one of the
   controls (a slider moving by 5 % per arrow once `select` starts adjusting it, as the seek bar;
   see [Input](input.md)), and the arrows never change it directly (`M` mutes). The mute button and the slider show at every width, so keyboard, remote and controller

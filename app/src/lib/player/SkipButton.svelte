@@ -26,25 +26,40 @@ held returns to the picture.
 
 	const skip = $derived(screen.activeSkip);
 
-	/** Brings the focus to the button as it shows, for a user of the arrows on the picture. */
+	/** Whether the button has the focus, kept as it changes: removing it would drop the focus. */
+	let focused = false;
+
+	/**
+	 * Brings the focus to the button as it shows, for a user of the arrows on the picture, and
+	 * gives a focus it still holds back to the picture as it goes (else the focus would fall to a
+	 * control near it, the seek bar).
+	 */
 	function focusForRemote(wrapper: HTMLElement): () => void {
 		const button = wrapper.querySelector('button');
 		if (button !== null && input.lastInput !== 'pointer' && screen.focusOnPicture()) {
 			button.focus({ focusVisible: true });
 		}
 		return () => {
-			if (wrapper.contains(document.activeElement)) screen.focusPicture();
+			if (focused) screen.focusPicture();
+			focused = false;
 		};
 	}
 	const hidden = $derived(skip?.kind === 'outro' && screen.nextCard.state.kind === 'shown');
 </script>
 
 {#if skip !== undefined && !hidden && screen.player.status === 'playing'}
-	<div class="absolute right-4 bottom-32 sm:right-8" {@attach focusForRemote}>
+	<div
+		class="absolute right-4 bottom-32 sm:right-8"
+		{@attach focusForRemote}
+		onfocusin={() => (focused = true)}
+		onfocusout={() => (focused = false)}
+	>
 		<Button
 			variant="art"
 			size="lg"
 			onclick={() => {
+				// The button goes as the part is skipped: the focus returns to the picture first.
+				if (focused) screen.focusPicture();
 				screen.skip(skip);
 			}}
 		>

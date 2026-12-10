@@ -21,7 +21,8 @@ by `KeyboardEvent.key` only; a key pressed with a modifier is left to the browse
 
 The player takes the actions first while it shows (`PlayerScreen.action`): `playPause` and
 seeking wherever it plays (picture-in-picture included), and on its page, with the focus on the
-picture or nowhere, left and right seek without showing the controls, and up, down and `select`
+picture or nowhere, left and right seek and show the controls (the focus staying on the picture, so
+the next arrow seeks again), and up, down and `select`
 show them with the focus on play; on a control, the arrows move focus as anywhere else (the
 volume is a control: the arrows never change it from the picture). The seek bar and the volume
 adjust on `select` (`ADJUST_ON_SELECT` in `focused-control.ts`): sitting among other controls,

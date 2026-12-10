@@ -273,8 +273,9 @@ export class PlayerScreen {
 	 * An action of any input (`#lib/input/actions.ts`), before its default; whether the player
 	 * took it. Play and pause and seeking act wherever the player plays (in picture-in-picture
 	 * too), without showing the controls. On the player's page, with the focus on the picture (or
-	 * nowhere), as on a TV's player: left and right seek, without showing the controls either; up,
-	 * down and `select` bring the controls, with the focus on play. On a control, they are the
+	 * nowhere), as on a TV's player: left and right seek and show the controls, so the bar shows
+	 * where the seek landed, the focus staying on the picture; up, down and `select` bring the
+	 * controls, with the focus on play. On a control, they are the
 	 * control's (the volume is a control the arrows reach). Back leaves fullscreen, then cinema
 	 * mode.
 	 */
@@ -325,9 +326,13 @@ export class PlayerScreen {
 		switch (action) {
 			case 'left':
 				this.player.seekBy(this.seekStep * -1);
+				// The bar shows where the seek landed; the focus stays on the picture, so the next
+				// arrow seeks again.
+				this.controls.show();
 				return;
 			case 'right':
 				this.player.seekBy(this.seekStep);
+				this.controls.show();
 				return;
 			case 'up':
 			case 'down':
