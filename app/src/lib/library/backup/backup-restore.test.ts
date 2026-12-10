@@ -49,7 +49,8 @@ async function thisDevice() {
 	]);
 	library.replace(LIBRARY);
 	settings.update(LIBRARY.settings);
-	settings.setScreenBorder(4);
+	settings.setScreenBorder('top', 4);
+	settings.setScreenBorder('left', 2);
 	settings.checkScreenBorder();
 	settings.rememberVolume(0.3, true);
 	settings.rememberReducedVisualEffects();
@@ -81,7 +82,7 @@ function deviceLocal({ settings, backupSettings }: Awaited<ReturnType<typeof thi
 }
 
 const DEVICE_LOCAL = {
-	screenBorder: 4,
+	screenBorder: { top: 4, bottom: 0, left: 2, right: 0 },
 	screenBorderChecked: true,
 	volume: 0.3,
 	muted: true,

@@ -24,23 +24,24 @@
 }
 
 @layer base {
-	/* The screen border: how far the interface keeps from each edge of the screen, in percent of
-	   that edge's screen size. `--screen-border` comes from the settings (see `screen-border`);
-	   the frame, its sticky and fixed bars, and every screen over the app keep within it. */
+	/* The screen border: how far the interface keeps from each edge of the screen. Each edge's
+	   length comes from the settings (see `screen-border`); the frame, its sticky and fixed bars,
+	   and every screen over the app keep within it. */
 	:root {
-		--screen-border: 0;
-		--screen-border-x: calc(var(--screen-border) * 1vw);
-		--screen-border-y: calc(var(--screen-border) * 1vh);
+		--screen-border-top: 0px;
+		--screen-border-right: 0px;
+		--screen-border-bottom: 0px;
+		--screen-border-left: 0px;
 	}
 
 	/* Scrolling to an element keeps it clear of the screen border, the sticky header and, on
 	   narrow screens, the bottom navigation. */
 	html {
-		scroll-padding: calc(var(--spacing) * 16 + var(--screen-border-y)) var(--screen-border-x)
-			var(--screen-border-y);
+		scroll-padding: calc(var(--spacing) * 16 + var(--screen-border-top)) var(--screen-border-right)
+			var(--screen-border-bottom) var(--screen-border-left);
 
 		@media (width < 48rem) {
-			scroll-padding-bottom: calc(var(--spacing) * 16 + var(--screen-border-y));
+			scroll-padding-bottom: calc(var(--spacing) * 16 + var(--screen-border-bottom));
 		}
 	}
 

@@ -77,6 +77,6 @@ test('says when a file holds no subtitles it can read', async ({ page }) => {
 		await chooser
 	).setFiles({ name: 'notes.srt', mimeType: 'text/plain', buffer: Buffer.from('not subtitles') });
 	await expect(
-		subtitles.getByText('This file holds no subtitles the player can read.')
+		subtitles.getByText('This file has no subtitles the player can read.')
 	).toBeVisible();
 });

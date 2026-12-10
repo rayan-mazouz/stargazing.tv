@@ -23,9 +23,12 @@ The player takes the actions first while it shows (`PlayerScreen.action`): `play
 seeking wherever it plays (picture-in-picture included), and on its page, with the focus on the
 picture or nowhere, left and right seek without showing the controls, and up, down and `select`
 show them with the focus on play; on a control, the arrows move focus as anywhere else (the
-volume is a control: the arrows never change it from the picture). Its seek bar is a
-horizontal `slider`, so it keeps left and right, which move its preview; `select` seeks there
-and `back` cancels. The keys no action uses reach the player's own shortcuts
+volume is a control: the arrows never change it from the picture). The seek bar and the volume
+adjust on `select` (`ADJUST_ON_SELECT` in `focused-control.ts`): sitting among other controls,
+their own arrows would trap focus, so the arrows move focus past them until `select` starts
+adjusting one (marked `data-adjusting`, drawn with a thicker ring). The arrows then change it:
+the volume by 5 %, the seek bar's preview by the seek step. `select` ends it (the seek bar seeks
+there), `back` too (the seek bar cancels its preview), and so does focus leaving it. The keys no action uses reach the player's own shortcuts
 (`player-shortcuts.ts`): Space and K, F, M, C, N and `MediaTrackNext`, P, T, `<` and `>`.
 
 A key or button held down repeats only the directions and the seeks (`repeatsWhenHeld`). The
@@ -44,8 +47,9 @@ setup), then to its default:
   segmented control changes along its orientation (focus leaves across it), a menu or a list
   moves among its items. A select field (`horizon-design`'s `Select`) keeps no arrow (its value
   would change unseen): focus moves, and `select` opens its list. The app has no native
-  `<select>`: a controller couldn't open one (`showPicker` needs a user activation the Gamepad
-  API doesn't give, and arrives only with Chromium 121).
+  `<select>`: the spatial navigation library doesn't count one, so a remote couldn't reach it,
+  and a controller couldn't open one (`showPicker` needs a user activation the Gamepad API
+  doesn't give, and arrives only with Chromium 121).
 - **`select`** is left to the browser for keys (Enter activates links and buttons, and submits
   a search, and lists choose their highlighted item), except on switches and radio buttons,
   which only toggle on Space natively; a controller's A clicks the focused element, sends a list
@@ -97,7 +101,8 @@ module that imports it. It moves real DOM focus, and components configure it wit
 - The library counts links, buttons, inputs and elements with a `tabindex`.
 
 A group of radio buttons is entered at its checked one. While a modal dialog is open, navigation
-stays in it; the trailer's frame is never entered, so focus stays in our document. The element
+stays in it, and while a select's or a menu's open list has focus, in that list (a select's list
+sits in a portal, outside the dialog it opened from). The trailer's frame is never entered, so focus stays in our document. The element
 focused scrolls into view by the least, keeping room around it: every focusable element has a
 `scroll-margin`, and the page's `scroll-padding` clears the sticky header, the bottom navigation
 and the screen border. Elements of the sticky header (`data-always-in-view`) never scroll the
@@ -134,13 +139,16 @@ system's and break with its languages and voice input, so there is none.
 
 ## Screen border
 
-TVs may crop the picture's edges. The "Screen border" setting (a device setting, 0 to 10 % of
-each edge, default 0) sets `--screen-border` on `<html>`; `app.css` derives `--screen-border-x`
-(percent of the width) and `--screen-border-y` (of the height), which the frame's padding, the
-sticky header, the bottom navigation, the dialogs and the page's scroll padding use.
+TVs may crop the picture's edges, not always as much on each side. The "Screen border" setting (a
+device setting) has one value per edge (top, bottom, left, right), each 0 to 10 % of the screen's
+size across it (its height for the top and bottom, its width for the sides), default 0. It sets
+`--screen-border-top`, `-bottom`, `-left` and `-right` on `<html>`, which the frame's padding,
+the sticky header, the bottom navigation, the dialogs and the page's scroll padding use.
 
-The setup (`ScreenBorderSetup.svelte`) draws a frame along the border, with a slider to widen it,
-and opens from Settings ("Set up screen border"). On the first start, the session's first input
+The setup (`ScreenBorderSetup.svelte`) draws a frame along the border, with a slider per edge
+(`ScreenBorderSliders.svelte`, also on the settings page) to widen it: up and down go from one
+slider to the next, left and right change the focused one. It opens from Settings ("Set up
+screen border"). On the first start, the session's first input
 decides (`screen-border-check.ts`): a direction or `select` from a controller, or from keys on a
 device with no pointing device, shows the setup before anything else, and that press (and its
 copy from the other source, on Android) does nothing more. Any first input ends the check for good (`screenBorderChecked`), but only when the

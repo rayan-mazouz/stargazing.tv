@@ -349,7 +349,7 @@ describe('Room', () => {
 		server().message(JSON.stringify(welcome));
 		expect(room.status).toBe('joined');
 		expect(room.notices.at(-1)).toEqual({
-			text: "Your change didn't reach the room. You're following the room again.",
+			text: "Your change didn't reach the room.",
 			id: 2
 		});
 		await vi.advanceTimersByTimeAsync(5000);
@@ -370,9 +370,7 @@ describe('Room', () => {
 			}
 		]);
 		await dropAndRejoin(server, welcome);
-		expect(room.notices.at(-1)?.text).toBe(
-			"Your change didn't reach the room. You're following the room again."
-		);
+		expect(room.notices.at(-1)?.text).toBe("Your change didn't reach the room.");
 	});
 
 	it('says only that the user is back when the change lost was one the app sent', async () => {
@@ -411,9 +409,7 @@ describe('Room', () => {
 		// A state the first socket's request made, arriving late: it answers that one only.
 		receiveState(1, PARTICIPANT, 'media', { position: 100, at: 1000 }, 0);
 		await dropAndRejoin(server, welcome);
-		expect(room.notices.at(-1)?.text).toBe(
-			"Your change didn't reach the room. You're following the room again."
-		);
+		expect(room.notices.at(-1)?.text).toBe("Your change didn't reach the room.");
 	});
 
 	it('takes a state answering a request as the answer to every earlier one', async () => {
@@ -698,9 +694,7 @@ describe('Room', () => {
 		await vi.advanceTimersByTimeAsync(1200);
 		server().open();
 		server().message(JSON.stringify(welcome));
-		expect(room.notices.at(-1)?.text).toBe(
-			"Your change didn't reach the room. You're following the room again."
-		);
+		expect(room.notices.at(-1)?.text).toBe("Your change didn't reach the room.");
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(sent.filter(isRequest)).toHaveLength(18);
 	});
@@ -713,9 +707,7 @@ describe('Room', () => {
 		await vi.advanceTimersByTimeAsync(1200);
 		server().open();
 		server().message(JSON.stringify(welcome));
-		expect(room.notices.at(-1)?.text).toBe(
-			"Your change didn't reach the room. You're following the room again."
-		);
+		expect(room.notices.at(-1)?.text).toBe("Your change didn't reach the room.");
 	});
 
 	it("moves the player to a paused room's position on rejoining", async () => {

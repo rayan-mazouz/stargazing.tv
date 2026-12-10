@@ -1,11 +1,13 @@
 /**
- * Tests of the list requests: trending, and discover with every filter and sort.
+ * Tests of the list requests (trending, and discover with every filter and sort) and of the rank
+ * of a title in a discover list.
  * @module
  */
 
 import { describe, expect, it } from 'vitest';
-import { date, genreId } from './fixtures/values.ts';
-import { discoverRequest, trendingRequest } from './title-lists.ts';
+import { date, genreId, tmdbId } from './fixtures/values.ts';
+import { discoverRank, discoverRequest, trendingRequest } from './title-lists.ts';
+import type { TitleSummary } from './title-summary.ts';
 
 const content = { today: date('2026-12-07'), includeAdult: false };
 
@@ -88,5 +90,28 @@ describe('discoverRequest', () => {
 				1
 			).parameters
 		).toMatchObject({ with_genres: '16' });
+	});
+});
+
+describe('discoverRank', () => {
+	const title: TitleSummary = {
+		kind: 'movie',
+		id: tmdbId(129),
+		name: 'Spirited Away',
+		releaseDate: date('2001-07-20'),
+		genreIds: []
+	};
+
+	it('ranks a title by its popularity, its average rating or its release date', () => {
+		const fields = { popularity: 31.5, vote_average: 8.5 };
+		expect(discoverRank('popularity', fields, title)).toBe(31.5);
+		expect(discoverRank('rating', fields, title)).toBe(8.5);
+		// 2001-07-20 at midnight UTC.
+		expect(discoverRank('releaseDate', fields, title)).toBe(995_587_200_000);
+	});
+
+	it('ranks a title missing the value last', () => {
+		expect(discoverRank('popularity', {}, title)).toBe(0);
+		expect(discoverRank('rating', {}, title)).toBe(0);
 	});
 });

@@ -209,8 +209,8 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   plays, and on its page, from the picture (or nothing focused), as on a TV's player: left and
   right seek by the seek step without showing the controls, up, down and `select` bring the
   controls with the focus on play. On a control, the arrows move focus; the volume is one of the
-  controls (a slider moving by 5 % per arrow), and the arrows never change it directly (`M`
-  mutes). The mute button and the slider show at every width, so keyboard, remote and controller
+  controls (a slider moving by 5 % per arrow once `select` starts adjusting it, as the seek bar;
+  see [Input](input.md)), and the arrows never change it directly (`M` mutes). The mute button and the slider show at every width, so keyboard, remote and controller
   always reach them, a narrow window wrapping the controls onto two rows. Only where the main
   pointer is touch (`pointer: coarse`) do they make room on narrow screens (mute below 640 px,
   the slider below 768 px): a phone or tablet has its own volume keys. The rule reads the

@@ -6,31 +6,31 @@ style), content (specials, adult and softcore titles), appearance (the theme, th
 effects, the screen border and its setup), watch together (the display name for rooms), backups
 (`BackupSettings`), the library (clearing it, after a confirmation), and updates (the version,
 "Install updates automatically", "Check for updates"). Each change applies at once and is saved
-on the device.
+on the device. Every control is one a remote reaches and drives: switches, segmented controls,
+sliders, and `horizon-design` selects, whose list opens on `select`.
 -->
 <script lang="ts">
 	import {
 		AlertDialog,
 		Button,
 		buttonVariants,
-		NativeSelect,
 		SegmentGroup,
-		Slider,
+		Select,
 		Switch,
 		ThemeSwitch
 	} from 'horizon-design';
 	import { getVisualEffects } from '#lib/effects/visual-effects.svelte.ts';
 	import BackupSettings from '#lib/library/backup/BackupSettings.svelte';
-	import { formatLanguage, formatPercent } from '#lib/i18n/format.ts';
+	import { formatLanguage } from '#lib/i18n/format.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getLibrary } from '#lib/library/library-state.svelte.ts';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
-	import { MAXIMUM_SCREEN_BORDER, type VisualEffectsChoice } from '#lib/library/settings.ts';
-	import { FOCUS_GROUP, WHOLE_AREA } from '#lib/input/spatial-navigation.ts';
+	import type { VisualEffectsChoice } from '#lib/library/settings.ts';
 	import { SEEK_STEPS } from '#lib/player/seeking.ts';
 	import { SUBTITLE_LANGUAGES } from '#lib/player/subtitles/subtitle-style.ts';
 	import SubtitleStyleSettings from '#lib/player/subtitles/SubtitleStyleSettings.svelte';
 	import { getScreenBorder } from '#lib/shell/screen-border.svelte.ts';
+	import ScreenBorderSliders from '#lib/shell/ScreenBorderSliders.svelte';
 	import DisplayNameField from '#lib/together/DisplayNameField.svelte';
 	import UpdateSettings from '#lib/updates/UpdateSettings.svelte';
 
@@ -46,9 +46,15 @@ on the device.
 		reduced: m.settings_effects_reduced
 	};
 
-	const languages = SUBTITLE_LANGUAGES.map((code) => ({ code, name: formatLanguage(code) })).sort(
-		(first, second) => first.name.localeCompare(second.name)
-	);
+	/** The preferred language's value for no subtitles, which no language code takes. */
+	const NO_LANGUAGE = 'off';
+
+	const languageItems = [
+		{ value: NO_LANGUAGE, label: m.subtitles_off() },
+		...SUBTITLE_LANGUAGES.map((code) => ({ value: code, label: formatLanguage(code) })).sort(
+			(first, second) => first.label.localeCompare(second.label)
+		)
+	];
 
 	/** The display name as typed: saved once it is one. */
 	let displayName = $state(settings.displayName ?? '');
@@ -56,7 +62,7 @@ on the device.
 	/** Says the library is cleared, once it is. */
 	let libraryStatus = $state<string | undefined>();
 
-	const effectsHint = $derived.by(() => {
+	const effectsStatus = $derived.by(() => {
 		if (settings.visualEffects !== 'automatic') return undefined;
 		return visualEffects.reduced
 			? m.settings_effects_automatic_reduced()
@@ -76,7 +82,6 @@ on the device.
 		<div class="flex flex-col gap-1 rounded-xl border border-border bg-surface">
 			{@render setting(
 				m.settings_autoplay_next(),
-				m.settings_autoplay_next_hint(),
 				() => settings.player.autoplayNextEpisode,
 				(value) => {
 					settings.update({ autoplayNextEpisode: value });
@@ -84,7 +89,6 @@ on the device.
 			)}
 			{@render setting(
 				m.settings_skip_intros(),
-				m.settings_skip_intros_hint(),
 				() => settings.player.skipIntros,
 				(value) => {
 					settings.update({ skipIntros: value });
@@ -92,17 +96,14 @@ on the device.
 			)}
 			{@render setting(
 				m.settings_skip_outros(),
-				m.settings_skip_outros_hint(),
 				() => settings.player.skipOutros,
 				(value) => {
 					settings.update({ skipOutros: value });
-				}
+				},
+				m.settings_skip_outros_hint()
 			)}
 			<div class="flex flex-wrap items-center justify-between gap-4 p-4">
-				<span class="flex flex-col gap-1">
-					<span class="text-md font-medium">{m.settings_seek_step()}</span>
-					<span class="text-sm text-muted">{m.settings_seek_step_hint()}</span>
-				</span>
+				<span class="text-md font-medium">{m.settings_seek_step()}</span>
 				<SegmentGroup
 					aria-label={m.settings_seek_step()}
 					size="lg"
@@ -123,26 +124,19 @@ on the device.
 	<section class="flex flex-col gap-4" aria-labelledby="subtitles-heading">
 		<h2 id="subtitles-heading" class="text-xl font-semibold">{m.settings_subtitles()}</h2>
 		<div class="flex flex-col gap-6 rounded-xl border border-border bg-surface p-4">
-			<label class="flex flex-col gap-1">
-				<span class="text-md font-medium">{m.settings_subtitle_language()}</span>
-				<span class="text-sm text-muted">{m.settings_subtitle_language_hint()}</span>
-				<NativeSelect
-					size="lg"
-					class="mt-1 sm:max-w-xs"
-					value={settings.subtitles.subtitleLanguage ?? ''}
-					onchange={(event: Event & { currentTarget: HTMLSelectElement }) => {
-						const code = event.currentTarget.value;
-						settings.update({
-							subtitleLanguage: SUBTITLE_LANGUAGES.find((each) => each === code)
-						});
-					}}
-				>
-					<option value="">{m.subtitles_off()}</option>
-					{#each languages as language (language.code)}
-						<option value={language.code}>{language.name}</option>
-					{/each}
-				</NativeSelect>
-			</label>
+			<Select
+				class="sm:max-w-xs"
+				size="lg"
+				label={m.settings_subtitle_language()}
+				items={languageItems}
+				value={[settings.subtitles.subtitleLanguage ?? NO_LANGUAGE]}
+				onValueChange={(details) => {
+					const code = details.value[0];
+					settings.update({
+						subtitleLanguage: SUBTITLE_LANGUAGES.find((each) => each === code)
+					});
+				}}
+			/>
 			<SubtitleStyleSettings />
 		</div>
 	</section>
@@ -152,7 +146,6 @@ on the device.
 		<div class="flex flex-col gap-1 rounded-xl border border-border bg-surface">
 			{@render setting(
 				m.settings_show_specials(),
-				m.settings_show_specials_hint(),
 				() => settings.showSpecials,
 				(value) => {
 					settings.update({ showSpecials: value });
@@ -160,7 +153,6 @@ on the device.
 			)}
 			{@render setting(
 				m.settings_show_adult(),
-				m.settings_show_adult_hint(),
 				() => settings.showAdult,
 				(value) => {
 					settings.update({ showAdult: value });
@@ -168,7 +160,6 @@ on the device.
 			)}
 			{@render setting(
 				m.settings_show_softcore(),
-				m.settings_show_softcore_hint(),
 				() => settings.showSoftcore,
 				(value) => {
 					settings.update({ showSoftcore: value });
@@ -206,30 +197,18 @@ on the device.
 						}}
 					/>
 				</div>
-				<p class="text-sm text-muted">{m.settings_effects_hint()}</p>
-				{#if effectsHint !== undefined}
-					<p class="text-sm text-fg-2" role="status">{effectsHint}</p>
+				{#if effectsStatus !== undefined}
+					<p class="text-sm text-muted" role="status">{effectsStatus}</p>
 				{/if}
 			</div>
-			<div class="flex flex-col gap-3">
-				<Slider
-					{...WHOLE_AREA}
-					class={FOCUS_GROUP}
-					label={m.settings_screen_border()}
-					min={0}
-					max={MAXIMUM_SCREEN_BORDER}
-					step={1}
-					value={[settings.screenBorder]}
-					getAriaValueText={(details: { value: number }) => formatPercent(details.value)}
-					onValueChange={(details) => {
-						settings.setScreenBorder(details.value[0] ?? 0);
-					}}
-				>
-					<span class="self-end text-sm text-muted tabular-nums">
-						{formatPercent(settings.screenBorder)}
+			<div role="group" aria-labelledby="screen-border-label" class="flex flex-col gap-4">
+				<span class="flex flex-col gap-1">
+					<span id="screen-border-label" class="text-md font-medium">
+						{m.settings_screen_border()}
 					</span>
-				</Slider>
-				<p class="text-sm text-muted">{m.settings_screen_border_hint()}</p>
+					<span class="text-sm text-muted">{m.settings_screen_border_hint()}</span>
+				</span>
+				<ScreenBorderSliders valueClass="text-sm text-muted" />
 				<Button
 					variant="tint"
 					size="lg"
@@ -254,10 +233,6 @@ on the device.
 	<section class="flex flex-col gap-4" aria-labelledby="library-heading">
 		<h2 id="library-heading" class="text-xl font-semibold">{m.settings_library()}</h2>
 		<div class="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4">
-			<span class="flex flex-col gap-1">
-				<span class="text-md font-medium">{m.settings_clear_library()}</span>
-				<span class="text-sm text-muted">{m.settings_clear_library_hint()}</span>
-			</span>
 			<AlertDialog
 				title={m.settings_clear_library_title()}
 				description={m.settings_clear_library_description()}
@@ -278,11 +253,13 @@ on the device.
 	<UpdateSettings />
 </div>
 
-{#snippet setting(label: string, hint: string, get: () => boolean, set: (value: boolean) => void)}
+{#snippet setting(label: string, get: () => boolean, set: (value: boolean) => void, hint?: string)}
 	<Switch size="lg" class="flex-row-reverse justify-between gap-6 p-4" bind:checked={get, set}>
 		<span class="flex flex-col gap-1">
 			<span class="text-md font-medium">{label}</span>
-			<span class="text-sm text-muted">{hint}</span>
+			{#if hint !== undefined}
+				<span class="text-sm text-muted">{hint}</span>
+			{/if}
 		</span>
 	</Switch>
 {/snippet}

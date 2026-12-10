@@ -48,7 +48,9 @@ scroll position and the focus, so the list changes in place.
 <section class="flex flex-col gap-4" aria-labelledby="seasons-heading">
 	<h2 id="seasons-heading" class="px-4 text-xl font-semibold sm:px-8">{m.title_seasons()}</h2>
 	<nav aria-labelledby="seasons-heading">
-		<ul class="flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 pb-1 sm:px-8">
+		<!-- The list scrolls, so it clips what overflows it: its padding leaves room for a focused
+		season's ring. -->
+		<ul class="-my-1 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 py-2 sm:px-8">
 			{#each seasons as entry (entry.seasonNumber)}
 				<li class="shrink-0">
 					<a

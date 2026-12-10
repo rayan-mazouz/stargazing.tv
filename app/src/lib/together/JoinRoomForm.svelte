@@ -44,7 +44,6 @@ started, Join is off and says which.
 	{#if code === undefined}
 		<Field
 			label={m.together_code_field()}
-			helperText={m.together_code_help()}
 			errorText={m.together_code_invalid()}
 			invalid={codeInvalid}
 		>

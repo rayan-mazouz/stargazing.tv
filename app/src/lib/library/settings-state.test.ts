@@ -44,7 +44,7 @@ const STORED_DEVICE = {
 	version: 0,
 	value: {
 		visualEffectsReducedByWatch: false,
-		screenBorder: 3,
+		screenBorder: { top: 3, bottom: 2, left: 1, right: 0 },
 		screenBorderChecked: true,
 		volume: 0.5,
 		muted: true
@@ -227,23 +227,26 @@ describe('SettingsState', () => {
 		expect(store.records.get('settings')).toEqual(otherVersion);
 	});
 
-	it('keeps the screen border on the device, in whole percents from 0 to 10', async () => {
+	it('keeps each edge’s screen border on the device, in whole percents from 0 to 10', async () => {
 		const store = new FakeStore({ settings: STORED_SETTINGS, device: STORED_DEVICE });
 		const settings = await openWith(store);
-		expect(settings.screenBorder).toBe(3);
+		expect(settings.screenBorder).toEqual({ top: 3, bottom: 2, left: 1, right: 0 });
 		expect(settings.screenBorderChecked).toBe(true);
 
-		settings.setScreenBorder(4.6);
-		expect(settings.screenBorder).toBe(5);
-		settings.setScreenBorder(12);
-		expect(settings.screenBorder).toBe(10);
-		settings.setScreenBorder(-1);
-		expect(settings.screenBorder).toBe(0);
-		settings.setScreenBorder(7);
+		settings.setScreenBorder('top', 4.6);
+		expect(settings.screenBorder).toEqual({ top: 5, bottom: 2, left: 1, right: 0 });
+		settings.setScreenBorder('right', 12);
+		expect(settings.screenBorder).toEqual({ top: 5, bottom: 2, left: 1, right: 10 });
+		settings.setScreenBorder('bottom', -1);
+		expect(settings.screenBorder).toEqual({ top: 5, bottom: 0, left: 1, right: 10 });
+		settings.setScreenBorder('left', 7);
 		await settle();
 		expect(store.records.get('device')).toEqual({
 			...STORED_DEVICE,
-			value: { ...STORED_DEVICE.value, screenBorder: 7 }
+			value: {
+				...STORED_DEVICE.value,
+				screenBorder: { top: 5, bottom: 0, left: 7, right: 10 }
+			}
 		});
 		expect(store.records.get('settings')).toEqual(STORED_SETTINGS);
 	});
@@ -262,7 +265,7 @@ describe('SettingsState', () => {
 			version: 0,
 			value: {
 				visualEffectsReducedByWatch: false,
-				screenBorder: 0,
+				screenBorder: { top: 0, right: 0, bottom: 0, left: 0 },
 				screenBorderChecked: true,
 				volume: 1,
 				muted: false

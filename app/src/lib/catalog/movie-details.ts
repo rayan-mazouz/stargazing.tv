@@ -1,8 +1,8 @@
 /**
  * A movie's page: the schema of TMDB's `/movie/{id}` with everything the page needs appended
- * (release dates, credits, videos, recommendations, external ids, keywords, logos), and its
- * mapping to {@link MovieDetails}, which applies the rule for movies: its primary release date (its
- * earliest release anywhere) has come, the date lists judge it by too. A movie that isn't released,
+ * (release dates, credits, videos, recommendations, keywords, logos), and its mapping to
+ * {@link MovieDetails}, which applies the rule for movies: its primary release date (its earliest
+ * release anywhere) has come, the date lists judge it by too. A movie that isn't released,
  * or that the content filters hide, is `notFound`, like a missing one; a room's movie is shown
  * whatever its date and flags.
  * @module
@@ -16,10 +16,8 @@ import type { CatalogResult } from './catalog-error.ts';
 import { shownWhileBrowsing, type CatalogRules, type TitleAudience } from './content-rules.ts';
 import { movieContentRating, releaseDatesSchema } from './content-rating.ts';
 import { movieCreditsSchema, type PersonReference } from './credits.ts';
-import { externalIdsSchema, imdbLink } from './external-links.ts';
 import { genreSchema } from './genres.ts';
 import { tmdbIdSchema, type TmdbId } from './ids.ts';
-import type { ImagePath } from './images.ts';
 import { chooseLogo, imagesSchema } from './logo.ts';
 import { ratingOf } from './rating.ts';
 import { movieItemSchema, movieSummary, nameField, type TitleSummary } from './title-summary.ts';
@@ -35,12 +33,10 @@ import {
 import type { TmdbRequest } from './tmdb-request.ts';
 import { chooseTrailer, videosSchema } from './trailer.ts';
 
-/** The collection (a saga, a series of films) a movie belongs to. */
+/** The collection (a saga, a series of films) a movie belongs to: its movies load apart. */
 export interface Collection {
 	readonly id: TmdbId;
 	readonly name: string;
-	readonly posterPath?: ImagePath | undefined;
-	readonly backdropPath?: ImagePath | undefined;
 }
 
 /** Everything the page of a movie shows. */
@@ -61,20 +57,14 @@ export function movieDetailsRequest(id: TmdbId): TmdbRequest {
 	return {
 		path: `/movie/${String(id)}`,
 		parameters: {
-			append_to_response:
-				'release_dates,credits,videos,recommendations,external_ids,keywords,images',
+			append_to_response: 'release_dates,credits,videos,recommendations,keywords,images',
 			include_image_language: 'en,null',
 			include_video_language: 'en,null'
 		}
 	};
 }
 
-const collectionSchema = v.object({
-	id: tmdbIdSchema,
-	name: nameField,
-	poster_path: optionalImageField,
-	backdrop_path: optionalImageField
-});
+const collectionSchema = v.object({ id: tmdbIdSchema, name: nameField });
 
 /** Validates TMDB's response to {@link movieDetailsRequest}. */
 export const movieDetailsSchema = v.object({
@@ -100,7 +90,6 @@ export const movieDetailsSchema = v.object({
 		v.optional(v.object({ results: listOf(movieItemSchema) })),
 		undefined
 	),
-	external_ids: v.fallback(v.optional(externalIdsSchema), undefined),
 	keywords: v.fallback(v.optional(v.object({ keywords: listOf(keywordSchema) })), undefined),
 	images: v.fallback(v.optional(imagesSchema), undefined)
 });
@@ -140,20 +129,11 @@ export function movieDetails(
 		directors: movie.credits.directors,
 		cast: movie.credits.cast,
 		crew: movie.credits.crew,
-		collection:
-			collection === undefined
-				? undefined
-				: {
-						id: collection.id,
-						name: collection.name,
-						posterPath: collection.poster_path,
-						backdropPath: collection.backdrop_path
-					},
+		collection: collection === undefined ? undefined : { id: collection.id, name: collection.name },
 		recommendations: (movie.recommendations?.results ?? []).flatMap((item): TitleSummary[] => {
 			const summary = movieSummary(item, rules);
 			return summary === undefined ? [] : [summary];
 		}),
-		imdbLink: imdbLink(movie.external_ids?.imdb_id, 'title'),
 		trailer: chooseTrailer(movie.videos),
 		adult: movie.adult,
 		softcore: movie.softcore,

@@ -13,6 +13,7 @@ import * as v from 'valibot';
 import { loadEnv } from 'vite';
 import { systemClock } from '#lib/clock.ts';
 import { today } from '#lib/catalog/calendar-date.ts';
+import { collectionRequest } from '#lib/catalog/collection.ts';
 import { tmdbIdSchema, seasonNumberSchema } from '#lib/catalog/ids.ts';
 import { movieDetailsRequest } from '#lib/catalog/movie-details.ts';
 import { personRequest } from '#lib/catalog/person.ts';
@@ -35,6 +36,7 @@ const recordedOn = today(systemClock, 'UTC');
 const spiritedAway = v.parse(tmdbIdSchema, 129);
 const cyberpunkEdgerunners = v.parse(tmdbIdSchema, 105248);
 const denisVilleneuve = v.parse(tmdbIdSchema, 137427);
+const duneCollection = v.parse(tmdbIdSchema, 726871);
 
 /** Each fixture's file name and the request it records. */
 const FIXTURES: readonly (readonly [string, TmdbRequest])[] = [
@@ -57,7 +59,8 @@ const FIXTURES: readonly (readonly [string, TmdbRequest])[] = [
 		'season-cyberpunk-edgerunners-1',
 		seasonRequest(cyberpunkEdgerunners, v.parse(seasonNumberSchema, 1))
 	],
-	['person-denis-villeneuve', personRequest(denisVilleneuve)]
+	['person-denis-villeneuve', personRequest(denisVilleneuve)],
+	['collection-dune', collectionRequest(duneCollection)]
 ];
 
 mkdirSync(outputDirectory, { recursive: true });

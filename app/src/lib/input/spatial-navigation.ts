@@ -18,7 +18,9 @@
  * The library counts links, buttons, inputs and elements with a `tabindex` as focusable.
  *
  * A group of radio buttons is entered at its checked one, as Tab enters it. While a modal dialog
- * is open, navigation stays in it. When nothing has focus, a direction
+ * is open, navigation stays in it; while a select's or a menu's open list has focus, in that list,
+ * even when it shows over a dialog from outside it (`horizon-design` puts it in a portal). When
+ * nothing has focus, a direction
  * focuses the first element of the page on screen. The element focused is scrolled into view
  * with room around it, from the `scroll-margin` the stylesheet gives every focusable element.
  * @module
@@ -52,6 +54,9 @@ const FOCUSABLE = 'a[href], button, input, textarea, [tabindex]';
 /** An open modal dialog: horizon-design's (Ark UI marks an open one), or one of ours. */
 const OPEN_MODAL = '[aria-modal="true"]:not([data-state="closed"])';
 
+/** The open list of a select or a menu (Ark UI marks an open one). */
+const OPEN_LIST = '[role="listbox"][data-state="open"], [role="menu"][data-state="open"]';
+
 /**
  * Whether `element` is one spatial navigation moves to, rather than a container focused by
  * script.
@@ -60,8 +65,13 @@ export function isNavigable(element: Element): boolean {
 	return element instanceof HTMLElement && element.tabIndex >= 0 && element.matches(FOCUSABLE);
 }
 
-/** The element navigation stays in: the topmost open modal dialog, or the whole page. */
+/**
+ * The element navigation stays in: the open list that has focus, else the topmost open modal
+ * dialog, else the whole page.
+ */
 export function navigationScope(): HTMLElement {
+	const list = document.activeElement?.closest(OPEN_LIST);
+	if (list instanceof HTMLElement) return list;
 	const modals = [...document.querySelectorAll<HTMLElement>(OPEN_MODAL)].filter(isShown);
 	return modals.at(-1) ?? document.body;
 }

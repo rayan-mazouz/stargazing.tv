@@ -28,7 +28,7 @@ region: notices that come together are all read.
 
 <div
 	role="status"
-	class="pointer-events-none fixed inset-x-(--screen-border-x) bottom-[calc(var(--spacing)*20+var(--screen-border-y))] z-40 flex flex-col items-center gap-2 px-4 md:bottom-[calc(var(--spacing)*6+var(--screen-border-y))]"
+	class="pointer-events-none fixed right-(--screen-border-right) bottom-[calc(var(--spacing)*20+var(--screen-border-bottom))] left-(--screen-border-left) z-40 flex flex-col items-center gap-2 px-4 md:bottom-[calc(var(--spacing)*6+var(--screen-border-bottom))]"
 >
 	{#each notices as notice (notice.id)}
 		<p {@attach hideLater} class="rounded-full glass px-4 py-2 text-md text-fg shadow-md">

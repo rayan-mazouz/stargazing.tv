@@ -121,9 +121,7 @@ test.describe('with placeholders only', () => {
 	test('says the title is not out yet', async ({ page }) => {
 		await page.goto('/watch/movie/129');
 		await expect(
-			page
-				.getByRole('paragraph')
-				.filter({ hasText: "This isn't available yet. Come back once it's out." })
+			page.getByRole('paragraph').filter({ hasText: 'Not available yet.' })
 		).toBeVisible();
 	});
 });
@@ -141,8 +139,6 @@ test.describe('when no provider has the title', () => {
 
 	test('says no stream was found', async ({ page }) => {
 		await page.goto('/watch/movie/129');
-		await expect(
-			page.getByRole('paragraph').filter({ hasText: 'No stream was found for this.' })
-		).toBeVisible();
+		await expect(page.getByRole('paragraph').filter({ hasText: 'No stream found.' })).toBeVisible();
 	});
 });

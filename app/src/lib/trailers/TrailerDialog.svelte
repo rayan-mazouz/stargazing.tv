@@ -55,7 +55,7 @@ the frame, and Back closes the dialog. The dialog keeps within the screen border
 	bind:open
 	title={m.trailer_dialog_title({ title: titleName })}
 	closeLabel={m.action_close()}
-	class="w-[min(64rem,calc(100vw-2rem-2*var(--screen-border-x)))] max-w-none"
+	class="w-[min(64rem,calc(100vw-2rem-var(--screen-border-left)-var(--screen-border-right)))] max-w-none"
 	lazyMount
 	unmountOnExit
 >

@@ -187,11 +187,7 @@ async function chooseEpisode(page: Page, episode: number): Promise<void> {
 /** Goes back from the player to the title playing, with the control bar's link. */
 async function backToTitle(page: Page): Promise<void> {
 	await showControls(page);
-	// The control bar's, above the one below the player.
-	await page
-		.getByRole('link', { name: /^Back to / })
-		.first()
-		.click();
+	await page.getByRole('link', { name: /^Back to / }).click();
 }
 
 /**

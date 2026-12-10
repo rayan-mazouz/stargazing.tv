@@ -3,7 +3,7 @@
 	"request": {
 		"path": "/movie/129",
 		"parameters": {
-			"append_to_response": "release_dates,credits,videos,recommendations,external_ids,keywords,images",
+			"append_to_response": "release_dates,credits,videos,recommendations,keywords,images",
 			"include_image_language": "en,null",
 			"include_video_language": "en,null"
 		}
@@ -3579,13 +3579,6 @@
 			],
 			"total_pages": 33,
 			"total_results": 645
-		},
-		"external_ids": {
-			"imdb_id": "tt0245429",
-			"wikidata_id": "Q155653",
-			"facebook_id": null,
-			"instagram_id": null,
-			"twitter_id": null
 		},
 		"keywords": {
 			"keywords": [

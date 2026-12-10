@@ -2,7 +2,7 @@
 @component
 The player's place in the root layout (AGENTS.md, Player): its `<video>` element, attached to the
 player state class once for the app's life, so picture-in-picture outlives the player's page.
-On the player's page it shows at the top of the page (filling the window in cinema mode and
+On the player's page it fills the page, which never scrolls (the window in cinema mode and
 fullscreen, and on a phone held sideways), with the player's view over it: subtitles and controls, loaded on demand.
 Elsewhere, while picture-in-picture plays, it stays in the page, out of sight; leaving
 picture-in-picture from another page leads back to the player's page (of the movie or episode a
@@ -64,12 +64,7 @@ picture-in-picture (Android's activity), it fills that window, over everything e
 		player.appInPictureInPicture
 			? 'fixed inset-0 z-50 size-full'
 			: nowPlaying.onPlayerPage
-				? [
-						'relative w-full',
-						nowPlaying.immersive
-							? 'h-[calc(100dvh-2*var(--screen-border-y))]'
-							: 'h-[min(56.25vw,calc(100dvh-8rem))] min-h-56 [@media(orientation:landscape)_and_(max-height:30rem)]:fixed [@media(orientation:landscape)_and_(max-height:30rem)]:inset-0 [@media(orientation:landscape)_and_(max-height:30rem)]:z-50 [@media(orientation:landscape)_and_(max-height:30rem)]:h-dvh'
-					]
+				? 'relative min-h-0 w-full flex-1 [@media(orientation:landscape)_and_(max-height:30rem)]:fixed [@media(orientation:landscape)_and_(max-height:30rem)]:inset-0 [@media(orientation:landscape)_and_(max-height:30rem)]:z-50 [@media(orientation:landscape)_and_(max-height:30rem)]:h-dvh'
 				: 'pointer-events-none fixed top-0 left-0 size-px opacity-0'
 	]}
 >

@@ -21,7 +21,8 @@ export type RecordedFixtureName =
 	| 'movie-spirited-away'
 	| 'series-cyberpunk-edgerunners'
 	| 'season-cyberpunk-edgerunners-1'
-	| 'person-denis-villeneuve';
+	| 'person-denis-villeneuve'
+	| 'collection-dune';
 
 /** A recorded response. */
 export interface RecordedFixture {

@@ -41,7 +41,6 @@ describe('movieDetails', () => {
 			rating: { average: 8.537, voteCount: 19357 },
 			directors: [{ id: 608, name: 'Hayao Miyazaki' }],
 			collection: undefined,
-			imdbLink: { site: 'imdb', url: 'https://www.imdb.com/title/tt0245429/' },
 			trailer: { youTubeId: 'GAp2_0JJskk', name: 'Official Trailer [Subtitled]' },
 			adult: false,
 			softcore: false,
@@ -132,26 +131,19 @@ describe('movieDetails', () => {
 				images: undefined,
 				keywords: undefined,
 				recommendations: undefined,
-				external_ids: undefined,
 				runtime: 0
 			}),
 			rules,
 			'browsing'
 		);
 		expect(result.ok && result.value).toMatchObject({
-			collection: {
-				id: 10,
-				name: 'Star Wars Collection',
-				posterPath: '/r8Ph5MYXL04Qzu4QBbq2KjqwtkQ.jpg',
-				backdropPath: undefined
-			},
+			collection: { id: 10, name: 'Star Wars Collection' },
 			cast: [],
 			crew: [],
 			directors: [],
 			recommendations: [],
 			trailer: undefined,
 			logo: undefined,
-			imdbLink: undefined,
 			runtimeMinutes: undefined,
 			isAnime: false
 		});

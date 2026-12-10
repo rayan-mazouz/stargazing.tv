@@ -30,8 +30,10 @@ describe('readBrowseFilters', () => {
 		});
 	});
 
-	it('lists movies on the Movies page and series on the others by default', () => {
+	it('lists both kinds on the All page, movies on the Movies page and series on the others', () => {
 		const none = new URLSearchParams();
+		expect(readBrowseFilters('all', none, 2026).kind).toBe('all');
+		expect(readBrowseFilters('all', new URLSearchParams('kind=movie'), 2026).kind).toBe('all');
 		expect(readBrowseFilters('movies', none, 2026).kind).toBe('movie');
 		expect(readBrowseFilters('anime', none, 2026).kind).toBe('tv');
 	});
@@ -40,6 +42,7 @@ describe('readBrowseFilters', () => {
 describe('browseSearch', () => {
 	it('writes only what differs from the defaults', () => {
 		expect(browseSearch('movies', { kind: 'movie', sort: 'popularity' }).toString()).toBe('');
+		expect(browseSearch('all', { kind: 'all', sort: 'rating' }).toString()).toBe('sort=rating');
 		expect(
 			browseSearch('anime', {
 				kind: 'movie',

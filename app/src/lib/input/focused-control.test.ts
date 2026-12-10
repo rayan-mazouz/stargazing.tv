@@ -43,6 +43,10 @@ describe('keepsDirection', () => {
 		expect(kept({ kind: 'select' })).toEqual([]);
 		expect(kept({ kind: 'other' })).toEqual([]);
 	});
+
+	it('keeps no arrow on a control that adjusts on select before it is adjusted', () => {
+		expect(kept({ kind: 'adjustable' })).toEqual([]);
+	});
 });
 
 describe('keepsEscape', () => {

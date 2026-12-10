@@ -50,7 +50,7 @@ export interface PersonDetails {
 	readonly placeOfBirth?: string | undefined;
 	/** What they are known for: `Acting`, `Directing`, `Writing`, … */
 	readonly knownForDepartment?: string | undefined;
-	/** Their IMDb page and public profiles. */
+	/** Their public profiles. */
 	readonly links: readonly ExternalLink[];
 	/** Their aired titles, newest first. */
 	readonly credits: readonly PersonCredit[];

@@ -30,7 +30,6 @@ asks. `onStart` runs once the name is saved, the dialog closing.
 
 <Dialog
 	title={m.together_start()}
-	description={m.together_start_description()}
 	closeLabel={m.action_close()}
 	{open}
 	onOpenChange={(details: { open: boolean }) => {

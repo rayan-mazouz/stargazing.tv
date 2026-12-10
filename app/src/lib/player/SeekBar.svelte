@@ -3,13 +3,15 @@
 The seek bar (AGENTS.md, Player): what played, what is buffered, the intro, recap and credits
 marked on it, and a preview of a moment, with its thumbnail when the provider has sprites (the
 time alone otherwise). Hovering shows the moment under the pointer; dragging (a mouse or a finger)
-moves the preview and seeks where it is released; with the focus on the bar, the arrows move the
-preview by the seek step, `select` seeks there and `back` cancels, the same for a keyboard, a
-remote or a controller (the input module leaves a slider its arrows, and sends a controller's). horizon-design's slider has no room for the buffered range, the marks or the
+moves the preview and seeks where it is released. With a keyboard, a remote or a controller, the
+arrows only move focus past the bar until `select` starts adjusting it (the input module's
+`ADJUST_ON_SELECT`, so it never traps focus among the controls); the arrows then move the preview
+by the seek step, `select` seeks there and `back` cancels. horizon-design's slider has no room for the buffered range, the marks or the
 preview, so the bar is our own `slider`.
 -->
 <script lang="ts">
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { ADJUST_ON_SELECT } from '#lib/input/focused-control.ts';
 	import { getInput } from '#lib/input/input-controller.ts';
 	import { formatPlaybackTime } from '#lib/i18n/format.ts';
 	import type { Seconds } from '#lib/seconds.ts';
@@ -127,13 +129,14 @@ preview, so the bar is our own `slider`.
 	bind:clientWidth={barWidth}
 	role="slider"
 	tabindex="0"
+	{...ADJUST_ON_SELECT}
 	aria-label={m.player_seek()}
 	aria-valuemin={0}
 	aria-valuemax={Math.round(duration ?? 0)}
 	aria-valuenow={Math.round(pressed ? (preview ?? player.position) : player.position)}
 	aria-valuetext={valueText}
 	aria-disabled={duration === undefined}
-	class="group relative flex h-touch-target w-full cursor-pointer touch-none items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+	class="group relative flex h-touch-target w-full cursor-pointer touch-none items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-adjusting:outline-4"
 	onpointerdown={(event) => {
 		if (duration === undefined || event.button !== 0) return;
 		event.currentTarget.setPointerCapture(event.pointerId);

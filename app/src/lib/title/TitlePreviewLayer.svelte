@@ -3,8 +3,7 @@
 Draws the open title preview above the page: the backdrop, the name, the facts line, the genres
 and the start of the synopsis, with its actions: Play (or Resume), Add to or Remove from the
 watchlist, and Details, the link to the title page. It is placed from the card's box (see
-`preview-placement`): over the card for the pointer, which can move onto it, and beside the card
-for focus, which it never hides. The preview repeats what the title page shows: it is hidden from
+`preview-placement`): beside the card, which it never hides, for the pointer and focus alike. The preview repeats what the title page shows: it is hidden from
 assistive technology and out of the Tab order and of spatial navigation, and closes on Back (see
 `title-preview`), or when the page scrolls.
 -->
@@ -54,7 +53,7 @@ assistive technology and out of the Tab order and of spatial navigation, and clo
 	const placement = $derived(
 		preview.current === undefined
 			? undefined
-			: previewPlacement(preview.current.anchor, preview.current.cause, height, viewport)
+			: previewPlacement(preview.current.anchor, height, viewport)
 	);
 
 	const genres = $derived(preview.details?.genres.map((genre) => genre.name).join(' · '));
@@ -68,7 +67,7 @@ assistive technology and out of the Tab order and of spatial navigation, and clo
 />
 <svelte:document onscrollcapture={preview.close} />
 
-<!-- The preview stays invisible until it is measured, and without room beside a focused card: it is
+<!-- The preview stays invisible until it is measured, and without room beside its card: it is
 measured all the same, so its placement never flips back and forth. -->
 {#if preview.current !== undefined}
 	{@const title = preview.current.title}

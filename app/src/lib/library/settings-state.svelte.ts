@@ -23,6 +23,8 @@ import {
 	MAXIMUM_SCREEN_BORDER,
 	SETTINGS_FORMAT,
 	type DeviceSettings,
+	type ScreenBorderInsets,
+	type ScreenEdge,
 	type Settings
 } from './settings.ts';
 import { mayWrite, type StorageStatus } from './storage-status.ts';
@@ -88,7 +90,8 @@ export class SettingsState {
 	subtitles: SubtitleSettings = $state.raw(subtitleSettingsOf(DEFAULT_SETTINGS));
 	installUpdatesAutomatically = $state(DEFAULT_SETTINGS.installUpdatesAutomatically);
 	visualEffectsReducedByWatch = $state(DEFAULT_DEVICE_SETTINGS.visualEffectsReducedByWatch);
-	screenBorder = $state(DEFAULT_DEVICE_SETTINGS.screenBorder);
+	/** The screen border of each edge: change it with {@link SettingsState.setScreenBorder}. */
+	screenBorder: ScreenBorderInsets = $state.raw(DEFAULT_DEVICE_SETTINGS.screenBorder);
 	screenBorderChecked = $state(DEFAULT_DEVICE_SETTINGS.screenBorderChecked);
 	/** The player's volume on this device: change it with {@link SettingsState.rememberVolume}. */
 	volume = $state(DEFAULT_DEVICE_SETTINGS.volume);
@@ -156,9 +159,10 @@ export class SettingsState {
 		this.#save();
 	}
 
-	/** Sets the screen border, in whole percents from 0 to {@link MAXIMUM_SCREEN_BORDER}. */
-	setScreenBorder(percent: number): void {
-		this.screenBorder = Math.min(MAXIMUM_SCREEN_BORDER, Math.max(0, Math.round(percent)));
+	/** Sets the screen border of `edge`, in whole percents from 0 to {@link MAXIMUM_SCREEN_BORDER}. */
+	setScreenBorder(edge: ScreenEdge, percent: number): void {
+		const inset = Math.min(MAXIMUM_SCREEN_BORDER, Math.max(0, Math.round(percent)));
+		this.screenBorder = { ...this.screenBorder, [edge]: inset };
 		this.#save();
 	}
 

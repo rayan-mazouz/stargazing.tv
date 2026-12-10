@@ -6,7 +6,6 @@
 
 import type { ContentFlags } from './content-rules.ts';
 import type { CastCredit, CrewCredit } from './credits.ts';
-import type { ExternalLink } from './external-links.ts';
 import type { Genre } from './genres.ts';
 import type { TmdbId } from './ids.ts';
 import type { ImagePath } from './images.ts';
@@ -38,7 +37,6 @@ export interface TitleDetailsBase extends ContentFlags {
 	readonly crew: readonly CrewCredit[];
 	/** TMDB's recommendations, aired titles only. */
 	readonly recommendations: readonly TitleSummary[];
-	readonly imdbLink?: ExternalLink | undefined;
 	readonly trailer?: Trailer | undefined;
 	/** Whether the title is an anime (see `anime.ts`). */
 	readonly isAnime: boolean;

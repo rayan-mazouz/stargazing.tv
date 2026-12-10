@@ -4,11 +4,25 @@
  * segmented control or tabs change along their orientation, and focus leaves them across it; the
  * items of a menu or list move among themselves; a search field with text clears it on Escape. A
  * select field (the button of `horizon-design`'s `Select`) keeps nothing: its arrows would change
- * its value unseen, so focus moves instead and `select` opens its list.
+ * its value unseen, so focus moves instead and `select` opens its list. A control marked to adjust
+ * on `select` (`ADJUST_ON_SELECT`: the player's seek bar and volume, set among other controls)
+ * keeps nothing either until `select` starts adjusting it (`ADJUSTING`); it is then a choice.
  * @module
  */
 
 import type { Direction } from './actions.ts';
+
+/**
+ * Marks a control (or its container) the arrows only move focus from, until `select` starts
+ * adjusting it: it sits among other controls, which its own arrows would trap focus away from.
+ */
+const ADJUST_ON_SELECT_ATTRIBUTE = 'data-adjust-on-select';
+
+/** The attributes of a control that adjusts on `select` (see the module). */
+export const ADJUST_ON_SELECT = { [ADJUST_ON_SELECT_ATTRIBUTE]: '' } as const;
+
+/** The attribute the input module sets on an `ADJUST_ON_SELECT` control while it is adjusted. */
+export const ADJUSTING = 'data-adjusting';
 
 /** The orientation of a control that changes with the arrows. */
 export type Orientation = 'horizontal' | 'vertical';
@@ -27,6 +41,8 @@ export type FocusedControl =
 	| { readonly kind: 'choice'; readonly orientation: Orientation }
 	/** A select field: the button that opens a list box (ARIA's `combobox`). */
 	| { readonly kind: 'select' }
+	/** A control that adjusts on `select`, not adjusted now: the arrows move focus. */
+	| { readonly kind: 'adjustable' }
 	/** A menu, a list box, their items: the arrows move among the items. */
 	| { readonly kind: 'list' }
 	| { readonly kind: 'other' };
@@ -45,6 +61,7 @@ export function keepsDirection(control: FocusedControl, direction: Direction): b
 		case 'list':
 			return true;
 		case 'select':
+		case 'adjustable':
 		case 'other':
 			return false;
 		default: {
@@ -81,8 +98,15 @@ const LIST_ROLES: ReadonlySet<string> = new Set([
 	'gridcell'
 ]);
 
+/** The `ADJUST_ON_SELECT` control `element` is, or is in. */
+export function adjustableOf(element: Element): HTMLElement | undefined {
+	const adjustable = element.closest(`[${ADJUST_ON_SELECT_ATTRIBUTE}]`);
+	return adjustable instanceof HTMLElement ? adjustable : undefined;
+}
+
 /** Describes the focused `element`. */
 export function describeControl(element: Element): FocusedControl {
+	if (adjustableOf(element)?.hasAttribute(ADJUSTING) === false) return { kind: 'adjustable' };
 	if (element instanceof HTMLTextAreaElement) return textControl(element, true);
 	if (element instanceof HTMLInputElement) {
 		if (TEXT_INPUT_TYPES.has(element.type)) return textControl(element, false);

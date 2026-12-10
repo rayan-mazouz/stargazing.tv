@@ -18,7 +18,6 @@ cancelling stays.
 
 <AlertDialog
 	title={m.together_leave_question()}
-	description={m.together_leave_description()}
 	cancelLabel={m.together_stay()}
 	actionLabel={m.together_leave()}
 	{open}

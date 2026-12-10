@@ -2,8 +2,10 @@
 @component
 A title in a list: its poster, name, year and TMDB rating, linking to its page, with how far the
 user got when they started it (a movie, or a series' latest episode). Resting the pointer
-on it, or keeping keyboard focus on it, opens its preview after a moment (see `title-preview`).
-The poster grows a little under the pointer or focus, by `transform` only. Its element id, unique
+on it, or keeping keyboard focus on it, opens its preview after a moment, and focus leaving it
+closes that preview at once (see `title-preview`).
+The whole card grows a little under the pointer or focus, by `transform` only, its focus ring
+with it (the poster alone would cover the ring's top). Its element id, unique
 in the page, lets its row remember it as the card last focused (see `spatial-navigation`).
 -->
 <script lang="ts">
@@ -43,7 +45,7 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 <a
 	id={elementId}
 	href={titleHref(title.kind, title.id)}
-	class="group relative block rounded-lg focus-visible:outline-offset-4"
+	class="group relative block rounded-lg transition-transform duration-(--duration-base) ease-standard hover:scale-[1.04] focus-visible:scale-[1.04] focus-visible:outline-offset-4 effects-reduced:transition-none"
 	onpointerenter={(event) => {
 		if (event.pointerType === 'mouse') preview.schedule(title, event.currentTarget, 'pointer');
 	}}
@@ -56,12 +58,12 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 		}
 	}}
 	onblur={() => {
-		preview.leave();
+		preview.blur();
 	}}
 	onclick={preview.close}
 >
 	<span
-		class="relative block aspect-2/3 overflow-hidden rounded-lg bg-surface shadow-sm ring-1 ring-border transition-transform duration-(--duration-base) ease-standard group-hover:scale-[1.04] group-focus-visible:scale-[1.04] effects-reduced:transition-none"
+		class="relative block aspect-2/3 overflow-hidden rounded-lg bg-surface shadow-sm ring-1 ring-border"
 	>
 		<TmdbImage
 			path={title.posterPath}

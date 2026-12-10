@@ -193,7 +193,7 @@ once.
 	{@attach services.updates.attach(updateMayInstall)}
 >
 	<div class="contents" inert={screenBorder.setupOpen}>
-		<AppFrame immersive={nowPlaying.immersive}>
+		<AppFrame immersive={nowPlaying.immersive} filled={nowPlaying.onPlayerPage}>
 			<RoomBanner />
 			<PlayerHost />
 			<div class={nowPlaying.immersive ? 'hidden' : 'contents'}>

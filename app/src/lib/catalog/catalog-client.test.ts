@@ -25,7 +25,8 @@ const NAMES: readonly RecordedFixtureName[] = [
 	'movie-spirited-away',
 	'series-cyberpunk-edgerunners',
 	'season-cyberpunk-edgerunners-1',
-	'person-denis-villeneuve'
+	'person-denis-villeneuve',
+	'collection-dune'
 ];
 const fixtures = NAMES.map((name) => recordedFixture(name));
 const recordedOn = fixtures[0]?.recordedOn ?? '';
@@ -112,8 +113,17 @@ describe('CatalogClient', () => {
 		expect(second).toEqual(first);
 		expect(urls).toHaveLength(1);
 		expect(urls[0]?.searchParams.get('append_to_response')).toBe(
-			'release_dates,credits,videos,recommendations,external_ids,keywords,images'
+			'release_dates,credits,videos,recommendations,keywords,images'
 		);
+	});
+
+	it("gets a collection's released movies, from the cache the second time", async () => {
+		const { catalog, context, urls } = setUp();
+		const first = await catalog.collection(tmdbId(726871), context);
+		const second = await catalog.collection(tmdbId(726871), context);
+		expect(first.ok && first.value.map((title) => title.name)).toEqual(['Dune', 'Dune: Part Two']);
+		expect(second).toEqual(first);
+		expect(urls.map(urlKey)).toEqual(['/collection/726871?language=en-US']);
 	});
 
 	it('gets a series, a season and a person', async () => {

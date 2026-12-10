@@ -3,10 +3,11 @@
 The subtitle style (AGENTS.md, Player): size, text colour, background colour and opacity, edge,
 weight and vertical position, each from its fixed choices (colours from the token palette), with
 a sample in that style. Shared by the settings page and the player's subtitles panel; each change
-applies at once and is saved.
+applies at once and is saved. Each is a `horizon-design` select, whose list every input (a remote
+and a controller included) opens and moves through.
 -->
 <script lang="ts">
-	import { NativeSelect } from 'horizon-design';
+	import { Select } from 'horizon-design';
 	import { formatPercent } from '#lib/i18n/format.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
@@ -35,7 +36,7 @@ applies at once and is saved.
 	interface Field {
 		readonly key: keyof SubtitleStyle;
 		readonly label: string;
-		readonly options: readonly { readonly value: string; readonly name: string }[];
+		readonly items: { value: string; label: string }[];
 		readonly value: string;
 		readonly select: (value: string) => void;
 	}
@@ -50,7 +51,7 @@ applies at once and is saved.
 		return {
 			key,
 			label,
-			options: choices.map((choice) => ({ value: String(choice), name: name(choice) })),
+			items: choices.map((choice) => ({ value: String(choice), label: name(choice) })),
 			value: String(style[key]),
 			select: (value) => {
 				const choice = choices.find((each) => String(each) === value);
@@ -136,20 +137,16 @@ applies at once and is saved.
 	</div>
 	<div class="grid gap-3 sm:grid-cols-2">
 		{#each fields as field (field.key)}
-			<label class="flex flex-col gap-1 text-md font-medium">
-				{field.label}
-				<NativeSelect
-					size="lg"
-					value={field.value}
-					onchange={(event: Event & { currentTarget: HTMLSelectElement }) => {
-						field.select(event.currentTarget.value);
-					}}
-				>
-					{#each field.options as option (option.value)}
-						<option value={option.value}>{option.name}</option>
-					{/each}
-				</NativeSelect>
-			</label>
+			<Select
+				size="lg"
+				label={field.label}
+				items={field.items}
+				value={[field.value]}
+				onValueChange={(details) => {
+					const value = details.value[0];
+					if (value !== undefined) field.select(value);
+				}}
+			/>
 		{/each}
 	</div>
 </div>

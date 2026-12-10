@@ -31,11 +31,9 @@ lets its row remember it as the card last focused (see `spatial-navigation`).
 <a
 	id={elementId}
 	href={personHref(id)}
-	class="group relative block rounded-lg focus-visible:outline-offset-4"
+	class="group relative block rounded-lg transition-transform duration-(--duration-base) ease-standard hover:scale-[1.04] focus-visible:scale-[1.04] focus-visible:outline-offset-4 effects-reduced:transition-none"
 >
-	<span
-		class="relative block aspect-2/3 overflow-hidden rounded-lg bg-surface ring-1 ring-border transition-transform duration-(--duration-base) ease-standard group-hover:scale-[1.04] group-focus-visible:scale-[1.04] effects-reduced:transition-none"
-	>
+	<span class="relative block aspect-2/3 overflow-hidden rounded-lg bg-surface ring-1 ring-border">
 		<TmdbImage
 			path={profilePath}
 			kind="profile"

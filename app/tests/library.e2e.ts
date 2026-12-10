@@ -40,6 +40,8 @@ test('resumes a movie where it stopped, or starts it over', async ({ page }) => 
 	await waitForPlayback(page, stopped - 15);
 	expect(await playerPosition(page)).toBeLessThan(stopped + 10);
 
+	// The control bar's, shown with the pointer over the picture.
+	await page.locator('[data-player-surface]').hover();
 	await page.getByRole('button', { name: 'Start over' }).click();
 	await expect.poll(() => playerPosition(page)).toBeLessThan(10);
 });

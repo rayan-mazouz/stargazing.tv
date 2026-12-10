@@ -205,7 +205,7 @@ reading the answer. Both need code already running in the app; neither exposes t
 
 Capacitor's own rule would hand any other scheme to Android as an intent; ours never does.
 
-The app's external links (IMDb, a person's profiles) are `target="_blank"` links. The WebView
+The app's external links (a person's profiles) are `target="_blank"` links. The WebView
 supports a single window (`MainActivity` sets it, rather than rely on Capacitor's default), so
 such a link navigates the WebView itself and takes the main-frame row above: the system browser
 opens it, and the app stays where it is. A TV with no browser opens nothing.

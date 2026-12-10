@@ -25,7 +25,7 @@ describe('personDetails', () => {
 			deathday: undefined,
 			placeOfBirth: 'Gentilly, Québec, Canada',
 			knownForDepartment: 'Directing',
-			links: [{ site: 'imdb', url: 'https://www.imdb.com/name/nm0898288/' }]
+			links: []
 		});
 		expect(person.biography?.startsWith('Denis Villeneuve (born October 3, 1967)')).toBe(true);
 		expect(person.credits).toHaveLength(57);

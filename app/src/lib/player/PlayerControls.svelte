@@ -1,7 +1,8 @@
 <!--
 @component
 The player's controls (AGENTS.md, Player), over the picture while they show: at the top, the way
-back to the title with the movie's or episode's name; at the bottom, the seek bar, then play and
+back to the title with the movie's or episode's name, and "Start over" when it resumed saved
+progress; at the bottom, the seek bar, then play and
 pause, seeking back and forward by the seek step (on wider screens: a phone seeks with double
 taps), the volume (see `player.md`), the time (pressing it changes what it shows), and on the
 right the next episode, the episode list, subtitles, the playback settings (quality, audio,
@@ -11,7 +12,7 @@ Hidden, they can't take the focus: focus on one of them moves to the picture as 
 keyboard and remote never lose it.
 -->
 <script lang="ts">
-	import { IconButton, Slider, Tooltip, iconButtonVariants } from 'horizon-design';
+	import { Button, IconButton, Slider, Tooltip, iconButtonVariants } from 'horizon-design';
 	import type { Attachment } from 'svelte/attachments';
 	import BackIcon from '~icons/mingcute/arrow-left-line';
 	import CinemaIcon from '~icons/mingcute/rectangle-line';
@@ -21,6 +22,7 @@ keyboard and remote never lose it.
 	import PauseIcon from '~icons/mingcute/pause-fill';
 	import PictureInPictureIcon from '~icons/mingcute/expand-player-line';
 	import PlayIcon from '~icons/mingcute/play-fill';
+	import StartOverIcon from '~icons/mingcute/refresh-anticlockwise-1-line';
 	import Backward5Icon from '~icons/mingcute/rewind-backward-5-line';
 	import Backward10Icon from '~icons/mingcute/rewind-backward-10-line';
 	import Backward15Icon from '~icons/mingcute/rewind-backward-15-line';
@@ -32,6 +34,7 @@ keyboard and remote never lose it.
 	import VolumeIcon from '~icons/mingcute/volume-line';
 	import VolumeMutedIcon from '~icons/mingcute/volume-mute-line';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { ADJUST_ON_SELECT } from '#lib/input/focused-control.ts';
 	import { FOCUS_GROUP, WHOLE_AREA } from '#lib/input/spatial-navigation.ts';
 	import { titleHref } from '#lib/title/title-links.ts';
 	import EpisodesPanel from './EpisodesPanel.svelte';
@@ -66,7 +69,10 @@ keyboard and remote never lose it.
 	const visible = $derived(screen.controls.visible);
 	const fullscreenAvailable = document.fullscreenEnabled;
 	const button = 'text-on-art hover:text-on-art [&_svg]:size-6';
-	/** How far an arrow moves the volume, in percent: the arrows are how a remote changes it. */
+	/**
+	 * How far an arrow moves the volume, in percent, once `select` started adjusting it: the arrows
+	 * are how a remote changes it.
+	 */
 	const VOLUME_STEP_PERCENT = 5;
 
 	/**
@@ -110,6 +116,20 @@ keyboard and remote never lose it.
 					<p class="truncate text-sm text-fg-2">{screen.episodeLabel}</p>
 				{/if}
 			</div>
+		{/if}
+		{#if screen.nowPlaying.startPosition !== undefined}
+			<Button
+				variant="ghost"
+				size="md"
+				class={['ms-auto shrink-0', button]}
+				onclick={() => {
+					player.seek(0);
+					player.play();
+				}}
+			>
+				<StartOverIcon aria-hidden="true" />
+				{m.player_start_over()}
+			</Button>
 		{/if}
 	</div>
 
@@ -166,8 +186,9 @@ keyboard and remote never lose it.
 			<Slider
 				label={m.player_volume()}
 				hideLabel
-				class={`${FOCUS_GROUP} w-20 sm:w-24 max-md:pointer-coarse:hidden`}
+				class={`${FOCUS_GROUP} w-20 rounded-full outline-offset-4 outline-primary data-adjusting:outline-2 sm:w-24 max-md:pointer-coarse:hidden`}
 				{...WHOLE_AREA}
+				{...ADJUST_ON_SELECT}
 				min={0}
 				max={100}
 				step={VOLUME_STEP_PERCENT}

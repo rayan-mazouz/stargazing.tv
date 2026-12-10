@@ -3,8 +3,10 @@
  * moment (AGENTS.md, What the interface shows): which title, where its card is, and the title's
  * details, loaded when the preview opens (and cached by the catalog for its page). One preview
  * shows at a time, drawn by `TitlePreviewLayer` above everything, so the rows' scrolling never
- * clips it. The menu action opens the focused card's preview at once, and Back closes it. It is a
- * convenience: everything it shows is on the title page.
+ * clips it. The menu action opens the focused card's preview at once, and Back closes it. A
+ * preview focus opened closes the moment focus leaves its card, so moving through a row with the
+ * arrows never leaves one behind; a pointer's waits a moment, so the pointer can reach it. It is
+ * a convenience: everything it shows is on the title page.
  * @module
  */
 
@@ -43,6 +45,8 @@ export class TitlePreview {
 	/** The card focus rests on, whose preview the menu action opens at once. */
 	#focusedCard: { readonly title: TitleSummary; readonly card: HTMLElement } | undefined;
 	#timer: ReturnType<typeof setTimeout> | undefined;
+	/** What the pending timer does: open a preview for the pointer or focus, or close one. */
+	#timerPurpose: PreviewCause | 'close' | undefined;
 	#loading: AbortController | undefined;
 
 	constructor(catalog: CatalogClient) {
@@ -54,6 +58,9 @@ export class TitlePreview {
 		this.#clearTimer();
 		if (cause === 'focus') this.#focusedCard = { title, card };
 		if (this.current?.title === title) return;
+		// Focus moved to another card: no preview stays open on a card focus has left.
+		if (cause === 'focus') this.#hide();
+		this.#timerPurpose = cause;
 		this.#timer = setTimeout(
 			() => {
 				this.#open(title, card, cause);
@@ -62,14 +69,24 @@ export class TitlePreview {
 		);
 	}
 
-	/** The pointer or focus left the card or the preview: closes it after a moment. */
+	/** The pointer left the card or the preview: closes it after a moment. */
 	leave(): void {
 		this.#clearTimer();
-		this.#focusedCard = undefined;
 		if (this.current === undefined) return;
+		this.#timerPurpose = 'close';
 		this.#timer = setTimeout(() => {
 			this.close();
 		}, CLOSE_DELAY_MS);
+	}
+
+	/**
+	 * Focus left the card: its preview, if focus opened it or is about to, closes at once. A
+	 * preview the pointer opened stays until the pointer leaves.
+	 */
+	blur(): void {
+		this.#focusedCard = undefined;
+		if (this.#timerPurpose === 'focus') this.#clearTimer();
+		if (this.current?.cause === 'focus') this.#hide();
 	}
 
 	/** The pointer is on the preview itself: keeps it open. */
@@ -101,11 +118,15 @@ export class TitlePreview {
 	/** Closes the preview at once: the page scrolled or changed. */
 	close = (): void => {
 		this.#clearTimer();
+		this.#hide();
+	};
+
+	#hide(): void {
 		this.#loading?.abort();
 		this.#loading = undefined;
 		this.current = undefined;
 		this.details = undefined;
-	};
+	}
 
 	#open(title: TitleSummary, card: HTMLElement, cause: PreviewCause): void {
 		if (!card.isConnected) return;
@@ -129,6 +150,7 @@ export class TitlePreview {
 	#clearTimer(): void {
 		clearTimeout(this.#timer);
 		this.#timer = undefined;
+		this.#timerPurpose = undefined;
 	}
 }
 

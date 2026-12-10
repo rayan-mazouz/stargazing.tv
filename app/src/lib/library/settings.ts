@@ -37,8 +37,8 @@ export interface Settings extends ContentFilters, PlayerSettings, SubtitleSettin
 export interface DeviceSettings {
 	/** Whether the frame-rate watch found this device too slow for full visual effects. */
 	readonly visualEffectsReducedByWatch: boolean;
-	/** How far the interface keeps from each edge of the screen, in percent of its size. */
-	readonly screenBorder: number;
+	/** How far the interface keeps from each edge of the screen. */
+	readonly screenBorder: ScreenBorderInsets;
 	/**
 	 * Whether the first start's screen-border check is done: the setup was shown, or the first
 	 * input showed it wasn't needed.
@@ -49,8 +49,25 @@ export interface DeviceSettings {
 	readonly muted: boolean;
 }
 
-/** The largest screen border, in percent of each edge's screen size. */
+/** The edges of the screen, each with its own screen border. */
+export const SCREEN_EDGES = ['top', 'bottom', 'left', 'right'] as const;
+export type ScreenEdge = (typeof SCREEN_EDGES)[number];
+
+/**
+ * The screen border of each edge, in whole percents of the screen's size across that edge (its
+ * height for the top and bottom, its width for the sides).
+ */
+export type ScreenBorderInsets = Readonly<Record<ScreenEdge, number>>;
+
+/** The largest screen border of an edge, in percent. */
 export const MAXIMUM_SCREEN_BORDER = 10;
+
+const screenBorderPercent = v.pipe(
+	v.number(),
+	v.integer(),
+	v.minValue(0),
+	v.maxValue(MAXIMUM_SCREEN_BORDER)
+);
 
 /** The settings of a new installation (AGENTS.md, Settled about how we work). */
 export const DEFAULT_SETTINGS: Settings = {
@@ -64,7 +81,7 @@ export const DEFAULT_SETTINGS: Settings = {
 /** The device settings of a new installation. */
 export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
 	visualEffectsReducedByWatch: false,
-	screenBorder: 0,
+	screenBorder: { top: 0, right: 0, bottom: 0, left: 0 },
 	screenBorderChecked: false,
 	volume: 1,
 	muted: false
@@ -95,7 +112,12 @@ export const DEVICE_SETTINGS_FORMAT: RecordFormat<DeviceSettings> = {
 	version: 0,
 	schema: v.object({
 		visualEffectsReducedByWatch: v.boolean(),
-		screenBorder: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(MAXIMUM_SCREEN_BORDER)),
+		screenBorder: v.object({
+			top: screenBorderPercent,
+			right: screenBorderPercent,
+			bottom: screenBorderPercent,
+			left: screenBorderPercent
+		}),
 		screenBorderChecked: v.boolean(),
 		volume: v.pipe(v.number(), v.minValue(0), v.maxValue(1)),
 		muted: v.boolean()

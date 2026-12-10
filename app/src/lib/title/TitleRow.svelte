@@ -74,7 +74,7 @@ it.
 
 <section
 	aria-labelledby={headingId}
-	class="flex flex-col gap-3"
+	class="flex flex-col gap-1"
 	data-focus={firstCard === undefined ? undefined : cardId(firstCard)}
 	{@attach list.attach}
 >
@@ -106,11 +106,13 @@ it.
 			</IconButton>
 		</div>
 	</div>
+	<!-- The row scrolls, so it clips what overflows it: its padding leaves room on every side for a
+	focused card's ring and its lift. -->
 	<ul
 		bind:this={scroller}
 		{@attach keepScroll(list)}
 		data-scroll-row
-		class="relative flex scroll-px-4 [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain px-4 pt-1 pb-3 sm:scroll-px-8 sm:gap-4 sm:px-8 pointer-coarse:snap-x"
+		class="relative flex scroll-px-4 [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain px-4 py-4 sm:scroll-px-8 sm:gap-4 sm:px-8 pointer-coarse:snap-x"
 	>
 		{#each list.items as title, index (`${title.kind}:${String(title.id)}`)}
 			<li class={ITEM_CLASS}>

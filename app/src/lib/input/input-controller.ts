@@ -6,6 +6,8 @@
  *
  * - a direction moves focus spatially, unless the focused control uses that arrow itself (a
  *   text field, a slider, a menu), or focuses the page's first element when nothing has focus;
+ *   a control that adjusts on `select` (the player's seek bar and volume) keeps no arrow until
+ *   `select` starts adjusting it, and `select`, `back` or focus leaving it ends that;
  * - `select` activates the focused element where the browser doesn't (a controller's button or
  *   text field, a switch, a list's highlighted item);
  * - `back` closes the open dialog or menu (leaving Escape untouched to it), then lets a handler
@@ -27,7 +29,13 @@ import {
 } from './actions.ts';
 import { backStep } from './back-step.ts';
 import { FocusKeeper, type FocusPlace } from './focus-keeper.ts';
-import { describeControl, keepsDirection, keepsEscape } from './focused-control.ts';
+import {
+	ADJUSTING,
+	adjustableOf,
+	describeControl,
+	keepsDirection,
+	keepsEscape
+} from './focused-control.ts';
 import type { GamepadListener } from './gamepad-loop.ts';
 import { PressDeduplication, type Press } from './press-deduplication.ts';
 import {
@@ -201,6 +209,7 @@ export class InputController {
 		const stopKeeping = this.#focus.attach();
 		addEventListener('keydown', this.#onKeyDown, { capture: true });
 		addEventListener('pointerdown', this.#onPointerDown, { capture: true });
+		addEventListener('focusout', this.#onFocusOut, { capture: true });
 		addEventListener('gamepadconnected', onGamepadConnected);
 		return () => {
 			detached = true;
@@ -208,6 +217,7 @@ export class InputController {
 			stopGamepads?.();
 			removeEventListener('keydown', this.#onKeyDown, { capture: true });
 			removeEventListener('pointerdown', this.#onPointerDown, { capture: true });
+			removeEventListener('focusout', this.#onFocusOut, { capture: true });
 			removeEventListener('gamepadconnected', onGamepadConnected);
 		};
 	};
@@ -270,6 +280,10 @@ export class InputController {
 
 	/** Performs `action`; whether it did something, so the key it came from must do nothing else. */
 	#perform(action: InputAction, source: InputSource, key?: string): boolean {
+		if (action === 'select' || action === 'back') {
+			const adjusted = this.#adjust(action);
+			if (adjusted !== undefined) return adjusted;
+		}
 		if (action === 'back') {
 			const active = document.activeElement;
 			const step = backStep({
@@ -304,6 +318,35 @@ export class InputController {
 		}
 	}
 
+	/**
+	 * `select` on a control that adjusts on it starts adjusting it; `select` or `back` while it is
+	 * adjusted ends that, after the control's own handlers (the seek bar seeks, or cancels its
+	 * preview). `undefined` when the focused element isn't such a control, or `back` reaches one
+	 * not adjusted.
+	 */
+	#adjust(action: 'select' | 'back'): boolean | undefined {
+		const active = document.activeElement;
+		const adjustable = active === null ? undefined : adjustableOf(active);
+		if (adjustable === undefined) return undefined;
+		if (adjustable.hasAttribute(ADJUSTING)) {
+			adjustable.removeAttribute(ADJUSTING);
+			(this.#handlers.get(action) ?? []).toReversed().some((handler) => handler());
+			return true;
+		}
+		if (action === 'back') return undefined;
+		adjustable.setAttribute(ADJUSTING, '');
+		return true;
+	}
+
+	/** Focus leaving a control being adjusted ends that. */
+	readonly #onFocusOut = (event: FocusEvent): void => {
+		if (!(event.target instanceof Element)) return;
+		const adjustable = adjustableOf(event.target);
+		if (adjustable === undefined) return;
+		if (event.relatedTarget instanceof Node && adjustable.contains(event.relatedTarget)) return;
+		adjustable.removeAttribute(ADJUSTING);
+	};
+
 	#move(direction: Direction, source: InputSource): boolean {
 		const scope = navigationScope();
 		const focused = focusedIn(scope);
@@ -325,8 +368,9 @@ export class InputController {
 		}
 		const next = nextFocus(focused, direction, scope);
 		if (next !== undefined) moveFocus(next);
-		// A select field's own arrows would change its value unseen.
-		return next !== undefined || control.kind === 'select';
+		// A select field's own arrows would change its value unseen, and those of a control that
+		// adjusts on `select` would change it before it is adjusted.
+		return next !== undefined || control.kind === 'select' || control.kind === 'adjustable';
 	}
 
 	/**

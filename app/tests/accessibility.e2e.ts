@@ -17,6 +17,7 @@ import { expectNoAxeViolations } from './axe.ts';
 /** Every page of the app, with the text of its main heading. */
 const PAGES = [
 	{ path: '/', heading: 'Home' },
+	{ path: '/all', heading: 'All' },
 	{ path: '/movies', heading: 'Movies' },
 	{ path: '/series', heading: 'Series' },
 	{ path: '/anime', heading: 'Anime' },
@@ -31,7 +32,6 @@ const PAGES = [
 	{ path: '/settings', heading: 'Settings' },
 	{ path: '/together', heading: 'Watch together' },
 	{ path: '/together/7KQ2M9XD', heading: 'Watch together' },
-	{ path: '/about', heading: 'About' },
 	{ path: '/no-such-page', heading: 'Page not found' }
 ] as const;
 
@@ -127,7 +127,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
 			await settle(page, 'Settings');
 			await page.getByRole('button', { name: 'Set up screen border' }).click();
 			await expect(
-				page.getByRole('dialog', { name: 'Set up the screen border' }).getByRole('slider')
+				page
+					.getByRole('dialog', { name: 'Set up the screen border' })
+					.getByRole('slider', { name: 'Top' })
 			).toBeFocused();
 			await expectNoAxeViolations(page);
 		});
@@ -167,7 +169,8 @@ async function focused(page: Page): Promise<{ id: string; visible: boolean } | u
 	return page.evaluate(() => {
 		const element = document.activeElement;
 		if (!(element instanceof HTMLElement) || element === document.body) return undefined;
-		const style = getComputedStyle(element);
+		// A field's ring is drawn by its frame, around the input.
+		const style = getComputedStyle(element.closest('[data-field-frame]') ?? element);
 		const outline = style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0;
 		const ring = style.boxShadow !== 'none';
 		const label = element.getAttribute('aria-label') ?? element.textContent.trim().slice(0, 30);
@@ -237,9 +240,7 @@ test.describe('with a remote', () => {
 		await settle(page, 'Settings');
 		await page.getByRole('button', { name: 'Clear the library' }).click();
 		await page.getByRole('alertdialog').getByRole('button', { name: 'Clear library' }).click();
-		await expect(
-			page.getByRole('status').filter({ hasText: 'The library is cleared.' })
-		).toBeAttached();
+		await expect(page.getByRole('status').filter({ hasText: 'Library cleared.' })).toBeAttached();
 	});
 });
 

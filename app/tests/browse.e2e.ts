@@ -1,7 +1,7 @@
 /**
  * Browsing the catalog (AGENTS.md, What the interface shows), from TMDB's recorded fixtures: the
- * home page's featured title and rows, a card to its title page, a browse page, the search as the
- * user types, a movie's page, a series with its seasons and episodes, and a person's page.
+ * home page's featured title and rows, a card to its title page, the browse pages (All mixing
+ * movies and series), the header's search as the user types, a movie's page, a series with its seasons and episodes, and a person's page.
  * @module
  */
 
@@ -30,11 +30,24 @@ test('the movies page lists movies', async ({ page }) => {
 	await expect(page.getByRole('link', { name: /^Clayface 2026/ })).toBeVisible();
 });
 
-test('the search shows results as the user types', async ({ page }) => {
-	await page.goto('/search');
-	await page.getByRole('searchbox', { name: 'Search movies, series and people' }).fill('dune');
+test('the All page lists movies and series together', async ({ page }) => {
+	await page.goto('/all');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('All');
+	await expect(page.getByRole('link', { name: /^Clayface 2026/ })).toBeVisible();
+	await expect(page.getByRole('link', { name: /^Dexter: Resurrection 2025/ })).toBeVisible();
+});
+
+test("the header's search shows results as the user types, and Back returns", async ({ page }) => {
+	await page.goto('/movies');
+	const field = page.getByRole('searchbox', { name: 'Search movies, series and people' });
+	await field.fill('dune');
 	await expect(page).toHaveURL('/search?query=dune');
 	await expect(page.getByRole('link', { name: /^Dune: Part Two/ }).first()).toBeVisible();
+	await expect(field).toBeFocused();
+	await expect(field).toHaveValue('dune');
+	await page.goBack();
+	await expect(page).toHaveURL('/movies');
+	await expect(field).toHaveValue('');
 });
 
 test("a movie's page shows what a viewer wants to know", async ({ page }) => {

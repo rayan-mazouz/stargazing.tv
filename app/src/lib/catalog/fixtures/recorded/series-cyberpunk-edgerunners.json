@@ -3,7 +3,7 @@
 	"request": {
 		"path": "/tv/105248",
 		"parameters": {
-			"append_to_response": "content_ratings,aggregate_credits,videos,recommendations,external_ids,keywords,images",
+			"append_to_response": "content_ratings,aggregate_credits,videos,recommendations,keywords,images",
 			"include_image_language": "en,null",
 			"include_video_language": "en,null"
 		}
@@ -8805,17 +8805,6 @@
 			],
 			"total_pages": 16,
 			"total_results": 307
-		},
-		"external_ids": {
-			"imdb_id": "tt12590266",
-			"freebase_mid": null,
-			"freebase_id": null,
-			"tvdb_id": 384541,
-			"tvrage_id": null,
-			"wikidata_id": "Q96677963",
-			"facebook_id": "edgerunners",
-			"instagram_id": "edgerunners",
-			"twitter_id": "edgerunners"
 		},
 		"keywords": {
 			"results": [
