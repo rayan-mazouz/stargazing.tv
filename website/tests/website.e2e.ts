@@ -187,6 +187,29 @@ test.describe('the download page', () => {
 		expect(results.violations).toEqual([]);
 	});
 
+	test('keeps a code typed before the page starts', async ({ page }) => {
+		await fakeBucket(page);
+		// The page's scripts wait until the code is typed into the prerendered field.
+		let typed: () => void = () => undefined;
+		const codeTyped = new Promise<void>((resolve) => {
+			typed = resolve;
+		});
+		await page.route('**/_app/**/*.js', async (route) => {
+			await codeTyped;
+			await route.continue();
+		});
+		// The page's module scripts hold `DOMContentLoaded` back: the field shows before it.
+		await page.goto('/download', { waitUntil: 'commit' });
+		await page.getByLabel('Invite code').fill('stargazing-2026');
+		typed();
+		// Started, the page has its scripts, its own form handling among them: a press before would
+		// submit the form natively, which the policy refuses.
+		await page.waitForLoadState('networkidle');
+		await expect(page.getByLabel('Invite code')).toHaveValue('stargazing-2026');
+		await page.getByRole('button', { name: 'Show the downloads' }).click();
+		await expect(page.getByRole('status')).toHaveText('Version 1.4.0');
+	});
+
 	test('refuses a wrong code, and an empty one', async ({ page }) => {
 		await fakeBucket(page);
 		await page.goto('/download');
