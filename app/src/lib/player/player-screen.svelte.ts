@@ -356,6 +356,13 @@ export class PlayerScreen {
 					this.controls.show();
 					return true;
 				}
+				// Down from the seek bar goes to play, at the start of the row below, whatever lies
+				// nearest under the bar's middle.
+				if (action === 'down' && this.panel === undefined && isOnSeekBar(document.activeElement)) {
+					const play = this.#host?.querySelector('[data-player-play]');
+					if (play instanceof HTMLElement) moveFocus(play);
+					return true;
+				}
 				if (this.panel !== undefined || !fromPicture(action, document.activeElement)) {
 					this.controls.show();
 					return false;
@@ -732,7 +739,7 @@ export class PlayerScreen {
 	}
 }
 
-/** The name of a subtitle file's language, or "Unknown language". */
-export function subtitleLanguageName(language: string | undefined): string {
-	return language === undefined ? m.player_subtitles_unknown_language() : formatLanguage(language);
+/** The name of a subtitle file's language. */
+export function subtitleLanguageName(language: string): string {
+	return formatLanguage(language);
 }

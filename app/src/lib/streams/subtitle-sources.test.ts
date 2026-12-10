@@ -55,7 +55,7 @@ describe('listedSubtitlesOf', () => {
 });
 
 describe('subtitleSources and groupByLanguage', () => {
-	it('lists the provider’s captions first, then groups by language in that order, best first', () => {
+	it('lists the provider’s captions first, leaving out those in an unknown language, then groups by language, best first', () => {
 		const sources = subtitleSources(captions, [
 			{ url: 'https://subs2.wing.st/file/1.srt', language: 'fr', format: 'srt' },
 			{ url: 'https://subs2.wing.st/file/2.srt', language: 'en', format: 'srt' },
@@ -63,7 +63,6 @@ describe('subtitleSources and groupByLanguage', () => {
 		]);
 		expect(sources.map((source) => source.id)).toEqual([
 			'provider:https://light.example.com/subtitles/sub-en-sdh.vtt',
-			'provider:https://light.example.com/subtitles/sub-xx.vtt',
 			'service:https://subs2.wing.st/file/1.srt',
 			'service:https://subs2.wing.st/file/2.srt'
 		]);
@@ -81,7 +80,6 @@ describe('subtitleSources and groupByLanguage', () => {
 					'service:https://subs2.wing.st/file/2.srt'
 				]
 			],
-			[undefined, ['provider:https://light.example.com/subtitles/sub-xx.vtt']],
 			['fr', ['service:https://subs2.wing.st/file/1.srt']]
 		]);
 	});
@@ -101,7 +99,7 @@ describe('groupByLanguage', () => {
 	});
 });
 
-function source(id: string, language: string | undefined, hearingImpaired = false): SubtitleSource {
+function source(id: string, language: string, hearingImpaired = false): SubtitleSource {
 	return {
 		id,
 		origin: id.startsWith('provider') ? 'provider' : 'service',

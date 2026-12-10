@@ -28,17 +28,18 @@ export interface SubtitleSource {
 	readonly id: string;
 	readonly origin: 'provider' | 'service';
 	readonly url: string;
-	readonly language: string | undefined;
+	/** ISO 639-1: a file in an unknown language isn't offered. */
+	readonly language: string;
 	readonly format: 'srt' | 'vtt';
 	readonly hearingImpaired: boolean;
 }
 
 /**
- * The subtitle sources of one language (`undefined`: unknown), best first: the provider's captions
+ * The subtitle sources of one language, best first: the provider's captions
  * (those for the hearing impaired after the others), then the service's files in its order.
  */
 export interface SubtitleLanguage {
-	readonly language: string | undefined;
+	readonly language: string;
 	readonly sources: readonly SubtitleSource[];
 }
 
@@ -55,13 +56,18 @@ export function listedSubtitlesOf(subtitles: readonly Subtitle[]): readonly List
 		.map(({ url, language, format }) => ({ url, language, format }));
 }
 
-/** Every file offered: the provider's captions first, then the service's, without duplicates. */
+/**
+ * Every file offered: the provider's captions first, then the service's, without duplicates, nor
+ * any in an unknown language.
+ */
 export function subtitleSources(
 	captions: readonly ProviderCaption[],
 	listed: readonly ListedSubtitle[]
 ): readonly SubtitleSource[] {
 	const sources = new Map<string, SubtitleSource>();
 	for (const caption of captions) {
+		// A file in an unknown language is no use to choose by language: it isn't offered.
+		if (caption.language === undefined) continue;
 		const id = `provider:${caption.url}`;
 		sources.set(id, {
 			id,
@@ -105,7 +111,7 @@ export const FIRST_LANGUAGE = 'en';
  * the list, its files best first (see {@link SubtitleLanguage}).
  */
 export function groupByLanguage(sources: readonly SubtitleSource[]): readonly SubtitleLanguage[] {
-	const groups = new Map<string | undefined, SubtitleSource[]>();
+	const groups = new Map<string, SubtitleSource[]>();
 	for (const source of sources) {
 		const group = groups.get(source.language);
 		if (group === undefined) groups.set(source.language, [source]);

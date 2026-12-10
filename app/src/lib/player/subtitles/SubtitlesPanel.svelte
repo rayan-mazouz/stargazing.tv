@@ -132,10 +132,7 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 		screen.panel = details.open ? 'subtitles' : undefined;
 		// Each opening starts on the few most wanted languages, unless another one shows.
 		if (details.open) {
-			allLanguages =
-				choice.kind === 'language' &&
-				choice.language !== undefined &&
-				choice.language !== FIRST_LANGUAGE;
+			allLanguages = choice.kind === 'language' && choice.language !== FIRST_LANGUAGE;
 		}
 	}}
 >
@@ -158,11 +155,11 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 				>
 					{m.subtitles_off()}
 				</button>
-				{#each shownGroups as group (group.language ?? '')}
+				{#each shownGroups as group (group.language)}
 					<button
 						type="button"
 						class={option}
-						data-language={group.language ?? ''}
+						data-language={group.language}
 						aria-pressed={choice.kind === 'language' && choice.language === group.language}
 						data-autofocus={choice.kind === 'language' && choice.language === group.language
 							? ''

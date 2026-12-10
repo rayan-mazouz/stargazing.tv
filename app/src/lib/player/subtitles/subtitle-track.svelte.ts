@@ -33,7 +33,7 @@ export type SubtitleChoice =
 	| { readonly kind: 'off' }
 	| {
 			readonly kind: 'language';
-			readonly language: string | undefined;
+			readonly language: string;
 			readonly sources: readonly SubtitleSource[];
 	  }
 	| { readonly kind: 'file'; readonly name: string };
@@ -76,7 +76,7 @@ export class SubtitleTrack {
 	}
 
 	/** Shows the language whose files are `sources` (best first), chosen by the user. */
-	select(language: string | undefined, sources: readonly SubtitleSource[]): void {
+	select(language: string, sources: readonly SubtitleSource[]): void {
 		this.#chosenByUser = true;
 		this.#showLanguage(language, sources);
 	}
@@ -108,8 +108,9 @@ export class SubtitleTrack {
 			return;
 		}
 		const preferred = preferredSources(sources, language);
-		if (preferred.length > 0) {
-			this.select(language, preferred);
+		const [best] = preferred;
+		if (best !== undefined) {
+			this.select(best.language, preferred);
 			return;
 		}
 		const first = groupByLanguage(sources)[0];
@@ -120,7 +121,8 @@ export class SubtitleTrack {
 	autoPick(sources: readonly SubtitleSource[], language: string | undefined): void {
 		if (this.#chosenByUser || this.#choice.kind !== 'off') return;
 		const preferred = preferredSources(sources, language);
-		if (preferred.length > 0) this.#showLanguage(language, preferred);
+		const [best] = preferred;
+		if (best !== undefined) this.#showLanguage(best.language, preferred);
 	}
 
 	/** Moves the timing by `steps` steps of 0.1 s (negative: earlier). */
@@ -146,7 +148,7 @@ export class SubtitleTrack {
 	}
 
 	/** Shows the first of `sources` that can be read, {@link MAXIMUM_SUBTITLE_TRIES} tried at most. */
-	#showLanguage(language: string | undefined, sources: readonly SubtitleSource[]): void {
+	#showLanguage(language: string, sources: readonly SubtitleSource[]): void {
 		this.#show({ kind: 'language', language, sources }, async (signal) => {
 			let result: SubtitleFileResult = failure({ kind: 'invalid' });
 			for (const source of sources.slice(0, MAXIMUM_SUBTITLE_TRIES)) {
