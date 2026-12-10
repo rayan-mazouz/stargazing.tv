@@ -97,17 +97,21 @@ The packages are started too, from outside, since nothing can drive a packaged a
   emulated Android TV (API 36, both with a WebView far past Chromium 111), scripted with the SDK's
   own tools: each AVD made in a temporary folder, booted headless with KVM (CI's job opens
   `/dev/kvm` to the runner's user with a udev rule), one at a time, with 2 processors (the
-  runner's), 2.5 GiB of memory and a 3 GiB data partition (the device profiles' 6 GiB one needs
-  more disk than the runner has free). The phone runs AOSP's image: on the runner's two
-  processors, the Google APIs image's services keep the system busy for minutes after it boots
-  (ANRs, even a restart of the system server). Once the boot's broadcasts are delivered
-  (`am wait-for-broadcast-idle`), its network goes off, the APK is installed (a release's, signed
-  with the release key; otherwise the unsigned one of `just android-apk`, signed with a key made
-  for the run) and started from the device's launcher entry (`LAUNCHER`, `LEANBACK_LAUNCHER`); it
-  passes when the WebView's accessibility tree shows the home page and no crash was reported. Each
-  emulator's output, and when the app fails, the device's log, screenshot and accessibility tree,
-  are kept in `app/android/build/smoke-logs/`, the artifact `android-smoke-logs` when the job
-  fails.
+  runner's), 2.5 GiB of memory and a 3 GiB data partition (the device profiles' 6 GiB one needs more
+  disk than the runner has free). The phone runs AOSP's image: on the runner's two processors, the
+  Google APIs image's services keep the system busy for minutes after it boots (ANRs, even a restart
+  of the system server). Once the boot's broadcasts are delivered (`am wait-for-broadcast-idle`,
+  which Android may give up on when a queue stays stuck: the test then goes on), its network goes
+  off, the APK is installed (a release's, signed with the release key; otherwise the unsigned one of
+  `just android-apk`, signed with a key made for the run) and started from the device's launcher
+  entry (`LAUNCHER`, `LEANBACK_LAUNCHER`); it passes when the WebView's accessibility tree shows the
+  app's frame around the home page (its navigation's Home entry: offline, the page says the catalog
+  can't be reached) and no crash was reported. On the runner, System UI answers late, and Android
+  puts a "System UI isn't responding" dialog in front of the app, where `uiautomator` (which reads
+  only the window in front) sees it instead: the test presses its "Wait", and a step adb fails on
+  because it lost the device for a moment runs again once the device is back. Each emulator's
+  output, and when the app fails, the device's log, screenshot and accessibility tree, are kept in
+  `app/android/build/smoke-logs/`, the artifact `android-smoke-logs` when the job fails.
 - **The update test**, before every automatic release: the published build of x64 Linux and
   Windows updating itself to the new one ([Releases and updates](releases.md#the-update-test)).
   `desktop/scripts/check-packages.ts` checks after every packaging that each package is named as

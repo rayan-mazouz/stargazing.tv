@@ -4,10 +4,11 @@
  * installed if missing, an AVD made in a temporary folder of its own (the machine's AVDs are
  * never touched), the emulator booted headless with hardware acceleration (KVM on Linux), one
  * device at a time, on a console port of its own; once the boot's broadcasts are delivered, its
- * network turned off (airplane mode: nothing reaches a live service), the APK installed, then the
- * app started from the device's launcher entry (`LAUNCHER` on the phone, `LEANBACK_LAUNCHER` on
- * the TV). It passes when the WebView shows the home page (read through the accessibility tree, as
- * `uiautomator` sees it) and the app is still running with no crash reported. Each emulator's
+ * network turned off (airplane mode: nothing reaches a live
+ * service), the APK installed, then the app started from the device's launcher entry (`LAUNCHER`
+ * on the phone, `LEANBACK_LAUNCHER` on the TV). It passes when the WebView shows the app's frame
+ * around the home page (read through the accessibility tree, as `uiautomator` sees it) and the app
+ * is still running with no crash reported. Each emulator's
  * output, and when the app fails, the device's log, screenshot and accessibility tree, are kept in
  * `android/build/smoke-logs/` (CI keeps them when the run fails), and the end of the emulator's
  * output is printed when it fails.
@@ -106,9 +107,15 @@ const HOME_TIMEOUT = 300_000;
  */
 const SETTLE_TIMEOUT = 300_000;
 
-/** How many times installing is tried, and how long the device may stay offline in between. */
-const INSTALL_ATTEMPTS = 3;
+/**
+ * How many times an adb command (installing included) is tried when adb loses the device, and how
+ * long the device may stay offline in between, in milliseconds.
+ */
+const ADB_ATTEMPTS = 3;
 const RECONNECT_TIMEOUT = 120_000;
+
+/** What adb says when it lost the device for a moment. */
+const DEVICE_LOST = /device offline|device '[^']*' not found|no devices\/emulators found/;
 
 /**
  * The emulated device's memory, in MiB (the least the API 36 images take: the emulator raises
@@ -216,15 +223,57 @@ function installPackages(image: string): void {
 	run(sdkManager, ['--install', ...missing]);
 }
 
-/** Runs `adb` against the device on `port`. */
-function adb(port: number, ...arguments_: string[]): string {
+/** What a failed command wrote, from the error `run` threw. */
+function outputOf(error: unknown): string {
+	if (typeof error !== 'object' || error === null) return String(error);
+	const stdout = 'stdout' in error ? String(error.stdout) : '';
+	const stderr = 'stderr' in error ? String(error.stderr) : '';
+	const output = `${stdout}${stderr}`.trim();
+	if (output !== '') return output;
+	return error instanceof Error ? error.message : 'no output';
+}
+
+/** Runs `adb` against the device on `port`, once. */
+function adbOnce(port: number, ...arguments_: string[]): string {
 	return run(tool('platform-tools/adb'), ['-s', `emulator-${String(port)}`, ...arguments_]);
+}
+
+/**
+ * Makes adb reconnect to the device on `port`, and waits until it answers again, for at most
+ * {@link RECONNECT_TIMEOUT}.
+ */
+function reconnect(port: number): void {
+	try {
+		run(tool('platform-tools/adb'), ['reconnect', 'offline']);
+	} catch {
+		// Nothing was offline, or adb's server restarts: waiting for the device covers both.
+	}
+	run(tool('platform-tools/adb'), ['-s', `emulator-${String(port)}`, 'wait-for-device'], {
+		timeout: RECONNECT_TIMEOUT
+	});
+}
+
+/**
+ * Runs `adb` against the device on `port`. On a busy machine, adb can lose a device that just
+ * booted for a moment (`device offline`): the command then runs again once the device is back, at
+ * most {@link ADB_ATTEMPTS} times.
+ */
+function adb(port: number, ...arguments_: string[]): string {
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return adbOnce(port, ...arguments_);
+		} catch (error) {
+			if (attempt >= ADB_ATTEMPTS || !DEVICE_LOST.test(outputOf(error))) throw error;
+		}
+		process.stdout.write(`adb lost emulator-${String(port)}: waiting for it\n`);
+		reconnect(port);
+	}
 }
 
 /** `adb` against the device on `port`, or `undefined` while the device can't answer. */
 function adbIfReady(port: number, ...arguments_: string[]): string | undefined {
 	try {
-		return adb(port, ...arguments_);
+		return adbOnce(port, ...arguments_);
 	} catch {
 		return undefined;
 	}
@@ -252,11 +301,9 @@ function checkAcceleration(): void {
 	try {
 		process.stdout.write(run(tool('emulator/emulator'), ['-accel-check']));
 	} catch (error) {
-		const output =
-			typeof error === 'object' && error !== null && 'stdout' in error
-				? String(error.stdout)
-				: String(error);
-		throw new Error(`the emulator can't use hardware acceleration:\n${output}`, { cause: error });
+		throw new Error(`the emulator can't use hardware acceleration:\n${outputOf(error)}`, {
+			cause: error
+		});
 	}
 }
 
@@ -380,49 +427,72 @@ async function shutDown(device: Device, emulator: ChildProcess): Promise<void> {
 	await exited;
 }
 
+/** A node of the app's own window showing the text "Home", in `uiautomator`'s dump. */
+const HOME_ENTRY = new RegExp(
+	`<node [^>]*text="Home"[^>]*package="${PACKAGE.replaceAll('.', '\\.')}"`
+);
+
+/** The "Wait" button of a "… isn't responding" dialog, with its bounds, in `uiautomator`'s dump. */
+const NOT_RESPONDING_WAIT =
+	/<node [^>]*resource-id="android:id\/aerr_wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/;
+
+/**
+ * Presses "Wait" when `tree` is a "… isn't responding" dialog. On a busy machine, System UI
+ * answers late and Android puts this dialog in front of the app (even with `hide_error_dialogs`
+ * set), where `uiautomator`, which reads only the window in front, sees it instead of the app.
+ */
+function dismissNotResponding(device: Device, tree: string): void {
+	const bounds = NOT_RESPONDING_WAIT.exec(tree)?.slice(1).map(Number);
+	if (bounds === undefined) return;
+	const [left = 0, top = 0, right = 0, bottom = 0] = bounds;
+	const x = String(Math.round((left + right) / 2));
+	const y = String(Math.round((top + bottom) / 2));
+	process.stdout.write(`the ${device.name} showed a "not responding" dialog: waiting\n`);
+	adbIfReady(device.port, 'shell', 'input', 'tap', x, y);
+}
+
 /** The accessibility tree of the screen, as `uiautomator` dumps it. */
 function screenTree(port: number): string {
 	return adbIfReady(port, 'exec-out', 'uiautomator', 'dump', '/dev/tty') ?? '';
 }
 
 /**
- * Installs `apk` on `device`. On a busy machine, adb can lose a device that just booted for a
- * moment (`device offline`): adb then reconnects, and installing is tried again once the device is
- * back, at most {@link INSTALL_ATTEMPTS} times.
+ * Installs `apk` on `device`. A device lost during the transfer can fail it with any message, so
+ * installing is tried again after any failure, once the device answers, at most
+ * {@link ADB_ATTEMPTS} times (`-r`: over a copy an attempt may have installed).
  */
-async function install(device: Device, apk: string): Promise<void> {
+function install(device: Device, apk: string): void {
 	for (let attempt = 1; ; attempt++) {
 		try {
-			adb(device.port, 'install', apk);
+			adbOnce(device.port, 'install', '-r', apk);
 			return;
 		} catch (error) {
-			if (attempt >= INSTALL_ATTEMPTS) throw error;
+			if (attempt >= ADB_ATTEMPTS) throw error;
 		}
 		process.stdout.write(`installing on the ${device.name} failed: trying again\n`);
-		try {
-			run(tool('platform-tools/adb'), ['reconnect', 'offline']);
-		} catch {
-			// Nothing was offline, or adb's server restarts: waiting for the device covers both.
-		}
-		await waitFor(`the ${device.name} to come back`, RECONNECT_TIMEOUT, () => {
-			return adbIfReady(device.port, 'get-state')?.trim() === 'device';
-		});
+		reconnect(device.port);
 	}
 }
 
 /**
  * Waits until `device` has delivered the broadcasts of its boot, which wake most of its apps:
- * `sys.boot_completed` is set before they go out.
+ * `sys.boot_completed` is set before they go out. Only a wait: Android gives up on it when one
+ * of its queues stays stuck behind a busy app, and then the test goes on.
  */
 function settle(device: Device): void {
 	const started = Date.now();
-	run(
-		tool('platform-tools/adb'),
-		['-s', `emulator-${String(device.port)}`, 'shell', 'am', 'wait-for-broadcast-idle'],
-		{ timeout: SETTLE_TIMEOUT }
-	);
+	let outcome = 'settled';
+	try {
+		run(
+			tool('platform-tools/adb'),
+			['-s', `emulator-${String(device.port)}`, 'shell', 'am', 'wait-for-broadcast-idle'],
+			{ timeout: SETTLE_TIMEOUT }
+		);
+	} catch (error) {
+		outcome = `didn't settle (${outputOf(error)})`;
+	}
 	const seconds = Math.round((Date.now() - started) / 1000);
-	process.stdout.write(`the ${device.name} settled ${String(seconds)} s after booting\n`);
+	process.stdout.write(`the ${device.name} ${outcome} ${String(seconds)} s after booting\n`);
 }
 
 /** The WebView `device` runs, as Android's WebView service reports it. */
@@ -436,7 +506,7 @@ async function tryApp(device: Device, apk: string): Promise<void> {
 	settle(device);
 	process.stdout.write(`the ${device.name}'s WebView: ${webViewVersion(device)}\n`);
 	adb(device.port, 'shell', 'cmd', 'connectivity', 'airplane-mode', 'enable');
-	await install(device, apk);
+	install(device, apk);
 	const resolved = adb(
 		device.port,
 		...['shell', 'cmd', 'package', 'resolve-activity', '--brief'],
@@ -453,10 +523,14 @@ async function tryApp(device: Device, apk: string): Promise<void> {
 		...['shell', 'am', 'start', '-a', 'android.intent.action.MAIN'],
 		...['-c', device.launcher, '-n', activity]
 	);
-	// The home page's heading, read from the WebView's accessibility tree.
-	await waitFor(`the home page on the ${device.name}`, HOME_TIMEOUT, () =>
-		screenTree(device.port).includes('text="Home"')
-	);
+	// The app's frame around the home page, read from the WebView's accessibility tree: its
+	// navigation's Home entry (offline, the page itself says the catalog can't be reached).
+	await waitFor(`the home page on the ${device.name}`, HOME_TIMEOUT, () => {
+		const tree = screenTree(device.port);
+		if (HOME_ENTRY.test(tree)) return true;
+		dismissNotResponding(device, tree);
+		return false;
+	});
 	const processId = adbIfReady(device.port, 'shell', 'pidof', PACKAGE)?.trim() ?? '';
 	if (processId === '') {
 		throw new Error(`the app is not running on the ${device.name}`);
