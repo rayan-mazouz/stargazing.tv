@@ -204,6 +204,18 @@ export class PlayerState {
 	get paused(): boolean {
 		return this.#paused;
 	}
+	/**
+	 * Whether the player plays, or is about to: before its first stream starts, `paused` is still
+	 * true, though that stream starts playing unless it opened paused (and nothing played it); once
+	 * a stream started, the element says, whose `paused` changes as it is played, before the `play`
+	 * event that changes `paused` here.
+	 */
+	get playingOrStarting(): boolean {
+		const session = this.#session;
+		if (session === undefined) return false;
+		if (session.engine === undefined) return !(session.startPaused && this.#paused);
+		return this.#video !== undefined && !this.#video.paused;
+	}
 	/** Waiting for data: show that it loads. */
 	get buffering(): boolean {
 		return this.#buffering;

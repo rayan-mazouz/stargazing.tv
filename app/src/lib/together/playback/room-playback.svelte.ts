@@ -298,7 +298,8 @@ export class RoomPlayback implements NowPlayingRoom {
 				kind: 'media',
 				media: roomMediaOf(media),
 				position: player.position,
-				playing: !player.paused,
+				// The stream still looked up when the room welcomes this participant plays once found.
+				playing: player.playingOrStarting,
 				...(provider === undefined ? {} : { provider })
 			},
 			'app'

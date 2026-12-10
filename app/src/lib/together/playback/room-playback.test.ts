@@ -199,6 +199,35 @@ describe('RoomPlayback', () => {
 		});
 	});
 
+	it('asks an empty room to play what is about to play, its stream still looked up, when joining', () => {
+		const { playback, nowPlaying, requests } = inRoom();
+		// Opened before the room welcomed the participant: its request went nowhere.
+		nowPlaying.navigated(item(movie));
+		playback.receive(
+			{ revision: 0, state: { speed: 1, playing: false, position: 0, at: 10_000 } },
+			true
+		);
+		expect(requests.at(-1)).toEqual({
+			kind: 'media',
+			media: { kind: 'movie', id: 550 },
+			position: 0,
+			playing: true
+		});
+	});
+
+	it('asks an empty room to play what was just played, its play event still to come, when joining', async () => {
+		const { playback, nowPlaying, player, video, requests } = inRoom();
+		video.deferEvents = true;
+		nowPlaying.navigated(item(movie));
+		await settle();
+		expect(player.paused).toBe(true);
+		playback.receive(
+			{ revision: 0, state: { speed: 1, playing: false, position: 0, at: 10_000 } },
+			true
+		);
+		expect(requests.at(-1)).toMatchObject({ kind: 'media', playing: true });
+	});
+
 	it("switches the player in picture-in-picture to the room's new media, in place", async () => {
 		const { playback, player, video, nowPlaying, requests, opened, loads, open } = inRoom();
 		playback.receive(revised(1, { provider: 'Light' }), true);
