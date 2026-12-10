@@ -1,7 +1,8 @@
 /**
- * The crossfade between pages: SvelteKit's `onNavigate` hands the navigation to the View
- * Transitions API, whose own animation of the whole page is a crossfade (its length set by
- * horizon-design's motion styles, which also turn it off under reduced motion). It is skipped
+ * The animation between pages: SvelteKit's `onNavigate` hands the navigation to the View
+ * Transitions API, with the page's content (`<main>`) named `page` meanwhile (`data-page-change` on
+ * `<html>`): the old page fades out and the new one fades in, rising into place (`app.css`),
+ * while the header stays still. It is skipped
  * where it would only get in the way: a change within one page (a search as the user types, a
  * filter, a season), reduced visual effects (slow devices), and a browser without the API.
  * @module
@@ -19,16 +20,21 @@ function fades(navigation: OnNavigate): boolean {
 }
 
 /**
- * `onNavigate`'s callback: crossfades into the next page, or lets the navigation go on at once.
+ * `onNavigate`'s callback: fades into the next page, or lets the navigation go on at once.
  * The returned promise lets SvelteKit change the page inside the transition.
  */
 export function fadeBetweenPages(navigation: OnNavigate): Promise<void> | undefined {
 	if (!fades(navigation)) return undefined;
+	const root = document.documentElement;
+	root.dataset['pageChange'] = '';
 	return new Promise((resolve) => {
-		document.startViewTransition(async () => {
+		const transition = document.startViewTransition(async () => {
 			resolve();
 			// A failed or cancelled navigation is SvelteKit's to report; the fade just ends.
 			await navigation.complete.catch(() => undefined);
+		});
+		void transition.finished.finally(() => {
+			delete root.dataset['pageChange'];
 		});
 	});
 }

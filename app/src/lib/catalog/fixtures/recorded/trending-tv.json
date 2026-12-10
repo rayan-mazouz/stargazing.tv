@@ -12,14 +12,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/yc7xi4ajWRsgI8GE7h80Wi0pnLj.jpg",
-				"genre_ids": [
-					18,
-					10759
-				],
+				"genre_ids": [18, 10759],
 				"id": 258862,
-				"origin_country": [
-					"KR"
-				],
+				"origin_country": ["KR"],
 				"original_language": "ko",
 				"original_name": "신의 구슬",
 				"overview": "In 1258, with defeat looming after nearly three decades of war against the Mongols, Goryeo's emperor orders the Sacred Jewel of Avalokitesvara retrieved. An elite Yabyeolcho unit leaves Gangdo to find this last hope, crossing ravaged lands and the Baekdu-daegan while evading Mongol forces. Reaching the mainland, they find Goryeo devastated and are soon pursued by the Mongols' deadliest unit.",
@@ -35,16 +30,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/mlOTB1YfrXxDBxlZLwJWF5CG1GM.jpg",
-				"genre_ids": [
-					10768,
-					18,
-					80
-				],
+				"genre_ids": [10768, 18, 80],
 				"id": 294607,
-				"origin_country": [
-					"GB",
-					"US"
-				],
+				"origin_country": ["GB", "US"],
 				"original_language": "en",
 				"original_name": "Trinity",
 				"overview": "A heroic naval officer's newfound connection to the secretary of defense leads her to uncover a trail of secrets that may tie him to a global threat.",
@@ -60,14 +48,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/rACaCUxa8WAxkqdpZl0vGqBmIJg.jpg",
-				"genre_ids": [
-					10765,
-					18
-				],
+				"genre_ids": [10765, 18],
 				"id": 171802,
-				"origin_country": [
-					"US"
-				],
+				"origin_country": ["US"],
 				"original_language": "en",
 				"original_name": "Blade Runner 2099",
 				"overview": "Fifty years after the events of Blade Runner 2049, Los Angeles has been reborn, just not by humanity. Cora, a fugitive in a final bid to stop running, takes on one last identity: a Blade Runner. Forced to partner with Olwen, a Replicant days from dying, she hunts down a runaway hiding a truth that could collapse their fragile city.",
@@ -83,15 +66,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/vcpj6rRDS93ImHCLPY8bwBuFGjR.jpg",
-				"genre_ids": [
-					80,
-					18,
-					9648
-				],
+				"genre_ids": [80, 18, 9648],
 				"id": 259909,
-				"origin_country": [
-					"US"
-				],
+				"origin_country": ["US"],
 				"original_language": "en",
 				"original_name": "Dexter: Resurrection",
 				"overview": "Set 10 weeks after Dexter: New Blood, Dexter Morgan chases a missing Harrison to New York City, where Captain Angel Batista is hot on their trail from way down in Miami.",
@@ -107,13 +84,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/fZd9fYe0ie8nz81v8usjkEV88yU.jpg",
-				"genre_ids": [
-					18
-				],
+				"genre_ids": [18],
 				"id": 302987,
-				"origin_country": [
-					"KR"
-				],
+				"origin_country": ["KR"],
 				"original_language": "ko",
 				"original_name": "기프트",
 				"overview": "When a struggling coach becomes strangely gifted at predicting baseball talent, he takes on the task of guiding a failing high school team to victory.",
@@ -129,13 +102,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/yeoijfjaZkx17Pcw2jsrz7pU0a7.jpg",
-				"genre_ids": [
-					18
-				],
+				"genre_ids": [18],
 				"id": 288672,
-				"origin_country": [
-					"GB"
-				],
+				"origin_country": ["GB"],
 				"original_language": "en",
 				"original_name": "Pride and Prejudice",
 				"overview": "When wealthy bachelors arrive in their neighbourhood, the five Bennet sisters must navigate love, family, and society's expectations to secure their futures. Jane falls for the charming Mr Bingley, while Elizabeth clashes with Bingley's proud friend, Mr Darcy. Unexpected encounters and family scandals force Elizabeth to reconsider her feelings and discover the true nature of love.",
@@ -151,14 +120,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/hYJqUoXRZnodGxgVZTM8uwr5kbC.jpg",
-				"genre_ids": [
-					9648,
-					18
-				],
+				"genre_ids": [9648, 18],
 				"id": 291507,
-				"origin_country": [
-					"US"
-				],
+				"origin_country": ["US"],
 				"original_language": "en",
 				"original_name": "The Body",
 				"overview": "On Halloween night, an all-girls dance squad tumbles into Catholic guilt, unholy desires and ghostly visions when an initiation goes to hell.",
@@ -174,14 +138,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/uVOcz7JBOuZxsx9IYpx6Ah174LX.jpg",
-				"genre_ids": [
-					10759,
-					10765
-				],
+				"genre_ids": [10759, 10765],
 				"id": 84773,
-				"origin_country": [
-					"US"
-				],
+				"origin_country": ["US"],
 				"original_language": "en",
 				"original_name": "The Lord of the Rings: The Rings of Power",
 				"overview": "Beginning in a time of relative peace, we follow an ensemble cast of characters as they confront the re-emergence of evil to Middle-earth. From the darkest depths of the Misty Mountains, to the majestic forests of Lindon, to the breathtaking island kingdom of Númenor, to the furthest reaches of the map, these kingdoms and characters will carve out legacies that live on long after they are gone.",
@@ -197,14 +156,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/uoXXbN2PrOxH6UKyP7kYwmGpAAP.jpg",
-				"genre_ids": [
-					10765,
-					18
-				],
+				"genre_ids": [10765, 18],
 				"id": 213375,
-				"origin_country": [
-					"US"
-				],
+				"origin_country": ["US"],
 				"original_language": "en",
 				"original_name": "VisionQuest",
 				"overview": "With a bounty on his head, Vision must confront his nature and resist Ultron's influence to survive.",
@@ -220,14 +174,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/p9pvP3f2e5IeR6HOwqwumEU38lh.jpg",
-				"genre_ids": [
-					35,
-					80
-				],
+				"genre_ids": [35, 80],
 				"id": 130853,
-				"origin_country": [
-					"US"
-				],
+				"origin_country": ["US"],
 				"original_language": "en",
 				"original_name": "Bad Monkey",
 				"overview": "A detective turned restaurant inspector in Southern Florida is pulled into a world of greed and corruption after a tourist finds a severed arm while fishing. And yes, there's a monkey.",
@@ -243,14 +192,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/3SvKCITqMtjgPIhFBjRc4yTAc4H.jpg",
-				"genre_ids": [
-					10759,
-					18
-				],
+				"genre_ids": [10759, 18],
 				"id": 293607,
-				"origin_country": [
-					"KR"
-				],
+				"origin_country": ["KR"],
 				"original_language": "ko",
 				"original_name": "100일의 거짓말",
 				"overview": "Hoping for freedom, Gyeongseong's top pickpocket infiltrates the Japanese colonial government to steal secrets — only to fall for her target's son.",
@@ -266,17 +210,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/rumSTVTcuZj0khFXxXgwXouIMgg.jpg",
-				"genre_ids": [
-					16,
-					18,
-					10765,
-					9648
-				],
+				"genre_ids": [16, 18, 10765, 9648],
 				"id": 326247,
-				"origin_country": [
-					"JP",
-					"US"
-				],
+				"origin_country": ["JP", "US"],
 				"original_language": "ja",
 				"original_name": "フールナイト",
 				"overview": "In a sunless future where humans become plants to make oxygen, a desperate young man begins the transformation — and unearths a deep-rooted conspiracy.",
@@ -292,15 +228,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/ckCaOSGPdM2FqYyMqKlZxGqlGI1.jpg",
-				"genre_ids": [
-					10759,
-					80,
-					18
-				],
+				"genre_ids": [10759, 80, 18],
 				"id": 254630,
-				"origin_country": [
-					"US"
-				],
+				"origin_country": ["US"],
 				"original_language": "en",
 				"original_name": "12 12 12",
 				"overview": "A heist takes 12 months to plan, 12 hours to execute—and a thief not caught within 12 days won't be caught at all. Across three pulse-pounding timelines, an FBI agent and a career criminal face off in a deadly game of cat and mouse through Europe.",
@@ -316,15 +246,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/v38qp4bySLTXYu3MF8r5GD51FN3.jpg",
-				"genre_ids": [
-					10759,
-					35,
-					16
-				],
+				"genre_ids": [10759, 35, 16],
 				"id": 37854,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "ワンピース",
 				"overview": "Years ago, the fearsome Pirate King, Gol D. Roger was executed leaving a huge pile of treasure and the famous \"One Piece\" behind. Whoever claims the \"One Piece\" will be named the new King of the Pirates.\n\nMonkey D. Luffy, a boy who consumed a \"Devil Fruit,\" decides to follow in the footsteps of his idol, the pirate Shanks, and find the One Piece. It helps, of course, that his body has the properties of rubber and that he's surrounded by a bevy of skilled fighters and thieves to help him along the way.\n\nLuffy will do anything to get the One Piece and become King of the Pirates!",
@@ -340,15 +264,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/h0OC7ouop8YLwbAVfS3UUE2Lw4T.jpg",
-				"genre_ids": [
-					80,
-					18
-				],
+				"genre_ids": [80, 18],
 				"id": 247718,
-				"origin_country": [
-					"GB",
-					"US"
-				],
+				"origin_country": ["GB", "US"],
 				"original_language": "en",
 				"original_name": "MobLand",
 				"overview": "Two mob families clash in a war that threatens to topple empires and lives.",
@@ -364,15 +282,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/gffVOVZ2Y9cmVIZ26Gt9ByMGCYH.jpg",
-				"genre_ids": [
-					16,
-					9648,
-					18
-				],
+				"genre_ids": [16, 9648, 18],
 				"id": 220542,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "薬屋のひとりごと",
 				"overview": "Maomao lived a peaceful life with her apothecary father. Until one day, she's sold as a lowly servant to the emperor's palace. But she wasn't meant for a compliant life among royalty. So when imperial heirs fall ill, she decides to step in and find a cure! This catches the eye of Jinshi, a handsome palace official who promotes her. Now, she's making a name for herself solving medical mysteries!",
@@ -388,14 +300,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/kR99DOMt3L4eKhJxKUCmYVQPr2K.jpg",
-				"genre_ids": [
-					10765,
-					10759
-				],
+				"genre_ids": [10765, 10759],
 				"id": 224377,
-				"origin_country": [
-					"US"
-				],
+				"origin_country": ["US"],
 				"original_language": "en",
 				"original_name": "Harry Potter",
 				"overview": "There is nothing special about Harry Potter - at least that's what his Aunt Petunia always says. On his 11th birthday, a letter of admittance to Hogwarts School of Witchcraft and Wizardry opens up a hidden world for Harry: one of fun, friendship and magic. But with this new adventure comes great risk as Harry is forced to face a dangerous enemy from his past.",
@@ -411,15 +318,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/AsaEmDMgrt9MCCTXxUzY9PtFZko.jpg",
-				"genre_ids": [
-					16,
-					10759,
-					10765
-				],
+				"genre_ids": [16, 10759, 10765],
 				"id": 73223,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "ブラッククローバー",
 				"overview": "Asta and Yuno are two orphans who want the same thing: to become the Wizard King. Locked in a friendly rivalry, they work hard towards their goal. While Yuno excels at magic, Asta has a problem uncommon in this world: he has no powers! But, on the day they receive their grimoires, they surprise everyone. To reach their goal, they’ll each find their own path to greatness—with or without magic.",
@@ -435,15 +336,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/sGbaYFECaPLnwSsYijbek9UsTGY.jpg",
-				"genre_ids": [
-					80,
-					18,
-					9648
-				],
+				"genre_ids": [80, 18, 9648],
 				"id": 292741,
-				"origin_country": [
-					"US"
-				],
+				"origin_country": ["US"],
 				"original_language": "en",
 				"original_name": "Nocturne",
 				"overview": "When a victim of notorious serial killer Jurek Walter unexpectedly turns up alive, detective Jonah Lynn races against time to find the one person still missing, while his protégé Saga Bauer goes undercover to get answers from the killer himself.",
@@ -459,14 +354,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/3UviYOlhn8EgXMBuiT6MnUuo1w9.jpg",
-				"genre_ids": [
-					35,
-					16
-				],
+				"genre_ids": [35, 16],
 				"id": 2190,
-				"origin_country": [
-					"US"
-				],
+				"origin_country": ["US"],
 				"original_language": "en",
 				"original_name": "South Park",
 				"overview": "Follow the misadventures of four irreverent grade-schoolers in the quiet, dysfunctional town of South Park, Colorado.",

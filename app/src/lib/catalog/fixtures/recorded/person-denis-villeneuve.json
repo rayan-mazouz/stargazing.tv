@@ -47,9 +47,7 @@
 				{
 					"adult": false,
 					"backdrop_path": null,
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 1111185,
 					"title": "Lucid Dreams: The Making of Enemy",
 					"original_language": "en",
@@ -70,9 +68,7 @@
 				{
 					"adult": false,
 					"backdrop_path": null,
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 940185,
 					"title": "Remembering the Ashes: Incendies Through Their Eyes",
 					"original_language": "fr",
@@ -93,10 +89,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/NqfD4QFzSqr3fFnS4GtTMZEz2E.jpg",
-					"genre_ids": [
-						99,
-						10402
-					],
+					"genre_ids": [99, 10402],
 					"id": 1031907,
 					"title": "Hans Zimmer: Hollywood Rebel",
 					"original_language": "en",
@@ -117,9 +110,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/tzrNdMbTN9D5vMbcvKKE9vLLckD.jpg",
-					"genre_ids": [
-						878
-					],
+					"genre_ids": [878],
 					"id": 1282343,
 					"title": "In the Footsteps of the Camerosaur",
 					"original_language": "fr",
@@ -140,9 +131,7 @@
 				{
 					"adult": false,
 					"backdrop_path": null,
-					"genre_ids": [
-						18
-					],
+					"genre_ids": [18],
 					"id": 488371,
 					"title": "Zigrail",
 					"original_language": "fr",
@@ -163,9 +152,7 @@
 				{
 					"adult": false,
 					"backdrop_path": null,
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 409927,
 					"title": "Weird Sex and Snowshoes: A Trek Through the Canadian Cinematic Psyche",
 					"original_language": "en",
@@ -186,9 +173,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/8QS4pdlSnJAu7WgOf0Aer49zapO.jpg",
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 566605,
 					"title": "Le cri du rhinocéros",
 					"original_language": "fr",
@@ -209,9 +194,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/2crppCyt7kzzxyQXM1PnyD1Q0Sf.jpg",
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 615434,
 					"title": "Trumbull Land",
 					"original_language": "en",
@@ -232,9 +215,7 @@
 				{
 					"adult": false,
 					"backdrop_path": null,
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 631255,
 					"title": "Three Kinds of Close Encounters",
 					"original_language": "en",
@@ -255,9 +236,7 @@
 				{
 					"adult": false,
 					"backdrop_path": null,
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 644988,
 					"title": "Acoustic Signatures: The Sound Design of 'Arrival'",
 					"original_language": "en",
@@ -278,9 +257,7 @@
 				{
 					"adult": false,
 					"backdrop_path": null,
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 644990,
 					"title": "Eternal Recurrence: The Score of 'Arrival'",
 					"original_language": "en",
@@ -301,9 +278,7 @@
 				{
 					"adult": false,
 					"backdrop_path": null,
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 644991,
 					"title": "Nonlinear Thinking: The Editing Process of 'Arrival'",
 					"original_language": "en",
@@ -324,9 +299,7 @@
 				{
 					"adult": false,
 					"backdrop_path": null,
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 600378,
 					"title": "Xenolinguistics: Understanding 'Arrival'",
 					"original_language": "en",
@@ -347,9 +320,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/qfEyZ7fxo89svDa6un4GAUBfreh.jpg",
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 1357443,
 					"title": "The Sounds of Dune: Behind the Scenes with Denis Villeneuve",
 					"original_language": "en",
@@ -370,10 +341,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/fYN7UVruGPJxA3c7yGHQ4R9OHF0.jpg",
-					"genre_ids": [
-						10402,
-						99
-					],
+					"genre_ids": [10402, 99],
 					"id": 1425725,
 					"title": "Hans Zimmer & Friends: Diamond in the Desert",
 					"original_language": "en",
@@ -394,9 +362,7 @@
 				{
 					"adult": false,
 					"backdrop_path": null,
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 1624685,
 					"title": "Battle Zone: The Origins of Sicario",
 					"original_language": "en",
@@ -417,9 +383,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/hczMhhGODkEel0RT2qolXZiuvCO.jpg",
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 1351951,
 					"title": "Maverick: The Epic Adventures of David Lean",
 					"original_language": "en",
@@ -440,13 +404,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/m2tL22FtnQQPnlCFsi02ARfCA50.jpg",
-					"genre_ids": [
-						10751
-					],
+					"genre_ids": [10751],
 					"id": 96238,
-					"origin_country": [
-						"CA"
-					],
+					"origin_country": ["CA"],
 					"original_language": "fr",
 					"original_name": "Question de jugement",
 					"overview": "In this daily game show hosted Pierre Hébert, two contestants and the studio audience are asked to answer offbeat questions that play on people’s preconceived ideas and perceptions about four guest stars on the set.",
@@ -466,14 +426,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/gMMnf8VRg3Z98WaFmOLr9Jk8pIs.jpg",
-					"genre_ids": [
-						35,
-						10767
-					],
+					"genre_ids": [35, 10767],
 					"id": 63770,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "The Late Show with Stephen Colbert",
 					"overview": "Stephen Colbert brings his signature satire and comedy to The Late Show with Stephen Colbert, the #1 show in late night, where he talks with an eclectic mix of guests about what is new and relevant in the worlds of politics, entertainment, business, music, technology, and more. Featuring bandleader Jon Batiste with his band Stay Human, the Emmy Award-nominated show is broadcast from the historic Ed Sullivan Theater.",
@@ -493,13 +448,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/cdq64sZdumMqDTI7ppLnLbzjcMc.jpg",
-					"genre_ids": [
-						10767
-					],
+					"genre_ids": [10767],
 					"id": 96026,
-					"origin_country": [
-						"CA"
-					],
+					"origin_country": ["CA"],
 					"original_language": "fr",
 					"original_name": "La semaine des 4 Julie",
 					"overview": "",
@@ -519,14 +470,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/i4OYRb5V13BrOnTPJGdyXWg4r0J.jpg",
-					"genre_ids": [
-						35,
-						10767
-					],
+					"genre_ids": [35, 10767],
 					"id": 59941,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "The Tonight Show Starring Jimmy Fallon",
 					"overview": "After Jay Leno's second retirement from the program, Jimmy Fallon stepped in as his permanent replacement. After 42 years in Los Angeles the program was brought back to New York.",
@@ -548,9 +494,7 @@
 					"backdrop_path": "/AvydGD3Y03ad7QLxQ3tAZ3VVkng.jpg",
 					"genre_ids": [],
 					"id": 27023,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "The Oscars",
 					"overview": "An annual American awards ceremony honoring cinematic achievements in the film industry. The various category winners are awarded a copy of a statuette, officially the Academy Award of Merit, that is better known by its nickname Oscar.",
@@ -570,13 +514,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/f5445uc1T6HqTe4Zi0hfkk7kuHn.jpg",
-					"genre_ids": [
-						10767
-					],
+					"genre_ids": [10767],
 					"id": 31351,
-					"origin_country": [
-						"CA"
-					],
+					"origin_country": ["CA"],
 					"original_language": "fr",
 					"original_name": "Tout le monde en parle",
 					"overview": "Host Guy A. Lepage brings together six to eight personalities from different milieus—sports, politics, stage productions and more—that are the subject of everyone’s conversations and/or are important figures in recent events. Participants are invited to speak freely, voicing their opinions on headline news or on a subject that is near and dear to them. ",
@@ -596,14 +536,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/gMMnf8VRg3Z98WaFmOLr9Jk8pIs.jpg",
-					"genre_ids": [
-						35,
-						10767
-					],
+					"genre_ids": [35, 10767],
 					"id": 63770,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "The Late Show with Stephen Colbert",
 					"overview": "Stephen Colbert brings his signature satire and comedy to The Late Show with Stephen Colbert, the #1 show in late night, where he talks with an eclectic mix of guests about what is new and relevant in the worlds of politics, entertainment, business, music, technology, and more. Featuring bandleader Jon Batiste with his band Stay Human, the Emmy Award-nominated show is broadcast from the historic Ed Sullivan Theater.",
@@ -623,14 +558,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/pJkvCjpQP9OI3AcgXNM9l0lxXE1.jpg",
-					"genre_ids": [
-						10764,
-						99
-					],
+					"genre_ids": [10764, 99],
 					"id": 253245,
-					"origin_country": [
-						"CA"
-					],
+					"origin_country": ["CA"],
 					"original_language": "fr",
 					"original_name": "La Course Destination Monde",
 					"overview": "\"La Course destination monde\" is a Canadian reality television series, which aired on Télévision de Radio-Canada from 1988 to 1999. The series was a filmmaking competition which sent young, emerging filmmakers from Quebec around the world to make short films about their destinations, with prizes awarded at the conclusion of each season to the best films coming out of the competition.\n\nThe show premiered in 1988 as \"La Course des Amériques\", sending filmmakers to destinations in North and South America. The second season, \"La Course Amérique-Afrique\", continued to highlight destinations in the Americas as well as opening to destinations in Africa, while the third season, \"La Course Europe-Asie\", centred on destinations in Europe and Asia. From the fourth season onward, the show was titled \"La Course destination monde\", and permitted filmmakers to travel to anywhere in the world.",
@@ -650,14 +580,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/pJkvCjpQP9OI3AcgXNM9l0lxXE1.jpg",
-					"genre_ids": [
-						10764,
-						99
-					],
+					"genre_ids": [10764, 99],
 					"id": 253245,
-					"origin_country": [
-						"CA"
-					],
+					"origin_country": ["CA"],
 					"original_language": "fr",
 					"original_name": "La Course Destination Monde",
 					"overview": "\"La Course destination monde\" is a Canadian reality television series, which aired on Télévision de Radio-Canada from 1988 to 1999. The series was a filmmaking competition which sent young, emerging filmmakers from Quebec around the world to make short films about their destinations, with prizes awarded at the conclusion of each season to the best films coming out of the competition.\n\nThe show premiered in 1988 as \"La Course des Amériques\", sending filmmakers to destinations in North and South America. The second season, \"La Course Amérique-Afrique\", continued to highlight destinations in the Americas as well as opening to destinations in Africa, while the third season, \"La Course Europe-Asie\", centred on destinations in Europe and Asia. From the fourth season onward, the show was titled \"La Course destination monde\", and permitted filmmakers to travel to anywhere in the world.",
@@ -677,13 +602,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/gpDkx5Mog0jISp5rI7YbxQPKnCK.jpg",
-					"genre_ids": [
-						10767
-					],
+					"genre_ids": [10767],
 					"id": 63498,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "Close Up with The Hollywood Reporter",
 					"overview": "Some of this year's most talked about talent open up about the challenges and triumphs of creating critically acclaimed series and performances.",
@@ -703,13 +624,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/j5tbMJdVIADS7hYJuN2FHIno0hD.jpg",
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 243718,
-					"origin_country": [
-						"CA"
-					],
+					"origin_country": ["CA"],
 					"original_language": "fr",
 					"original_name": "Dans un cinéma près de chez vous",
 					"overview": "We discover the behind-the-scenes workings of our cinema, which showcases the talent of our local artists and craftsmen.",
@@ -729,13 +646,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/vDK952sw2Sn7oehEFqUu5yInOGx.jpg",
-					"genre_ids": [
-						10767
-					],
+					"genre_ids": [10767],
 					"id": 279441,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "Directors on Directors",
 					"overview": "",
@@ -755,13 +668,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/yj9nLZ5P5mbroolBDIcKlKEySSO.jpg",
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 88793,
-					"origin_country": [
-						"CA"
-					],
+					"origin_country": ["CA"],
 					"original_language": "fr",
 					"original_name": "Faire oeuvre utile",
 					"overview": "",
@@ -781,15 +690,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/8G2qGNNJNfA8Htuo2PI4Ipmm5o5.jpg",
-					"genre_ids": [
-						10764,
-						10767,
-						10751
-					],
+					"genre_ids": [10764, 10767, 10751],
 					"id": 224357,
-					"origin_country": [
-						"CA"
-					],
+					"origin_country": ["CA"],
 					"original_language": "fr",
 					"original_name": "Je viens vers toi",
 					"overview": "",
@@ -811,11 +714,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/rD6VVei45TLnkCdDucJDDUmb3e3.jpg",
-					"genre_ids": [
-						80,
-						18,
-						53
-					],
+					"genre_ids": [80, 18, 53],
 					"id": 22302,
 					"title": "Polytechnique",
 					"original_language": "fr",
@@ -836,11 +735,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/rD6VVei45TLnkCdDucJDDUmb3e3.jpg",
-					"genre_ids": [
-						80,
-						18,
-						53
-					],
+					"genre_ids": [80, 18, 53],
 					"id": 22302,
 					"title": "Polytechnique",
 					"original_language": "fr",
@@ -861,9 +756,7 @@
 				{
 					"adult": false,
 					"backdrop_path": null,
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 447963,
 					"title": "Icewarrior",
 					"original_language": "fr",
@@ -884,9 +777,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/rxaga3bJXuwgHidnTcdwVHifLpH.jpg",
-					"genre_ids": [
-						18
-					],
+					"genre_ids": [18],
 					"id": 35650,
 					"title": "Maelström",
 					"original_language": "fr",
@@ -907,11 +798,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/f3ATwil5vmUeTsogBaMEKbBYBth.jpg",
-					"genre_ids": [
-						18,
-						10752,
-						9648
-					],
+					"genre_ids": [18, 10752, 9648],
 					"id": 46738,
 					"title": "Incendies",
 					"original_language": "fr",
@@ -932,9 +819,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/ebdXwGc3y5lcbnUs9lJMlkycmsu.jpg",
-					"genre_ids": [
-						35
-					],
+					"genre_ids": [35],
 					"id": 99343,
 					"title": "Next Floor",
 					"original_language": "fr",
@@ -955,10 +840,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/2bN6fETbG97PtqI5c5XnAxFQeLA.jpg",
-					"genre_ids": [
-						10749,
-						18
-					],
+					"genre_ids": [10749, 18],
 					"id": 59482,
 					"title": "August 32nd on Earth",
 					"original_language": "fr",
@@ -979,10 +861,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/kM1WpbkQ4wFzcbmir5Cl1Xw1PX.jpg",
-					"genre_ids": [
-						35,
-						18
-					],
+					"genre_ids": [35, 18],
 					"id": 124818,
 					"title": "Cosmos",
 					"original_language": "fr",
@@ -1003,11 +882,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/3RFmTz5h2UuFWEV4oH00XICBR9y.jpg",
-					"genre_ids": [
-						18,
-						53,
-						80
-					],
+					"genre_ids": [18, 53, 80],
 					"id": 146233,
 					"title": "Prisoners",
 					"original_language": "en",
@@ -1028,10 +903,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/deYWtXTc56YdXyIuuMuA8dvBY16.jpg",
-					"genre_ids": [
-						53,
-						9648
-					],
+					"genre_ids": [53, 9648],
 					"id": 181886,
 					"title": "Enemy",
 					"original_language": "en",
@@ -1052,10 +924,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/Ab0xvjvnZIbqKUItfX08jf1qH17.jpg",
-					"genre_ids": [
-						878,
-						12
-					],
+					"genre_ids": [878, 12],
 					"id": 1170608,
 					"title": "Dune: Part Three",
 					"original_language": "en",
@@ -1076,10 +945,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/Ab0xvjvnZIbqKUItfX08jf1qH17.jpg",
-					"genre_ids": [
-						878,
-						12
-					],
+					"genre_ids": [878, 12],
 					"id": 1170608,
 					"title": "Dune: Part Three",
 					"original_language": "en",
@@ -1100,9 +966,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/3R7i9kCix0zvbWbmfE82L44Ygny.jpg",
-					"genre_ids": [
-						35
-					],
+					"genre_ids": [35],
 					"id": 239070,
 					"title": "120 Seconds to Get Elected",
 					"original_language": "en",
@@ -1123,9 +987,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/3R7i9kCix0zvbWbmfE82L44Ygny.jpg",
-					"genre_ids": [
-						35
-					],
+					"genre_ids": [35],
 					"id": 239070,
 					"title": "120 Seconds to Get Elected",
 					"original_language": "en",
@@ -1146,10 +1008,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/s2Y0Nctmb7wNQ08l3wp0cGEHQPP.jpg",
-					"genre_ids": [
-						18,
-						99
-					],
+					"genre_ids": [18, 99],
 					"id": 239122,
 					"title": "REW-FFWD",
 					"original_language": "en",
@@ -1170,10 +1029,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/s2Y0Nctmb7wNQ08l3wp0cGEHQPP.jpg",
-					"genre_ids": [
-						18,
-						99
-					],
+					"genre_ids": [18, 99],
 					"id": 239122,
 					"title": "REW-FFWD",
 					"original_language": "en",
@@ -1194,11 +1050,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/fKPgObonYgPgCdu88yjV7Hpn7Dp.jpg",
-					"genre_ids": [
-						28,
-						80,
-						53
-					],
+					"genre_ids": [28, 80, 53],
 					"id": 273481,
 					"title": "Sicario",
 					"original_language": "en",
@@ -1219,10 +1071,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/kM1WpbkQ4wFzcbmir5Cl1Xw1PX.jpg",
-					"genre_ids": [
-						35,
-						18
-					],
+					"genre_ids": [35, 18],
 					"id": 124818,
 					"title": "Cosmos",
 					"original_language": "fr",
@@ -1243,10 +1092,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/b6CD0FsROA8zlaFJSPU1RyInt9I.jpg",
-					"genre_ids": [
-						35,
-						16
-					],
+					"genre_ids": [35, 16],
 					"id": 325372,
 					"title": "Rated R for Nudity",
 					"original_language": "en",
@@ -1267,10 +1113,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/eZ239CUp1d6OryZEBPnO2n87gMG.jpg",
-					"genre_ids": [
-						878,
-						12
-					],
+					"genre_ids": [878, 12],
 					"id": 693134,
 					"title": "Dune: Part Two",
 					"original_language": "en",
@@ -1291,11 +1134,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/8MUZz7oPXQftFTslZpRP3CVMOoq.jpg",
-					"genre_ids": [
-						18,
-						878,
-						9648
-					],
+					"genre_ids": [18, 878, 9648],
 					"id": 329865,
 					"title": "Arrival",
 					"original_language": "en",
@@ -1316,10 +1155,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/pyI0dZjgKHiiwu1VbcUlJUFpBLW.jpg",
-					"genre_ids": [
-						99,
-						16
-					],
+					"genre_ids": [99, 16],
 					"id": 346415,
 					"title": "Empirical Study on the Influence of Sound on the Persistence of Vision",
 					"original_language": "fr",
@@ -1340,11 +1176,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/f3ATwil5vmUeTsogBaMEKbBYBth.jpg",
-					"genre_ids": [
-						18,
-						10752,
-						9648
-					],
+					"genre_ids": [18, 10752, 9648],
 					"id": 46738,
 					"title": "Incendies",
 					"original_language": "fr",
@@ -1365,10 +1197,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/Ab0xvjvnZIbqKUItfX08jf1qH17.jpg",
-					"genre_ids": [
-						878,
-						12
-					],
+					"genre_ids": [878, 12],
 					"id": 1170608,
 					"title": "Dune: Part Three",
 					"original_language": "en",
@@ -1389,10 +1218,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/2HIWR7CrcGW2jzU0fpTR71lH9gY.jpg",
-					"genre_ids": [
-						18,
-						878
-					],
+					"genre_ids": [18, 878],
 					"id": 177117,
 					"title": "Mars and April",
 					"original_language": "fr",
@@ -1413,10 +1239,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/xS0g3s4blsiPmtpjjb7chFjI1ip.jpg",
-					"genre_ids": [
-						878,
-						12
-					],
+					"genre_ids": [878, 12],
 					"id": 438631,
 					"title": "Dune",
 					"original_language": "en",
@@ -1437,10 +1260,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/vlLl83vy8ZFMbAqCOprt90Vv6SX.jpg",
-					"genre_ids": [
-						18,
-						53
-					],
+					"genre_ids": [18, 53],
 					"id": 174344,
 					"title": "Whitewash",
 					"original_language": "en",
@@ -1461,9 +1281,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/lM7hTCnF2eXa1NpOjvcCUp5opqy.jpg",
-					"genre_ids": [
-						18
-					],
+					"genre_ids": [18],
 					"id": 429455,
 					"title": "Hope",
 					"original_language": "en",
@@ -1484,9 +1302,7 @@
 				{
 					"adult": false,
 					"backdrop_path": null,
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 409927,
 					"title": "Weird Sex and Snowshoes: A Trek Through the Canadian Cinematic Psyche",
 					"original_language": "en",
@@ -1507,10 +1323,7 @@
 				{
 					"adult": false,
 					"backdrop_path": null,
-					"genre_ids": [
-						10752,
-						53
-					],
+					"genre_ids": [10752, 53],
 					"id": 1269595,
 					"title": "Nuclear War: A Scenario",
 					"original_language": "en",
@@ -1531,9 +1344,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/6lZ8Cy0jgn9PrQxN77FmouZHwx.jpg",
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 1282345,
 					"title": "Land of Men",
 					"original_language": "fr",
@@ -1554,9 +1365,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/6lZ8Cy0jgn9PrQxN77FmouZHwx.jpg",
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 1282345,
 					"title": "Land of Men",
 					"original_language": "fr",
@@ -1577,9 +1386,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/6lZ8Cy0jgn9PrQxN77FmouZHwx.jpg",
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 1282345,
 					"title": "Land of Men",
 					"original_language": "fr",
@@ -1600,9 +1407,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/tzrNdMbTN9D5vMbcvKKE9vLLckD.jpg",
-					"genre_ids": [
-						878
-					],
+					"genre_ids": [878],
 					"id": 1282343,
 					"title": "In the Footsteps of the Camerosaur",
 					"original_language": "fr",
@@ -1623,9 +1428,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/tzrNdMbTN9D5vMbcvKKE9vLLckD.jpg",
-					"genre_ids": [
-						878
-					],
+					"genre_ids": [878],
 					"id": 1282343,
 					"title": "In the Footsteps of the Camerosaur",
 					"original_language": "fr",
@@ -1646,9 +1449,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/tzrNdMbTN9D5vMbcvKKE9vLLckD.jpg",
-					"genre_ids": [
-						878
-					],
+					"genre_ids": [878],
 					"id": 1282343,
 					"title": "In the Footsteps of the Camerosaur",
 					"original_language": "fr",
@@ -1669,9 +1470,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/bL1njp3JgTs30Ek3OUAuvRpr7sH.jpg",
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 1282748,
 					"title": "L'ozone n'a qu'une bosse",
 					"original_language": "fr",
@@ -1692,9 +1491,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/bL1njp3JgTs30Ek3OUAuvRpr7sH.jpg",
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 1282748,
 					"title": "L'ozone n'a qu'une bosse",
 					"original_language": "fr",
@@ -1715,9 +1512,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/m2AjwjU6nfD7eKXVbdwG8Z2rct5.jpg",
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 1285477,
 					"title": "Black Ink",
 					"original_language": "fr",
@@ -1738,9 +1533,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/m2AjwjU6nfD7eKXVbdwG8Z2rct5.jpg",
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 1285477,
 					"title": "Black Ink",
 					"original_language": "fr",
@@ -1761,10 +1554,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/xS0g3s4blsiPmtpjjb7chFjI1ip.jpg",
-					"genre_ids": [
-						878,
-						12
-					],
+					"genre_ids": [878, 12],
 					"id": 438631,
 					"title": "Dune",
 					"original_language": "en",
@@ -1785,10 +1575,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/muTB5EskT85nMfKMW97WTLWI1pw.jpg",
-					"genre_ids": [
-						18,
-						53
-					],
+					"genre_ids": [18, 53],
 					"id": 570430,
 					"title": "Thlípsi",
 					"original_language": "en",
@@ -1809,10 +1596,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/xS0g3s4blsiPmtpjjb7chFjI1ip.jpg",
-					"genre_ids": [
-						878,
-						12
-					],
+					"genre_ids": [878, 12],
 					"id": 438631,
 					"title": "Dune",
 					"original_language": "en",
@@ -1833,10 +1617,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/gNdLJU9TxrpGx4dkZidjys3fyy0.jpg",
-					"genre_ids": [
-						878,
-						18
-					],
+					"genre_ids": [878, 18],
 					"id": 335984,
 					"title": "Blade Runner 2049",
 					"original_language": "en",
@@ -1857,10 +1638,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/eZ239CUp1d6OryZEBPnO2n87gMG.jpg",
-					"genre_ids": [
-						878,
-						12
-					],
+					"genre_ids": [878, 12],
 					"id": 693134,
 					"title": "Dune: Part Two",
 					"original_language": "en",
@@ -1881,10 +1659,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/m76YNtzkO7G7NzQAosmu6pN1AWf.jpg",
-					"genre_ids": [
-						18,
-						878
-					],
+					"genre_ids": [18, 878],
 					"id": 566038,
 					"title": "Last and First Men",
 					"original_language": "en",
@@ -1905,9 +1680,7 @@
 				{
 					"adult": false,
 					"backdrop_path": null,
-					"genre_ids": [
-						99
-					],
+					"genre_ids": [99],
 					"id": 747109,
 					"title": "Happiness Bound",
 					"original_language": "en",
@@ -1928,10 +1701,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/eZ239CUp1d6OryZEBPnO2n87gMG.jpg",
-					"genre_ids": [
-						878,
-						12
-					],
+					"genre_ids": [878, 12],
 					"id": 693134,
 					"title": "Dune: Part Two",
 					"original_language": "en",
@@ -1952,9 +1722,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/rxaga3bJXuwgHidnTcdwVHifLpH.jpg",
-					"genre_ids": [
-						18
-					],
+					"genre_ids": [18],
 					"id": 35650,
 					"title": "Maelström",
 					"original_language": "fr",
@@ -1975,10 +1743,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/2bN6fETbG97PtqI5c5XnAxFQeLA.jpg",
-					"genre_ids": [
-						10749,
-						18
-					],
+					"genre_ids": [10749, 18],
 					"id": 59482,
 					"title": "August 32nd on Earth",
 					"original_language": "fr",
@@ -1999,10 +1764,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/2YFb5544lY4y2jXkg4kLK3yWTgC.jpg",
-					"genre_ids": [
-						28,
-						53
-					],
+					"genre_ids": [28, 53],
 					"id": 1184696,
 					"title": "Untitled James Bond Film",
 					"original_language": "en",
@@ -2023,11 +1785,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/rrII8v7ExyX9KzyHopW6B9mfrOD.jpg",
-					"genre_ids": [
-						35,
-						18,
-						878
-					],
+					"genre_ids": [35, 18, 878],
 					"id": 1248832,
 					"title": "Digger",
 					"original_language": "en",
@@ -2048,10 +1806,7 @@
 				{
 					"adult": false,
 					"backdrop_path": null,
-					"genre_ids": [
-						10752,
-						53
-					],
+					"genre_ids": [10752, 53],
 					"id": 1269595,
 					"title": "Nuclear War: A Scenario",
 					"original_language": "en",

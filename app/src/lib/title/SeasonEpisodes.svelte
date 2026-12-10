@@ -45,7 +45,7 @@ scroll position and the focus, so the list changes in place.
 	);
 </script>
 
-<section class="flex flex-col gap-4" aria-labelledby="seasons-heading">
+<section class="reveal-on-scroll flex flex-col gap-4" aria-labelledby="seasons-heading">
 	<h2 id="seasons-heading" class="px-4 text-xl font-semibold sm:px-8">{m.title_seasons()}</h2>
 	<nav aria-labelledby="seasons-heading">
 		<!-- The list scrolls, so it clips what overflows it: its padding leaves room for a focused

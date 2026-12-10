@@ -84,6 +84,13 @@ is missing), and `FrameDropDetector` switches to reduced once 3 of the last 5 wi
 quarter of their time in frames over 50 ms. The verdict is a device setting: it lasts, and is never
 backed up.
 
+Between pages, the old page fades out and the new one fades in, rising into place, while the
+header stays still (`page-fade.ts`, through the View Transitions API, the page's `<main>` named
+`page` meanwhile); not within one page (a search, a filter). Sections (rows of titles and people,
+a title's crew and seasons, a person's credits, `reveal-on-scroll`) fade and rise into place as
+they scroll into view, with a scroll-driven animation (no script), where the WebView has them.
+Both are off under reduced motion and reduced effects.
+
 ## Title previews
 
 Resting the mouse on a card (0.7 s) opens its preview (`app/src/lib/title/title-preview.svelte.ts`):

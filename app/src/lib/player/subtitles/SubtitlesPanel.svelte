@@ -29,7 +29,10 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 	const groups = $derived(groupByLanguage(screen.player.subtitles));
 	const choice = $derived(track.choice);
 
-	/** Whether every language shows, rather than the few most wanted ones. */
+	/**
+	 * Whether every language shows, rather than the few most wanted ones: from "More languages",
+	 * until the panel closes; and from the start while a language other than English shows.
+	 */
 	let allLanguages = $state(false);
 	const preferred = $derived(screen.settings.subtitles.subtitleLanguage);
 	/** English, the preferred language and the one chosen, then the others behind "More". */
@@ -127,6 +130,13 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 	open={screen.panel === 'subtitles'}
 	onOpenChange={(details: { open: boolean }) => {
 		screen.panel = details.open ? 'subtitles' : undefined;
+		// Each opening starts on the few most wanted languages, unless another one shows.
+		if (details.open) {
+			allLanguages =
+				choice.kind === 'language' &&
+				choice.language !== undefined &&
+				choice.language !== FIRST_LANGUAGE;
+		}
 	}}
 >
 	{#snippet triggerIcon()}<SubtitlesIcon />{/snippet}

@@ -18,15 +18,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/yYpQV25I7XB6S0POJOScPjxYWV5.jpg",
-				"genre_ids": [
-					16,
-					10759,
-					10765
-				],
+				"genre_ids": [16, 10759, 10765],
 				"id": 60572,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "ポケットモンスター",
 				"overview": "Join Ash accompanied by his partner Pikachu, as he travels through many regions, meets new friends and faces new challenges on his quest to become a Pokémon Master.",
@@ -41,18 +35,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/c2oiRa7V3bQzof4wVGzLXtWJ5QU.jpg",
-				"genre_ids": [
-					10759,
-					16,
-					35,
-					10765,
-					10762,
-					10751
-				],
+				"genre_ids": [10759, 16, 35, 10765, 10762, 10751],
 				"id": 65733,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "ドラえもん",
 				"overview": "Robotic cat Doraemon is sent back in time from the 22nd century to protect 10-year-old Noby, a lazy and uncoordinated boy who is destined to have a tragic future. Doraemon can create secret gadgets from a pocket on his stomach, but they usually cause more bad than good because of Noby's propensity to misuse them.",
@@ -67,14 +52,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/vuajwjep1FxphPhMEWKv4bfrCnf.jpg",
-				"genre_ids": [
-					16,
-					35
-				],
+				"genre_ids": [16, 35],
 				"id": 57775,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "ちびまる子ちゃん",
 				"overview": "Meet Maruko, a sweet schoolgirl with a hefty dose of curiosity (and occasional laziness!). She sails through life in a cozy town alongside her loving parents, grandparents, and sister. Maruko has a band of loyal friends, including her closest pal, Tama-chan, but her playful and doting grandpa is at the heart of it all. Life is never dull in this charming series.",
@@ -89,15 +69,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/z0YhJvomqedHF85bplUJEotkN5l.jpg",
-				"genre_ids": [
-					16,
-					10759,
-					10765
-				],
+				"genre_ids": [16, 10759, 10765],
 				"id": 31910,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "ナルト 疾風伝",
 				"overview": "After 2 and a half years Naruto finally returns to his village of Konoha, and sets about putting his ambitions to work. It will not be easy though as he has amassed a few more dangerous enemies, in the likes of the shinobi organization; Akatsuki.",
@@ -112,15 +86,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/v38qp4bySLTXYu3MF8r5GD51FN3.jpg",
-				"genre_ids": [
-					10759,
-					35,
-					16
-				],
+				"genre_ids": [10759, 35, 16],
 				"id": 37854,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "ワンピース",
 				"overview": "Years ago, the fearsome Pirate King, Gol D. Roger was executed leaving a huge pile of treasure and the famous \"One Piece\" behind. Whoever claims the \"One Piece\" will be named the new King of the Pirates.\n\nMonkey D. Luffy, a boy who consumed a \"Devil Fruit,\" decides to follow in the footsteps of his idol, the pirate Shanks, and find the One Piece. It helps, of course, that his body has the properties of rubber and that he's surrounded by a bevy of skilled fighters and thieves to help him along the way.\n\nLuffy will do anything to get the One Piece and become King of the Pirates!",
@@ -135,15 +103,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/o0NsbcIvsllg6CJX0FBFY8wWbsn.jpg",
-				"genre_ids": [
-					10759,
-					16,
-					10765
-				],
+				"genre_ids": [10759, 16, 10765],
 				"id": 30984,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "BLEACH",
 				"overview": "For as long as he can remember, Ichigo Kurosaki has been able to see ghosts. But when he meets Rukia, a Soul Reaper who battles evil spirits known as Hollows, he finds his life is changed forever. Now, with a newfound wealth of spiritual energy, Ichigo discovers his true calling: to protect the living and the dead from evil.",
@@ -158,17 +120,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/4fVwc77cov2q9i0szzYhlkAaqza.jpg",
-				"genre_ids": [
-					35,
-					10759,
-					10762,
-					16,
-					10751
-				],
+				"genre_ids": [35, 10759, 10762, 16, 10751],
 				"id": 34860,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "忍たま乱太郎",
 				"overview": "Rantarō, Shinbei and Kirimaru are ninja  apprentices in the Ninja Gakuen, where first grade ones are called  \"Nintamas\". They must learn  everything a ninja must know, but as for our heroes, money, food or  playing are more interesting. The series show the everyday adventures of  our heroes.",
@@ -183,16 +137,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/z67lpMtm8YGykJO4p89meuNMvj8.jpg",
-				"genre_ids": [
-					16,
-					80,
-					9648,
-					35
-				],
+				"genre_ids": [16, 80, 9648, 35],
 				"id": 30983,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "名探偵コナン",
 				"overview": "The son of a world famous mystery writer, Jimmy Kudo, has achieved his own notoriety by assisting the local police as a student detective. He has always been able to solve the most difficult of criminal cases using his wits and power of reason.",
@@ -207,14 +154,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/2RT3KHdE54JXchZJBQyQOFXUx5q.jpg",
-				"genre_ids": [
-					16,
-					35
-				],
+				"genre_ids": [16, 35],
 				"id": 254492,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "花ざかりの君たちへ",
 				"overview": "Mizuki Ashiya is on a mission: disguise herself as a boy and enroll in a male boarding school to meet her idol, high jump star Izumi Sano. But after successfully infiltrating the school, she discovers he’s suddenly quit the sport! Now Mizuki must dodge suspicion, protect her cover, and somehow reach the boy she came all this way for—all while surviving the chaos of an all-boys dorm!",
@@ -229,18 +171,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/6oVBODwFvbDJczBFlf4J930jKZg.jpg",
-				"genre_ids": [
-					10759,
-					16,
-					35,
-					10765,
-					10762,
-					10751
-				],
+				"genre_ids": [10759, 16, 35, 10765, 10762, 10751],
 				"id": 57911,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "ドラえもん",
 				"overview": "Doraemon is an anime TV series created by Fujiko F. Fujio and based on the manga series of the same name. This anime is the much more successful successor of the 1973 anime.",
@@ -255,14 +188,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/j6jHIjnyCT5YwxEKu7c8e7DS57V.jpg",
-				"genre_ids": [
-					16,
-					35
-				],
+				"genre_ids": [16, 35],
 				"id": 9537,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "あたしンち",
 				"overview": "A light hearted comedy based on the about the daily life of a \"normal\" Japanese family. The Tachibana family consists of a housewife mom, a salary-man dad, and teenager Mikan and Yuzuhiko.",
@@ -277,15 +205,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/bFKKyCI89Xq98Gul8cGox8K3sZa.jpg",
-				"genre_ids": [
-					16,
-					10759,
-					10765
-				],
+				"genre_ids": [16, 10759, 10765],
 				"id": 46298,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "HUNTER×HUNTER",
 				"overview": "Gon, a young boy who lives on Whale Island, dreams of becoming a Hunter like his father, who left when Gon was still young.",
@@ -300,15 +222,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/gmECX1DvFgdUPjtio2zaL8BPYPu.jpg",
-				"genre_ids": [
-					16,
-					10765,
-					10759
-				],
+				"genre_ids": [16, 10765, 10759],
 				"id": 95479,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "呪術廻戦",
 				"overview": "Yuji Itadori is a boy with tremendous physical strength, though he lives a completely ordinary high school life. One day, to save a classmate who has been attacked by curses, he eats the finger of Ryomen Sukuna, taking the curse into his own soul. From then on, he shares one body with Ryomen Sukuna. Guided by the most powerful of sorcerers, Satoru Gojo, Itadori is admitted to Tokyo Jujutsu High School, an organization that fights the curses... and thus begins the heroic tale of a boy who became a curse to exorcise a curse, a life from which he could never turn back.",
@@ -323,15 +239,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/ydf1CeiBLfdxiyNTpskM0802TKl.jpg",
-				"genre_ids": [
-					16,
-					10765,
-					10759
-				],
+				"genre_ids": [16, 10765, 10759],
 				"id": 12971,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "ドラゴンボールゼット",
 				"overview": "Now happily married and with a son, martial arts champion Goku must defend Earth from a series of extraterrestrial invaders bent on destruction.",
@@ -346,16 +256,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/7ZruEnSnHD6Jx5mF0hBt1E306Vt.jpg",
-				"genre_ids": [
-					16,
-					9648,
-					10759,
-					10765
-				],
+				"genre_ids": [16, 9648, 10759, 10765],
 				"id": 65942,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "Re:ゼロから始める異世界生活",
 				"overview": "Natsuki Subaru, an ordinary high school  student, is on his way home from the convenience store when he finds  himself transported to another world. As he's lost and confused in a new  world where he doesn't even know left from right, the only person to  reach out to him was a beautiful girl with silver hair. Determined to  repay her somehow for saving him from his own despair, Subaru agrees to  help the girl find something she's looking for.",
@@ -370,15 +273,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/l2gc2dPRUPe3bAfYCRTjc6uAMmB.jpg",
-				"genre_ids": [
-					16,
-					10759,
-					10765
-				],
+				"genre_ids": [16, 10759, 10765],
 				"id": 45790,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "ジョジョの奇妙な冒険",
 				"overview": "Follow the intergenerational feud between the Joestar Family and various forces of evil, the most prominent of which is Dio Brando and his followers.",
@@ -393,14 +290,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/e1R4kNrWvSfb8AVViMp0okVJfuk.jpg",
-				"genre_ids": [
-					16,
-					18
-				],
+				"genre_ids": [16, 18],
 				"id": 45247,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "ちはやふる",
 				"overview": "Chihaya Ayase has spent most of her life supporting her sister’s model career. When she meets a boy named Arata Wataya, he thinks Chihaya has potential to become a great karuta player. As Chihaya dreams of becoming Japan's best karuta player, she is soon separated from her karuta playing friends. Now in high school, Chihaya still plays karuta in the hope that she will one day meet her friends again.",
@@ -415,15 +307,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/mpsYIytXhDXjI9yYC1Fp1S3PxsS.jpg",
-				"genre_ids": [
-					16,
-					10759,
-					10765
-				],
+				"genre_ids": [16, 10759, 10765],
 				"id": 46260,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "ナルト",
 				"overview": "Naruto Uzumaki, a mischievous adolescent ninja, struggles as he searches for recognition and dreams of becoming the Hokage, the village's leader and strongest ninja.",
@@ -438,15 +324,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/gffVOVZ2Y9cmVIZ26Gt9ByMGCYH.jpg",
-				"genre_ids": [
-					16,
-					9648,
-					18
-				],
+				"genre_ids": [16, 9648, 18],
 				"id": 220542,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "薬屋のひとりごと",
 				"overview": "Maomao lived a peaceful life with her apothecary father. Until one day, she's sold as a lowly servant to the emperor's palace. But she wasn't meant for a compliant life among royalty. So when imperial heirs fall ill, she decides to step in and find a cure! This catches the eye of Jinshi, a handsome palace official who promotes her. Now, she's making a name for herself solving medical mysteries!",
@@ -461,16 +341,9 @@
 			{
 				"adult": false,
 				"backdrop_path": "/2UG177tWHy7xRmMKWJHB7nAUmKd.jpg",
-				"genre_ids": [
-					16,
-					10759,
-					10765,
-					18
-				],
+				"genre_ids": [16, 10759, 10765, 18],
 				"id": 31911,
-				"origin_country": [
-					"JP"
-				],
+				"origin_country": ["JP"],
 				"original_language": "ja",
 				"original_name": "鋼の錬金術師 FULLMETAL ALCHEMIST",
 				"overview": "Disregard for alchemy’s laws ripped half of Edward Elric’s limbs from his body and left his brother Alphonse’s soul clinging to a suit of armor. To restore what was lost, the brothers seek the Philosopher’s Stone. Enemies and allies – the corrupt military, the Homunculi, and foreign alchemists – will alter the Elric brothers course, but their purpose will remain unchanged and their bond unbreakable.",

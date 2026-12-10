@@ -15,10 +15,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/xS0g3s4blsiPmtpjjb7chFjI1ip.jpg",
-				"genre_ids": [
-					878,
-					12
-				],
+				"genre_ids": [878, 12],
 				"id": 438631,
 				"title": "Dune",
 				"original_language": "en",
@@ -36,10 +33,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/eZ239CUp1d6OryZEBPnO2n87gMG.jpg",
-				"genre_ids": [
-					878,
-					12
-				],
+				"genre_ids": [878, 12],
 				"id": 693134,
 				"title": "Dune: Part Two",
 				"original_language": "en",
@@ -57,10 +51,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/Ab0xvjvnZIbqKUItfX08jf1qH17.jpg",
-				"genre_ids": [
-					878,
-					12
-				],
+				"genre_ids": [878, 12],
 				"id": 1170608,
 				"title": "Dune: Part Three",
 				"original_language": "en",

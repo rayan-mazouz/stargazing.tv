@@ -159,7 +159,10 @@ title makes it the room's).
 	{/if}
 
 	{#if details.crew.length > 0}
-		<section class="flex flex-col gap-3 px-4 sm:px-8" aria-labelledby="crew-heading">
+		<section
+			class="reveal-on-scroll flex flex-col gap-3 px-4 sm:px-8"
+			aria-labelledby="crew-heading"
+		>
 			<h2 id="crew-heading" class="text-xl font-semibold">{m.title_crew()}</h2>
 			<ul class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-6 gap-y-1">
 				{#each details.crew as member (member.id)}

@@ -52,9 +52,7 @@
 		"homepage": "https://www.cyberpunk.net/en/edgerunners",
 		"id": 105248,
 		"in_production": true,
-		"languages": [
-			"ja"
-		],
+		"languages": ["ja"],
 		"last_air_date": "2026-10-20",
 		"last_episode_to_air": {
 			"id": 7900186,
@@ -83,11 +81,7 @@
 		],
 		"number_of_episodes": 20,
 		"number_of_seasons": 2,
-		"origin_country": [
-			"JP",
-			"PL",
-			"US"
-		],
+		"origin_country": ["JP", "PL", "US"],
 		"original_language": "en",
 		"original_name": "Cyberpunk: Edgerunners",
 		"overview": "In a dystopia riddled with corruption and cybernetic implants, a talented but reckless street kid strives to become a mercenary outlaw — an edgerunner.",
@@ -176,12 +170,7 @@
 					"rating": "TV-MA"
 				},
 				{
-					"descriptors": [
-						"Violence",
-						"Sexuality",
-						"Injury",
-						"Threat"
-					],
+					"descriptors": ["Violence", "Sexuality", "Injury", "Threat"],
 					"iso_3166_1": "DE",
 					"rating": "16"
 				},
@@ -8322,15 +8311,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/vRyC5WT7ytRflfEFFyRmGeZc0Cf.jpg",
-					"genre_ids": [
-						16,
-						10765,
-						10759
-					],
+					"genre_ids": [16, 10765, 10759],
 					"id": 84553,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "Blade Runner: Black Lotus",
 					"overview": "Los Angeles 2032. A young woman wakes up with no memories, and possessing deadly skills. The only clues to her mystery are a locked data device and a tattoo of a black lotus. Putting together the pieces, she must hunt down the people responsible for her brutal and bloody past to find the truth of her lost identity.",
@@ -8346,15 +8329,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/zPO7RC0T1kA79cH3zBXPVNUL1Ge.jpg",
-					"genre_ids": [
-						16,
-						10759,
-						10765
-					],
+					"genre_ids": [16, 10759, 10765],
 					"id": 235930,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "Devil May Cry",
 					"overview": "In this epic battle of good vs. evil, the lines are blurry as hell. But a devilishly handsome demon hunter could be the world's best hope for salvation.",
@@ -8370,15 +8347,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/ig8RyPKbHsueuFDIFVXIlqNCcCq.jpg",
-					"genre_ids": [
-						16,
-						10765,
-						10759
-					],
+					"genre_ids": [16, 10765, 10759],
 					"id": 261579,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "Secret Level",
 					"overview": "Adult animated series of original short stories which are set within the worlds of beloved video games. Each episode serves as a gateway to a new adventure, unlocking exciting worlds from beloved gaming classics and highly anticipated new titles.",
@@ -8394,14 +8365,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/3L8oAMr4B72XNoKAs3FY9EfKcVY.jpg",
-					"genre_ids": [
-						16,
-						10765
-					],
+					"genre_ids": [16, 10765],
 					"id": 86831,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "Love, Death & Robots",
 					"overview": "Terrifying creatures, wicked surprises and dark comedy converge in this NSFW anthology of animated stories presented by Tim Miller and David Fincher.",
@@ -8417,16 +8383,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/fgcSUbheJ2nml1g7y5QNvR4s16d.jpg",
-					"genre_ids": [
-						10765,
-						10759,
-						16
-					],
+					"genre_ids": [10765, 10759, 16],
 					"id": 231003,
-					"origin_country": [
-						"JP",
-						"US"
-					],
+					"origin_country": ["JP", "US"],
 					"original_language": "en",
 					"original_name": "Lazarus",
 					"overview": "In 2052, a Nobel Prize-winning neuroscientist develops a drug called Hapna — a cure-all that has the unexpected side-effect of causing death three years later. In response to this threat, a special force of agents—nicknamed \"Lazarus\"— is assembled to take on the malevolent Skinner.",
@@ -8442,16 +8401,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/4udjjH52TQEEiTZpw0FSZwvhK69.jpg",
-					"genre_ids": [
-						16,
-						10759,
-						10765,
-						35
-					],
+					"genre_ids": [16, 10759, 10765, 35],
 					"id": 127372,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "Captain Laserhawk: A Blood Dragon Remix",
 					"overview": "Branded an enemy of the state, a cyborg supersoldier struggles to find a cause worth fighting for in a dystopian society where nothing is what it seems.",
@@ -8467,15 +8419,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/3fPQATk8uzBlDbeqzvFXZk0ETNw.jpg",
-					"genre_ids": [
-						16,
-						10765,
-						10759
-					],
+					"genre_ids": [16, 10765, 10759],
 					"id": 406,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "Æon Flux",
 					"overview": "Æon Flux is set in a bizarre, dystopian future world. The title character is a tall, leather-clad secret agent from the nation of Monica, skilled in assassination and acrobatics. Her mission is to infiltrate the strongholds of the neighboring country of Bregna, which is led by her sometimes-nemesis and sometimes-lover Trevor Goodchild. Monica represents a dynamic anarchist society, while Bregna embodies a police state.",
@@ -8491,15 +8437,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/y8T8BhptuHFPR0hCGcUSMyUfUfm.jpg",
-					"genre_ids": [
-						16,
-						10765,
-						10759
-					],
+					"genre_ids": [16, 10765, 10759],
 					"id": 219543,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "Creature Commandos",
 					"overview": "Follow the exploits of the Creature Commandos, a secret team of incarcerated monsters recruited for missions deemed too dangerous for humans. When all else fails... they're your last, worst option.",
@@ -8515,15 +8455,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/gvqUljGv6Jo7V1R4H1rJPAW3Qla.jpg",
-					"genre_ids": [
-						16,
-						10759,
-						10765
-					],
+					"genre_ids": [16, 10759, 10765],
 					"id": 50137,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "RWBY",
 					"overview": "The future-fantasy world of Remnant is filled with ravenous monsters, treacherous terrain, and more villains than you can shake a sniper-scythe at. Fortunately, Beacon Academy is training Huntsmen and Huntresses to battle the evils of the world, and Ruby, Weiss, Blake, and Yang are ready for their first day of class.",
@@ -8539,17 +8473,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/99W2xN8v9eAukGWzZN4zUsslQBo.jpg",
-					"genre_ids": [
-						35,
-						9648,
-						80,
-						10765,
-						18
-					],
+					"genre_ids": [35, 9648, 80, 10765, 18],
 					"id": 61746,
-					"origin_country": [
-						"GB"
-					],
+					"origin_country": ["GB"],
 					"original_language": "en",
 					"original_name": "Inside No. 9",
 					"overview": "An anthology of darkly comic twisted tales, each one taking place behind a door marked 'number 9'.",
@@ -8565,15 +8491,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/xBYfKcbDY0NktGn9f7QW8qaV96g.jpg",
-					"genre_ids": [
-						16,
-						10759,
-						10765
-					],
+					"genre_ids": [16, 10759, 10765],
 					"id": 106480,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "Fena: Pirate Princess",
 					"overview": "Fena Houtman remembers little about her childhood. Orphaned and raised as a servant in a brothel, her life changes when she escapes to an island of pirates where she discovers the truth behind her family. With Fena being the only one able to unlock her family’s secrets, and a formidable crew of female pirates on her tail, she must take her place as captain of her Samurai crew for a high seas adventure!",
@@ -8589,16 +8509,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/woH18JkZMYhMSWqtHkPA4F6Gd1z.jpg",
-					"genre_ids": [
-						16,
-						10765,
-						10759
-					],
+					"genre_ids": [16, 10765, 10759],
 					"id": 239287,
-					"origin_country": [
-						"US",
-						"JP"
-					],
+					"origin_country": ["US", "JP"],
 					"original_language": "en",
 					"original_name": "Terminator Zero",
 					"overview": "A warrior from a post-apocalyptic future travels to 1997 to protect an AI scientist being hunted by an unfeeling — and indestructible — cyborg.",
@@ -8614,14 +8527,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/6MVugklRWUCZGijAaqc6um1Rgff.jpg",
-					"genre_ids": [
-						16,
-						10765
-					],
+					"genre_ids": [16, 10765],
 					"id": 195339,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "Pantheon",
 					"overview": "A bullied teen receives mysterious help from someone online: a stranger soon revealed to be her recently deceased father, David, whose consciousness has been uploaded to the Cloud following an experimental destructive brain scan. David is the first of a new kind of being – an “Uploaded Intelligence” or “UI” – but he will not be the last, as a global conspiracy unfolds that threatens to trigger a new kind of world war.",
@@ -8637,15 +8545,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/5YsPnlbb1YjwsOQTzszMCIZLVFu.jpg",
-					"genre_ids": [
-						16,
-						35,
-						10765
-					],
+					"genre_ids": [16, 35, 10765],
 					"id": 39373,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "Red vs. Blue",
 					"overview": "In the distant future, two groups of soldiers battle for control of the least desirable piece of real estate in the known universe: a box canyon in the middle of nowhere.",
@@ -8661,15 +8563,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/5Oj9YrVNadPGMyMOCt9SDfeF3Je.jpg",
-					"genre_ids": [
-						16,
-						10759,
-						10765
-					],
+					"genre_ids": [16, 10759, 10765],
 					"id": 111111,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "Blood of Zeus",
 					"overview": "In a brewing war between the gods of Olympus and the titans, Heron, a commoner living on the outskirts of ancient Greece, becomes mankind's best hope of surviving an evil demon army, when he discovers the secrets of his past.",
@@ -8685,15 +8581,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/lxQMxqao3vs2ehxESrkQU6acU86.jpg",
-					"genre_ids": [
-						10765,
-						16,
-						10759
-					],
+					"genre_ids": [10765, 16, 10759],
 					"id": 138505,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "Marvel Zombies",
 					"overview": "After the Avengers are overtaken by a zombie plague, a desperate group of survivors discover the key to bringing an end to the super-powered undead, racing across a dystopian landscape and risking life and limb to save their world.",
@@ -8709,14 +8599,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/7bsHAsS1RDtslictkApeb7cedLL.jpg",
-					"genre_ids": [
-						16,
-						10759
-					],
+					"genre_ids": [16, 10759],
 					"id": 152483,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "The Boys Presents: Diabolical",
 					"overview": "From some of the most unhinged and maniacal minds in Hollywood today comes this animated anthology series, a collection of irreverent and emotionally shocking animated short films. Each episode plunges elbow-deep into unseen crevices of The Boys Universe.",
@@ -8732,16 +8617,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/4MgI4sp5hLdz4ZZ9OieYjHk7y5N.jpg",
-					"genre_ids": [
-						16,
-						10759,
-						18,
-						10765
-					],
+					"genre_ids": [16, 10759, 18, 10765],
 					"id": 19544,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "Afro Samurai",
 					"overview": "In a futuristic Japan where conflicts are settled by the sword, Afro Samurai must avenge his father's murder by challenging a powerful warrior.",
@@ -8757,15 +8635,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/2FiRbfbmXN2DSHAcuHRtv9QJwnD.jpg",
-					"genre_ids": [
-						16,
-						35,
-						10765
-					],
+					"genre_ids": [16, 35, 10765],
 					"id": 1126,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "Happy Tree Friends",
 					"overview": "This action and adventure comedy is drawn in simple appearance and combines cute forest animals with extreme graphic violence. Each episode revolves around the characters enduring accidental events of bloodshed, pain, dismemberment and/or death.",
@@ -8781,15 +8653,9 @@
 				{
 					"adult": false,
 					"backdrop_path": "/lA3MKdT3QOrYGe5dg7Uzuceu8zZ.jpg",
-					"genre_ids": [
-						16,
-						10759,
-						10765
-					],
+					"genre_ids": [16, 10759, 10765],
 					"id": 90855,
-					"origin_country": [
-						"US"
-					],
+					"origin_country": ["US"],
 					"original_language": "en",
 					"original_name": "SAINT SEIYA: Knights of the Zodiac",
 					"overview": "Seiya and the Knights of the Zodiac rise again to protect the reincarnation of the goddess Athena, but a dark prophecy hangs over them all.",

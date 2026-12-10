@@ -34,9 +34,7 @@
 		"homepage": "https://gkids.com/films/spirited-away",
 		"id": 129,
 		"imdb_id": "tt0245429",
-		"origin_country": [
-			"JP"
-		],
+		"origin_country": ["JP"],
 		"original_language": "ja",
 		"original_title": "千と千尋の神隠し",
 		"overview": "A young girl, Chihiro, becomes trapped in a strange new world of spirits. When her parents undergo a mysterious transformation, she must call upon the courage she never knew she had to free her family.",
@@ -1010,10 +1008,7 @@
 					"release_dates": [
 						{
 							"certification": "10A",
-							"descriptors": [
-								"Violence / Horror",
-								"Negative examples"
-							],
+							"descriptors": ["Violence / Horror", "Negative examples"],
 							"iso_639_1": "",
 							"note": "",
 							"release_date": "2004-06-18T00:00:00.000Z",
@@ -3120,13 +3115,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/wdjW11Tp4w9EfDBxbjyBJvDVHDA.jpg",
-					"genre_ids": [
-						16,
-						12,
-						14,
-						10751,
-						35
-					],
+					"genre_ids": [16, 12, 14, 10751, 35],
 					"id": 1538497,
 					"title": "Hexed",
 					"original_language": "en",
@@ -3144,11 +3133,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/hs83YRbjzi5JFaLbyxZti5q4ZPi.jpg",
-					"genre_ids": [
-						16,
-						14,
-						10751
-					],
+					"genre_ids": [16, 14, 10751],
 					"id": 573683,
 					"title": "The Wonderland",
 					"original_language": "ja",
@@ -3166,13 +3151,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/2vc5hXc4pMXcKOOsOuyI2MQ1AdK.jpg",
-					"genre_ids": [
-						35,
-						14,
-						16,
-						18,
-						10751
-					],
+					"genre_ids": [35, 14, 16, 18, 10751],
 					"id": 100271,
 					"title": "A Letter to Momo",
 					"original_language": "ja",
@@ -3190,12 +3169,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/me67dwJnUBt3O9NqZaBdEQ6i4vM.jpg",
-					"genre_ids": [
-						14,
-						16,
-						10749,
-						10751
-					],
+					"genre_ids": [14, 16, 10749, 10751],
 					"id": 10882,
 					"title": "Sleeping Beauty",
 					"original_language": "en",
@@ -3213,11 +3187,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/b3RGeMU6IdVFvKitGtXtUh2iuZN.jpg",
-					"genre_ids": [
-						16,
-						14,
-						10751
-					],
+					"genre_ids": [16, 14, 10751],
 					"id": 1358305,
 					"title": "A Tooth Fairy Tale",
 					"original_language": "en",
@@ -3235,13 +3205,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/qMxpGzmmnY1jLd4p7EhhoW43wWF.jpg",
-					"genre_ids": [
-						16,
-						14,
-						10751,
-						10402,
-						35
-					],
+					"genre_ids": [16, 14, 10751, 10402, 35],
 					"id": 683127,
 					"title": "Earwig and the Witch",
 					"original_language": "ja",
@@ -3259,12 +3223,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/yPRnoFEhj09i824pqmE2cwfedsN.jpg",
-					"genre_ids": [
-						16,
-						12,
-						10751,
-						14
-					],
+					"genre_ids": [16, 12, 10751, 14],
 					"id": 430447,
 					"title": "Mary and The Witch's Flower",
 					"original_language": "ja",
@@ -3282,12 +3241,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/sPU9KWoPYt9z8ZbI6iLlF6Xvsje.jpg",
-					"genre_ids": [
-						10751,
-						14,
-						16,
-						12
-					],
+					"genre_ids": [10751, 14, 16, 12],
 					"id": 202575,
 					"title": "The House of Magic",
 					"original_language": "en",
@@ -3305,12 +3259,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/zFyuN8vF2XNSzxIdACES0IyNrhK.jpg",
-					"genre_ids": [
-						16,
-						12,
-						10751,
-						14
-					],
+					"genre_ids": [16, 12, 10751, 14],
 					"id": 116711,
 					"title": "Epic",
 					"original_language": "en",
@@ -3328,11 +3277,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/qGZXYHvWR1TYOU9raCaEABrj9m7.jpg",
-					"genre_ids": [
-						16,
-						10751,
-						14
-					],
+					"genre_ids": [16, 10751, 14],
 					"id": 10144,
 					"title": "The Little Mermaid",
 					"original_language": "en",
@@ -3350,11 +3295,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/4YbVJmtXjRL3tmbVHbhZoHqCOka.jpg",
-					"genre_ids": [
-						53,
-						16,
-						14
-					],
+					"genre_ids": [53, 16, 14],
 					"id": 152042,
 					"title": "Puella Magi Madoka Magica the Movie Part I: Beginnings",
 					"original_language": "ja",
@@ -3372,13 +3313,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/cu00bZ1hg3Zw9lfDdtMFtvqDTzF.jpg",
-					"genre_ids": [
-						35,
-						18,
-						10751,
-						14,
-						10770
-					],
+					"genre_ids": [35, 18, 10751, 14, 10770],
 					"id": 21481,
 					"title": "Twitches",
 					"original_language": "en",
@@ -3396,12 +3331,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/gB8eFFUw6UA97A7TzrNVrc3D08o.jpg",
-					"genre_ids": [
-						16,
-						12,
-						14,
-						10751
-					],
+					"genre_ids": [16, 12, 14, 10751],
 					"id": 79707,
 					"title": "Children Who Chase Lost Voices",
 					"original_language": "ja",
@@ -3419,12 +3349,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/vMkeEe73U2l11T7udziysLzBRg9.jpg",
-					"genre_ids": [
-						16,
-						10751,
-						14,
-						10749
-					],
+					"genre_ids": [16, 10751, 14, 10749],
 					"id": 16962,
 					"title": "Barbie Fairytopia: Magic of the Rainbow",
 					"original_language": "en",
@@ -3442,12 +3367,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/60XduQspYjRnvKQszuBtQwhzCDc.jpg",
-					"genre_ids": [
-						10751,
-						14,
-						16,
-						12
-					],
+					"genre_ids": [10751, 14, 16, 12],
 					"id": 15139,
 					"title": "The Pagemaster",
 					"original_language": "en",
@@ -3465,12 +3385,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/5rARlA8beRAVXPYzSaF2NoS8Ry5.jpg",
-					"genre_ids": [
-						16,
-						35,
-						10751,
-						14
-					],
+					"genre_ids": [16, 35, 10751, 14],
 					"id": 76492,
 					"title": "Hotel Transylvania",
 					"original_language": "en",
@@ -3488,11 +3403,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/nv5wwZou159v5OC61i4ElR7OqyY.jpg",
-					"genre_ids": [
-						14,
-						16,
-						12
-					],
+					"genre_ids": [14, 16, 12],
 					"id": 4935,
 					"title": "Howl's Moving Castle",
 					"original_language": "ja",
@@ -3510,11 +3421,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/zkThiZAaAie8Lw7RAc5yPTOewBV.jpg",
-					"genre_ids": [
-						14,
-						16,
-						10751
-					],
+					"genre_ids": [14, 16, 10751],
 					"id": 8392,
 					"title": "My Neighbor Totoro",
 					"original_language": "ja",
@@ -3532,12 +3439,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/cDA5NGs3o8mdgxqlqEGrDi56z2B.jpg",
-					"genre_ids": [
-						16,
-						18,
-						9648,
-						14
-					],
+					"genre_ids": [16, 18, 9648, 14],
 					"id": 802699,
 					"title": "The Girl from the Other Side",
 					"original_language": "ja",
@@ -3555,13 +3457,7 @@
 				{
 					"adult": false,
 					"backdrop_path": "/nR7e6of0ZVxB8v04gGbjOJ9rb8w.jpg",
-					"genre_ids": [
-						12,
-						16,
-						35,
-						10751,
-						14
-					],
+					"genre_ids": [12, 16, 35, 10751, 14],
 					"id": 424656,
 					"title": "Crayon Shinchan the Movie: Fast Asleep! The Great Assault on the Dreaming World",
 					"original_language": "ja",

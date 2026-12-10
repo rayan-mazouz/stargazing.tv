@@ -4,7 +4,8 @@
  * visual-effects layer: `glass`, the translucent, blurred surface over artwork, and the
  * `effects-reduced:` variant, both following `data-effects` on `<html>` (see `lib/effects/`).
  * It also sets the screen border's insets, the room kept around a focused element, and the TV
- * layout (see `lib/input/`), and the one colour outside the tokens: black behind the video.
+ * layout (see `lib/input/`), the one colour outside the tokens (black behind the video), and the
+ * animations between pages and of sections scrolling into view.
  */
 @import 'tailwindcss';
 @import 'horizon-design/horizon-design.css';
@@ -64,5 +65,52 @@
 		html {
 			font-size: max(100%, 100vw / 48);
 		}
+	}
+}
+
+/* Between pages (see `lib/shell/page-fade.ts`): the old page fades out, the new one fades in
+   rising into place; the header, outside the page, stays still. */
+:root[data-page-change] main {
+	view-transition-name: page;
+}
+
+::view-transition-old(page) {
+	animation: page-out 120ms var(--ease-standard) both;
+}
+
+::view-transition-new(page) {
+	animation: page-in 260ms var(--ease-standard) both;
+}
+
+@keyframes page-out {
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes page-in {
+	from {
+		opacity: 0;
+		transform: translateY(0.75rem);
+	}
+}
+
+/* A section fades in and rises into place as it scrolls into view, driven by the scroll itself
+   (no script); without scroll-driven animations (an older WebView), it just shows. Never under
+   reduced motion or reduced visual effects. */
+@supports (animation-timeline: view()) {
+	@media (prefers-reduced-motion: no-preference) {
+		:root:not([data-effects='reduced']) .reveal-on-scroll {
+			animation: reveal-on-scroll linear both;
+			animation-timeline: view();
+			animation-range: entry 0% entry 70%;
+		}
+	}
+}
+
+@keyframes reveal-on-scroll {
+	from {
+		opacity: 0;
+		transform: translateY(1.5rem);
 	}
 }
