@@ -4,7 +4,8 @@
  * segmented control or tabs change along their orientation, and focus leaves them across it; the
  * items of a menu or list move among themselves; a search field with text clears it on Escape. A
  * select field (the button of `horizon-design`'s `Select`) keeps nothing: its arrows would change
- * its value unseen, so focus moves instead and `select` opens its list. A control marked to adjust
+ * its value unseen, so focus moves instead and `select` opens its list. Radio buttons in a column
+ * keep nothing either: focus moves along them, and `select` checks one. A control marked to adjust
  * on `select` (`ADJUST_ON_SELECT`: the player's seek bar and volume, set among other controls)
  * keeps nothing either until `select` starts adjusting it (`ADJUSTING`); it is then a choice.
  * @module
@@ -111,9 +112,7 @@ export function describeControl(element: Element): FocusedControl {
 	if (element instanceof HTMLInputElement) {
 		if (TEXT_INPUT_TYPES.has(element.type)) return textControl(element, false);
 		if (element.type === 'range') return { kind: 'choice', orientation: 'horizontal' };
-		if (element.type === 'radio') {
-			return { kind: 'choice', orientation: orientationOf(element.closest('[role="radiogroup"]')) };
-		}
+		if (element.type === 'radio') return radioControl(element);
 		return { kind: 'other' };
 	}
 	if (element instanceof HTMLElement && element.isContentEditable) {
@@ -128,14 +127,22 @@ export function describeControl(element: Element): FocusedControl {
 	const role = element.getAttribute('role') ?? '';
 	if (role === 'combobox') return { kind: 'select' };
 	if (role === 'slider') return { kind: 'choice', orientation: orientationOf(element) };
-	if (role === 'radio') {
-		return { kind: 'choice', orientation: orientationOf(element.closest('[role="radiogroup"]')) };
-	}
+	if (role === 'radio') return radioControl(element);
 	if (role === 'tab') {
 		return { kind: 'choice', orientation: orientationOf(element.closest('[role="tablist"]')) };
 	}
 	if (LIST_ROLES.has(role)) return { kind: 'list' };
 	return { kind: 'other' };
+}
+
+/**
+ * A radio button: a choice along a row (a segmented control), whose arrows change it; in a column
+ * (the player's quality or provider), the arrows only move focus along it and past it, and
+ * `select` checks one, since checking each on the way would switch the stream at every step.
+ */
+function radioControl(radio: Element): FocusedControl {
+	const orientation = orientationOf(radio.closest('[role="radiogroup"]'));
+	return orientation === 'vertical' ? { kind: 'other' } : { kind: 'choice', orientation };
 }
 
 function textControl(

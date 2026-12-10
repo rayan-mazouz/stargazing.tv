@@ -25,7 +25,8 @@
  * even when it shows over a dialog from outside it (`horizon-design` puts it in a portal). When
  * nothing has focus, a direction
  * focuses the first element of the page on screen. The element focused is scrolled into view
- * with room around it, from the `scroll-margin` the stylesheet gives every focusable element.
+ * with room around it, from the `scroll-margin` the stylesheet gives every focusable element:
+ * smoothly, or at once when presses follow each other quickly, so the scroll keeps up.
  * @module
  */
 
@@ -156,10 +157,22 @@ export function moveFocus(element: HTMLElement): void {
 	revealFocused(element);
 }
 
+/**
+ * How soon after the last reveal another one scrolls at once rather than smoothly: presses that
+ * follow each other (a held arrow, a quick run along a list) would each restart a smooth scroll,
+ * which then trails behind the focus.
+ */
+const QUICK_REVEAL_MS = 300;
+
+let lastReveal = Number.NEGATIVE_INFINITY;
+
 /** Scrolls `element` into view, by the least, keeping its `scroll-margin` around it in view. */
 export function revealFocused(element: Element): void {
 	if (element.closest('[data-always-in-view]') !== null) return;
-	const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const now = performance.now();
+	const quick = now - lastReveal < QUICK_REVEAL_MS;
+	lastReveal = now;
+	const smooth = !quick && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 	element.scrollIntoView({
 		block: 'nearest',
 		inline: 'nearest',
