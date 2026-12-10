@@ -147,9 +147,13 @@ for every user.
   same date, which every list item carries, so a list never shows a movie whose page is not found;
   discover also asks TMDB for it (`primary_release_date.lte`). Items without a date are dropped.
 - **A series' page**: its first episode has aired. **A season**: its first episode (TMDB's
-  `air_date` of the season) has aired; the season of the latest aired episode counts its
-  episodes only up to that one, since TMDB counts announced episodes too. **Episodes**: only
-  those whose air date has come; a season none of whose episodes has aired is `notFound`.
+  `air_date` of the season) has aired; the season of TMDB's latest episode counts its episodes
+  only up to its last aired one, since TMDB counts announced episodes too: the latest itself, or
+  the one before it when it airs after the user's today (TMDB's day may be ahead). That season is
+  hidden when none of its episodes has aired: its latest is after today and is its first episode
+  (an episode 0, or an episode 1 unless the season first aired before it, which only an earlier
+  episode 0 explains). **Episodes**: only those whose air date has come; a season none of whose
+  episodes has aired is `notFound`.
 
 ### Content filters
 
