@@ -65,6 +65,7 @@ function season(number: number, numbers: readonly number[]): Season {
 			episodeNumber: episodeNumber(each),
 			name: `Episode ${String(each)}`,
 			runtimeMinutes: index === 0 ? undefined : 50,
+			aired: true,
 			browsable: true
 		}))
 	};
@@ -75,9 +76,14 @@ function withUnaired(of: Season, numbers: readonly number[]): Season {
 	return {
 		...of,
 		episodes: of.episodes.map((entry) =>
-			numbers.includes(entry.episodeNumber) ? { ...entry, browsable: false } : entry
+			numbers.includes(entry.episodeNumber) ? { ...entry, aired: false, browsable: false } : entry
 		)
 	};
+}
+
+/** `of` as a room's season loads with "Show specials" off: aired, but hidden while browsing. */
+function hiddenWhileBrowsing(of: Season): Season {
+	return { ...of, episodes: of.episodes.map((entry) => ({ ...entry, browsable: false })) };
 }
 
 describe('seasonAfter', () => {
@@ -204,7 +210,7 @@ describe('episodeWatchItem', () => {
 		expect([item?.next?.seasonNumber, item?.next?.episodeNumber]).toEqual([2, 1]);
 	});
 
-	it('lists and offers next only what the user could open, in a room’s season', () => {
+	it('lists and offers next only what has aired, in a room’s season', () => {
 		// Episode 2 plays; episode 3 hasn't aired, which only the room could load.
 		const item = episodeWatchItem(
 			series,
@@ -232,11 +238,36 @@ describe('episodeWatchItem', () => {
 		expect(fromFirst?.next).toBeUndefined();
 	});
 
-	it('lists only the room’s episode, and offers none next, of a series the user couldn’t open', () => {
-		const hidden = { ...series, browsable: false };
-		const item = episodeWatchItem(hidden, season(1, [1, 2, 3]), episodeNumber(2), undefined);
-		expect(item?.seasonEpisodes.map((episode) => episode.episodeNumber)).toEqual([2]);
+	it('lists and offers next the aired episodes of a room’s series its filters hide', () => {
+		// An adult series, with "Show adult titles" off: the room plays episode 2 of season 1,
+		// whose episode 3 hasn't aired; season 2's first has.
+		const hidden = { ...series, adult: true, browsable: false };
+		const item = episodeWatchItem(
+			hidden,
+			withUnaired(season(1, [1, 2, 3]), [3]),
+			episodeNumber(2),
+			undefined
+		);
+		expect(item?.seasonEpisodes.map((episode) => episode.episodeNumber)).toEqual([1, 2]);
 		expect(item?.next).toBeUndefined();
+		const last = episodeWatchItem(hidden, season(1, [1, 2]), episodeNumber(1), undefined);
+		expect(last?.seasonEpisodes.map((episode) => episode.episodeNumber)).toEqual([1, 2]);
+		expect(last?.next?.episodeNumber).toBe(2);
+		const across = episodeWatchItem(
+			hidden,
+			season(1, [1, 2]),
+			episodeNumber(2),
+			withUnaired(season(2, [1, 2]), [2])
+		);
+		expect([across?.next?.seasonNumber, across?.next?.episodeNumber]).toEqual([2, 1]);
+	});
+
+	it('lists and offers next the aired specials of a room, with "Show specials" off', () => {
+		// The room plays special 1; special 2 has aired, special 3 hasn't.
+		const specials = withUnaired(hiddenWhileBrowsing(season(0, [1, 2, 3])), [3]);
+		const item = episodeWatchItem(series, specials, episodeNumber(1), undefined);
+		expect(item?.seasonEpisodes.map((episode) => episode.episodeNumber)).toEqual([1, 2]);
+		expect([item?.next?.seasonNumber, item?.next?.episodeNumber]).toEqual([0, 2]);
 	});
 
 	it('offers nothing after the last episode, and nothing for an episode not in the season', () => {

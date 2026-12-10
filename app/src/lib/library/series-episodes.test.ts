@@ -57,6 +57,7 @@ function season(number: SeasonNumber): Season {
 				seasonNumber: number,
 				episodeNumber: v.parse(episodeNumberSchema, 1),
 				name: 'Episode 1',
+				aired: true,
 				browsable: true
 			}
 		]

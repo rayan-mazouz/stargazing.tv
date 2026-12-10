@@ -43,6 +43,8 @@ export interface Episode {
 	readonly airDate?: CalendarDate | undefined;
 	readonly runtimeMinutes?: number | undefined;
 	readonly rating?: Rating | undefined;
+	/** Whether it has aired, by the day it loaded. Always, except in a room's season. */
+	readonly aired: boolean;
 	/**
 	 * Whether it shows to the user browsing on their own: it has aired, and its season shows (the
 	 * specials only while "Show specials" is on). Always, except in a room's season.
@@ -133,6 +135,7 @@ export function season(
 					airDate: episode.air_date,
 					runtimeMinutes: episode.runtime === 0 ? undefined : episode.runtime,
 					rating: ratingOf(episode.vote_average, episode.vote_count),
+					aired: airedDate(episode.air_date, rules.today) !== undefined,
 					browsable
 				}
 			];

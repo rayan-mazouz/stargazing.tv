@@ -177,10 +177,13 @@ estimate.
   Forward leaves that history entry at its own address (SvelteKit writes the redirect's address
   only into a new or replaced entry): reached through history again, it redirects again while
   the room plays another; scroll and focus are what SvelteKit restores for that entry. A room's
-  title and episode load whatever the user's content filters (`RoomAudience`). The player's
-  episode list and next episode offer only what the user could open on their own, since a choice
-  loads as they browse (`watch-item.ts`): the room's own episode shows in the list whatever their
-  settings, the season's other unaired or hidden episodes, and an unaired next season, don't.
+  title and episode load whatever the user's content filters, "Show specials" and the unaired
+  rule (`RoomAudience`), and so does any other episode of the series the room plays, which a
+  participant chooses for the room (the next episode, the player's episode list): anyone's press
+  starts it for everyone, whatever their own settings. The player's episode list and next episode
+  of the room's series follow only the unaired rule (`watch-item.ts`): the room's own episode
+  shows in the list even unaired, the season's other unaired episodes, and an unaired next
+  season, don't.
 - **Drift**, at each `timeupdate`, against where the room says playback should be: under 0.3 s
   nothing; up to 2 s the rate is nudged 5 % around the room's speed until within 0.15 s; beyond,
   a seek. Not while buffering: the participant catches up once it plays again, and the room

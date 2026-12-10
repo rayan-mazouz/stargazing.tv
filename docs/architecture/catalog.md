@@ -172,7 +172,8 @@ numbered seasons. While the setting is off, `season(id, 0)` is `notFound`.
 A watch-together room's title loads for every participant whatever their settings (a
 participant chose it): with `audience` `'room'`, `movie`, `series` and `season` skip the
 unaired rule, the content filters and the specials setting, so dates may be missing or later
-than today. Lists inside the page (recommendations) still follow the rules.
+than today; each episode says whether it has aired (`aired`) and whether the user browsing on
+their own sees it (`browsable`). Lists inside the page (recommendations) still follow the rules.
 
 ### Anime
 

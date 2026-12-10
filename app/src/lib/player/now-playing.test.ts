@@ -48,6 +48,7 @@ function episode(number: number, airDate = '2008-01-20'): Episode {
 		episodeNumber: v.parse(episodeNumberSchema, number),
 		name: `Episode ${String(number)}`,
 		airDate: date(airDate),
+		aired: true,
 		browsable: true
 	};
 }

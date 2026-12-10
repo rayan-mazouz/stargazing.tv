@@ -56,6 +56,7 @@ function season(number: number): Season {
 			seasonNumber: seasonNumber(number),
 			episodeNumber: episodeNumber(each),
 			name: `Episode ${String(each)}`,
+			aired: true,
 			browsable: true
 		}))
 	};

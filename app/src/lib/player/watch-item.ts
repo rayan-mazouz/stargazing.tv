@@ -37,13 +37,15 @@ export interface WatchItem {
 	readonly backdropPath?: ImagePath | undefined;
 	readonly posterPath?: ImagePath | undefined;
 	/**
-	 * The episodes of the episode's season the user could open on their own, and the episode
-	 * itself (none for a movie): the player's episode list. A room's episode may be one they
-	 * couldn't: it shows, the room's other ones they couldn't don't. Like every page's lists, as
-	 * the rules stood when it loaded.
+	 * The aired episodes of the episode's season, and the episode itself (none for a movie): the
+	 * player's episode list. A season the user browses holds only episodes they could open on their
+	 * own; a room's series loads whatever their content filters and "Show specials" (another of its
+	 * episodes chosen in a room loads for the room, see `RoomAudience`), and only the unaired rule
+	 * applies to it: the room's own episode shows even unaired, its other unaired ones don't. Like
+	 * every page's lists, as the rules stood when it loaded.
 	 */
 	readonly seasonEpisodes: readonly Episode[];
-	/** The episode after this one that the user could open on their own, if any. */
+	/** The aired episode after this one, if any (see {@link WatchItem.seasonEpisodes}). */
 	readonly next?: Episode | undefined;
 }
 
@@ -99,33 +101,28 @@ export function movieWatchItem(movie: MovieDetails): WatchItem {
 }
 
 /**
- * The season whose first episode may follow the last one of `season`: the next numbered season
- * the user could open on their own (a room's series lists the unaired ones too). `undefined`
- * after the specials, which never lead to a numbered season.
+ * The season whose first episode may follow the last one of `season`: the next aired numbered
+ * season (a room's series lists the unaired ones too). `undefined` after the specials, which
+ * never lead to a numbered season.
  */
 export function seasonAfter(series: SeriesDetails, season: SeasonNumber): SeasonNumber | undefined {
 	if (season === 0) return undefined;
 	return series.seasons.find((each) => each.seasonNumber > season && each.browsable)?.seasonNumber;
 }
 
-/**
- * `season` as the next-episode rule takes it: an episode counts as aired when the user could open
- * it on their own (in a room's season, some can't be), which a series they couldn't open forbids.
- */
-function seasonEpisodes(series: SeriesDetails, season: Season): SeasonEpisodes {
+/** `season` as the next-episode rule takes it (a room's season may hold unaired episodes). */
+function seasonEpisodes(season: Season): SeasonEpisodes {
 	return {
 		seasonNumber: season.seasonNumber,
-		episodes: season.episodes.map((episode) => ({
-			episodeNumber: episode.episodeNumber,
-			aired: series.browsable && episode.browsable
-		}))
+		episodes: season.episodes.map(({ episodeNumber, aired }) => ({ episodeNumber, aired }))
 	};
 }
 
 /**
  * The watch item of episode `episodeNumber` of `season` of `series`, or `undefined` when the
- * season has no such episode (a season the user browses has only aired ones). `following` is the season {@link seasonAfter} names, when
- * it was loaded, for the next episode after the season's last.
+ * season has no such episode (a season the user browses has only aired ones). `following` is the
+ * season {@link seasonAfter} names, when it was loaded, for the next episode after the season's
+ * last.
  */
 export function episodeWatchItem(
 	series: SeriesDetails,
@@ -138,7 +135,7 @@ export function episodeWatchItem(
 	const seasons = following === undefined ? [season] : [season, following];
 	const next = nextEpisode(
 		{ season: season.seasonNumber, episode: episodeNumber },
-		seasons.map((each) => seasonEpisodes(series, each))
+		seasons.map(seasonEpisodes)
 	);
 	return {
 		media: {
@@ -160,10 +157,7 @@ export function episodeWatchItem(
 		overview: episode.overview ?? series.overview,
 		backdropPath: series.backdropPath,
 		posterPath: series.posterPath,
-		// Choosing another episode loads it as the user browses, even in a room.
-		seasonEpisodes: season.episodes.filter(
-			(each) => each === episode || (series.browsable && each.browsable)
-		),
+		seasonEpisodes: season.episodes.filter((each) => each === episode || each.aired),
 		next:
 			next === undefined
 				? undefined
