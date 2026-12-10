@@ -253,5 +253,8 @@ what the user doesn't see, and the commands during a switch), which navigations 
 choice and when the user's navigation is under way, and what a
 participant sends while playback moves (a key held on seek, buffering, the status interval, the
 user's seek against a room whose clock is known). The backend's
-tests cover the room's side. The end-to-end suite with two and three instances against the local
-backend comes with M11.
+tests cover the room's side. The end-to-end suite (`app/tests/together.e2e.ts`) runs two and three
+participants, each its own app, against the local backend in `wrangler dev`: starting and joining
+(by code and from the invite link's page), every kind of change from each participant, a dropped
+connection and its rejoin, leaving, and a pause the player didn't command
+([Tooling](tooling.md#end-to-end-tests)).

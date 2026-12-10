@@ -24,4 +24,6 @@ From the repository's root:
   app.
 - `just check` type-checks it; `just test` runs its tests in the Workers runtime (Cloudflare's
   Vitest integration), with real local Durable Objects and no network.
+- `just full` also starts it with `wrangler dev` for the app's watch-together suite
+  (`app/tests/together.e2e.ts`).
 - `just deploy` (CI, on every merge to `main`) deploys the `production` environment.

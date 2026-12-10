@@ -35,8 +35,9 @@
 	"vars": {
 		// The kill switch: "off" stops room creation; rooms already open keep working.
 		"ROOM_CREATION": "on",
-		// The apps' origins, and Vite's dev server for `just dev`.
-		"ALLOWED_ORIGINS": "app://stargazing https://localhost http://localhost:5173"
+		// The apps' origins, Vite's dev server for `just dev`, and the end-to-end suite's
+		// `vite preview` (app/playwright.config.ts).
+		"ALLOWED_ORIGINS": "app://stargazing https://localhost http://localhost:5173 http://localhost:4173"
 	},
 	"env": {
 		"production": {

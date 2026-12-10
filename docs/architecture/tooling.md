@@ -71,7 +71,17 @@ delay:
   quality, a quality switch, the fallback to the next provider, PNG-wrapped segments, a slow
   provider, placeholders, nothing found), subtitles (listed, the provider's, a file from the
   device), the library (resume and start over, continue watching, watched marks, the watchlist),
-  and the content security policy of the production build.
+  watch together, and the content security policy of the production build. Watch together
+  (`together.e2e.ts`) runs two and three participants, each in a browser context of its own (its
+  own IndexedDB and player), against the backend in `wrangler dev` (the local environment, whose
+  allowed origins include the suite's `vite preview`; the suite's configuration starts it): a
+  room started from a title, joined with its code and from its invite link's page; play, pause,
+  seek, speed and provider changes from each participant, and episode and title changes, reaching
+  the others with their notices; a connection dropped and refused for a while (the room socket
+  routed through the test), back in the room as the same participant with the change made
+  meanwhile; leaving; and a pause the player didn't command, out of sync until Catch up or Play.
+  Each test's room creations come from an address of its own (`CF-Connecting-IP`, added past the
+  page as Cloudflare adds it), so the backend's limit per network holds at any pace.
 - **The desktop app** (`desktop/tests/*.e2e.ts`), through Playwright's Electron support, on
   `desktop/dist-e2e` (the shell with the app's end-to-end build): the smoke test (the window, the
   bridge, navigation, the stream proxy's rules and redirects, deep links, backups by hand and as
@@ -224,7 +234,7 @@ macOS minute counts as ten and a Windows minute as two. Measured or estimated pe
 
 | Run                                     | Runner         | Minutes | Billed |
 | --------------------------------------- | -------------- | ------- | ------ |
-| `just full` (a pull request's push)     | Linux          | ~27     | 27     |
+| `just full` (a pull request's push)     | Linux          | ~28     | 28     |
 | macOS packages (a push to `main`)       | macOS          | ~10     | 100    |
 | Windows installer smoke test (a push)   | Windows        | ~8      | 16     |
 | APK smoke test, phone and TV (a push)   | Linux          | ~12     | 12     |
@@ -234,14 +244,14 @@ macOS minute counts as ten and a Windows minute as two. Measured or estimated pe
 
 `just full`'s minutes, measured on the runner: setup 2 (the toolchains removed, dependencies,
 Chromium, JDK), lint 3.5 (ESLint 1, the audit and the Android lint 2), check 0.5, test 1, the
-builds and the app's and website's suites 3.5, the budgets 1.5, the desktop suite 0.5, the
+builds and the app's and website's suites 4.5 (watch together about 1), the budgets 1.5, the desktop suite 0.5, the
 desktop packages 12 (pulling electron-builder's image, then the Linux and Windows packages of
 both architectures, their check and the packaged app's smoke test), the APK 1.5.
 
 A month: Daily maintenance takes about 240 (daily) and 390 (weekly, the smoke tests of the CI
 run it dispatches on `main` included) minutes, and each milestone merged to `main` about 160 (its
 push's `just full`, macOS packages, smoke tests and deploy). With four merges a month, that
-leaves about 730 minutes, some 27 pushes to pull requests. Releases come on top, each with its
+leaves about 720 minutes, some 25 pushes to pull requests. Releases come on top, each with its
 smoke tests (about 28 billed minutes), and an automatic one with its update tests. When the
 month runs short, the pushes to pull requests are what to spend less of: push a branch once its
 local checks pass, and let the cancelled runs of a pull request (each new push cancels the one
