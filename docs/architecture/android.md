@@ -315,13 +315,19 @@ of the plugin, called by `app/src/lib/platform/android-picture-in-picture.ts`:
   (from the app's message catalog) and the seek step. The app sends it again only when it
   changes, and when the page is resized. Android keeps what a call leaves unset, so a size not
   known yet (a switch to another movie or episode) keeps the window's shape.
+- **Refusals** (`pictureinpicture/WindowRequest.kt`). Android refuses an aspect ratio outside the
+  device's limits, or a new one asked too often; it drops the buttons beyond what the device
+  shows from the end of the list, so the plugin picks which ones show. A refused request is asked
+  again without its aspect ratio (the window keeps its last), then without its buttons, so the
+  window always follows whether the video plays.
 - **Entering.** The player's button, or `P`. Leaving the app (Home, Recents, another app) enters
   the window only while the video plays: on Android 12 and later by itself
   (`setAutoEnterEnabled`, set as the video plays or pauses), before that from the activity's leave
   hint (`addOnUserLeaveHintListener`). Android refuses it when the user only moved to another
   activity of the app's task (the file picker of "Load a file…").
 - **The buttons** (`RemoteAction`s): back by the seek step, play or pause, forward by the seek step
-  (play or pause alone where the window has room for fewer than three). Their presses come back as
+  (play or pause alone where the window has room for fewer than three, none where it has none:
+  never more than `getMaxNumPictureInPictureActions()`). Their presses come back as
   a broadcast to a receiver registered with `RECEIVER_NOT_EXPORTED`, from immutable
   `PendingIntent`s naming our package, and reach the app as `pictureInPictureControl`; the player
   state class runs them as the user's commands (a room's requests in a room). Their icons are

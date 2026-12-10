@@ -11,8 +11,9 @@
  * reach and go to the app, which plays, pauses or seeks through its player state class. Leaving
  * the window on the app's request (the room going away mid-switch) closes it, as the user's
  * dismissing it does: the activity goes to the background, stopped. (The zoom the WebView keeps
- * from shrinking into the window is undone by its client, webview/PageScale.kt.) Every call is on
- * the main thread.
+ * from shrinking into the window is undone by its client, webview/PageScale.kt.) What Android
+ * refuses of a request is asked again with less (WindowRequest.kt). Every call is on the main
+ * thread.
  */
 package tv.stargazing.app.pictureinpicture
 
@@ -41,9 +42,6 @@ private const val CONTROL_ACTION = "tv.stargazing.app.PICTURE_IN_PICTURE_CONTROL
 
 /** The extra naming the button pressed (WindowControl.id). */
 private const val CONTROL_EXTRA = "control"
-
-/** The window's buttons with the seek ones; a window with room for fewer keeps play or pause. */
-private const val BUTTON_COUNT = 3
 
 /**
  * The activity's picture-in-picture window, for [activity] showing the app in [webView]: tells
@@ -87,23 +85,13 @@ class PictureInPictureWindow(
     /** Follows [playback]: the window's shape and buttons, and whether leaving the app enters it. */
     fun update(playback: WindowPlayback) {
         this.playback = playback
-        if (!supported) return
-        try {
-            activity.setPictureInPictureParams(params())
-        } catch (_: IllegalStateException) {
-            // The activity doesn't support picture-in-picture after all: nothing to follow.
-        }
+        if (supported) firstAccepted { request -> activity.setPictureInPictureParams(params(request)) }
     }
 
     /** Enters the window; whether the activity is in it. */
     fun enter(): Boolean {
         if (!supported) return false
-        return try {
-            activity.enterPictureInPictureMode(params())
-        } catch (_: IllegalStateException) {
-            // Refused (picture-in-picture turned off for the app in the system's settings).
-            false
-        }
+        return firstAccepted { request -> activity.enterPictureInPictureMode(params(request)) } ?: false
     }
 
     /**
@@ -130,13 +118,13 @@ class PictureInPictureWindow(
     }
 
     /**
-     * The window's parameters for the current playback. Android keeps the parameters a call
-     * leaves unset, so an aspect ratio still unknown (a switch to another movie or episode)
-     * keeps the last one, and the window its shape.
+     * The window's parameters for the current playback, as much as [request] holds. Android keeps
+     * the parameters a call leaves unset, so an aspect ratio still unknown (a switch to another
+     * movie or episode), or left out, keeps the last one, and the window its shape.
      */
-    private fun params(): PictureInPictureParams {
-        val builder = PictureInPictureParams.Builder().setActions(actions())
-        playback.pictureSize?.let { size ->
+    private fun params(request: WindowRequest): PictureInPictureParams {
+        val builder = PictureInPictureParams.Builder().setActions(if (request.buttons) actions() else emptyList())
+        playback.pictureSize?.takeIf { request.aspectRatio }?.let { size ->
             val ratio = windowAspectRatio(size)
             builder.setAspectRatio(Rational(ratio.width, ratio.height))
             sourceRect(size)?.let(builder::setSourceRectHint)
@@ -156,21 +144,18 @@ class PictureInPictureWindow(
         return Rect(bounds.left, bounds.top, bounds.right, bounds.bottom)
     }
 
+    /** The window's buttons, as many as the device shows. */
     private fun actions(): List<RemoteAction> {
         val controls = playback.controls ?: return emptyList()
-        val playOrPause =
-            if (playback.playing) {
-                action(WindowControl.PAUSE, controls.pause, R.drawable.picture_in_picture_pause)
-            } else {
-                action(WindowControl.PLAY, controls.play, R.drawable.picture_in_picture_play)
-            }
-        if (activity.maxNumPictureInPictureActions < BUTTON_COUNT) return listOf(playOrPause)
         val (backward, forward) = seekIcons(controls.seekStep)
-        return listOf(
-            action(WindowControl.SEEK_BACKWARD, controls.seekBackward, backward),
-            playOrPause,
-            action(WindowControl.SEEK_FORWARD, controls.seekForward, forward),
-        )
+        return windowButtons(playback.playing, activity.maxNumPictureInPictureActions).map { control ->
+            when (control) {
+                WindowControl.PLAY -> action(control, controls.play, R.drawable.picture_in_picture_play)
+                WindowControl.PAUSE -> action(control, controls.pause, R.drawable.picture_in_picture_pause)
+                WindowControl.SEEK_BACKWARD -> action(control, controls.seekBackward, backward)
+                WindowControl.SEEK_FORWARD -> action(control, controls.seekForward, forward)
+            }
+        }
     }
 
     private fun action(
