@@ -11,7 +11,8 @@ const API_BASE = 'https://api.cloudflare.com/client/v4';
 
 const envelopeSchema = v.object({
 	success: v.boolean(),
-	errors: v.array(v.object({ code: v.number(), message: v.string() })),
+	// Some endpoints (the Workers custom domains among them) send `null` when nothing failed.
+	errors: v.nullish(v.array(v.object({ code: v.number(), message: v.string() })), () => []),
 	result: v.unknown()
 });
 
