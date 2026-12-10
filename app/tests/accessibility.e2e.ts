@@ -29,6 +29,8 @@ const PAGES = [
 	{ path: '/library', heading: 'Library' },
 	{ path: '/downloads', heading: 'Downloads' },
 	{ path: '/settings', heading: 'Settings' },
+	{ path: '/together', heading: 'Watch together' },
+	{ path: '/together/7KQ2M9XD', heading: 'Watch together' },
 	{ path: '/about', heading: 'About' },
 	{ path: '/no-such-page', heading: 'Page not found' }
 ] as const;
