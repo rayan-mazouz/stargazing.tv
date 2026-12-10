@@ -1,10 +1,9 @@
 /**
- * End-to-end tests of the website as Cloudflare Pages serves it: every page in English and
- * French, in both themes, renders with its heading, title and language and passes axe; the
- * language menu; the theme menu; the download page's invite code, against a fake download
- * bucket serving the tests' release (`fixtures/release.json`), failing or not; the invite page with valid and
- * invalid room codes, and in the browser's language; the not-found page and its status; the
- * short links; and the response headers.
+ * End-to-end tests of the website as Cloudflare Pages serves it: every page, in both themes,
+ * renders with its heading, title and language and passes axe; the canonical links; the theme
+ * switch; the download page's invite code, against a fake download bucket serving the tests'
+ * release (`fixtures/release.json`), failing or not; the invite page with valid and invalid room
+ * codes; the not-found page and its status; the short links; and the response headers.
  * @module
  */
 
@@ -25,22 +24,10 @@ const pages = [
 		title: 'stargazing.tv'
 	},
 	{
-		path: '/fr',
-		lang: 'fr',
-		heading: 'Films, séries et animes. Gratuit, sans compte.',
-		title: 'stargazing.tv'
-	},
-	{
 		path: '/download',
 		lang: 'en',
 		heading: 'Download stargazing.tv',
 		title: 'Download · stargazing.tv'
-	},
-	{
-		path: '/fr/download',
-		lang: 'fr',
-		heading: 'Télécharger stargazing.tv',
-		title: 'Télécharger · stargazing.tv'
 	},
 	{
 		path: `/together/${CODE}`,
@@ -49,22 +36,10 @@ const pages = [
 		title: 'Invitation · stargazing.tv'
 	},
 	{
-		path: `/fr/together/${CODE}`,
-		lang: 'fr',
-		heading: 'On vous invite à regarder ensemble',
-		title: 'Invitation · stargazing.tv'
-	},
-	{
 		path: '/no-such-page',
 		lang: 'en',
 		heading: 'Page not found',
 		title: 'Page not found · stargazing.tv'
-	},
-	{
-		path: '/fr/no-such-page',
-		lang: 'fr',
-		heading: 'Page introuvable',
-		title: 'Page introuvable · stargazing.tv'
 	}
 ] as const;
 
@@ -88,54 +63,30 @@ for (const colorScheme of ['light', 'dark'] as const) {
 	});
 }
 
-test('every page links to its translation', async ({ page }) => {
+test('a page gives its canonical address', async ({ page }) => {
 	await page.goto('/download');
 	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-		'href',
-		'https://stargazing.tv/download'
-	);
-	await expect(page.locator('link[hreflang="en"]')).toHaveAttribute(
-		'href',
-		'https://stargazing.tv/download'
-	);
-	await expect(page.locator('link[hreflang="fr"]')).toHaveAttribute(
-		'href',
-		'https://stargazing.tv/fr/download'
-	);
-	await expect(page.locator('link[hreflang="x-default"]')).toHaveAttribute(
 		'href',
 		'https://stargazing.tv/download'
 	);
 });
 
 /**
- * Opens a header menu with its button and chooses one of its items. The page is prerendered and a
- * click before it hydrates does nothing, so the button is pressed until its menu opens.
+ * Chooses a theme with its button, and waits for the page to take it. The page is prerendered and a
+ * click before it hydrates does nothing (the prerendered switch even shows "System" pressed), so
+ * the click is repeated until the page's theme is the one expected; choosing a theme twice is the
+ * same as choosing it once.
  */
-async function chooseInMenu(page: Page, button: string, item: string): Promise<void> {
-	const menuItem = page.getByRole('menuitem', { name: item });
+async function chooseTheme(page: Page, name: string, theme: 'light' | 'dark'): Promise<void> {
+	const button = page.getByRole('group', { name: 'Theme' }).getByRole('button', { name });
 	await expect(async () => {
-		await page.getByRole('banner').getByRole('button', { name: button }).click();
-		await expect(menuItem).toBeVisible({ timeout: 2000 });
+		await button.click();
+		await expect(page.locator('html')).toHaveAttribute('data-theme', theme, { timeout: 2000 });
 	}).toPass();
-	await menuItem.click();
+	await expect(button).toHaveAttribute('aria-pressed', 'true');
 }
 
-test('the language menu leads to the same page in the other language, and back', async ({
-	page
-}) => {
-	await page.goto('/download');
-	await chooseInMenu(page, 'Language: English', 'Français');
-	await expect(page).toHaveURL('/fr/download');
-	await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Télécharger stargazing.tv');
-
-	await chooseInMenu(page, 'Langue : Français', 'English');
-	await expect(page).toHaveURL('/download');
-	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-});
-
-test.describe('the theme menu', () => {
+test.describe('the theme switch', () => {
 	test.use({ colorScheme: 'dark' });
 
 	test('applies the chosen theme, and keeps it on every page until the system is chosen again', async ({
@@ -144,27 +95,25 @@ test.describe('the theme menu', () => {
 		const html = page.locator('html');
 		await page.goto('/');
 		await expect(html).toHaveAttribute('data-theme', 'dark');
-		await chooseInMenu(page, 'Theme', 'Light');
-		await expect(html).toHaveAttribute('data-theme', 'light');
+		await chooseTheme(page, 'Light', 'light');
 		await expect(page.locator('meta[name="theme-color"]')).toHaveCount(1);
 
-		await page.goto('/fr/download');
+		await page.goto('/download');
 		await expect(html).toHaveAttribute('data-theme', 'light');
-		await chooseInMenu(page, 'Thème', 'Système');
-		await expect(html).toHaveAttribute('data-theme', 'dark');
+		await chooseTheme(page, 'System', 'dark');
 		await expect(page.locator('meta[name="theme-color"]')).toHaveCount(2);
 		await page.reload();
 		await expect(html).toHaveAttribute('data-theme', 'dark');
 	});
 });
 
-test('the links between pages stay in the page language', async ({ page }) => {
-	await page.goto('/fr');
-	await page.getByRole('link', { name: "Télécharger l'app" }).first().click();
-	await expect(page).toHaveURL('/fr/download');
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Télécharger stargazing.tv');
+test('the header and the landing page lead to the downloads and back home', async ({ page }) => {
+	await page.goto('/');
+	await page.getByRole('link', { name: 'Download the app' }).first().click();
+	await expect(page).toHaveURL('/download');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Download stargazing.tv');
 	await page.getByRole('banner').getByRole('link', { name: 'stargazing.tv' }).click();
-	await expect(page).toHaveURL('/fr');
+	await expect(page).toHaveURL('/');
 });
 
 /** The fake bucket's app path, and the address of its release's builds. */
@@ -264,15 +213,15 @@ test.describe('the download page', () => {
 		page
 	}) => {
 		await fakeBucket(page);
-		await page.goto('/fr/download#code=stargazing-2026&platform=android');
-		await expect(page.getByLabel("Code d'invitation")).toHaveValue('stargazing-2026');
-		const suggested = page.getByRole('region', { name: 'Pour votre appareil' });
+		await page.goto('/download#code=stargazing-2026&platform=android');
+		await expect(page.getByLabel('Invite code')).toHaveValue('stargazing-2026');
+		const suggested = page.getByRole('region', { name: 'For your device' });
 		await expect(suggested.getByRole('link', { name: /^APK/ })).toHaveAttribute(
 			'href',
 			`${BUILDS}/stargazing-1.4.0.apk`
 		);
-		await expect(page.getByLabel('Lien vers les téléchargements')).toHaveValue(
-			'https://stargazing.tv/fr/download#code=STARGAZING2026'
+		await expect(page.getByLabel('Link to the downloads')).toHaveValue(
+			'https://stargazing.tv/download#code=STARGAZING2026'
 		);
 	});
 
@@ -362,41 +311,19 @@ test.describe('the invite page', () => {
 		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(DISPLAYED_CODE);
 	});
 
-	test('links to the downloads in the page language', async ({ page }) => {
+	test('links to the downloads', async ({ page }) => {
 		await page.goto(`/together/${CODE}`);
 		await page.getByRole('link', { name: 'Go to the downloads' }).click();
 		await expect(page).toHaveURL('/download');
 	});
 });
 
-test.describe('an invite opened in a browser that prefers French', () => {
-	test.use({ locale: 'fr-FR' });
-
-	test('moves to the French invite', async ({ page }) => {
-		await page.goto(`/together/${CODE}`);
-		await expect(page).toHaveURL(`/fr/together/${CODE}`);
-		await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
-		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-			'On vous invite à regarder ensemble'
-		);
-	});
-
-	test('stays in English once the visitor picks English', async ({ page }) => {
-		await page.goto(`/together/${CODE}`);
-		await chooseInMenu(page, 'Langue : Français', 'English');
-		await expect(page).toHaveURL(`/together/${CODE}`);
-		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-			"You're invited to watch together"
-		);
-	});
-});
-
 test('an unknown address gets the not-found page with the status 404', async ({ page }) => {
-	const response = await page.goto('/fr/nothing/here');
+	const response = await page.goto('/nothing/here');
 	expect(response?.status()).toBe(404);
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page introuvable');
-	await page.getByRole('link', { name: "Aller à l'accueil" }).click();
-	await expect(page).toHaveURL('/fr');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page not found');
+	await page.getByRole('link', { name: 'Go to the home page' }).click();
+	await expect(page).toHaveURL('/');
 });
 
 test('every page comes with the security headers', async ({ page }) => {

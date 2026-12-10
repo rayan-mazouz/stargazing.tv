@@ -112,7 +112,7 @@ export function buildLabel(build: ReleaseBuild): string {
 	});
 }
 
-/** A file's size, in megabytes, in the page's language (`85.2 MB`, `85,2 Mo`). */
+/** A file's size, in megabytes, in the page's language (`85.2 MB`). */
 export function formatSize(bytes: number): string {
 	return new Intl.NumberFormat(getLocale(), {
 		style: 'unit',

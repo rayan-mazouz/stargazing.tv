@@ -1,23 +1,29 @@
 <!--
 @component
 The frame around every page: a link that skips to the content, the header (the wordmark linking
-home, the link to the download page, the language menu, the theme menu) on a translucent,
+home, the link to the download page, horizon-design's theme switch, smaller than the touch
+density draws it) on a translucent,
 blurred band that stays at the top, and the page in `<main>`. The header holds one line at every
 width: on a phone, the download link shows its icon alone, named by its tooltip. With reduced
 transparency, the band is opaque. It starts horizon-design's theme controller, which applies the
-mode chosen with the theme menu (saved in `localStorage`) and follows the system until one is
+mode chosen with the theme switch (saved in `localStorage`) and follows the system until one is
 chosen.
 -->
 <script lang="ts">
-	import { buttonVariants, iconButtonVariants, SkipNav, theme, Tooltip } from 'horizon-design';
+	import {
+		buttonVariants,
+		iconButtonVariants,
+		SkipNav,
+		theme,
+		ThemeSwitch,
+		Tooltip
+	} from 'horizon-design';
 	import type { Snippet } from 'svelte';
 	import DownloadIcon from '~icons/mingcute/download-2-line';
 	import { page } from '$app/state';
 	import { m } from '#lib/i18n/messages/messages.js';
-	import LanguageMenu from './LanguageMenu.svelte';
 	import { localizedPath } from './links.ts';
 	import ThemeColor from './ThemeColor.svelte';
-	import ThemeMenu from './ThemeMenu.svelte';
 	import Wordmark from './Wordmark.svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -73,8 +79,20 @@ chosen.
 						{/snippet}
 					</Tooltip>
 				</nav>
-				<LanguageMenu />
-				<ThemeMenu />
+				<!-- Smaller than the touch density's 48 px: 40 px buttons, the height of a large button. -->
+				<span
+					class="contents [&_[data-slot=theme-switch-button]]:size-10 [&_[data-slot=theme-switch-button]_svg]:size-4.5"
+				>
+					<ThemeSwitch
+						size="sm"
+						labels={{
+							group: m.theme_label(),
+							system: m.theme_system(),
+							dark: m.theme_dark(),
+							light: m.theme_light()
+						}}
+					/>
+				</span>
 			</div>
 		</div>
 	</header>

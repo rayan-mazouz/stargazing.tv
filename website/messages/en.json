@@ -7,8 +7,6 @@
 	"skip_to_content": "Skip to content",
 	"navigation_label": "Main",
 	"navigation_download": "Download",
-	"language_label": "Language",
-	"language_current": "Language: {name}",
 	"theme_label": "Theme",
 	"theme_system": "System",
 	"theme_dark": "Dark",
@@ -103,6 +101,5 @@
 	"not_found_message": "This page doesn't exist, or the link that led here is wrong.",
 	"error_title": "Something went wrong",
 	"error_message": "The page couldn't be shown. Reload to try again.",
-	"back_home": "Go to the home page",
-	"language_name": "English"
+	"back_home": "Go to the home page"
 }

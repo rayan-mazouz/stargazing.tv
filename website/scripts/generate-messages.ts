@@ -1,5 +1,5 @@
 /**
- * Compiles the message catalogs (`messages/en.json`, `messages/fr.json`) into
+ * Compiles the message catalog (`messages/en.json`) into
  * `src/lib/i18n/messages/` with Paraglide, using the same options as the Vite plugin. Run by
  * `just generate`, before lint and type checks, so a fresh checkout can be checked without a
  * build first.

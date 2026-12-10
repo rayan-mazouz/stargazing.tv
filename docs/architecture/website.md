@@ -1,7 +1,7 @@
 # The website
 
 `website/` is the static website at `stargazing.tv`: the landing page, the download page, the
-invite page that invite links open, and the not-found page, in English and French. It is not
+invite page that invite links open, and the not-found page, in English. It is not
 the app: the app only runs inside the desktop and Android shells. The two are separate SvelteKit
 projects that share `horizon-design`, Tailwind and Paraglide, and the room codes of
 `packages/room-protocol`.
@@ -10,15 +10,15 @@ projects that share `horizon-design`, Tailwind and Paraglide, and the room codes
 
 Every page is prerendered when the website is built (`adapter-static`), so Pages serves plain
 files, and the pages are complete without scripts. Scripts then take over (SvelteKit's client
-router) for what only the browser knows: the visitor's platform and language, the invite's
+router) for what only the browser knows: the visitor's platform, the invite's
 room code, and the downloads an invite code unlocks.
 
-| Built file                          | Served at                                                                                                          |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `index.html`, `fr.html`             | `/`, `/fr`                                                                                                         |
-| `download.html`, `fr/download.html` | `/download`, `/fr/download`                                                                                        |
-| `404.html`, `fr/404.html`           | Any other address, with the status 404 (Pages serves the nearest `404.html`; a French address gets the French one) |
-| `invite.html`                       | `/together/*` and `/fr/together/*`, with the status 200 (`static/_redirects`)                                      |
+| Built file      | Served at                                                |
+| --------------- | -------------------------------------------------------- |
+| `index.html`    | `/`                                                      |
+| `download.html` | `/download`                                              |
+| `404.html`      | Any other address, with the status 404                   |
+| `invite.html`   | `/together/*`, with the status 200 (`static/_redirects`) |
 
 **Invite pages** can't be prerendered: any room code is a page. The route
 `together/[code=roomCode]` is rendered in the browser only (`ssr = false`), from `invite.html`,
@@ -35,27 +35,14 @@ the downloads. It is `noindex`: the code is the room's only key.
 Asset paths are absolute (`paths.relative = false`), since `404.html` and `invite.html` are
 served at any depth.
 
-## Languages
+## Language
 
-Paraglide's `url` strategy reads the locale from the address: English without a prefix, French
-under `/fr`. The routes exist once: the `reroute` hook (`src/hooks.ts`) strips the prefix, so
-`/fr/download` is the route `/download`. While prerendering, Paraglide's middleware
-(`src/hooks.server.ts`) gives each page the locale of its address and writes it into
-`<html lang>`.
-
-- Each page links to its address in every language (`<link rel="alternate" hreflang>`, English as
-  `x-default`) and gives its canonical address, absolute on `PUBLIC_WEBSITE_ORIGIN`
-  (`src/lib/frame/PageHead.svelte`).
-- **The language menu** of the header shows the page's language and names each language in
-  that language. Choosing another loads the same page afresh in it, so the whole document,
-  `<html lang>` included, is in the new language; links within a page's language stay
-  client-side.
-- **Invite links** carry no language (the app builds `https://stargazing.tv/together/{code}`).
-  When the website starts on an English invite address (`src/hooks.client.ts`), a visitor who
-  arrived from elsewhere and whose browser prefers French (`navigator.languages`) is moved to the
-  French address before anything renders. A visitor who came from the website itself (the
-  referrer is the website) keeps the language they picked. `<html lang>` follows the address,
-  since `invite.html` is one shell for both languages.
+The website is in English only, by the owner's decision, but every string still goes through
+Paraglide's message catalog (`messages/en.json`), so a language can be added later. Paraglide's
+`url` strategy reads the locale from the address (English has no prefix; another language would
+live under its own, through the `reroute` hook of `src/hooks.ts`), and while prerendering its
+middleware (`src/hooks.server.ts`) writes it into `<html lang>`. Each indexed page gives its
+canonical address, absolute on `PUBLIC_WEBSITE_ORIGIN` (`src/lib/frame/PageHead.svelte`).
 
 ## The download page: unlisted, behind an invite code
 
@@ -171,8 +158,7 @@ bucket's own files.
 `static/_redirects`, Cloudflare Pages' redirect rules: `/apk` and `/android`, `/windows`, `/mac`
 and `/linux` redirect (302) to the download page at their platform (`/download#platform=…`),
 which asks for the invite code, brings its field forward, and once the code works offers that
-platform's builds first. The same file serves `invite.html` for `/together/*` and
-`/fr/together/*`.
+platform's builds first. The same file serves `invite.html` for `/together/*`.
 
 ## Security
 
@@ -201,8 +187,9 @@ and buttons with horizon-design's focus ring on `:focus-visible`, at least 48 px
 touch density, `data-density="touch"` in `app.html`), and a skip
 link leads to the content. There are no screenshots of the app yet.
 
-**Theme.** The header's theme menu (system, dark, light; an icon button, so the header holds one
-line on a phone) sets the theme; the system's is followed until the visitor chooses one. The choice is kept the
+**Theme.** The header's theme switch (horizon-design's `ThemeSwitch`: system, dark, light, its
+buttons drawn at 40 px rather than the touch density's 48 px, so the header holds one line on a
+phone) sets the theme; the system's is followed until the visitor chooses one. The choice is kept the
 way the kit keeps the app's: horizon-design's theme controller, started by the site's frame
 (`src/lib/frame/SiteFrame.svelte`), saves the mode in `localStorage` (`horizon-theme`), and
 `static/theme.js`, a classic script in `<head>`, reads it and sets `data-theme` before the first
@@ -218,17 +205,17 @@ chosen.
 - Unit tests: finding the release from an invite code (against a fake `fetch`: a release, no
   release yet, a wrong code, a code that can't be one, every failure, the timeout and aborting,
   and that only the code's SHA-256 is read), the bucket's addresses (no segment can leave its
-  folder), the address fragment, the platform guess, the invite's language, the configuration's
+  folder), the address fragment, the platform guess, the configuration's
   schemas, the policy's directives, `_headers`, `_redirects`, how builds are named and sorted.
   The code's normalization and hashing, the pointer and the manifest are tested in
   `packages/releases`.
 - End-to-end (`website/tests/`, `just full`): the production build served by `wrangler pages dev`,
   which emulates Pages (`_headers`, `_redirects`, the nearest `404.html`). Every page in both
-  languages and both themes renders with its heading, title and `lang`, and axe finds no
-  violation; the alternate-language links; the language menu; the theme menu; the download page against a fake bucket (no build
+  themes renders with its heading, title and `lang`, and axe finds no violation; the canonical
+  link; the theme switch; the download page against a fake bucket (no build
   before the code, every build after it, a wrong and a malformed code, no release yet, a link
   carrying the code, a fragment changed on the page, and only the code's SHA-256 read); the invite page with valid codes (canonical, grouped, lower case, look-alike
-  letters), invalid ones, the copy button, and a browser that prefers French; the 404 status; the
+  letters), invalid ones, and the copy button; the 404 status; the
   response headers; the App Links statement; the short links and the code field they bring forward; the skip link. Every test fails on a policy violation, an uncaught exception
   or a console error. Another suite reads every built page and checks the exact policy, before
   every resource, and that no page holds an inline `style` attribute.
