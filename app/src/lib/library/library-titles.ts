@@ -220,8 +220,9 @@ function shownSeason(series: SeriesDetails, number: SeasonNumber): SeasonSummary
 /**
  * Whether the player's page of `episode` of `series` may load for the user browsing, judged from
  * its seasons' counts of aired episodes alone (without loading the season): its season is shown
- * and has aired that many episodes. Enough to name a card's episode or the Play button; the
- * player's page checks the episode itself.
+ * and has aired that many episodes. Assumes a season's episodes are numbered 1 to its count;
+ * for a season numbered otherwise the guess may be wrong, and the player's page, which checks the
+ * episode itself, decides. Enough to name a card's episode or the Play button.
  */
 export function episodeMayOpen(series: SeriesDetails, episode: EpisodeReference): boolean {
 	const season = shownSeason(series, episode.season);
@@ -230,8 +231,9 @@ export function episodeMayOpen(series: SeriesDetails, episode: EpisodeReference)
 
 /**
  * Whether `series` may have an aired episode after `after`, judged from its seasons' counts of
- * aired episodes alone (without loading the season): enough to name the Play button, while the
- * player's page finds the episode itself. After a special, only another special (see
+ * aired episodes alone (without loading the season), assuming a season's episodes are numbered 1
+ * to its count: enough to name the Play button, while the player's page finds the episode itself,
+ * which also settles a season numbered otherwise. After a special, only another special (see
  * `nextEpisode`).
  */
 export function mayHaveEpisodeAfter(series: SeriesDetails, after: EpisodeReference): boolean {
