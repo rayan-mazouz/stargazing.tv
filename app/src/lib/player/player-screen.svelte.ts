@@ -576,10 +576,11 @@ export class PlayerScreen {
 	/**
 	 * Shows the item open to the system's media controls, replacing the one before, and names the
 	 * picture-in-picture window's buttons where the shell draws them (Android, whose WebView has
-	 * no Media Session of the system's).
+	 * no Media Session of the system's), its next-episode button doing what the player's does.
 	 */
 	#connectMediaSession(): void {
 		this.#disconnectMediaSession();
+		const item = this.item;
 		const seekStep = String(this.seekStep);
 		this.player.setPictureInPictureControls({
 			seekStep: this.seekStep,
@@ -588,9 +589,17 @@ export class PlayerScreen {
 				pause: m.player_pause(),
 				seekBackward: m.player_seek_backward({ seconds: seekStep }),
 				seekForward: m.player_seek_forward({ seconds: seekStep })
-			}
+			},
+			nextEpisode:
+				item?.next === undefined
+					? undefined
+					: {
+							label: m.player_next_episode(),
+							play: () => {
+								this.playNextEpisode();
+							}
+						}
 		});
-		const item = this.item;
 		if (item === undefined) {
 			this.#disconnectMediaSession = () => undefined;
 			return;

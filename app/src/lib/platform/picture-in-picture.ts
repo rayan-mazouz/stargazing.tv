@@ -5,8 +5,9 @@
  * with it, into Android's window through our plugin (`android-picture-in-picture.ts`), and the
  * page then shows the picture alone. The player state class drives it and hears what happens to
  * it: entering and leaving the window, the app stopping while in it (Android: the window closed
- * or the screen off), and the window's own buttons where the shell draws them (Android: its
- * WebView has no Media Session of the system's). Loaded with the player's services.
+ * or the screen off), and the window's own buttons where the shell draws them (Android, whose
+ * WebView has no Media Session of the system's: back by the seek step, play or pause, forward,
+ * and the next episode while there is one). Loaded with the player's services.
  * @module
  */
 
@@ -16,7 +17,8 @@ import { connectAndroidPictureInPicture } from './android-picture-in-picture.ts'
 import { connectDocumentPictureInPicture } from './document-picture-in-picture.ts';
 
 /** A button of the window: what the player does when it is pressed. */
-export type PictureInPictureControl = 'play' | 'pause' | 'seekBackward' | 'seekForward';
+export type PictureInPictureControl =
+	'play' | 'pause' | 'seekBackward' | 'seekForward' | 'nextEpisode';
 
 /** What happens to the window. */
 export type PictureInPictureEvent =
@@ -31,7 +33,12 @@ export type PictureInPictureEvent =
 export interface PictureInPictureControls {
 	/** How far the seek buttons go (the "Seek step" setting). */
 	readonly seekStep: Seconds;
-	readonly labels: Readonly<Record<PictureInPictureControl, string>>;
+	readonly labels: Readonly<Record<Exclude<PictureInPictureControl, 'nextEpisode'>, string>>;
+	/**
+	 * The next-episode button, while there is a next episode to offer: its name, and what it
+	 * does (as the player's own next-episode button).
+	 */
+	readonly nextEpisode: { readonly label: string; readonly play: () => void } | undefined;
 }
 
 /** How the video plays, which the window follows. */

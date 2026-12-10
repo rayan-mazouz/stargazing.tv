@@ -33,7 +33,8 @@ const CONTROLS = [
 	'play',
 	'pause',
 	'seekBackward',
-	'seekForward'
+	'seekForward',
+	'nextEpisode'
 ] as const satisfies readonly PictureInPictureControl[];
 
 const controlSchema = v.object({ control: v.picklist(CONTROLS) });
@@ -114,11 +115,18 @@ export function windowPlayback(
 					height: shown.height / pageHeight
 				};
 	const { controls } = playback;
+	const nextEpisode = controls?.nextEpisode?.label;
 	return {
 		playing: playback.playing,
 		...(known && { width, height }),
 		...(picture !== undefined && { picture }),
-		...(controls !== undefined && { controls: { seekStep: controls.seekStep, ...controls.labels } })
+		...(controls !== undefined && {
+			controls: {
+				seekStep: controls.seekStep,
+				...controls.labels,
+				...(nextEpisode !== undefined && { nextEpisode })
+			}
+		})
 	};
 }
 

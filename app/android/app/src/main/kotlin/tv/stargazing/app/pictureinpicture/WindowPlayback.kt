@@ -40,6 +40,8 @@ data class WindowControls(
     val pause: String,
     val seekBackward: String,
     val seekForward: String,
+    /** The next-episode button's name; `null` while there is no next episode. */
+    val nextEpisode: String?,
 )
 
 /** A rectangle in the page, in fractions of the page's width and height. */
@@ -68,6 +70,7 @@ enum class WindowControl(val id: String) {
     PAUSE("pause"),
     SEEK_BACKWARD("seekBackward"),
     SEEK_FORWARD("seekForward"),
+    NEXT_EPISODE("nextEpisode"),
     ;
 
     companion object {
@@ -127,6 +130,7 @@ private fun readControls(value: Any?): WindowControls? {
         pause = label(value["pause"]) ?: return null,
         seekBackward = label(value["seekBackward"]) ?: return null,
         seekForward = label(value["seekForward"]) ?: return null,
+        nextEpisode = if (value.containsKey("nextEpisode")) label(value["nextEpisode"]) ?: return null else null,
     )
 }
 

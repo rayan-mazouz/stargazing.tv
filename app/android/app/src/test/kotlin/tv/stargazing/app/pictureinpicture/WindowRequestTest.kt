@@ -52,23 +52,44 @@ class WindowRequestTest {
     @Test
     fun showsBackPlayOrPauseAndForwardWithRoomForThree() {
         val seek = listOf(WindowControl.SEEK_BACKWARD, WindowControl.PAUSE, WindowControl.SEEK_FORWARD)
-        assertEquals(seek, windowButtons(playing = true, max = 3))
-        assertEquals(seek, windowButtons(playing = true, max = 5))
+        assertEquals(seek, windowButtons(playing = true, nextEpisode = false, max = 3))
+        assertEquals(seek, windowButtons(playing = true, nextEpisode = false, max = 5))
         assertEquals(
             listOf(WindowControl.SEEK_BACKWARD, WindowControl.PLAY, WindowControl.SEEK_FORWARD),
-            windowButtons(playing = false, max = 3),
+            windowButtons(playing = false, nextEpisode = false, max = 3),
         )
     }
 
     @Test
     fun keepsPlayOrPauseAloneWithRoomForFewer() {
-        assertEquals(listOf(WindowControl.PAUSE), windowButtons(playing = true, max = 2))
-        assertEquals(listOf(WindowControl.PLAY), windowButtons(playing = false, max = 1))
+        assertEquals(listOf(WindowControl.PAUSE), windowButtons(playing = true, nextEpisode = false, max = 2))
+        assertEquals(listOf(WindowControl.PLAY), windowButtons(playing = false, nextEpisode = false, max = 1))
     }
 
     @Test
     fun showsNoButtonWithoutRoom() {
-        assertEquals(emptyList<WindowControl>(), windowButtons(playing = true, max = 0))
-        assertEquals(emptyList<WindowControl>(), windowButtons(playing = true, max = -1))
+        assertEquals(emptyList<WindowControl>(), windowButtons(playing = true, nextEpisode = false, max = 0))
+        assertEquals(emptyList<WindowControl>(), windowButtons(playing = true, nextEpisode = false, max = -1))
+    }
+
+    @Test
+    fun putsTheNextEpisodeInForwardsPlaceWithRoomForThree() {
+        assertEquals(
+            listOf(WindowControl.SEEK_BACKWARD, WindowControl.PAUSE, WindowControl.NEXT_EPISODE),
+            windowButtons(playing = true, nextEpisode = true, max = 3),
+        )
+    }
+
+    @Test
+    fun showsAllFourButtonsWithRoomForFour() {
+        val all = listOf(WindowControl.SEEK_BACKWARD, WindowControl.PLAY, WindowControl.SEEK_FORWARD, WindowControl.NEXT_EPISODE)
+        assertEquals(all, windowButtons(playing = false, nextEpisode = true, max = 4))
+        assertEquals(all, windowButtons(playing = false, nextEpisode = true, max = 5))
+    }
+
+    @Test
+    fun keepsPlayOrPauseAloneWithRoomForFewerThanThreeAndANextEpisode() {
+        assertEquals(listOf(WindowControl.PAUSE), windowButtons(playing = true, nextEpisode = true, max = 2))
+        assertEquals(emptyList<WindowControl>(), windowButtons(playing = true, nextEpisode = true, max = 0))
     }
 }

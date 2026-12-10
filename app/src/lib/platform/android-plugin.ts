@@ -95,13 +95,14 @@ export interface AndroidWindowPlayback {
 		readonly width: number;
 		readonly height: number;
 	};
-	/** The window's buttons and their names. */
+	/** The window's buttons and their names; `nextEpisode` while there is a next episode. */
 	readonly controls?: {
 		readonly seekStep: number;
 		readonly play: string;
 		readonly pause: string;
 		readonly seekBackward: string;
 		readonly seekForward: string;
+		readonly nextEpisode?: string;
 	};
 }
 

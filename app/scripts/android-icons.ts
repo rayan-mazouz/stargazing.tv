@@ -1,7 +1,8 @@
 /**
  * Writes the Android app's icons as vector drawables, from the Mingcute set the app's interface
- * uses (`@iconify-json/mingcute`): the buttons of the picture-in-picture window (play, pause, and
- * back and forward by each seek step), the same icons as the player's controls. They are drawn in
+ * uses (`@iconify-json/mingcute`): the buttons of the picture-in-picture window (play, pause,
+ * back and forward by each seek step, and the next episode), the same icons as the player's
+ * controls. They are drawn in
  * the dark theme's foreground colour (horizon-design's tokens): the system shows them over the
  * picture's dark scrim. Called by `generate-artwork.ts`; the outputs, under
  * `android/app/src/main/res/drawable/`, are committed.
@@ -20,6 +21,7 @@ const DRAWABLES = new URL('../android/app/src/main/res/drawable/', import.meta.u
 const ICONS: readonly (readonly [string, string])[] = [
 	['picture_in_picture_play', 'play-fill'],
 	['picture_in_picture_pause', 'pause-fill'],
+	['picture_in_picture_next_episode', 'skip-forward-fill'],
 	...[5, 10, 15, 30].flatMap(
 		(seconds) =>
 			[

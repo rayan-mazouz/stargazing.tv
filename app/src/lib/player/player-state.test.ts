@@ -22,7 +22,8 @@ const media = { kind: 'movie', id: v.parse(tmdbIdSchema, 27205) } as const;
 
 const CONTROLS: PictureInPictureControls = {
 	seekStep: seconds(10),
-	labels: { play: 'Play', pause: 'Pause', seekBackward: 'Back', seekForward: 'Forward' }
+	labels: { play: 'Play', pause: 'Pause', seekBackward: 'Back', seekForward: 'Forward' },
+	nextEpisode: undefined
 };
 
 /** A player attached to a fake video, opened on `media` at 120 s. */
@@ -494,6 +495,22 @@ describe('PlayerState', () => {
 			pictureInPicture.emit({ type: 'control', control: 'play' });
 			pictureInPicture.emit({ type: 'control', control: 'seekForward' });
 			expect(calls).toEqual(['play', ['seek', 310]]);
+		});
+
+		it('plays the next episode from the window’s button only while there is one', async () => {
+			const { player, pictureInPicture } = await openPlayer([playable('Light', 1080)]);
+			pictureInPicture.emit({ type: 'control', control: 'nextEpisode' });
+			player.setPictureInPictureControls(CONTROLS);
+			pictureInPicture.emit({ type: 'control', control: 'nextEpisode' });
+			const pressed: string[] = [];
+			const nextEpisode = { label: 'Next episode', play: () => pressed.push('next') };
+			player.setPictureInPictureControls({ ...CONTROLS, nextEpisode });
+			pictureInPicture.emit({ type: 'control', control: 'nextEpisode' });
+			expect(pressed).toEqual(['next']);
+			expect(pictureInPicture.updates.at(-1)).toEqual({
+				playing: true,
+				controls: { ...CONTROLS, nextEpisode }
+			});
 		});
 
 		it('disconnects the window as its element goes', async () => {

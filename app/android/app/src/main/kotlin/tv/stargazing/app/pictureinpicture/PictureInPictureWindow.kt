@@ -3,17 +3,18 @@
  * (`FEATURE_PICTURE_IN_PICTURE`, never a device check). The whole activity, and so the app's page,
  * shrinks into the system's window; the app then shows the picture alone. The window follows what
  * the app says of the video (WindowPlayback.kt): its aspect ratio, the picture's bounds for the
- * entering animation, its buttons (back by the seek step, play or pause, forward), and whether it
+ * entering animation, its buttons (back by the seek step, play or pause, forward, and the next
+ * episode while there is one, in forward's place with room for three only), and whether it
  * plays, which alone lets the activity enter the window as the user leaves the app: by itself on
  * Android 12 and later (`setAutoEnterEnabled`), on the user's leave hint before. Android System
  * WebView has no Media Session of the system's, so the window shows no media controls of its own:
  * its buttons are ours (`RemoteAction`s), whose presses come back to a receiver no other app can
- * reach and go to the app, which plays, pauses or seeks through its player state class. Leaving
- * the window on the app's request (the room going away mid-switch) closes it, as the user's
- * dismissing it does: the activity goes to the background, stopped. (The zoom the WebView keeps
- * from shrinking into the window is undone by its client, webview/PageScale.kt.) What Android
- * refuses of a request is asked again with less (WindowRequest.kt). Every call is on the main
- * thread.
+ * reach and go to the app, which plays, pauses, seeks or plays the next episode through its player
+ * state class. Leaving the window on the app's request (the room going away mid-switch) closes it,
+ * as the user's dismissing it does: the activity goes to the background, stopped. (The zoom the
+ * WebView keeps from shrinking into the window is undone by its client, webview/PageScale.kt.)
+ * What Android refuses of a request is asked again with less (WindowRequest.kt). Every call is on
+ * the main thread.
  */
 package tv.stargazing.app.pictureinpicture
 
@@ -151,12 +152,16 @@ class PictureInPictureWindow(
     private fun actions(): List<RemoteAction> {
         val controls = playback.controls ?: return emptyList()
         val (backward, forward) = seekIcons(controls.seekStep)
-        return windowButtons(playback.playing, activity.maxNumPictureInPictureActions).map { control ->
+        val nextEpisode = controls.nextEpisode
+        val buttons = windowButtons(playback.playing, nextEpisode != null, activity.maxNumPictureInPictureActions)
+        return buttons.mapNotNull { control ->
             when (control) {
                 WindowControl.PLAY -> action(control, controls.play, R.drawable.picture_in_picture_play)
                 WindowControl.PAUSE -> action(control, controls.pause, R.drawable.picture_in_picture_pause)
                 WindowControl.SEEK_BACKWARD -> action(control, controls.seekBackward, backward)
                 WindowControl.SEEK_FORWARD -> action(control, controls.seekForward, forward)
+                WindowControl.NEXT_EPISODE ->
+                    nextEpisode?.let { label -> action(control, label, R.drawable.picture_in_picture_next_episode) }
             }
         }
     }

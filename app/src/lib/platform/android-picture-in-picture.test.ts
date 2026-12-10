@@ -26,7 +26,8 @@ const CONTROLS: PictureInPictureControls = {
 		pause: 'Pause',
 		seekBackward: 'Back 10 seconds',
 		seekForward: 'Forward 10 seconds'
-	}
+	},
+	nextEpisode: undefined
 };
 
 /** A page of 400 × 800 CSS pixels, whose frames run when the test says. */
@@ -165,6 +166,18 @@ describe('windowPlayback', () => {
 		});
 	});
 
+	it('names the next-episode button while there is a next episode', () => {
+		const controls = { ...CONTROLS, nextEpisode: { label: 'Next episode', play: () => undefined } };
+		expect(windowPlayback({ playing: true, controls }, measured).controls).toEqual({
+			seekStep: 10,
+			play: 'Play',
+			pause: 'Pause',
+			seekBackward: 'Back 10 seconds',
+			seekForward: 'Forward 10 seconds',
+			nextEpisode: 'Next episode'
+		});
+	});
+
 	it('leaves out a size not known yet, and buttons while no video is open', () => {
 		const video = { ...measured, videoWidth: 0, videoHeight: 0 };
 		expect(windowPlayback({ playing: false, controls: undefined }, video)).toEqual({
@@ -217,11 +230,13 @@ describe('connectAndroidPictureInPicture', () => {
 		fake.emit('pictureInPictureChanged', { active: 'no' });
 		fake.emit('pictureInPictureControl', { control: 'pause' });
 		fake.emit('pictureInPictureControl', { control: 'eject' });
+		fake.emit('pictureInPictureControl', { control: 'nextEpisode' });
 		fake.emit('pictureInPictureStopped', {});
 		fake.emit('pictureInPictureChanged', { active: false });
 		expect(events).toEqual([
 			{ type: 'entered' },
 			{ type: 'control', control: 'pause' },
+			{ type: 'control', control: 'nextEpisode' },
 			{ type: 'stopped' },
 			{ type: 'left' }
 		]);

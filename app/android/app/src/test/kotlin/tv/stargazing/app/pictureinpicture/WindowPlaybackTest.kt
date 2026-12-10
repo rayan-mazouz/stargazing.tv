@@ -35,7 +35,7 @@ class WindowPlaybackTest {
                 playing = true,
                 pictureSize = Ratio(1920, 1080),
                 picture = PageRect(0.0, 0.125, 1.0, 0.25),
-                controls = WindowControls(SeekStep.TEN, "Play", "Pause", "Back 10 seconds", "Forward 10 seconds"),
+                controls = WindowControls(SeekStep.TEN, "Play", "Pause", "Back 10 seconds", "Forward 10 seconds", null),
             ),
             readWindowPlayback(full),
         )
@@ -69,9 +69,18 @@ class WindowPlaybackTest {
                 full + ("controls" to (controls - "pause")),
                 full + ("controls" to (controls + ("play" to ""))),
                 full + ("controls" to (controls + ("play" to "x".repeat(201)))),
+                full + ("controls" to (controls + ("nextEpisode" to ""))),
+                full + ("controls" to (controls + ("nextEpisode" to null))),
+                full + ("controls" to (controls + ("nextEpisode" to 1L))),
                 full + ("controls" to "controls"),
             )
         for (value in refused) assertNull(value.toString(), readWindowPlayback(value))
+    }
+
+    @Test
+    fun readsTheNextEpisodesName() {
+        val playback = readWindowPlayback(full + ("controls" to (controls + ("nextEpisode" to "Next episode"))))
+        assertEquals("Next episode", playback?.controls?.nextEpisode)
     }
 
     @Test

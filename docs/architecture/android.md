@@ -329,12 +329,14 @@ of the plugin, called by `app/src/lib/platform/android-picture-in-picture.ts`:
   (`setAutoEnterEnabled`, set as the video plays or pauses), before that from the activity's leave
   hint (`addOnUserLeaveHintListener`). Android refuses it when the user only moved to another
   activity of the app's task (the file picker of "Load a file…").
-- **The buttons** (`RemoteAction`s): back by the seek step, play or pause, forward by the seek step
-  (play or pause alone where the window has room for fewer than three, none where it has none:
-  never more than `getMaxNumPictureInPictureActions()`). Their presses come back as
+- **The buttons** (`RemoteAction`s): back by the seek step, play or pause, forward by the seek step,
+  and the next episode while the player offers one, in forward's place where the window has room
+  for three only (play or pause alone where it has room for fewer, none where it has none: never
+  more than `getMaxNumPictureInPictureActions()`). Their presses come back as
   a broadcast to a receiver registered with `RECEIVER_NOT_EXPORTED`, from immutable
   `PendingIntent`s naming our package, and reach the app as `pictureInPictureControl`; the player
-  state class runs them as the user's commands (a room's requests in a room). Their icons are
+  state class runs them as the user's commands (a room's requests in a room; the next episode as
+  the player's next-episode button does, for the room in a room). Their icons are
   Mingcute's, as vector drawables (see Artwork and colours).
 - **Events.** `pictureInPictureChanged` (`{ active }`, from `addOnPictureInPictureModeChangedListener`),
   `pictureInPictureStopped` (the activity stopping while in the window: the user closed it, or the
@@ -409,7 +411,8 @@ horizon-design's tokens and font (see [The app shell](shell.md), Brand):
 
 `app/scripts/android-icons.ts`, called by the same recipe, writes the picture-in-picture window's
 buttons (`drawable/picture_in_picture_*.xml`) as vector drawables of Mingcute's icons, the player's
-own (play, pause, and back and forward by each seek step), in the dark theme's foreground colour.
+own (play, pause, back and forward by each seek step, and the next episode), in the dark theme's
+foreground colour.
 
 Since the minimum is Android 8.0, which has adaptive icons, there are no legacy icon bitmaps.
 

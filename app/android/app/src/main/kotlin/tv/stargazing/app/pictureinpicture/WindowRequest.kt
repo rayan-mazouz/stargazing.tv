@@ -34,19 +34,21 @@ fun <T> firstAccepted(call: (WindowRequest) -> T): T? {
 
 /**
  * The window's buttons, in order, for a device that shows at most [max]: back by the seek step,
- * play or pause, and forward; play or pause alone with room for fewer; none with no room.
+ * play or pause, forward, and the next episode while there is one ([nextEpisode]), which takes
+ * forward's place with room for three; play or pause alone with room for fewer; none without room.
  */
 fun windowButtons(
     playing: Boolean,
+    nextEpisode: Boolean,
     max: Int,
 ): List<WindowControl> {
     val playOrPause = if (playing) WindowControl.PAUSE else WindowControl.PLAY
+    val seekButtons = listOf(WindowControl.SEEK_BACKWARD, playOrPause, WindowControl.SEEK_FORWARD)
     return when {
         max <= 0 -> emptyList()
-        max < SEEK_BUTTONS_COUNT -> listOf(playOrPause)
-        else -> listOf(WindowControl.SEEK_BACKWARD, playOrPause, WindowControl.SEEK_FORWARD)
+        max < seekButtons.size -> listOf(playOrPause)
+        !nextEpisode -> seekButtons
+        max == seekButtons.size -> listOf(WindowControl.SEEK_BACKWARD, playOrPause, WindowControl.NEXT_EPISODE)
+        else -> seekButtons + WindowControl.NEXT_EPISODE
     }
 }
-
-/** How many buttons the window needs for the seek ones: back, play or pause, forward. */
-private const val SEEK_BUTTONS_COUNT = 3

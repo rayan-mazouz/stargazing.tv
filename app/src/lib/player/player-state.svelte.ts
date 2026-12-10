@@ -519,7 +519,7 @@ export class PlayerState {
 
 	/**
 	 * Names the picture-in-picture window's buttons (where the shell draws them), with the seek
-	 * step they go by.
+	 * step they go by, and what its next-episode button does while there is one.
 	 */
 	setPictureInPictureControls(controls: PictureInPictureControls): void {
 		this.#pictureInPictureControls = controls;
@@ -879,6 +879,9 @@ export class PlayerState {
 				return;
 			case 'seekForward':
 				if (seekStep !== undefined) this.seekBy(seekStep);
+				return;
+			case 'nextEpisode':
+				this.#pictureInPictureControls?.nextEpisode?.play();
 				return;
 			default: {
 				const unhandled: never = control;

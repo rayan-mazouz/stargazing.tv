@@ -124,10 +124,12 @@ Android, the whole activity goes into the system's window through our plugin
 (`android-picture-in-picture.ts`, see [The Android app](android.md#picture-in-picture)), and
 `appInPictureInPicture` tells the page to show the picture alone. The player tells the window
 whether the video plays (Android enters it as the user leaves the app only then) and, from
-`PlayerScreen`, the names of its buttons and the seek step; it takes the buttons' presses as the
-user's commands (`play`, `pause`, `seekBy`: a room's requests in a room), and pauses as the system
-would when the app stops in the window (Android's `stopped`: the window closed), so in a room the
-pause stays the participant's own. The button shows where the shell has a window
+`PlayerScreen`, the names of its buttons, the seek step and, while there is a next episode, the
+next-episode button; it takes the buttons' presses as the user's commands (`play`, `pause`,
+`seekBy`: a room's requests in a room; the next episode as the player's next-episode button, for
+the room in a room), and pauses as the system would when the app stops in the window (Android's
+`stopped`: the window closed, during a lookup too: the stream it finds starts paused), so in a
+room the pause stays the participant's own, never a request. The button shows where the shell has a window
 (`pictureInPictureAvailable`, known once the first video opened).
 
 **Events**: `opened`, `timeUpdated`, `playing` (the video really plays, not only seeks),
