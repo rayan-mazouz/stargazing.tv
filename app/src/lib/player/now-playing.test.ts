@@ -660,6 +660,42 @@ describe('NowPlaying', () => {
 			});
 		});
 
+		it('follows a switch again once history to a fragment aborted the navigation to its page', async () => {
+			const { nowPlaying, choices, loads, setSveltekitNavigating } = await playingEpisodeOne();
+			const secondPage = ['/watch/series/1396/1/2', { replace: true, reset: false }];
+			nowPlaying.switchTo(second);
+			await loads[0]?.finish(success(watchItem(episode(2))));
+			expect(vi.mocked(goto).mock.calls).toEqual([secondPage]);
+			// The page following loads; Back to the skip link's entry drops it, SvelteKit going idle
+			// without `afterNavigate`, the page of episode 1 still shown.
+			setSveltekitNavigating(true);
+			choices.historyTraversed(new URL('https://localhost/watch/series/1396/1/1#content'));
+			setSveltekitNavigating(false);
+			choices.navigationIdle();
+			expect(vi.mocked(goto).mock.calls).toEqual([secondPage, secondPage]);
+		});
+
+		it('never follows again a switch a newer one overtook, once its page’s navigation is dropped', async () => {
+			const { nowPlaying, choices, loads, setSveltekitNavigating } = await playingEpisodeOne();
+			const third = watchItem(episode(3)).media;
+			nowPlaying.switchTo(second);
+			await loads[0]?.finish(success(watchItem(episode(2))));
+			vi.mocked(goto).mockClear();
+			setSveltekitNavigating(true);
+			// The room moves on to episode 3 as the page of episode 2 loads, then that navigation
+			// is dropped.
+			nowPlaying.switchTo(third);
+			choices.historyTraversed(new URL('https://localhost/watch/series/1396/1/1#content'));
+			setSveltekitNavigating(false);
+			choices.navigationIdle();
+			expect(goto).not.toHaveBeenCalled();
+			await loads[1]?.finish(success(watchItem(episode(3))));
+			expect(goto).toHaveBeenCalledExactlyOnceWith('/watch/series/1396/1/3', {
+				replace: true,
+				reset: false
+			});
+		});
+
 		it('drops the room’s page waiting for the user’s navigation as the room goes away', async () => {
 			const choices = new WatchChoices(() => false);
 			const nowPlaying = new NowPlaying(

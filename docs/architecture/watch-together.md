@@ -121,7 +121,9 @@ estimate.
   (`WatchChoices.navigating`): the page it reaches decides (another page leaves the player, or
   keeps it in picture-in-picture), and only if it is cancelled does the page follow (as it is
   when Back or Forward to a fragment's entry, the skip link's, drops it: SvelteKit then goes idle
-  without `afterNavigate`, which the root layout sees in its `navigating` state). One that
+  without `afterNavigate`, which the root layout sees in its `navigating` state). Such an entry
+  can drop the navigation to the page following, too: it then follows again, while the player's
+  page shows and the switch's movie or episode is still open (a newer switch follows on its own). One that
   can't load (the catalog failing) shows why over the player, with "Try again", and the room's
   bar says so away from the player, as it does when no stream plays (none found, or placeholders
   only); the player never goes back to the one before, and the room's next change of movie or

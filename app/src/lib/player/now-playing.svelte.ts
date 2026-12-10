@@ -374,13 +374,27 @@ export class NowPlaying {
 
 	/**
 	 * The user's navigation under way was cancelled: the page change waiting for it is made (the
-	 * page it was made from still shows, since any page arriving drops it).
+	 * page it was made from still shows, since any page arriving drops it). Without one, the page
+	 * following a switch, if any, follows again: history to a fragment's entry (the skip link's)
+	 * aborts the navigation to it too, and no page arrives. It does while the player's page shows
+	 * and the switch's movie or episode is open, still the room's (a newer switch, or the room
+	 * going away, leaves nothing to follow).
 	 */
 	#navigationCancelled(): void {
 		const waiting = this.#waiting;
 		this.#waiting = undefined;
-		if (waiting === undefined) return;
-		void this.#choices.follow(waiting.href, waiting.options);
+		if (waiting !== undefined) {
+			void this.#choices.follow(waiting.href, waiting.options);
+			return;
+		}
+		const following = this.#following;
+		if (following === undefined) return;
+		const open = this.#item?.media;
+		if (!this.#onPlayerPage || open === undefined || !sameMedia(open, following)) {
+			this.#following = undefined;
+			return;
+		}
+		void this.#choices.follow(watchHref(following), { replace: true, reset: false });
 	}
 
 	#cancelLoading(): void {
