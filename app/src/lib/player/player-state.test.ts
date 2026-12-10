@@ -394,6 +394,64 @@ describe('PlayerState', () => {
 			]);
 		});
 
+		it('starts the next video paused when the app stops in the window during its lookup', async () => {
+			const { player, video, engines, pictureInPicture, events } = await openPlayer([
+				playable('Light', 1080)
+			]);
+			player.setPictureInPictureControls(CONTROLS);
+			player.open({
+				media: { kind: 'movie', id: v.parse(tmdbIdSchema, 155) },
+				runtime: undefined,
+				startPosition: seconds(0)
+			});
+			pictureInPicture.emit({ type: 'stopped' });
+			expect([player.paused, player.pausedBySystem]).toEqual([true, true]);
+			expect(events.slice(-2)).toEqual([{ type: 'paused' }, { type: 'pausedBySystem' }]);
+			await settle();
+			expect([engines.length, video.paused, player.paused, player.pausedBySystem]).toEqual([
+				2,
+				true,
+				true,
+				true
+			]);
+			expect(pictureInPicture.updates.at(-1)).toEqual({ playing: false, controls: CONTROLS });
+
+			player.play();
+			expect([video.paused, player.pausedBySystem]).toEqual([false, false]);
+		});
+
+		it('keeps a pause made during the lookup the participant’s own in a room', async () => {
+			const { player, video, pictureInPicture } = await openPlayer([playable('Light', 1080)]);
+			const calls: unknown[] = [];
+			player.routeCommands({
+				play: () => calls.push('play'),
+				pause: () => calls.push('pause'),
+				seek: (position) => calls.push(['seek', position]),
+				setSpeed: () => undefined,
+				switchProvider: () => undefined
+			});
+			player.open({
+				media: { kind: 'movie', id: v.parse(tmdbIdSchema, 155) },
+				runtime: undefined,
+				startPosition: seconds(0)
+			});
+			pictureInPicture.emit({ type: 'stopped' });
+			await settle();
+			expect([calls, video.paused, player.pausedBySystem]).toEqual([[], true, true]);
+		});
+
+		it('records nothing when the app stops in the window during a lookup that starts paused', async () => {
+			const { player, video, pictureInPicture, events } = await openPlayer([
+				playable('Light', 1080)
+			]);
+			player.open({ media, runtime: undefined, startPosition: seconds(0), paused: true });
+			const count = events.length;
+			pictureInPicture.emit({ type: 'stopped' });
+			await settle();
+			expect([video.paused, player.pausedBySystem]).toEqual([true, false]);
+			expect(events.slice(count).map((event) => event.type)).toEqual(['streamStarted']);
+		});
+
 		it('takes the window’s buttons as the user’s commands, a room’s while routed', async () => {
 			const { player, video, pictureInPicture } = await openPlayer([playable('Light', 1080)]);
 			video.playTo(300);

@@ -317,6 +317,7 @@ export class PlayerState {
 				this.#paused = false;
 				this.#ended = false;
 				this.#pausedBySystem = false;
+				if (this.#session !== undefined) this.#session.pausedBySystem = false;
 				this.#updateWindow();
 			},
 			pause: () => {
@@ -443,12 +444,13 @@ export class PlayerState {
 	applyPlay(): void {
 		const video = this.#video;
 		if (video === undefined || this.#session === undefined) return;
+		this.#session.pausedBySystem = false;
+		this.#pausedBySystem = false;
 		if (this.#session.engine === undefined) {
 			this.#paused = false;
 			this.#updateWindow();
 			return;
 		}
-		this.#pausedBySystem = false;
 		video.play().catch(() => {
 			// Refused (the source changed meanwhile): the video stays paused, as shown.
 		});
@@ -667,7 +669,8 @@ export class PlayerState {
 			};
 			return;
 		}
-		const keepPaused = reason === 'first' ? session.startPaused && this.#paused : this.#paused;
+		const keepPaused = !this.#startsPlaying(session, reason === 'first');
+		session.pausedBySystem = false;
 		session.engine?.destroy();
 		this.#pauses.reset();
 		this.#replacingSource = true;
@@ -771,6 +774,16 @@ export class PlayerState {
 		this.#emit({ type: 'failed', error });
 	}
 
+	/**
+	 * Whether the next stream of `session` starts playing (`first`: its first, which plays unless
+	 * the session starts paused and nothing played it since): not after a pause the system made
+	 * meanwhile.
+	 */
+	#startsPlaying(session: PlayerSession, first: boolean): boolean {
+		if (session.pausedBySystem) return false;
+		return first ? !(session.startPaused && this.#paused) : !this.#paused;
+	}
+
 	/** Connects the element to the shell's picture-in-picture window, once. */
 	#connectWindow(services: PlayerServices): void {
 		const video = this.#video;
@@ -823,16 +836,22 @@ export class PlayerState {
 
 	/**
 	 * Pauses as the system would (as Chromium does when its picture-in-picture window closes): a
-	 * pause the player didn't command, which in a room stays the participant's own.
+	 * pause the player didn't command, which in a room stays the participant's own, never a
+	 * request.
 	 */
 	#pauseAsSystem(): void {
 		const video = this.#video;
-		if (video === undefined || this.#session === undefined || this.#paused) return;
+		const session = this.#session;
+		if (video === undefined || session === undefined) return;
 		if (!video.paused) {
+			// No command expects it: its `pause` event tells it apart.
 			video.pause();
 			return;
 		}
-		// The source is being replaced, without a `pause` to come: the next stream starts paused.
+		// No stream plays (the lookup, or the next provider's after one failed), so no `pause`
+		// comes: the stream to come starts paused, unless it would have anyway.
+		if (!this.#startsPlaying(session, this.#stream === undefined)) return;
+		session.pausedBySystem = true;
 		this.#paused = true;
 		this.#pausedBySystem = true;
 		this.#updateWindow();
