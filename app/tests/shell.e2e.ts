@@ -21,7 +21,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 			test(`${path} renders and passes axe`, async ({ page }) => {
 				await page.goto(path);
 				await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
-				await expect(page.getByRole('link', { name: 'stargazing.tv' })).toBeVisible();
+				await expect(page.getByRole('banner').getByText('stargazing.tv')).toBeVisible();
 				await expect(page).toHaveTitle(title);
 				await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
 
