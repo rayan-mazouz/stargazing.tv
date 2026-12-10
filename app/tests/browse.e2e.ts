@@ -1,7 +1,7 @@
 /**
  * Browsing the catalog (AGENTS.md, What the interface shows), from TMDB's recorded fixtures: the
  * home page's featured title and rows, a card to its title page, the browse pages (All mixing
- * movies and series), the header's search as the user types, a movie's page, a series with its seasons and episodes, and a person's page.
+ * movies and series), the search field of the browse pages as the user types, a movie's page, a series with its seasons and episodes, and a person's page.
  * @module
  */
 
@@ -37,7 +37,7 @@ test('the All page lists movies and series together', async ({ page }) => {
 	await expect(page.getByRole('link', { name: /^Dexter: Resurrection 2025/ })).toBeVisible();
 });
 
-test("the header's search shows results as the user types, and Back returns", async ({ page }) => {
+test('the search field shows results as the user types, and Back returns', async ({ page }) => {
 	await page.goto('/movies');
 	const field = page.getByRole('searchbox', { name: 'Search movies, series and people' });
 	await field.fill('dune');

@@ -1,7 +1,7 @@
 <!--
 @component
 The search page: the results (movies, series and people) of the query in its URL, which the
-header's search field (`HeaderSearch`) writes as the user types. Titles and people are listed
+search field above it (`SearchField`) writes as the user types. Titles and people are listed
 apart, and more results load as the user reaches the end; going back to the page shows every page loaded, scrolled
 where the user was (see `list-place`).
 -->

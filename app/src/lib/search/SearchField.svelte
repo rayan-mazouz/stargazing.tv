@@ -1,12 +1,13 @@
 <!--
 @component
-The search field of the app's header, on every page: what is typed shows the search page's
-results (movies, series and people) after a short pause, or at once on the keyboard's search key
-(a TV's on-screen keyboard included). The first search from another page opens the search page as
-a new history entry, at its top, so Back returns to that page; the next ones replace it. The field
-keeps the focus and what the user typed meanwhile. It shows the query of the search page's URL
-(going back or forward to it), and is empty on every other page; leaving for another page drops a
-search not sent yet.
+The search field, above the browse pages (All, Movies, Series, Anime) and the search page, in the
+root layout so it stays the same field from one to the other: what is typed shows the search
+page's results (movies, series and people) after a short pause, or at once on the keyboard's
+search key (a TV's on-screen keyboard included). The first search from a browse page opens the
+search page as a new history entry, at its top, so Back returns to that page; the next ones
+replace it. The field keeps the focus and what the user typed meanwhile. It shows the query of
+the search page's URL (going back or forward to it), and is empty on a browse page; leaving for
+another page drops a search not sent yet.
 -->
 <script lang="ts">
 	import { Input } from 'horizon-design';
@@ -63,7 +64,7 @@ search not sent yet.
 		text = target?.route.id === SEARCH_ROUTE ? readQuery(target.url.searchParams) : '';
 	});
 
-	/** Stops the pending search when the header goes away. */
+	/** Stops the pending search when the field goes away. */
 	function stopPending(): () => void {
 		return cancelPending;
 	}

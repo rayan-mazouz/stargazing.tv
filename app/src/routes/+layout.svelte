@@ -50,6 +50,7 @@ once.
 	import RoomNotices from '#lib/together/RoomNotices.svelte';
 	import { setTogether, Together } from '#lib/together/together.svelte.ts';
 	import AppFrame from '#lib/shell/AppFrame.svelte';
+	import SearchField from '#lib/search/SearchField.svelte';
 	import { attachDensity } from '#lib/shell/density.ts';
 	import { ScreenBorder, setScreenBorder } from '#lib/shell/screen-border.svelte.ts';
 	import TitlePreviewLayer from '#lib/title/TitlePreviewLayer.svelte';
@@ -101,6 +102,11 @@ once.
 			});
 		}
 	});
+	/** The pages the search field shows above: the browse pages and the search page itself. */
+	const searchShown = $derived(
+		page.route.id === '/[category=browse-category]' || page.route.id === '/search'
+	);
+
 	const player = new PlayerState();
 	const nowPlaying = new NowPlaying(
 		player,
@@ -197,6 +203,9 @@ once.
 			<RoomBanner />
 			<PlayerHost />
 			<div class={nowPlaying.immersive ? 'hidden' : 'contents'}>
+				{#if searchShown}
+					<SearchField class="max-w-xl px-4 pt-8 sm:px-8" />
+				{/if}
 				{@render children()}
 			</div>
 		</AppFrame>

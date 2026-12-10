@@ -2,13 +2,11 @@
 @component
 The app's frame around every page: a link that skips to the content, the header with the wordmark
 (plain branding, neither a link nor focusable), the main navigation (home, the browse pages and
-the Library page; a bar at the bottom on narrow screens), the search field (`HeaderSearch`) and
-the links to watch together and the Downloads and Settings pages, the storage notice, the
+the Library page; a bar at the bottom on narrow screens) and the links to watch together and the Downloads and Settings pages, the storage notice, the
 failing-backups banner and the update banner, and the page in `<main>`. The header is a
 translucent surface over the page's artwork. It shows what its width has room for, measured in
 rem, so the TV layout's larger rem counts: the navigation's links show their names only on a wide
-header (each has a tooltip while it shows its icon alone), and the wordmark only where the search
-field keeps room. The frame keeps within the screen border (the page scrolls under the header out
+header (each has a tooltip while it shows its icon alone), and the wordmark only where it fits. The frame keeps within the screen border (the page scrolls under the header out
 of sight, the border above it included). The skip link, which Tab reaches, stays out of spatial
 navigation; entering the navigation with the arrows focuses the current page's link, and Left
 stays on its first link. The frame also keeps the browser's `theme-color` in step with the theme
@@ -44,7 +42,6 @@ the notice and the navigation are hidden.
 	import { page } from '$app/state';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { NOT_NAVIGABLE } from '#lib/input/spatial-navigation.ts';
-	import HeaderSearch from '#lib/search/HeaderSearch.svelte';
 	import UpdateBanner from '#lib/updates/UpdateBanner.svelte';
 	import BackupFailingBanner from './BackupFailingBanner.svelte';
 	import StorageNotice from './StorageNotice.svelte';
@@ -128,12 +125,11 @@ the notice and the navigation are hidden.
 
 	/**
 	 * The header widths, in rem without its padding, from which it has room for the navigation's
-	 * names (and the wordmark), or for the wordmark beside the navigation's icons or alone; each
-	 * leaves the search field 14 rem or more.
+	 * names (and the wordmark), or for the wordmark beside the navigation's icons or alone.
 	 */
-	const LABELS_WIDTH = 78;
-	const WORDMARK_WITH_NAVIGATION_WIDTH = 60;
-	const WORDMARK_ALONE_WIDTH = 36;
+	const LABELS_WIDTH = 64;
+	const WORDMARK_WITH_NAVIGATION_WIDTH = 46;
+	const WORDMARK_ALONE_WIDTH = 22;
 
 	let headerWidth = $state(0);
 	const labelsShown = $derived(navigationInHeader.current && headerWidth >= LABELS_WIDTH);
@@ -204,8 +200,7 @@ the notice and the navigation are hidden.
 				{/each}
 			</ul>
 		</nav>
-		<HeaderSearch class="ms-auto max-w-md min-w-0 flex-1" />
-		<span class="flex shrink-0 items-center gap-1">
+		<span class="ms-auto flex shrink-0 items-center gap-1">
 			<Tooltip content={m.navigation_together()}>
 				{#snippet trigger(props)}
 					<a

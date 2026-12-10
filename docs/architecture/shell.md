@@ -15,19 +15,20 @@ functions run in the browser only.
   focus to `<main id="content">`.
 - The header, a translucent `glass` surface that stays at the top: the wordmark (branding only: not
   a link, not focusable, not selectable), the main navigation (Home, All, Movies, Series, Anime,
-  Library), whose current entry carries `aria-current="page"`, the search field
-  (`HeaderSearch.svelte`), and Watch together, Downloads and Settings. Below the `md` breakpoint
+  Library), whose current entry carries `aria-current="page"`, and Watch together, Downloads and
+  Settings. Below the `md` breakpoint
   the navigation moves to `horizon-design`'s `BottomNavigation`. Links use `horizon-design`'s button
   styles, which carry its focus ring on `:focus-visible` only. Each target is at least 48 px tall.
 - The header shows what its width has room for, measured in rem (a `ResizeObserver`), not by
   breakpoints: the TV layout raises the root font size, so a TV's header is always 48 rem wide
   whatever its CSS width, which media queries can't see. The navigation's links show their names
   only on a wide header (otherwise their icons, each with a tooltip), and the wordmark only where
-  the search field keeps 14 rem or more.
-- The search field searches as the user types, on every page: after a short pause it opens the
-  search page (`/search?query=…`) as a new history entry, then replaces it as the query changes,
+  it fits.
+- The search field (`SearchField.svelte`) sits at the top of the browse pages (All, Movies, Series,
+  Anime) and of the search page, rendered by the root layout so it stays the same field between
+  them. It searches as the user types: after a short pause it opens the search page (`/search?query=…`) as a new history entry, then replaces it as the query changes,
   keeping the focus and the text in the field; Back returns to the page the search started from.
-  The field shows the search page's query, and is empty elsewhere.
+  The field shows the search page's query, and is empty on a browse page.
 - The frame keeps within the screen border, and the TV layout scales it on a screen with no
   pointing device ([Input, focus and the TV layout](input.md)).
 - The storage notice (`StorageNotice.svelte`), in a live region, while settings aren't saved, and
