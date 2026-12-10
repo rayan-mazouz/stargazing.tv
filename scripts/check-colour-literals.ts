@@ -15,6 +15,15 @@ const PALETTE =
 const UTILITIES =
 	'bg|text|border|border-[trblxy]|ring|ring-offset|outline|fill|stroke|from|via|to|decoration|shadow|accent|caret|divide|placeholder|inset-shadow';
 
+/**
+ * The one colour allowed outside the tokens, by the owner's decision (AGENTS.md, Styling and
+ * design): black behind the video, defined once in the app's stylesheet.
+ */
+const ALLOWED = {
+	file: 'app/src/lib/shell/app.css',
+	line: '--color-video-backdrop: oklch(0 0 0);'
+};
+
 /** A rule: what it finds, and what to tell whoever wrote it. */
 interface Rule {
 	readonly pattern: RegExp;
@@ -48,9 +57,9 @@ const findings = sourceFiles(['.ts', '.js', '.svelte', '.css', '.html'])
 		readFileSync(file, 'utf8')
 			.split('\n')
 			.flatMap((line, index) =>
-				RULES.filter((rule) => rule.pattern.test(line)).map(
-					(rule) => `${file}:${String(index + 1)}: ${rule.message}: ${line.trim()}`
-				)
+				(file === ALLOWED.file && line.trim() === ALLOWED.line ? [] : RULES)
+					.filter((rule) => rule.pattern.test(line))
+					.map((rule) => `${file}:${String(index + 1)}: ${rule.message}: ${line.trim()}`)
 			)
 	);
 

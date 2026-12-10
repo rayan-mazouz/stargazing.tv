@@ -4,10 +4,16 @@
  * visual-effects layer: `glass`, the translucent, blurred surface over artwork, and the
  * `effects-reduced:` variant, both following `data-effects` on `<html>` (see `lib/effects/`).
  * It also sets the screen border's insets, the room kept around a focused element, and the TV
- * layout (see `lib/input/`).
+ * layout (see `lib/input/`), and the one colour outside the tokens: black behind the video.
  */
 @import 'tailwindcss';
 @import 'horizon-design/horizon-design.css';
+
+/* Black behind the video, as in any player, whatever the theme: the one colour that isn't one of
+   horizon-design's tokens, by the owner's decision (AGENTS.md, Styling and design). */
+@theme {
+	--color-video-backdrop: oklch(0 0 0);
+}
 
 @custom-variant effects-reduced (&:where([data-effects='reduced'], [data-effects='reduced'] *));
 

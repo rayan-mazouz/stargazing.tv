@@ -60,7 +60,7 @@ picture-in-picture (Android's activity), it fills that window, over everything e
 	data-theme="dark"
 	inert={!nowPlaying.onPlayerPage}
 	class={[
-		'isolate overflow-hidden bg-sunken text-fg',
+		'isolate overflow-hidden bg-video-backdrop text-fg',
 		player.appInPictureInPicture
 			? 'fixed inset-0 z-50 size-full'
 			: nowPlaying.onPlayerPage
