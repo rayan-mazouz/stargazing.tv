@@ -331,6 +331,12 @@ describe('episodeMayOpen', () => {
 		);
 		expect(episodeMayOpen({ ...room, browsable: false }, reference(1, 1))).toBe(false);
 	});
+
+	it('opens the episode 0 of a shown season that has aired only it', () => {
+		const opening = { ...browsing, seasons: [{ ...seasonSummary(1), episodeCount: 0 }] };
+		expect(episodeMayOpen(opening, reference(1, 0))).toBe(true);
+		expect(episodeMayOpen(opening, reference(1, 1))).toBe(false);
+	});
 });
 
 describe('mayHaveEpisodeAfter', () => {
@@ -345,5 +351,14 @@ describe('mayHaveEpisodeAfter', () => {
 		expect(mayHaveEpisodeAfter(series('room'), reference(0, 1))).toBe(true);
 		expect(mayHaveEpisodeAfter(series('room'), reference(0, 2))).toBe(false);
 		expect(mayHaveEpisodeAfter(series(), reference(0, 1))).toBe(false);
+	});
+
+	it('goes on after an episode 0 within its season only once its episode 1 has aired', () => {
+		const opening = (count: number): SeriesDetails => ({
+			...series(),
+			seasons: [{ ...seasonSummary(1), episodeCount: count }]
+		});
+		expect(mayHaveEpisodeAfter(opening(0), reference(1, 0))).toBe(false);
+		expect(mayHaveEpisodeAfter(opening(1), reference(1, 0))).toBe(true);
 	});
 });

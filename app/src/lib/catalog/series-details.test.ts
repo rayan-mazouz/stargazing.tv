@@ -169,7 +169,7 @@ describe('seriesDetails', () => {
 			air_date: '2026-12-08',
 			runtime: 24
 		};
-		const seasons = [season(1, '2022-09-13', 10), season(2, '2026-12-07', 12)];
+		const seasons = [season(1, '2022-09-13', 10), season(2, '2026-12-08', 12)];
 		const browsing = seriesDetails(
 			variant({ seasons, last_episode_to_air: latest }),
 			rules,
@@ -183,6 +183,79 @@ describe('seriesDetails', () => {
 		).toEqual([
 			[1, 10, true],
 			[2, 12, false]
+		]);
+	});
+
+	it("shows the season whose aired episode 0 is TMDB's latest, counting no numbered episode", () => {
+		const result = seriesDetails(
+			variant({
+				seasons: [season(1, '2022-09-13', 10), season(2, '2026-12-01', 13)],
+				last_episode_to_air: {
+					season_number: 2,
+					episode_number: 0,
+					air_date: '2026-12-01',
+					runtime: 24
+				}
+			}),
+			rules,
+			'browsing'
+		);
+		expect(
+			result.ok && result.value.seasons.map((entry) => [entry.seasonNumber, entry.episodeCount])
+		).toEqual([
+			[1, 10],
+			[2, 0]
+		]);
+	});
+
+	it("hides the season whose episode 0 is TMDB's latest and is after today", () => {
+		const seasons = [season(1, '2022-09-13', 10), season(2, '2026-12-07', 13)];
+		const latest = {
+			season_number: 2,
+			episode_number: 0,
+			air_date: '2026-12-08',
+			runtime: 24
+		};
+		const browsing = seriesDetails(
+			variant({ seasons, last_episode_to_air: latest }),
+			rules,
+			'browsing'
+		);
+		const room = seriesDetails(variant({ seasons, last_episode_to_air: latest }), rules, 'room');
+		expect(browsing.ok && browsing.value.seasons.map((entry) => entry.seasonNumber)).toEqual([1]);
+		expect(
+			room.ok &&
+				room.value.seasons.map((entry) => [entry.seasonNumber, entry.episodeCount, entry.browsable])
+		).toEqual([
+			[1, 10, true],
+			[2, 13, false]
+		]);
+	});
+
+	it("shows the season of an aired episode 0 when its episode 1, TMDB's latest, is after today", () => {
+		const result = seriesDetails(
+			variant({
+				seasons: [season(1, '2022-09-13', 10), season(2, '2026-12-01', 13)],
+				last_episode_to_air: {
+					season_number: 2,
+					episode_number: 1,
+					air_date: '2026-12-08',
+					runtime: 24
+				}
+			}),
+			rules,
+			'browsing'
+		);
+		expect(
+			result.ok &&
+				result.value.seasons.map((entry) => [
+					entry.seasonNumber,
+					entry.episodeCount,
+					entry.browsable
+				])
+		).toEqual([
+			[1, 10, true],
+			[2, 0, true]
 		]);
 	});
 

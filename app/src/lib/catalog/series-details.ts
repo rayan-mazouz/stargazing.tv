@@ -54,7 +54,11 @@ export interface SeasonSummary {
 	readonly posterPath?: ImagePath | undefined;
 	/** The air date of its first episode: today or earlier, except in a room's series. */
 	readonly airDate?: CalendarDate | undefined;
-	/** How many of its episodes have aired (in a room's series, are announced). */
+	/**
+	 * How many of its episodes have aired (in a room's series, are announced), counted as if they
+	 * were numbered from 1: in the season of TMDB's latest episode, the number of its last aired
+	 * one, so an aired episode 0 adds nothing to it.
+	 */
 	readonly episodeCount: number;
 	/** Whether it shows to the user browsing on their own: it has aired. Always, except in a room's series. */
 	readonly browsable: boolean;
@@ -159,42 +163,53 @@ type SeasonResponse = SeriesResponse['seasons'][number];
 
 type LastEpisode = v.InferOutput<typeof lastEpisodeSchema>;
 
-/** How many episodes of the season of TMDB's latest episode have aired. */
-interface LatestSeason {
-	readonly seasonNumber: SeasonNumber;
-	readonly airedCount: number;
+/** How far the season of TMDB's latest episode has aired. */
+interface AiredEpisodes {
+	/** The number of its last aired episode, 0 when none after an episode 0 has. */
+	readonly lastNumber: number;
+	/** Whether any of its episodes has aired. */
+	readonly hasAired: boolean;
 }
 
 /**
- * The season of TMDB's latest episode and how many of its episodes have aired by `today`. TMDB
- * picks its latest episode by its own date, which may be a day ahead of the user's: an episode
- * after `today` caps its season just before it.
+ * How far the season of TMDB's `latest` episode, first aired on `seasonAirDate`, has aired by
+ * `today`. TMDB picks its latest episode by its own date, which may be a day ahead of the user's:
+ * an episode after `today` caps its season just before it, and leaves it unaired when it is the
+ * season's first episode: its episode 0, or its episode 1 unless the season first aired before
+ * it, which only an earlier episode 0 explains.
  */
-function latestSeason(
-	latest: LastEpisode | undefined,
+function airedEpisodes(
+	latest: LastEpisode,
+	seasonAirDate: CalendarDate | undefined,
 	today: CalendarDate
-): LatestSeason | undefined {
-	if (latest === undefined) return undefined;
-	const aired = airedDate(latest.air_date, today) !== undefined;
-	return {
-		seasonNumber: latest.season_number,
-		airedCount: aired ? latest.episode_number : latest.episode_number - 1
-	};
+): AiredEpisodes {
+	const number = latest.episode_number;
+	if (airedDate(latest.air_date, today) !== undefined)
+		return { lastNumber: number, hasAired: true };
+	const afterEpisodeZero =
+		number === 1 &&
+		seasonAirDate !== undefined &&
+		latest.air_date !== undefined &&
+		seasonAirDate < latest.air_date;
+	return { lastNumber: Math.max(0, number - 1), hasAired: number > 1 || afterEpisodeZero };
 }
 
 /**
  * The season's summary, or `undefined` when it hasn't aired by `today` (for a room's series
  * (`forRoom`), every season). TMDB counts a season's announced episodes too, so the season of
- * TMDB's latest episode counts only up to its last aired one, and hasn't aired when none has.
+ * TMDB's `latest` episode counts only up to its last aired one, and hasn't aired when none has.
  */
 function seasonSummary(
 	season: SeasonResponse,
-	latest: LatestSeason | undefined,
+	latest: LastEpisode | undefined,
 	today: CalendarDate,
 	forRoom: boolean
 ): SeasonSummary | undefined {
-	const airedCount = latest?.seasonNumber === season.season_number ? latest.airedCount : undefined;
-	const browsable = airedDate(season.air_date, today) !== undefined && airedCount !== 0;
+	const aired =
+		latest?.season_number === season.season_number
+			? airedEpisodes(latest, season.air_date, today)
+			: undefined;
+	const browsable = airedDate(season.air_date, today) !== undefined && aired?.hasAired !== false;
 	if (!forRoom && !browsable) return undefined;
 	const announced = season.episode_count ?? 0;
 	return {
@@ -204,7 +219,7 @@ function seasonSummary(
 		posterPath: season.poster_path,
 		airDate: season.air_date,
 		episodeCount:
-			!forRoom && airedCount !== undefined ? Math.min(announced, airedCount) : announced,
+			!forRoom && aired !== undefined ? Math.min(announced, aired.lastNumber) : announced,
 		browsable
 	};
 }
@@ -225,10 +240,9 @@ export function seriesDetails(
 	const latestEpisode = series.last_episode_to_air ?? undefined;
 	const lastAired =
 		airedDate(latestEpisode?.air_date, rules.today) === undefined ? undefined : latestEpisode;
-	const latest = latestSeason(latestEpisode, rules.today);
 	const seasons = series.seasons
 		.flatMap((season) => {
-			const summary = seasonSummary(season, latest, rules.today, forRoom);
+			const summary = seasonSummary(season, latestEpisode, rules.today, forRoom);
 			return summary === undefined ? [] : [summary];
 		})
 		.sort((first, second) => first.seasonNumber - second.seasonNumber);
