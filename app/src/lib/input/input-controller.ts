@@ -409,8 +409,8 @@ export class InputController {
 
 	/**
 	 * `select` on a control that adjusts on it starts adjusting it; `select` or `back` while it is
-	 * adjusted ends that, telling only the control (`ADJUST_END_EVENT`: the seek bar seeks, or
-	 * cancels its preview). `undefined` when the focused element isn't such a control, or `back` reaches one
+	 * adjusted ends that with an event (`ADJUST_END_EVENT`: the seek bar seeks, or cancels its
+	 * preview; the player, an ancestor, counts it as input), and no page's action handler. `undefined` when the focused element isn't such a control, or `back` reaches one
 	 * not adjusted.
 	 */
 	#adjust(action: 'select' | 'back'): boolean | undefined {
@@ -418,7 +418,7 @@ export class InputController {
 		const adjustable = active === null ? undefined : adjustableOf(active);
 		if (adjustable === undefined) return undefined;
 		if (adjustable.hasAttribute(ADJUSTING)) {
-			// Only the control hears it end: no page's handler (the player's Back, a room's) acts on it.
+			// No page's action handler (the player's Back, a room's) runs: only the event tells of it.
 			adjustable.removeAttribute(ADJUSTING);
 			adjustable.dispatchEvent(
 				new CustomEvent<boolean>(ADJUST_END_EVENT, { detail: action === 'select', bubbles: true })

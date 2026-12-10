@@ -37,6 +37,8 @@ preview, so the bar is our own `slider`.
 	let preview = $state<Seconds | undefined>();
 	/** Whether the preview follows a press (a drag or the arrows), which ends in a seek. */
 	let pressed = $state(false);
+	/** Whether the preview is the arrows' (adjusting the bar), which only `select` or `back` ends. */
+	let byArrows = false;
 
 	const thumbnail = $derived(preview === undefined ? undefined : screen.thumbnails?.at(preview));
 	const view = $derived(
@@ -83,6 +85,7 @@ preview, so the bar is our own `slider`.
 		if (seek && preview !== undefined) player.seek(preview);
 		preview = undefined;
 		pressed = false;
+		byArrows = false;
 		screen.previewing = false;
 	}
 
@@ -91,8 +94,11 @@ preview, so the bar is our own `slider`.
 		const steps = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
 		if (steps === 0) return;
 		event.preventDefault();
+		// The arrows start from the playing position, not from where a mouse resting on the bar is.
+		const from = byArrows ? (preview ?? player.position) : player.position;
 		pressed = true;
-		startPreview(movePreview(preview ?? player.position, steps, screen.seekStep, duration));
+		byArrows = true;
+		startPreview(movePreview(from, steps, screen.seekStep, duration));
 	}
 
 	/**
@@ -102,7 +108,7 @@ preview, so the bar is our own `slider`.
 	function endPreviewWithAdjusting(bar: HTMLElement): () => void {
 		const end = (event: Event): void => {
 			// The arrows' preview only: a mouse hovering the bar previews too, never to seek there.
-			if (event instanceof CustomEvent && pressed && preview !== undefined) {
+			if (event instanceof CustomEvent && byArrows && preview !== undefined) {
 				endPreview(event.detail === true);
 			}
 		};
@@ -138,9 +144,12 @@ preview, so the bar is our own `slider`.
 		if (duration === undefined || event.button !== 0) return;
 		event.currentTarget.setPointerCapture(event.pointerId);
 		pressed = true;
+		byArrows = false;
 		startPreview(moment(event.clientX));
 	}}
 	onpointermove={(event) => {
+		// A preview the arrows own stays theirs: a mouse passing over the bar doesn't move it.
+		if (byArrows) return;
 		if (pressed || event.pointerType === 'mouse') startPreview(moment(event.clientX));
 	}}
 	onpointerup={() => {
