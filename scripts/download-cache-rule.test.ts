@@ -5,10 +5,10 @@
  * @module
  */
 
-import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { CloudflareApiError, type CloudflareCall } from './cloudflare-api.ts';
+import { CloudflareApiError } from './cloudflare-api.ts';
 import { ensureFeedCacheRule, feedCacheRule } from './download-cache-rule.ts';
+import { fakeApi, writes, zoneWithRules as zoneWithRulesAt } from './fake-cloudflare-api.ts';
 
 const ZONE = 'zone-1';
 const HOST = 'download.stargazing.tv';
@@ -39,44 +39,9 @@ const OTHER_RULE = {
 	enabled: true
 };
 
-interface Call {
-	readonly path: string;
-	readonly method: string;
-	readonly body: unknown;
-}
-
-/**
- * A fake API: `answer` gives each call's result, or throws as Cloudflare would. Every call is
- * recorded.
- */
-function fakeApi(answer: (path: string, method: string) => unknown): {
-	readonly call: CloudflareCall;
-	readonly calls: Call[];
-} {
-	const calls: Call[] = [];
-	const call: CloudflareCall = (path, schema, init = {}) => {
-		const method = init.method ?? 'GET';
-		calls.push({ path, method, body: init.body });
-		try {
-			return Promise.resolve(v.parse(schema, answer(path, method)));
-		} catch (error) {
-			return Promise.reject(error instanceof Error ? error : new Error(String(error)));
-		}
-	};
-	return { call, calls };
-}
-
-/** A fake API whose entry point holds `rules`, and which accepts every write. */
-function zoneWithRules(rules: readonly unknown[]): ReturnType<typeof fakeApi> {
-	return fakeApi((path, method) => {
-		if (method === 'GET' && path === ENTRY_POINT) return { id: 'ruleset-1', rules };
-		if (method !== 'GET') return { id: 'written' };
-		throw new CloudflareApiError(path, 404, [{ code: 7003, message: 'Not found' }]);
-	});
-}
-
-function writes(calls: readonly Call[]): Call[] {
-	return calls.filter((call) => call.method !== 'GET');
+/** A fake API whose cache rules are `rules`. */
+function zoneWithRules(rules: readonly unknown[]): ReturnType<typeof zoneWithRulesAt> {
+	return zoneWithRulesAt(ENTRY_POINT, rules);
 }
 
 const ignoreSteps = (): void => undefined;

@@ -15,7 +15,7 @@ import { airedDate } from './aired.ts';
 import { isAnime, keywordSchema } from './anime.ts';
 import type { CalendarDate } from './calendar-date.ts';
 import type { CatalogResult } from './catalog-error.ts';
-import { passesFilters, type CatalogRules, type TitleAudience } from './content-rules.ts';
+import { shownWhileBrowsing, type CatalogRules, type TitleAudience } from './content-rules.ts';
 import { contentRatingsSchema, seriesContentRating } from './content-rating.ts';
 import { personReferenceSchema, seriesCreditsSchema, type PersonReference } from './credits.ts';
 import { externalIdsSchema, imdbLink } from './external-links.ts';
@@ -54,13 +54,28 @@ export interface SeasonSummary {
 	readonly posterPath?: ImagePath | undefined;
 	/** The air date of its first episode: today or earlier, except in a room's series. */
 	readonly airDate?: CalendarDate | undefined;
-	/** How many of its episodes have aired (in a room's series, are announced). */
+	/**
+	 * How many of its episodes have aired (in a room's series, are announced), counted as if they
+	 * were numbered from 1: in the season of TMDB's latest episode, the number of its last aired
+	 * one, so an aired episode 0 adds nothing to it.
+	 */
 	readonly episodeCount: number;
+	/**
+	 * Whether it shows to the user browsing on their own: it counts as aired (see
+	 * `airedEpisodes`). Always, except in a room's series.
+	 */
+	readonly browsable: boolean;
 }
 
 /** Everything the page of a series shows. */
 export interface SeriesDetails extends TitleDetailsBase {
 	readonly kind: 'tv';
+	/**
+	 * Whether the series' page shows to the user browsing on their own, under the rules it loaded
+	 * with (see `shownWhileBrowsing`): always, except for a room's series, which may be unaired or
+	 * hidden by their content filters.
+	 */
+	readonly browsable: boolean;
 	/** The air date of its first episode: today or earlier, except for a room's series. */
 	readonly firstAirDate?: CalendarDate | undefined;
 	/** The air date of its latest aired episode. */
@@ -151,30 +166,56 @@ type SeasonResponse = SeriesResponse['seasons'][number];
 
 type LastEpisode = v.InferOutput<typeof lastEpisodeSchema>;
 
+/** How far the season of TMDB's latest episode has aired. */
+interface AiredEpisodes {
+	/** The number of its last aired episode, 0 when none after an episode 0 has. */
+	readonly lastNumber: number;
+	/**
+	 * Whether it counts as aired: false when its unaired latest is its episode 0 or 1, even after
+	 * an aired episode 0 (see `airedEpisodes`).
+	 */
+	readonly hasAired: boolean;
+}
+
 /**
- * The season's summary, or `undefined` when it hasn't aired by `today` (`undefined` for a room's
- * series, which shows every season). TMDB counts a season's announced episodes too, so the
- * season of the latest aired episode counts only up to it.
+ * How far the season of TMDB's `latest` episode has aired by `today`. TMDB picks its latest
+ * episode by its own date, which may be a day ahead of the user's: an episode after `today` caps
+ * its season just before it, and leaves it unaired when it is its episode 0 or 1, since TMDB's
+ * season dates are too unreliable to tell an aired episode 0 before it (such a season is hidden
+ * only while TMDB lists that episode 1 as its latest and `today` hasn't reached its date).
+ */
+function airedEpisodes(latest: LastEpisode, today: CalendarDate): AiredEpisodes {
+	const number = latest.episode_number;
+	if (airedDate(latest.air_date, today) !== undefined)
+		return { lastNumber: number, hasAired: true };
+	return { lastNumber: Math.max(0, number - 1), hasAired: number > 1 };
+}
+
+/**
+ * The season's summary, or `undefined` when it hasn't aired by `today` (for a room's series
+ * (`forRoom`), every season). TMDB counts a season's announced episodes too, so the season of
+ * TMDB's `latest` episode counts only up to its last aired one, and hasn't aired when none has.
  */
 function seasonSummary(
 	season: SeasonResponse,
-	lastAired: LastEpisode | undefined,
-	today: CalendarDate | undefined
+	latest: LastEpisode | undefined,
+	today: CalendarDate,
+	forRoom: boolean
 ): SeasonSummary | undefined {
-	const airDate = today === undefined ? season.air_date : airedDate(season.air_date, today);
-	if (today !== undefined && airDate === undefined) return undefined;
+	const aired =
+		latest?.season_number === season.season_number ? airedEpisodes(latest, today) : undefined;
+	const browsable = airedDate(season.air_date, today) !== undefined && aired?.hasAired !== false;
+	if (!forRoom && !browsable) return undefined;
 	const announced = season.episode_count ?? 0;
-	const episodeCount =
-		today !== undefined && lastAired?.season_number === season.season_number
-			? Math.min(announced, lastAired.episode_number)
-			: announced;
 	return {
 		seasonNumber: season.season_number,
 		name: season.name,
 		overview: season.overview,
 		posterPath: season.poster_path,
-		airDate,
-		episodeCount
+		airDate: season.air_date,
+		episodeCount:
+			!forRoom && aired !== undefined ? Math.min(announced, aired.lastNumber) : announced,
+		browsable
 	};
 }
 
@@ -189,16 +230,14 @@ export function seriesDetails(
 ): CatalogResult<SeriesDetails> {
 	const forRoom = audience === 'room';
 	const day = forRoom ? undefined : rules.today;
-	const firstAirDate =
-		day === undefined ? series.first_air_date : airedDate(series.first_air_date, day);
-	const shown = forRoom || (firstAirDate !== undefined && passesFilters(series, rules.filters));
-	if (!shown) return failure({ kind: 'notFound' });
+	const browsable = shownWhileBrowsing(series.first_air_date, series, rules);
+	if (!forRoom && !browsable) return failure({ kind: 'notFound' });
 	const latestEpisode = series.last_episode_to_air ?? undefined;
 	const lastAired =
 		airedDate(latestEpisode?.air_date, rules.today) === undefined ? undefined : latestEpisode;
 	const seasons = series.seasons
 		.flatMap((season) => {
-			const summary = seasonSummary(season, lastAired, day);
+			const summary = seasonSummary(season, latestEpisode, rules.today, forRoom);
 			return summary === undefined ? [] : [summary];
 		})
 		.sort((first, second) => first.seasonNumber - second.seasonNumber);
@@ -214,7 +253,7 @@ export function seriesDetails(
 		posterPath: series.poster_path,
 		backdropPath: series.backdrop_path,
 		logoPath: chooseLogo(series.images),
-		firstAirDate,
+		firstAirDate: series.first_air_date,
 		lastAirDate: day === undefined ? series.last_air_date : airedDate(series.last_air_date, day),
 		status: series.status === undefined ? undefined : STATUSES.get(series.status),
 		episodeRuntimeMinutes: series.episode_run_time[0] ?? lastAired?.runtime,
@@ -232,6 +271,9 @@ export function seriesDetails(
 		}),
 		imdbLink: imdbLink(series.external_ids?.imdb_id, 'title'),
 		trailer: chooseTrailer(series.videos),
+		browsable,
+		adult: series.adult,
+		softcore: series.softcore,
 		isAnime: isAnime(
 			genreIds,
 			(series.keywords?.results ?? []).map((keyword) => keyword.id)

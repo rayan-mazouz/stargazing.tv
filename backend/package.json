@@ -1,0 +1,15 @@
+{
+	"name": "@stargazing/backend",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"@stargazing/room-protocol": "workspace:*",
+		"valibot": "1.5.0"
+	},
+	"devDependencies": {
+		"@cloudflare/vitest-plugin": "1.10.1",
+		"typescript": "6.0.3",
+		"vitest": "5.1.2",
+		"wrangler": "4.169.1"
+	}
+}

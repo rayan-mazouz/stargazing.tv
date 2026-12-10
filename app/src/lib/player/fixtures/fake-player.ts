@@ -29,11 +29,17 @@ export class FakeVideo extends EventTarget implements PlayerVideo {
 		start: (index: number): number => this.ranges[index]?.[0] ?? 0,
 		end: (index: number): number => this.ranges[index]?.[1] ?? 0
 	};
+	/**
+	 * While set, the `play` and `pause` events wait for {@link FakeVideo.flushEvents}, as an
+	 * element's do: `paused` changes at once, its event comes in a later task.
+	 */
+	deferEvents = false;
+	readonly #deferred: Event[] = [];
 
 	play(): Promise<void> {
 		if (this.paused) {
 			this.paused = false;
-			this.dispatchEvent(new Event('play'));
+			this.#dispatch(new Event('play'));
 		}
 		return Promise.resolve();
 	}
@@ -45,7 +51,17 @@ export class FakeVideo extends EventTarget implements PlayerVideo {
 	/** The system pauses the video, as Android does when it takes the audio focus. */
 	systemPause(): void {
 		this.paused = true;
-		this.dispatchEvent(new Event('pause'));
+		this.#dispatch(new Event('pause'));
+	}
+
+	/** Dispatches the events deferred (see {@link FakeVideo.deferEvents}). */
+	flushEvents(): void {
+		for (const event of this.#deferred.splice(0)) this.dispatchEvent(event);
+	}
+
+	#dispatch(event: Event): void {
+		if (this.deferEvents) this.#deferred.push(event);
+		else this.dispatchEvent(event);
 	}
 
 	/**
@@ -93,6 +109,8 @@ export interface FakeServices {
 	readonly signals: AbortSignal[];
 	/** How many wake locks are held. */
 	readonly wakeLocks: { held: number };
+	/** How many times the video was brought back from the picture-in-picture window. */
+	readonly pictureInPicture: { exits: number };
 	/** Replaces the lookups' provider states, telling their listeners. */
 	readonly changeProviders: (states: readonly ProviderState[]) => void;
 }
@@ -105,7 +123,12 @@ export function fakeServices(
 	const engines: StartedEngine[] = [];
 	const signals: AbortSignal[] = [];
 	const wakeLocks = { held: 0 };
-	let providers: readonly ProviderState[] = [];
+	const pictureInPicture = { exits: 0 };
+	let providers: readonly ProviderState[] = streams.map((stream) => ({
+		name: stream.provider,
+		status: 'playable',
+		stream
+	}));
 	const listeners = new Set<() => void>();
 	const services: PlayerServices = {
 		lookUp: (_media, _runtime, signal) => {
@@ -134,7 +157,7 @@ export function fakeServices(
 				success({ ...NO_SKIP_SEGMENTS, intro: [{ start: seconds(30), end: seconds(90) }] })
 			),
 		fetchListedSubtitles: () => Promise.resolve(failure({ kind: 'network' })),
-		startEngine: (_video, stream, position, listener: (event: EngineEvent) => void) => {
+		startEngine: (video, stream, position, listener: (event: EngineEvent) => void) => {
 			const engine: StartedEngine = {
 				provider: stream.provider,
 				position,
@@ -156,6 +179,8 @@ export function fakeServices(
 				},
 				destroy: () => {
 					engine.destroyed = true;
+					// As hls.js detaching the media does: the element reloads, without its source.
+					if (video instanceof FakeVideo) video.reload();
 				}
 			};
 		},
@@ -165,13 +190,17 @@ export function fakeServices(
 				wakeLocks.held--;
 			};
 		},
-		togglePictureInPicture: () => Promise.resolve()
+		togglePictureInPicture: () => Promise.resolve(),
+		exitPictureInPicture: () => {
+			pictureInPicture.exits++;
+			return Promise.resolve();
+		}
 	};
 	const changeProviders = (states: readonly ProviderState[]): void => {
 		providers = states;
 		for (const listener of listeners) listener();
 	};
-	return { services, engines, signals, wakeLocks, changeProviders };
+	return { services, engines, signals, wakeLocks, pictureInPicture, changeProviders };
 }
 
 /** Lets the player's promises run. */

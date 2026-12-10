@@ -86,6 +86,8 @@ export class ProgressRecorder {
 			case 'streamStarted':
 			case 'failed':
 			case 'leftPictureInPicture':
+			case 'waitingChanged':
+			case 'providersChanged':
 				return;
 			default: {
 				const unhandled: never = event;

@@ -6,7 +6,10 @@
  *
  * It exposes the playback state (position, duration, paused, buffering, ended, speed, volume, the
  * qualities and audio tracks, the providers and the stream playing, skip times and subtitle
- * files), commands (`open`, `play`, `pause`, `seek`, …, `close`) and events. Opening a movie or
+ * files), commands (`open`, `play`, `pause`, `seek`, …, `close`) and events. In a watch-together
+ * room, the commands that change playback for everyone (play, pause, seek, speed, provider) go to
+ * the room instead (`routeCommands`), which applies the room's states through the `apply…`
+ * methods: changes the room makes are never mistaken for the user's. Opening a movie or
  * episode looks its streams up (with the skip times and the subtitle list alongside), starts the
  * best stream as soon as the early-start rule allows, and moves to the next provider when one
  * fails to play. While a source is replaced (another provider, or the media source rebuilt after
@@ -49,6 +52,21 @@ export interface OpenOptions {
 	readonly runtime: Seconds | undefined;
 	/** Where to start (see `resumePosition`). */
 	readonly startPosition: Seconds;
+	/** Starts paused (a room that is paused, or a participant paused out of sync with it). */
+	readonly paused?: boolean;
+}
+
+/**
+ * Where the commands that change playback for everyone go while a room controls playback: the
+ * user's own, from any input (controls, keys, the Media Session).
+ */
+export interface CommandRoute {
+	play(): void;
+	pause(): void;
+	/** `position` is kept within the video already. */
+	seek(position: Seconds): void;
+	setSpeed(speed: PlaybackSpeed): void;
+	switchProvider(name: string): void;
 }
 
 /** Why a stream started: the first of a video, the next after one failed, or the user's pick. */
@@ -81,7 +99,14 @@ export type PlayerEvent =
 	/** Nothing can play; `error` says why. */
 	| { readonly type: 'failed'; readonly error: StreamsError }
 	/** The picture-in-picture window closed, or the user asked to go back to the app. */
-	| { readonly type: 'leftPictureInPicture' };
+	| { readonly type: 'leftPictureInPicture' }
+	/**
+	 * Playback started or stopped waiting for data: the element's `waiting`, until it can play
+	 * again (a seek alone doesn't count; see `buffering`, which does).
+	 */
+	| { readonly type: 'waitingChanged'; readonly waiting: boolean }
+	/** A provider answered, or the variants of one were checked (see `providers`). */
+	| { readonly type: 'providersChanged' };
 
 /** Loads the app's services, with telescope and hls.js, on first use. */
 async function loadPlayerServices(): Promise<PlayerServices> {
@@ -128,7 +153,12 @@ export class PlayerState {
 	 */
 	#replacingSource = false;
 	#releaseWakeLock: (() => void) | undefined;
+	/** Waiting for data (the element's `waiting`), until it can play again. */
+	#waiting = false;
 	readonly #listeners = new EventListeners<PlayerEvent>();
+	#route: CommandRoute | undefined;
+	/** The factor the rate is nudged by, around the speed, to catch up with a room (1: none). */
+	#nudge = 1;
 
 	/** `loadServices` replaces the app's services in tests. */
 	constructor(loadServices: () => Promise<PlayerServices> = loadPlayerServices) {
@@ -218,6 +248,19 @@ export class PlayerState {
 		return this.#subtitles;
 	}
 
+	/**
+	 * Sends the commands that change playback for everyone to `route` from now on (a room's);
+	 * returns the function that stops, after which they act on the player again.
+	 */
+	routeCommands(route: CommandRoute): () => void {
+		this.#route = route;
+		return () => {
+			if (this.#route !== route) return;
+			this.#route = undefined;
+			this.nudge(1);
+		};
+	}
+
 	/** Calls `listener` with each event. Returns the function that stops. */
 	onEvent(listener: (event: PlayerEvent) => void): () => void {
 		return this.#listeners.add(listener);
@@ -262,21 +305,25 @@ export class PlayerState {
 			},
 			playing: () => {
 				this.#buffering = false;
+				this.#setWaiting(false);
 				this.#replacingSource = false;
 				this.#holdWakeLock();
 				if (this.#session?.engine !== undefined) this.#emit({ type: 'playing' });
 			},
 			waiting: () => {
 				this.#buffering = true;
+				this.#setWaiting(true);
 			},
 			seeking: () => {
 				this.#buffering = true;
 			},
 			seeked: () => {
 				this.#buffering = false;
+				this.#setWaiting(false);
 			},
 			canplay: () => {
 				this.#buffering = false;
+				this.#setWaiting(false);
 				this.#replacingSource = false;
 			},
 			ended: () => {
@@ -303,16 +350,17 @@ export class PlayerState {
 
 	/**
 	 * Opens `options.media`, closing whatever was open: looks its streams up and plays the best
-	 * one from `options.startPosition`, at normal speed.
+	 * one from `options.startPosition`, at normal speed, without a nudge.
 	 */
 	open(options: OpenOptions): void {
 		this.close();
-		const session = createPlayerSession(options.media, options.runtime);
+		const session = createPlayerSession(options.media, options.runtime, options.paused ?? false);
 		this.#session = session;
 		this.#status = 'loading';
 		this.#media = options.media;
 		this.#position = options.startPosition;
 		this.#speed = NORMAL_SPEED;
+		this.#nudge = 1;
 		this.#emit({ type: 'opened', media: options.media });
 		void this.#start(session, options.startPosition);
 	}
@@ -337,6 +385,8 @@ export class PlayerState {
 		this.#duration = undefined;
 		this.#paused = true;
 		this.#buffering = false;
+		this.#waiting = false;
+		this.#nudge = 1;
 		this.#ended = false;
 		this.#pausedBySystem = false;
 		this.#stream = undefined;
@@ -349,11 +399,23 @@ export class PlayerState {
 		this.#listedSubtitles = [];
 	}
 
-	/**
-	 * Plays (or resumes after a pause the system made). While the next provider is looked up,
-	 * the stream it finds plays.
-	 */
+	/** Plays, or asks the room to (see `routeCommands`). */
 	play(): void {
+		if (this.#route === undefined) this.applyPlay();
+		else this.#route.play();
+	}
+
+	/** Pauses, or asks the room to. */
+	pause(): void {
+		if (this.#route === undefined) this.applyPause();
+		else this.#route.pause();
+	}
+
+	/**
+	 * Plays (or resumes after a pause the system made), whoever asked. While the next provider is
+	 * looked up, the stream it finds plays.
+	 */
+	applyPlay(): void {
 		const video = this.#video;
 		if (video === undefined || this.#session === undefined) return;
 		if (this.#session.engine === undefined) {
@@ -367,11 +429,11 @@ export class PlayerState {
 	}
 
 	/**
-	 * Pauses. While the source is replaced (a provider failed and the next is looked up), the
-	 * element is already paused, without a `pause` event: the pause is recorded, and the next
-	 * stream starts paused.
+	 * Pauses, whoever asked. While the source is replaced (a provider failed and the next is
+	 * looked up), the element is already paused, without a `pause` event: the pause is recorded,
+	 * and the next stream starts paused.
 	 */
-	pause(): void {
+	applyPause(): void {
 		const video = this.#video;
 		if (video === undefined || this.#session === undefined) return;
 		if (video.paused) {
@@ -388,8 +450,15 @@ export class PlayerState {
 		else this.pause();
 	}
 
-	/** Moves to `position`, kept within the video. */
+	/** Moves to `position`, kept within the video, or asks the room to. */
 	seek(position: number): void {
+		const target = clampPosition(position, this.#duration);
+		if (this.#route === undefined) this.applySeek(target);
+		else this.#route.seek(target);
+	}
+
+	/** Moves to `position`, kept within the video, whoever asked. */
+	applySeek(position: number): void {
 		const video = this.#video;
 		if (video === undefined || this.#session?.engine === undefined) return;
 		const target = clampPosition(position, this.#duration);
@@ -412,10 +481,38 @@ export class PlayerState {
 		});
 	}
 
-	/** Plays at `speed`, for the current video only. */
+	/**
+	 * Brings the video back from the system's picture-in-picture window, if it is there. A refusal
+	 * leaves it where it is.
+	 */
+	async exitPictureInPicture(): Promise<void> {
+		const video = this.#video;
+		// The services loaded with the first video, which picture-in-picture needs.
+		const services = this.#services;
+		if (video === undefined || services === undefined || !this.#pictureInPicture) return;
+		await (await services).exitPictureInPicture(video);
+	}
+
+	/** Plays at `speed`, for the current video only, or asks the room to. */
 	setSpeed(speed: PlaybackSpeed): void {
+		if (this.#route === undefined) this.applySpeed(speed);
+		else this.#route.setSpeed(speed);
+	}
+
+	/** Plays at `speed`, for the current video only, whoever asked. */
+	applySpeed(speed: PlaybackSpeed): void {
 		this.#speed = speed;
+		this.#nudge = 1;
 		if (this.#video !== undefined) this.#applySpeed(this.#video);
+	}
+
+	/**
+	 * Plays `factor` times faster than the speed (below 1: slower), to catch up with a room by
+	 * degrees; 1 plays at the speed again. The speed shown stays the room's.
+	 */
+	nudge(factor: number): void {
+		this.#nudge = factor;
+		if (this.#video !== undefined) this.#video.playbackRate = this.#speed * factor;
 	}
 
 	/** Sets the volume, from 0 to 1. */
@@ -439,13 +536,29 @@ export class PlayerState {
 		this.#session?.engine?.setAudioTrack(id);
 	}
 
-	/** Plays the stream of the provider `name` (a `playable` one of `providers`) from here. */
+	/** Plays the stream of the provider `name` from here, or asks the room to. */
 	switchProvider(name: string): void {
+		if (this.#route === undefined) this.applyProvider(name);
+		else this.#route.switchProvider(name);
+	}
+
+	/**
+	 * Plays the stream of the provider `name` (a `playable` one of `providers`) from here, whoever
+	 * asked; whether it could (the provider has a stream this device plays).
+	 */
+	applyProvider(name: string): boolean {
 		const session = this.#session;
 		const state = this.#providers.find((provider) => provider.name === name);
-		if (session === undefined || state?.status !== 'playable') return;
+		if (session === undefined || state?.status !== 'playable') return false;
+		if (this.#stream?.provider === name) return true;
 		session.failed.delete(name);
 		this.#startStream(session, state.stream, this.#position, 'chosen');
+		return true;
+	}
+
+	/** Whether the stream of the provider `name` failed to play here, for the video open. */
+	providerFailed(name: string): boolean {
+		return this.#session?.failed.has(name) ?? false;
 	}
 
 	/** Looks the streams up and starts the first; skip times and subtitles come alongside. */
@@ -475,6 +588,7 @@ export class PlayerState {
 			if (session !== this.#session) return;
 			this.#providers = source.value.providers;
 			this.#followVariants(session);
+			this.#emit({ type: 'providersChanged' });
 		});
 		await this.#playNext(session, startPosition, 'first');
 	}
@@ -522,7 +636,7 @@ export class PlayerState {
 			};
 			return;
 		}
-		const keepPaused = reason !== 'first' && this.#paused;
+		const keepPaused = reason === 'first' ? session.startPaused && this.#paused : this.#paused;
 		session.engine?.destroy();
 		this.#pauses.reset();
 		this.#replacingSource = true;
@@ -539,7 +653,7 @@ export class PlayerState {
 		this.#applySpeed(video);
 		this.#status = 'playing';
 		this.#emit({ type: 'streamStarted', provider: stream.provider, reason });
-		if (!keepPaused) this.play();
+		if (!keepPaused) this.applyPlay();
 	}
 
 	#onEngineEvent(stream: PlayableStream, event: EngineEvent): void {
@@ -580,7 +694,7 @@ export class PlayerState {
 		this.#applySpeed(video);
 		// Before the metadata loads, this is where the element starts.
 		video.currentTime = this.#position;
-		if (!this.#paused) this.play();
+		if (!this.#paused) this.applyPlay();
 	}
 
 	/** The stream playing can't play: the next provider takes over from the same position. */
@@ -602,7 +716,7 @@ export class PlayerState {
 	/** Plays at the video's speed, which an element's reload keeps (`defaultPlaybackRate`). */
 	#applySpeed(video: PlayerVideo): void {
 		video.defaultPlaybackRate = this.#speed;
-		video.playbackRate = this.#speed;
+		video.playbackRate = this.#speed * this.#nudge;
 	}
 
 	#onPause(video: PlayerVideo): void {
@@ -633,6 +747,12 @@ export class PlayerState {
 	#releaseWakeLockNow(): void {
 		this.#releaseWakeLock?.();
 		this.#releaseWakeLock = undefined;
+	}
+
+	#setWaiting(waiting: boolean): void {
+		if (this.#waiting === waiting) return;
+		this.#waiting = waiting;
+		this.#emit({ type: 'waitingChanged', waiting });
 	}
 
 	#emit(event: PlayerEvent): void {

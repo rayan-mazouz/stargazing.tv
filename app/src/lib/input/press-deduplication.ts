@@ -6,11 +6,13 @@
  * are one press, and the copy does what the original did: when the app did something with the
  * original, the copy's key is cancelled; when it didn't, the copy's key is left to the browser and
  * the control, as the original was. While the controller holds a direction, the system's key
- * repeats are dropped, since the controller repeats it itself.
+ * repeats are dropped, since the controller repeats it itself. A key held down repeats only the
+ * actions that repeat (`repeatsWhenHeld`): the system's repeats of any other do nothing, from a
+ * keyboard as from a remote, as a controller's held button does.
  * @module
  */
 
-import type { InputAction, InputSource } from './actions.ts';
+import { repeatsWhenHeld, type InputAction, type InputSource } from './actions.ts';
 
 /** How close in time a key and a controller action must be to count as one press. */
 export const DUPLICATE_WINDOW_MS = 150;
@@ -37,11 +39,13 @@ export interface Press {
 /**
  * A press is new, and its taker reports whether the app did something with it; or it is the other
  * source's copy of one (or a key repeat the controller repeats itself), and does what its
- * original did.
+ * original did; or it is the system's repeat of a key held down whose action doesn't repeat, and
+ * does nothing, its key included.
  */
 export type PressVerdict =
 	| { readonly kind: 'new'; readonly settle: (handled: boolean) => void }
-	| { readonly kind: 'copy'; readonly originalHandled: boolean };
+	| { readonly kind: 'copy'; readonly originalHandled: boolean }
+	| { readonly kind: 'held' };
 
 /** Tells first arrivals from duplicates. */
 export class PressDeduplication {
@@ -59,6 +63,7 @@ export class PressDeduplication {
 		this.#arrivals = this.#arrivals.filter(
 			(arrival) => press.time - arrival.time <= DUPLICATE_WINDOW_MS
 		);
+		if (press.repeat && !repeatsWhenHeld(press.action)) return { kind: 'held' };
 		if (press.source === 'keys' && press.repeat && this.#gamepadHeld.has(press.action)) {
 			return { kind: 'copy', originalHandled: true };
 		}

@@ -5,19 +5,21 @@ player state class once for the app's life, so picture-in-picture outlives the p
 On the player's page it shows at the top of the page (filling the window in cinema mode and
 fullscreen, and on a phone held sideways), with the player's view over it: subtitles and controls, loaded on demand.
 Elsewhere, while picture-in-picture plays, it stays in the page, out of sight; leaving
-picture-in-picture from another page leads back to the player's page.
+picture-in-picture from another page leads back to the player's page (of the movie or episode a
+watch-together room switches it to, while it loads).
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
 	import { getNowPlaying } from './now-playing.svelte.ts';
 	import { getPlayer } from './player-state.svelte.ts';
+	import { getWatchChoices } from './watch-choice.ts';
 	import { watchHref } from './watch-links.ts';
 
 	const player = getPlayer();
 	const nowPlaying = getNowPlaying();
 	const settings = getSettings();
+	const watchChoices = getWatchChoices();
 
 	let host: HTMLElement | undefined = $state();
 
@@ -34,9 +36,10 @@ picture-in-picture from another page leads back to the player's page.
 		player.setVolume(settings.volume);
 		player.setMuted(settings.muted);
 		const stopListening = player.onEvent((event) => {
-			const item = nowPlaying.item;
-			if (event.type !== 'leftPictureInPicture' || item === undefined) return;
-			if (!nowPlaying.onPlayerPage) void goto(watchHref(item.media));
+			const media = nowPlaying.media;
+			if (event.type !== 'leftPictureInPicture' || media === undefined) return;
+			// "Back to tab" is the user's own action: it goes at once, whatever navigation is under way.
+			if (!nowPlaying.onPlayerPage) void watchChoices.follow(watchHref(media));
 		});
 		return () => {
 			stopListening();
@@ -69,9 +72,10 @@ picture-in-picture from another page leads back to the player's page.
 >
 	<!-- Our own overlay draws the subtitles: the element has no text tracks. -->
 	<video {@attach attachVideo} class="size-full object-contain" playsinline></video>
-	<!-- Mounted while an item is open, out of sight too: its state (the subtitles and their
-	offset, the parts skipped, the next-episode card) is the video's, and outlives the page. -->
-	{#if nowPlaying.item !== undefined && host !== undefined}
+	<!-- Mounted while the player is open (a room's movie or episode loading included), out of
+	sight too: its state (the subtitles and their offset, the parts skipped, the next-episode
+	card) is the video's, and outlives the page. -->
+	{#if nowPlaying.media !== undefined && host !== undefined}
 		{#await import('./PlayerView.svelte') then { default: PlayerView }}
 			<PlayerView {host} />
 		{/await}

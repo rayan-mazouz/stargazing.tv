@@ -2,8 +2,9 @@
 @component
 The app's frame around every page: a link that skips to the content, the header with the wordmark
 (plain branding, neither a link nor focusable), the main navigation (home, the browse pages, search
-and the Library page; a bar at the bottom on narrow screens) and the links to the Downloads and
-Settings pages, the storage notice, the failing-backups banner and the update banner, the page in
+and the Library page; a bar at the bottom on narrow screens) and the links to watch together and
+the Downloads and Settings pages, the storage notice, the failing-backups banner and the update
+banner, the page in
 `<main>`, and a footer linking to the About page. The header is a translucent surface over the
 page's artwork. The frame keeps within the screen border (the page scrolls under the header out
 of sight, the border above it included). The skip link, which Tab reaches, stays out of spatial
@@ -32,6 +33,7 @@ the notice, the footer and the navigation are hidden.
 	import SearchIcon from '~icons/mingcute/search-line';
 	import SeriesIcon from '~icons/mingcute/tv-2-line';
 	import SettingsIcon from '~icons/mingcute/settings-3-line';
+	import TogetherIcon from '~icons/mingcute/group-line';
 	import { resolve } from '$app/paths';
 	import type { ResolvedPathname } from '$app/types';
 	import { page } from '$app/state';
@@ -86,6 +88,7 @@ the notice, the footer and the navigation are hidden.
 
 	const settingsHref = resolve('/settings');
 	const downloadsHref = resolve('/downloads');
+	const togetherHref = resolve('/together');
 
 	function isCurrent(href: string): boolean {
 		return page.url.pathname === href;
@@ -146,6 +149,22 @@ the notice, the footer and the navigation are hidden.
 			</ul>
 		</nav>
 		<span class="ms-auto flex items-center gap-1">
+			<Tooltip content={m.navigation_together()}>
+				{#snippet trigger(props)}
+					<a
+						{...props}
+						href={togetherHref}
+						aria-label={m.navigation_together()}
+						aria-current={page.url.pathname.startsWith(togetherHref) ? 'page' : undefined}
+						class={iconButtonVariants({
+							size: 'lg',
+							className: 'aria-[current=page]:bg-active aria-[current=page]:text-fg'
+						})}
+					>
+						<TogetherIcon aria-hidden="true" />
+					</a>
+				{/snippet}
+			</Tooltip>
 			<Tooltip content={m.navigation_downloads()}>
 				{#snippet trigger(props)}
 					<a

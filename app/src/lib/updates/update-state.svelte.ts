@@ -3,10 +3,11 @@
  * class that checks at start and every 6 hours, and, with "Install updates automatically" on,
  * downloads a newer release in the background and installs it (on desktop when the app quits or
  * the user restarts it; on Android, whose installation stops the app, as soon as the root layout
- * says nothing would be interrupted: no video open, or a paused one in the background
- * (`install-gate.ts`), which it checks again every few seconds until then). With the setting off, it only announces the release, and the user starts the
- * update. The shell does each step (`update-shell.ts`); outside the desktop and Android apps, or
- * in a development build, there are no updates.
+ * says nothing would be interrupted: no room open, and no video either but a paused one in
+ * the background (`install-gate.ts`), which it checks again every few seconds until then). With
+ * the setting off, it only announces the release, and the user starts the update. The shell
+ * does each step (`update-shell.ts`); outside the desktop and Android apps, or in a development
+ * build, there are no updates.
  * @module
  */
 

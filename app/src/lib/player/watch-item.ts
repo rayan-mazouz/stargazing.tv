@@ -6,10 +6,16 @@
  * @module
  */
 
+import type { CalendarDate } from '#lib/catalog/calendar-date.ts';
+import {
+	shownWhileBrowsing,
+	type CatalogRules,
+	type ContentFlags
+} from '#lib/catalog/content-rules.ts';
 import type { EpisodeNumber, SeasonNumber, TitleKind, TmdbId } from '#lib/catalog/ids.ts';
 import type { ImagePath } from '#lib/catalog/images.ts';
 import type { MovieDetails } from '#lib/catalog/movie-details.ts';
-import type { Episode, Season } from '#lib/catalog/season.ts';
+import { episodeBrowsable, type Episode, type Season } from '#lib/catalog/season.ts';
 import type { SeriesDetails } from '#lib/catalog/series-details.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
@@ -18,8 +24,11 @@ import { nextEpisode, type SeasonEpisodes } from './next-episode.ts';
 /** A movie or an episode, ready to play. */
 export interface WatchItem {
 	readonly media: StreamMedia;
-	/** The movie or series it belongs to. */
-	readonly title: { readonly kind: TitleKind; readonly id: TmdbId; readonly name: string };
+	/**
+	 * The movie or series it belongs to, with what tells whether its page shows to the user
+	 * browsing on their own ({@link titleBrowsable}): a room's may not.
+	 */
+	readonly title: WatchTitle;
 	/** The episode, for a series. */
 	readonly episode?: Episode | undefined;
 	/** Its runtime on TMDB. */
@@ -27,10 +36,43 @@ export interface WatchItem {
 	readonly overview?: string | undefined;
 	readonly backdropPath?: ImagePath | undefined;
 	readonly posterPath?: ImagePath | undefined;
-	/** The aired episodes of the episode's season (none for a movie): the player's episode list. */
+	/**
+	 * The aired episodes of the episode's season, and the episode itself (none for a movie): the
+	 * player's episode list. A season the user browses holds only episodes they could open on their
+	 * own; a room's series loads whatever their content filters and "Show specials" (another of its
+	 * episodes chosen in a room loads for the room, see `RoomAudience`), and only the unaired rule
+	 * applies to it: the room's own episode shows even unaired, its other unaired ones don't. Like
+	 * every page's lists, as the rules stood when it loaded.
+	 */
 	readonly seasonEpisodes: readonly Episode[];
-	/** The episode after this one, when one has aired. */
+	/** The aired episode after this one, if any (see {@link WatchItem.seasonEpisodes}). */
 	readonly next?: Episode | undefined;
+}
+
+/** The movie or series a {@link WatchItem} belongs to. */
+export interface WatchTitle extends ContentFlags {
+	readonly kind: TitleKind;
+	readonly id: TmdbId;
+	readonly name: string;
+	/** The movie's release date, or the series' first air date. */
+	readonly releaseDate?: CalendarDate | undefined;
+}
+
+/**
+ * Whether `title`'s page shows to the user browsing on their own under `rules` (the content
+ * filters and the day as they are now, which may have changed since it loaded).
+ */
+export function titleBrowsable(title: WatchTitle, rules: CatalogRules): boolean {
+	return shownWhileBrowsing(title.releaseDate, title, rules);
+}
+
+/**
+ * Whether `item`'s player's page shows to the user browsing on their own under `rules`: its
+ * title's page does, and for an episode, the episode (a room's may not).
+ */
+export function watchItemBrowsable(item: WatchItem, rules: CatalogRules): boolean {
+	if (!titleBrowsable(item.title, rules)) return false;
+	return item.episode === undefined || episodeBrowsable(item.episode, rules);
 }
 
 /** `minutes` in seconds, `undefined` when unknown. */
@@ -42,7 +84,14 @@ function runtimeOf(minutes: number | undefined): Seconds | undefined {
 export function movieWatchItem(movie: MovieDetails): WatchItem {
 	return {
 		media: { kind: 'movie', id: movie.id },
-		title: { kind: 'movie', id: movie.id, name: movie.name },
+		title: {
+			kind: 'movie',
+			id: movie.id,
+			name: movie.name,
+			releaseDate: movie.releaseDate,
+			adult: movie.adult,
+			softcore: movie.softcore
+		},
 		runtime: runtimeOf(movie.runtimeMinutes),
 		overview: movie.overview,
 		backdropPath: movie.backdropPath,
@@ -52,29 +101,28 @@ export function movieWatchItem(movie: MovieDetails): WatchItem {
 }
 
 /**
- * The season whose first episode may follow the last one of `season`: the next numbered season
- * that has aired. `undefined` after the specials, which never lead to a numbered season.
+ * The season whose first episode may follow the last one of `season`: the next aired numbered
+ * season (a room's series lists the unaired ones too). `undefined` after the specials, which
+ * never lead to a numbered season.
  */
 export function seasonAfter(series: SeriesDetails, season: SeasonNumber): SeasonNumber | undefined {
 	if (season === 0) return undefined;
-	return series.seasons.find((each) => each.seasonNumber > season)?.seasonNumber;
+	return series.seasons.find((each) => each.seasonNumber > season && each.browsable)?.seasonNumber;
 }
 
-/** `season` as the next-episode rule takes it: every episode the catalog gives has aired. */
+/** `season` as the next-episode rule takes it (a room's season may hold unaired episodes). */
 function seasonEpisodes(season: Season): SeasonEpisodes {
 	return {
 		seasonNumber: season.seasonNumber,
-		episodes: season.episodes.map((episode) => ({
-			episodeNumber: episode.episodeNumber,
-			aired: true
-		}))
+		episodes: season.episodes.map(({ episodeNumber, aired }) => ({ episodeNumber, aired }))
 	};
 }
 
 /**
  * The watch item of episode `episodeNumber` of `season` of `series`, or `undefined` when the
- * season has no such aired episode. `following` is the season {@link seasonAfter} names, when
- * it was loaded, for the next episode after the season's last.
+ * season has no such episode (a season the user browses has only aired ones). `following` is the
+ * season {@link seasonAfter} names, when it was loaded, for the next episode after the season's
+ * last.
  */
 export function episodeWatchItem(
 	series: SeriesDetails,
@@ -96,13 +144,20 @@ export function episodeWatchItem(
 			season: season.seasonNumber,
 			episode: episodeNumber
 		},
-		title: { kind: 'tv', id: series.id, name: series.name },
+		title: {
+			kind: 'tv',
+			id: series.id,
+			name: series.name,
+			releaseDate: series.firstAirDate,
+			adult: series.adult,
+			softcore: series.softcore
+		},
 		episode,
 		runtime: runtimeOf(episode.runtimeMinutes ?? series.episodeRuntimeMinutes),
 		overview: episode.overview ?? series.overview,
 		backdropPath: series.backdropPath,
 		posterPath: series.posterPath,
-		seasonEpisodes: season.episodes,
+		seasonEpisodes: season.episodes.filter((each) => each === episode || each.aired),
 		next:
 			next === undefined
 				? undefined

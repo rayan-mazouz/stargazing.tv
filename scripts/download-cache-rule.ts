@@ -7,17 +7,13 @@
  * changed) are left to its usual caching. The apps ask for the feeds at a plain address (the
  * desktop app's `feed-provider.ts` drops electron-updater's `noCache` query), so the cache answers.
  *
- * The rule is found by its fixed `ref` (or, failing that, its fixed description): it is created
- * when missing, rewritten when it differs, and left alone when it matches. No other rule of the
- * zone is read for anything but finding ours, and none is ever changed.
+ * The rule is kept by `zone-rule.ts`: found by its fixed `ref` or description, created when
+ * missing, rewritten when it differs, and no other rule of the zone ever changed.
  * @module
  */
 
-import * as v from 'valibot';
-import { CloudflareApiError, cloudflare, type CloudflareCall } from './cloudflare-api.ts';
-
-/** The phase whose rules set the cache settings. */
-const PHASE = 'http_request_cache_settings';
+import { cloudflare, type CloudflareCall } from './cloudflare-api.ts';
+import { ensureZoneRule, type ZoneRule, type ZoneRulePhase } from './zone-rule.ts';
 
 /** Our rule's fixed reference and description, which find it among the zone's rules. */
 export const FEED_CACHE_RULE_REF = 'stargazing_download_feeds';
@@ -45,13 +41,9 @@ export const FEED_BROWSER_TTL_SECONDS = 5 * 60;
 const HOST_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
 /** The rule as we write it. */
-export interface FeedCacheRule {
-	readonly ref: string;
-	readonly description: string;
-	readonly expression: string;
+export interface FeedCacheRule extends ZoneRule {
 	readonly action: 'set_cache_settings';
 	readonly action_parameters: unknown;
-	readonly enabled: true;
 }
 
 /**
@@ -79,98 +71,13 @@ export function feedCacheRule(host: string): FeedCacheRule {
 	};
 }
 
-const ruleSchema = v.object({
-	id: v.string(),
-	ref: v.optional(v.string()),
-	description: v.optional(v.string()),
-	expression: v.optional(v.string()),
-	action: v.optional(v.string()),
-	action_parameters: v.optional(v.unknown()),
-	enabled: v.optional(v.boolean())
-});
-
-type Rule = v.InferOutput<typeof ruleSchema>;
-
-const rulesetSchema = v.object({ id: v.string(), rules: v.optional(v.array(ruleSchema)) });
-
-/** `value` as JSON with every object's keys sorted, so two values compare by content. */
-function canonicalJson(value: unknown): string {
-	return JSON.stringify(value, (_key, item: unknown) => {
-		if (item === null || typeof item !== 'object' || Array.isArray(item)) return item;
-		return Object.fromEntries(
-			Object.entries(item).sort(([left], [right]) => left.localeCompare(right))
-		);
-	});
-}
-
-function matches(existing: Rule, wanted: FeedCacheRule): boolean {
-	return (
-		existing.ref === wanted.ref &&
-		existing.description === wanted.description &&
-		existing.expression === wanted.expression &&
-		existing.action === wanted.action &&
-		existing.enabled === wanted.enabled &&
-		canonicalJson(existing.action_parameters) === canonicalJson(wanted.action_parameters)
-	);
-}
-
-/** The zone's entry point ruleset of the phase, or `undefined` when the zone has none yet. */
-async function entryPoint(
-	zone: string,
-	call: CloudflareCall
-): Promise<v.InferOutput<typeof rulesetSchema> | undefined> {
-	try {
-		return await call(`/zones/${zone}/rulesets/phases/${PHASE}/entrypoint`, rulesetSchema);
-	} catch (error) {
-		if (error instanceof CloudflareApiError && error.status === 404) return undefined;
-		throw error;
-	}
-}
-
-async function writeRule(
-	zone: string,
-	host: string,
-	step: (message: string) => void,
-	call: CloudflareCall
-): Promise<void> {
-	const wanted = feedCacheRule(host);
-	const ruleset = await entryPoint(zone, call);
-	if (ruleset === undefined) {
-		step(`Creating the zone's cache rules, with the feed rule for ${host}`);
-		await call(`/zones/${zone}/rulesets`, v.object({ id: v.string() }), {
-			method: 'POST',
-			body: { name: 'default', kind: 'zone', phase: PHASE, rules: [wanted] }
-		});
-		return;
-	}
-	const ours = (ruleset.rules ?? []).filter(
-		(rule) => rule.ref === wanted.ref || rule.description === wanted.description
-	);
-	const [existing, ...others] = ours;
-	if (others.length > 0) {
-		throw new Error(
-			`The zone has ${String(ours.length)} cache rules named "${wanted.description}": delete all but one in the dashboard (Caching → Cache Rules), then deploy again`
-		);
-	}
-	if (existing === undefined) {
-		step(`Adding the cache rule for ${host}'s feeds`);
-		await call(`/zones/${zone}/rulesets/${ruleset.id}/rules`, v.object({ id: v.string() }), {
-			method: 'POST',
-			body: wanted
-		});
-		return;
-	}
-	if (matches(existing, wanted)) {
-		step(`Cache rule for ${host}'s feeds`);
-		return;
-	}
-	step(`Updating the cache rule for ${host}'s feeds`);
-	await call(
-		`/zones/${zone}/rulesets/${ruleset.id}/rules/${existing.id}`,
-		v.object({ id: v.string() }),
-		{ method: 'PATCH', body: wanted }
-	);
-}
+/** The cache rules' phase, as `ensureZoneRule` finds and names it. */
+const CACHE_RULES: ZoneRulePhase = {
+	phase: 'http_request_cache_settings',
+	rulesName: 'cache rules',
+	dashboardPath: 'Caching → Cache Rules',
+	permission: 'Zone › Cache Rules › Edit'
+};
 
 /**
  * Makes sure the zone `zone` caches `host`'s feeds at the edge, with our one rule.
@@ -183,15 +90,11 @@ export async function ensureFeedCacheRule(
 	step: (message: string) => void,
 	call: CloudflareCall = cloudflare
 ): Promise<void> {
-	try {
-		await writeRule(zone, host, step, call);
-	} catch (error) {
-		if (error instanceof CloudflareApiError && (error.status === 401 || error.status === 403)) {
-			throw new Error(
-				`The Cloudflare API token may not edit the zone's cache rules: it needs Zone › Cache Rules › Edit on the download domain's zone (see the README's setup).\n${error.message}`,
-				{ cause: error }
-			);
-		}
-		throw error;
-	}
+	await ensureZoneRule(
+		zone,
+		CACHE_RULES,
+		feedCacheRule(host),
+		`the cache rule for ${host}'s feeds`,
+		{ step, call }
+	);
 }

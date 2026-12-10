@@ -43,6 +43,8 @@ describe('movieDetails', () => {
 			collection: undefined,
 			imdbLink: { site: 'imdb', url: 'https://www.imdb.com/title/tt0245429/' },
 			trailer: { youTubeId: 'GAp2_0JJskk', name: 'Official Trailer [Subtitled]' },
+			adult: false,
+			softcore: false,
 			isAnime: true
 		});
 		expect(movie.genres.map((genre) => genre.name)).toEqual([
@@ -109,9 +111,10 @@ describe('movieDetails', () => {
 			release_dates: { results: [] }
 		});
 		const result = movieDetails(unreleased, rulesOn('2000-01-01'), 'room');
-		expect(result.ok && [result.value.name, result.value.releaseDate]).toEqual([
+		expect(result.ok && [result.value.name, result.value.releaseDate, result.value.adult]).toEqual([
 			'Spirited Away',
-			'2001-07-20'
+			'2001-07-20',
+			true
 		]);
 	});
 

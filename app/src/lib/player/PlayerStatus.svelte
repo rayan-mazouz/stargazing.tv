@@ -1,12 +1,15 @@
 <!--
 @component
-The player's state over the picture: looking for a stream (with each provider's answer as it
-arrives), loading while the video waits for data, why nothing plays (with "Try again" where trying
-again may help, and the way back to the title), and the notice that another provider took over.
+The player's state over the picture: loading the movie or episode a watch-together room switched
+it to (and why it can't, with "Try again" where trying again may help), looking for a stream (with
+each provider's answer as it arrives), loading while the video waits for data, why nothing plays
+(with "Try again" where trying again may help, and the way back to the title), and the notice that
+another provider took over.
 -->
 <script lang="ts">
 	import { Button, buttonVariants, Spinner } from 'horizon-design';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { catalogErrorMessage } from '#lib/shell/catalog-error-message.ts';
 	import { titleHref } from '#lib/title/title-links.ts';
 	import type { ProviderState } from '#lib/streams/stream-lookup.ts';
 	import { streamsErrorMessage, type PlayerScreen } from './player-screen.svelte.ts';
@@ -14,6 +17,7 @@ again may help, and the way back to the title), and the notice that another prov
 	let { screen }: { screen: PlayerScreen } = $props();
 
 	const player = $derived(screen.player);
+	const switching = $derived(screen.nowPlaying.switching);
 	const error = $derived(player.error);
 	/** Trying again can't help a title that isn't out, isn't found, or doesn't decode here. */
 	const retryable = $derived(
@@ -44,7 +48,37 @@ again may help, and the way back to the title), and the notice that another prov
 	}
 </script>
 
-{#if player.status === 'loading'}
+{#if switching?.error !== undefined}
+	<div
+		class="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-sunken/80 p-6 text-center"
+	>
+		<p role="alert" class="max-w-md text-lg font-medium text-fg">
+			{m.together_room_media_failed()}
+		</p>
+		<p class="max-w-md text-md text-fg-2">{catalogErrorMessage(switching.error)}</p>
+		<!-- A movie or episode that isn't found won't be: the room changing it tries again. -->
+		{#if switching.error.kind !== 'notFound'}
+			<Button
+				variant="primary"
+				size="lg"
+				onclick={() => {
+					screen.nowPlaying.retry();
+				}}
+			>
+				{m.action_retry()}
+			</Button>
+		{/if}
+	</div>
+{:else if switching !== undefined}
+	<!-- Announced by the live region below. -->
+	<div
+		aria-hidden="true"
+		class="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 p-4 text-lg text-on-art"
+	>
+		<Spinner size="xl" />
+		<span>{m.together_room_media_loading()}</span>
+	</div>
+{:else if player.status === 'loading'}
 	<div
 		class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center"
 	>
@@ -95,6 +129,11 @@ again may help, and the way back to the title), and the notice that another prov
 		<Spinner size="xl" aria-label={m.player_buffering()} class="text-on-art" />
 	</div>
 {/if}
+
+<!-- Always there while the view is, so the switch's loading is announced as it starts. -->
+<p role="status" class="sr-only">
+	{switching !== undefined && switching.error === undefined ? m.together_room_media_loading() : ''}
+</p>
 
 {#if screen.notice !== undefined}
 	<p

@@ -10,11 +10,10 @@
 
 import * as v from 'valibot';
 import { failure, success } from '#lib/result.ts';
-import { airedDate } from './aired.ts';
 import { isAnime, keywordSchema } from './anime.ts';
 import type { CalendarDate } from './calendar-date.ts';
 import type { CatalogResult } from './catalog-error.ts';
-import { passesFilters, type CatalogRules, type TitleAudience } from './content-rules.ts';
+import { shownWhileBrowsing, type CatalogRules, type TitleAudience } from './content-rules.ts';
 import { movieContentRating, releaseDatesSchema } from './content-rating.ts';
 import { movieCreditsSchema, type PersonReference } from './credits.ts';
 import { externalIdsSchema, imdbLink } from './external-links.ts';
@@ -111,18 +110,16 @@ export type MovieResponse = v.InferOutput<typeof movieDetailsSchema>;
 
 /**
  * The movie's page, or `notFound` when the content filters hide it or it isn't released (see
- * {@link airedDate}); for a room, the page whatever its date and flags.
+ * {@link shownWhileBrowsing}); for a room, the page whatever its date and flags.
  */
 export function movieDetails(
 	movie: MovieResponse,
 	rules: CatalogRules,
 	audience: TitleAudience
 ): CatalogResult<MovieDetails> {
-	const releaseDate =
-		audience === 'room' ? movie.release_date : airedDate(movie.release_date, rules.today);
-	const shown =
-		audience === 'room' || (releaseDate !== undefined && passesFilters(movie, rules.filters));
-	if (!shown) return failure({ kind: 'notFound' });
+	if (audience === 'browsing' && !shownWhileBrowsing(movie.release_date, movie, rules)) {
+		return failure({ kind: 'notFound' });
+	}
 	const genreIds = movie.genres.map((genre) => genre.id);
 	const collection = movie.belongs_to_collection ?? undefined;
 	return success({
@@ -135,7 +132,7 @@ export function movieDetails(
 		posterPath: movie.poster_path,
 		backdropPath: movie.backdrop_path,
 		logoPath: chooseLogo(movie.images),
-		releaseDate,
+		releaseDate: movie.release_date,
 		runtimeMinutes: movie.runtime === 0 ? undefined : movie.runtime,
 		genres: movie.genres,
 		contentRating: movieContentRating(movie.release_dates),
@@ -158,6 +155,8 @@ export function movieDetails(
 		}),
 		imdbLink: imdbLink(movie.external_ids?.imdb_id, 'title'),
 		trailer: chooseTrailer(movie.videos),
+		adult: movie.adult,
+		softcore: movie.softcore,
 		isAnime: isAnime(
 			genreIds,
 			(movie.keywords?.keywords ?? []).map((keyword) => keyword.id)

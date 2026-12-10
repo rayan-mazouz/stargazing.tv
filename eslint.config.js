@@ -59,7 +59,8 @@ export default defineConfig(
 		'.lighthouse/',
 		'.agent/',
 		// The signing material: keys, certificates and their passwords, never rewritten.
-		'signing/'
+		'signing/',
+		'backend/worker-configuration.d.ts'
 	]),
 	{ linterOptions: { reportUnusedDisableDirectives: 'error' } },
 	js.configs.recommended,
@@ -157,6 +158,7 @@ export default defineConfig(
 			'website/*.config.{js,ts}',
 			'packages/*/*.config.ts',
 			'desktop/*.config.ts',
+			'backend/*.config.ts',
 			'backend/src/index.ts',
 			'app/src/routes/**',
 			'website/src/routes/**'

@@ -1,7 +1,10 @@
 # @stargazing/room-protocol
 
-What the app, the backend and the website agree on about watch-together rooms. Today it holds
-room codes; the room socket's messages join it with watch together (milestone M10).
+What the app, the backend and the website agree on about watch-together rooms: room codes, the
+backend's routes and their errors, the room socket's messages, the room state, display names,
+the keep-alive and the limits both sides enforce. How rooms work:
+[docs/architecture/backend.md](../../docs/architecture/backend.md) and
+[docs/architecture/watch-together.md](../../docs/architecture/watch-together.md).
 
 ## Room codes
 
@@ -17,6 +20,22 @@ random bits), drawn by the backend when it creates a room.
 
 A `RoomCode` is canonical: upper case, no dashes. It is what the backend names the room's Durable
 Object with, and what invite links carry (`https://stargazing.tv/together/{code}`).
+
+## The rest
+
+| Module            | What it holds                                                                                                                |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `version.ts`      | `ROOM_PROTOCOL_VERSION` (every `join` carries it) and the routes' prefix, `/v0`                                              |
+| `http.ts`         | The routes' paths, the reply to creating a room, the error body and its frozen codes                                         |
+| `messages.ts`     | Every message's schema, and the readers each side uses (`readParticipantMessage`, `readRoomMessage`)                         |
+| `room-state.ts`   | The room state (what plays and where, at a moment of the room's clock) and `expectedPosition`                                |
+| `room-errors.ts`  | Why a socket is refused or closed: frozen codes and close codes (4000 to 4999); unknown codes read as `unknown`              |
+| `display-name.ts` | Normalizing and validating display names (NFC, invisible characters removed, 1 to 32 characters)                             |
+| `keep-alive.ts`   | The keep-alive outside the protocol (`ping`, answered `pong`), sent every 20 s; a participant is gone after 90 s without one |
+| `limits.ts`       | 8 participants, 16 KiB messages, the furthest position                                                                       |
+
+The codes of `http.ts` and `room-errors.ts` are frozen: an app installed long ago must read a
+newer backend's refusals, so a value never changes or is reused, and their tests pin them.
 
 ## Using it
 

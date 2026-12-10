@@ -1,0 +1,69 @@
+// The backend Worker (AGENTS.md, The backend): watch-together rooms only, one Durable Object per
+// room. Two environments: the top level is `local` (`wrangler dev`, the tests), `production` is
+// `api.stargazing.tv`, deployed by CI (`just deploy`). Keys that don't inherit (vars, bindings)
+// are repeated in each. See docs/architecture/backend.md.
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "stargazing-backend",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-11-20",
+	// The Worker logs nothing about requests (AGENTS.md, Privacy): no Workers Logs, no Logpush;
+	// Cloudflare's aggregated analytics are the only measures.
+	"observability": { "enabled": false },
+	"logpush": false,
+	"workers_dev": false,
+	"preview_urls": false,
+	"durable_objects": {
+		"bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+	},
+	// SQLite-backed Durable Objects, the only kind the free plan offers.
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+	// Per network, per Cloudflare location (the binding's counters are local to each). The limits
+	// and their reasons are in docs/architecture/backend.md.
+	"ratelimits": [
+		{
+			"name": "ROOM_CREATION_LIMIT",
+			"namespace_id": "1001",
+			"simple": { "limit": 5, "period": 60 }
+		},
+		{
+			"name": "ROOM_SOCKET_LIMIT",
+			"namespace_id": "1002",
+			"simple": { "limit": 120, "period": 60 }
+		}
+	],
+	"vars": {
+		// The kill switch: "off" stops room creation; rooms already open keep working.
+		"ROOM_CREATION": "on",
+		// The apps' origins, and Vite's dev server for `just dev`.
+		"ALLOWED_ORIGINS": "app://stargazing https://localhost http://localhost:5173"
+	},
+	"env": {
+		"production": {
+			"name": "stargazing-backend",
+			// The Worker runs only on its version prefix (docs/architecture/backend.md, Environments
+			// and deploys): any other path of the host ends at Cloudflare, costing no Worker request.
+			// The route's DNS record is the deploy's (`scripts/backend-domain.ts`).
+			"routes": [{ "pattern": "api.stargazing.tv/v0/*", "zone_name": "stargazing.tv" }],
+			"durable_objects": {
+				"bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+			},
+			"ratelimits": [
+				{
+					"name": "ROOM_CREATION_LIMIT",
+					"namespace_id": "1001",
+					"simple": { "limit": 5, "period": 60 }
+				},
+				{
+					"name": "ROOM_SOCKET_LIMIT",
+					"namespace_id": "1002",
+					"simple": { "limit": 120, "period": 60 }
+				}
+			],
+			"vars": {
+				"ROOM_CREATION": "on",
+				"ALLOWED_ORIGINS": "app://stargazing https://localhost"
+			}
+		}
+	}
+}

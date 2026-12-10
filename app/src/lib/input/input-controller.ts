@@ -64,10 +64,20 @@ const ARROW_KEYS: Readonly<Record<Direction, string>> = {
 	right: 'ArrowRight'
 };
 
-/** What `back` does by default, when nothing takes it. */
-function historyBack(): void {
-	history.back();
+/** What `back` does when nothing in the app takes it: the shell's rules, or history's. */
+export interface BackRules {
+	readonly goBack: () => void;
+	/** Whether going back now leaves the app. */
+	readonly leavesApp: () => boolean;
 }
+
+/** What `back` does by default, when nothing takes it: back in history, never out of the app. */
+const HISTORY_BACK: BackRules = {
+	goBack: () => {
+		history.back();
+	},
+	leavesApp: () => false
+};
 
 /** Dispatches a key press of `key` to `target`, for controls that read keys themselves. */
 function sendKey(target: Element, key: string): boolean {
@@ -96,7 +106,7 @@ export class InputController {
 	readonly #focus = new FocusKeeper();
 	#firstInput: ((input: FirstInput) => boolean) | undefined;
 	#sawInput = false;
-	#goBack: () => void = historyBack;
+	#back: BackRules = HISTORY_BACK;
 
 	/**
 	 * Lets `handler` take `action` before the default, until the returned function is called. The
@@ -114,15 +124,28 @@ export class InputController {
 	}
 
 	/**
-	 * Makes `goBack` what `back` does when nothing else takes it, instead of going back in history,
+	 * Makes `rules` what `back` does when nothing else takes it, instead of going back in history,
 	 * until the returned function is called: the Android shell's rules (leave the app from the home
 	 * page).
 	 */
-	goBackWith(goBack: () => void): () => void {
-		this.#goBack = goBack;
+	goBackWith(rules: BackRules): () => void {
+		this.#back = rules;
 		return () => {
-			if (this.#goBack === goBack) this.#goBack = historyBack;
+			if (this.#back === rules) this.#back = HISTORY_BACK;
 		};
+	}
+
+	/**
+	 * Goes back as a `back` nothing took does: back in history, or the shell's own rules (see
+	 * `goBackWith`). For a Back that asked first (leaving a watch-together room).
+	 */
+	goBack(): void {
+		this.#back.goBack();
+	}
+
+	/** Whether a `back` nothing takes leaves the app now (Android, from the home page). */
+	backLeavesApp(): boolean {
+		return this.#back.leavesApp();
 	}
 
 	/**
@@ -229,12 +252,14 @@ export class InputController {
 
 	/**
 	 * Performs a new press, unless it is the session's first input and its listener takes it, or
-	 * does what the press a copy repeats did (see `press-deduplication`): whether the app did
+	 * does what the press a copy repeats did, or nothing for a held key's repeat of an action that
+	 * doesn't repeat (see `press-deduplication`): whether the app did
 	 * something with it, so the key it came from must do nothing else. A press the listener takes
 	 * is recorded like any other, so its copy from the other source does nothing either.
 	 */
 	#press(press: Press, key?: string): boolean {
 		const verdict = this.#presses.accept(press);
+		if (verdict.kind === 'held') return true;
 		if (verdict.kind === 'copy') return verdict.originalHandled;
 		const handled =
 			this.#takeFirstInput({ kind: press.source, action: press.action }) ||
@@ -265,7 +290,7 @@ export class InputController {
 			case 'select':
 				return this.#select(source);
 			case 'back':
-				this.#goBack();
+				this.#back.goBack();
 				return true;
 			case 'playPause':
 			case 'seekForward':

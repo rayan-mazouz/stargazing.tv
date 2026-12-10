@@ -4,7 +4,7 @@
 
 A pnpm workspace (`pnpm-workspace.yaml`): `app/`, `desktop/`, `website/`, `packages/*` (room
 codes in `packages/room-protocol/`, telescope in `packages/telescope/`, the desktop bridge in
-`packages/bridge/`), and later `backend/`. pnpm is
+`packages/bridge/`), and `backend/` (the Worker). pnpm is
 pinned through `packageManager`, Node through `.node-version`, and `engineStrict` refuses other
 versions. Dependencies are saved at exact versions (`savePrefix: ''`); the lockfile is the
 source of truth, and CI installs with `--frozen-lockfile`. Only `esbuild` and `workerd` may run
@@ -129,7 +129,17 @@ maintenance's changes; see [Releases and updates](releases.md#daily-maintenances
 
 ## Deploy
 
-`scripts/deploy-website.ts` (`just deploy`) first makes sure the R2 bucket
+`just deploy` deploys the backend, then the website. `scripts/deploy-backend.ts` checks the
+backend's host and keeps its DNS record ([The backend](backend.md#environments-and-deploys)),
+deploys the Worker (`wrangler deploy --env production`), then makes sure the zone that holds the
+backend's host has the backend's rate limiting rule (`scripts/backend-rate-limit-rule.ts`,
+[The backend](backend.md#the-rate-limiting-rule)); `node scripts/deploy-backend.ts --dry-run`
+builds the Worker without uploading it and reports what the record and the rule need, writing
+nothing. The
+zone's rules are kept by `scripts/zone-rule.ts`: each of ours found by its fixed `ref` and
+description, created, rewritten or left as it is; the zone's other rules are never changed.
+
+`scripts/deploy-website.ts` first makes sure the R2 bucket
 `stargazing-downloads` exists and is served at the host of `PUBLIC_DOWNLOAD_ORIGIN`
 (`scripts/download-bucket.ts`: the bucket, its custom domain with TLS 1.2 or later, then a wait,
 up to five minutes, until the domain and its certificate are active), that the zone has our
@@ -141,9 +151,7 @@ caches every `.json` and `.yml` file of the download domain at the edge (matched
 so it never names the app path), which Cloudflare doesn't do on its own, so the update checks of
 every installed app don't each read R2, which bills reads past its free allowance. The edge keeps
 a feed for 2 hours (the shortest override the free plan allows; each release purges its feeds,
-so a new one is seen at once) and apps for 5 minutes. The rule is found by its fixed `ref` and
-description, created, rewritten or left as it is; the zone's other rules are never changed. It
-then builds the
+so a new one is seen at once) and apps for 5 minutes. It then builds the
 website, which reads nothing from the bucket, makes sure the Pages project `stargazing`
 exists, uploads `website/build` with `wrangler pages deploy` to the production branch, attaches
 the custom domain (the host of `PUBLIC_WEBSITE_ORIGIN` in `website/.env.production`) and its

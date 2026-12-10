@@ -31,7 +31,7 @@ import {
 } from './tmdb-fields.ts';
 import type { TmdbRequest } from './tmdb-request.ts';
 
-/** An episode that has aired. */
+/** An episode that has aired (in a room's season, any episode). */
 export interface Episode {
 	readonly seriesId: TmdbId;
 	readonly seasonNumber: SeasonNumber;
@@ -43,6 +43,13 @@ export interface Episode {
 	readonly airDate?: CalendarDate | undefined;
 	readonly runtimeMinutes?: number | undefined;
 	readonly rating?: Rating | undefined;
+	/** Whether it has aired, by the day it loaded. Always, except in a room's season. */
+	readonly aired: boolean;
+	/**
+	 * Whether it shows to the user browsing on their own: it has aired, and its season shows (the
+	 * specials only while "Show specials" is on). Always, except in a room's season.
+	 */
+	readonly browsable: boolean;
 }
 
 /** A season with its aired episodes. */
@@ -54,6 +61,19 @@ export interface Season {
 	readonly posterPath?: ImagePath | undefined;
 	/** The aired episodes (in a room's season, every episode), by number; never empty. */
 	readonly episodes: readonly Episode[];
+}
+
+/**
+ * Whether an episode of season `seasonNumber` that aired on `airDate` shows to the user browsing
+ * on their own under `rules`: it has aired, and its season shows (the specials only while "Show
+ * specials" is on).
+ */
+export function episodeBrowsable(
+	episode: Pick<Episode, 'seasonNumber' | 'airDate'>,
+	rules: CatalogRules
+): boolean {
+	const seasonShown = episode.seasonNumber !== 0 || rules.filters.showSpecials;
+	return seasonShown && airedDate(episode.airDate, rules.today) !== undefined;
 }
 
 /** The request for a season's episodes. */
@@ -95,13 +115,15 @@ export function season(
 	audience: TitleAudience
 ): CatalogResult<Season> {
 	const forRoom = audience === 'room';
-	if (!forRoom && response.season_number === 0 && !rules.filters.showSpecials) {
-		return failure({ kind: 'notFound' });
-	}
+	const seasonShown = response.season_number !== 0 || rules.filters.showSpecials;
+	if (!forRoom && !seasonShown) return failure({ kind: 'notFound' });
 	const episodes = response.episodes
 		.flatMap((episode): Episode[] => {
-			const airDate = forRoom ? episode.air_date : airedDate(episode.air_date, rules.today);
-			if (!forRoom && airDate === undefined) return [];
+			const browsable = episodeBrowsable(
+				{ seasonNumber: response.season_number, airDate: episode.air_date },
+				rules
+			);
+			if (!forRoom && !browsable) return [];
 			return [
 				{
 					seriesId,
@@ -110,9 +132,11 @@ export function season(
 					name: episode.name,
 					overview: episode.overview,
 					stillPath: episode.still_path,
-					airDate,
+					airDate: episode.air_date,
 					runtimeMinutes: episode.runtime === 0 ? undefined : episode.runtime,
-					rating: ratingOf(episode.vote_average, episode.vote_count)
+					rating: ratingOf(episode.vote_average, episode.vote_count),
+					aired: airedDate(episode.air_date, rules.today) !== undefined,
+					browsable
 				}
 			];
 		})

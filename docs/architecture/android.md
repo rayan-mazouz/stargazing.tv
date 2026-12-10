@@ -300,14 +300,15 @@ counts once:
    (`App.exitApp`), as TV and phone apps do; elsewhere, back in history (`navigation.canGoBack`),
    or to the home page when the page was opened with no history (from an invite link).
 
-The player (M5) and a room (M10) add their own steps, as handlers of the `back` action.
+The player and a room add their own steps, as handlers of the `back` action: in a room, the Back
+that would leave the player's page, or exit the app from the home page, asks first
+(`RoomBackGuard`, which reads `InputController.backLeavesApp`).
 
 Invite links reach the app as `appUrlOpen` (Capacitor keeps the one that launched the app until
 the listener exists, so cold starts arrive too). `inviteLinkCode` accepts only
 `<PUBLIC_WEBSITE_ORIGIN>/together/{code}` with a valid room code (`parseRoomCode`), and
-`openRoomPage` opens `/together/{code}` with the canonical code, as for the desktop app's links;
-anything else is ignored. The room page itself comes with watch together (M10): until then
-SvelteKit refuses to navigate to a path with no route, and the app stays where it is.
+`openRoomPage` opens `/together/{code}` with the canonical code, as for the desktop app's links,
+where Join joins the room; anything else is ignored.
 
 Capacitor (about 7 KiB compressed) is loaded on demand, outside the first screen's JavaScript;
 outside the Android app it finds no Android bridge and the attachment does nothing.

@@ -141,6 +141,114 @@ describe('seriesDetails', () => {
 		expect(result.ok && result.value.seasons[0]?.episodeCount).toBe(3);
 	});
 
+	it("counts the current season's episodes up to the one before TMDB's latest when it is after today", () => {
+		const result = seriesDetails(
+			variant({
+				seasons: [season(1, '2022-09-13', 10), season(2, '2026-11-20', 12)],
+				last_episode_to_air: {
+					season_number: 2,
+					episode_number: 4,
+					air_date: '2026-12-08',
+					runtime: 24
+				}
+			}),
+			rules,
+			'browsing'
+		);
+		if (!result.ok) throw new Error('expected the series');
+		expect(result.value.seasons.map((entry) => [entry.seasonNumber, entry.episodeCount])).toEqual([
+			[1, 10],
+			[2, 3]
+		]);
+	});
+
+	it("hides the season whose first episode is TMDB's latest and is after today", () => {
+		const latest = {
+			season_number: 2,
+			episode_number: 1,
+			air_date: '2026-12-08',
+			runtime: 24
+		};
+		const seasons = [season(1, '2022-09-13', 10), season(2, '2026-12-07', 12)];
+		const browsing = seriesDetails(
+			variant({ seasons, last_episode_to_air: latest }),
+			rules,
+			'browsing'
+		);
+		const room = seriesDetails(variant({ seasons, last_episode_to_air: latest }), rules, 'room');
+		expect(browsing.ok && browsing.value.seasons.map((entry) => entry.seasonNumber)).toEqual([1]);
+		expect(
+			room.ok &&
+				room.value.seasons.map((entry) => [entry.seasonNumber, entry.episodeCount, entry.browsable])
+		).toEqual([
+			[1, 10, true],
+			[2, 12, false]
+		]);
+	});
+
+	it("shows the season whose aired episode 0 is TMDB's latest, counting no numbered episode", () => {
+		const result = seriesDetails(
+			variant({
+				seasons: [season(1, '2022-09-13', 10), season(2, '2026-12-01', 13)],
+				last_episode_to_air: {
+					season_number: 2,
+					episode_number: 0,
+					air_date: '2026-12-01',
+					runtime: 24
+				}
+			}),
+			rules,
+			'browsing'
+		);
+		expect(
+			result.ok && result.value.seasons.map((entry) => [entry.seasonNumber, entry.episodeCount])
+		).toEqual([
+			[1, 10],
+			[2, 0]
+		]);
+	});
+
+	it("hides the season whose episode 0 is TMDB's latest and is after today", () => {
+		const seasons = [season(1, '2022-09-13', 10), season(2, '2026-12-07', 13)];
+		const latest = {
+			season_number: 2,
+			episode_number: 0,
+			air_date: '2026-12-08',
+			runtime: 24
+		};
+		const browsing = seriesDetails(
+			variant({ seasons, last_episode_to_air: latest }),
+			rules,
+			'browsing'
+		);
+		const room = seriesDetails(variant({ seasons, last_episode_to_air: latest }), rules, 'room');
+		expect(browsing.ok && browsing.value.seasons.map((entry) => entry.seasonNumber)).toEqual([1]);
+		expect(
+			room.ok &&
+				room.value.seasons.map((entry) => [entry.seasonNumber, entry.episodeCount, entry.browsable])
+		).toEqual([
+			[1, 10, true],
+			[2, 13, false]
+		]);
+	});
+
+	it("hides the season whose episode 1, TMDB's latest, is after today, even after an aired episode 0", () => {
+		const result = seriesDetails(
+			variant({
+				seasons: [season(1, '2022-09-13', 10), season(2, '2026-12-01', 13)],
+				last_episode_to_air: {
+					season_number: 2,
+					episode_number: 1,
+					air_date: '2026-12-08',
+					runtime: 24
+				}
+			}),
+			rules,
+			'browsing'
+		);
+		expect(result.ok && result.value.seasons.map((entry) => entry.seasonNumber)).toEqual([1]);
+	});
+
 	it("shows only TMDB's statuses it knows", () => {
 		const planned = seriesDetails(variant({ status: 'Planned' }), rules, 'browsing');
 		const odd = seriesDetails(variant({ status: 'constructor' }), rules, 'browsing');
@@ -159,6 +267,13 @@ describe('seriesDetails', () => {
 		});
 	});
 
+	it("tells whether a room's series shows to the user browsing on their own", () => {
+		const hidden = rulesOn(fixture.recordedOn, { showSoftcore: false });
+		const softcore = variant({ softcore: true });
+		expect(seriesDetails(softcore, rules, 'room')).toMatchObject({ value: { browsable: true } });
+		expect(seriesDetails(softcore, hidden, 'room')).toMatchObject({ value: { browsable: false } });
+	});
+
 	it('is notFound for a softcore series while softcore titles are hidden', () => {
 		const hidden = rulesOn(fixture.recordedOn, { showSoftcore: false });
 		expect(seriesDetails(variant({ softcore: true }), hidden, 'browsing').ok).toBe(false);
@@ -174,6 +289,18 @@ describe('seriesDetails', () => {
 		expect(result.ok && result.value.specials).toBeUndefined();
 	});
 
+	it("tells which of a room's seasons show to the user browsing on their own", () => {
+		const result = seriesDetails(
+			variant({ seasons: [season(1, '2022-09-13', 10), season(2, '2027-01-01', 8)] }),
+			rules,
+			'room'
+		);
+		expect(result.ok && result.value.seasons.map((entry) => entry.browsable)).toEqual([
+			true,
+			false
+		]);
+	});
+
 	it("shows a room's series whole, whatever its dates, flags and settings", () => {
 		const result = seriesDetails(
 			variant({
@@ -187,9 +314,12 @@ describe('seriesDetails', () => {
 		);
 		if (!result.ok) throw new Error('expected the series');
 		expect(result.value.firstAirDate).toBe('2027-01-01');
-		expect(result.value.seasons.map((entry) => [entry.seasonNumber, entry.airDate])).toEqual([
-			[1, '2027-01-01'],
-			[2, undefined]
+		expect([result.value.browsable, result.value.adult]).toEqual([false, true]);
+		expect(
+			result.value.seasons.map((entry) => [entry.seasonNumber, entry.airDate, entry.browsable])
+		).toEqual([
+			[1, '2027-01-01', false],
+			[2, undefined, false]
 		]);
 		expect(result.value.specials?.seasonNumber).toBe(0);
 	});

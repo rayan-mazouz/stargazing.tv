@@ -9,6 +9,7 @@
  * @module
  */
 
+import type { DisplayName } from '@stargazing/room-protocol';
 import { createContext } from 'svelte';
 import type { ContentFilters } from '#lib/catalog/content-rules.ts';
 import { playerSettingsOf, type PlayerSettings } from '#lib/player/player-settings.ts';
@@ -79,6 +80,8 @@ export class SettingsState {
 	showSoftcore = $state(DEFAULT_SETTINGS.showSoftcore);
 	showSpecials = $state(DEFAULT_SETTINGS.showSpecials);
 	visualEffects = $state(DEFAULT_SETTINGS.visualEffects);
+	/** The name for watch-together rooms, once picked: change it with {@link SettingsState.update}. */
+	displayName = $state<DisplayName | undefined>();
 	/** The player's settings: change them with {@link SettingsState.update}. */
 	player: PlayerSettings = $state.raw(playerSettingsOf(DEFAULT_SETTINGS));
 	/** The subtitle settings: change them with {@link SettingsState.update}. */
@@ -223,6 +226,7 @@ export class SettingsState {
 			...this.player,
 			...this.subtitles,
 			visualEffects: this.visualEffects,
+			displayName: this.displayName,
 			installUpdatesAutomatically: this.installUpdatesAutomatically
 		};
 	}
@@ -232,6 +236,7 @@ export class SettingsState {
 		this.showSoftcore = settings.showSoftcore;
 		this.showSpecials = settings.showSpecials;
 		this.visualEffects = settings.visualEffects;
+		this.displayName = settings.displayName;
 		this.player = playerSettingsOf(settings);
 		this.subtitles = subtitleSettingsOf(settings);
 		this.installUpdatesAutomatically = settings.installUpdatesAutomatically;

@@ -5,6 +5,8 @@
  * @module
  */
 
+import { displayNameSchema } from '@stargazing/room-protocol';
+import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { failure, success, type Result } from '#lib/result.ts';
 import type { SettingsRecordKey, StorageError } from './library-database.ts';
@@ -84,6 +86,30 @@ async function settle(): Promise<void> {
 }
 
 describe('SettingsState', () => {
+	it('keeps the display name for rooms, normalized, once picked', async () => {
+		const store = new FakeStore({ settings: STORED_SETTINGS, device: STORED_DEVICE });
+		const settings = await openWith(store);
+		expect(settings.displayName).toBeUndefined();
+		const name = v.parse(displayNameSchema, ' Zoe\u0301 ');
+		settings.update({ displayName: name });
+		await settle();
+		expect(store.records.get('settings')).toEqual({
+			...STORED_SETTINGS,
+			value: { ...STORED_SETTINGS.value, displayName: 'Zoé' }
+		});
+		const reopened = await openWith(store);
+		expect(reopened.displayName).toBe('Zoé');
+	});
+
+	it("refuses stored settings whose display name isn't one", async () => {
+		const stored = {
+			...STORED_SETTINGS,
+			value: { ...STORED_SETTINGS.value, displayName: '\u200B' }
+		};
+		const settings = await openWith(new FakeStore({ settings: stored, device: STORED_DEVICE }));
+		expect(settings.storage.kind).toBe('unreadable');
+	});
+
 	it('reads the stored settings and saves changes', async () => {
 		const store = new FakeStore({ settings: STORED_SETTINGS, device: STORED_DEVICE });
 		const settings = await openWith(store);

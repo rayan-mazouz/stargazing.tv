@@ -68,8 +68,8 @@ place's episode watched moves it on to the next aired episode. From its place:
 - a started movie resumes;
 - a series resumes its place's episode when it is started, plays it when it was marked unwatched,
   or goes on with the aired episode after it once it is watched (the player's next-episode rule:
-  the next one of the season, then the first of the next numbered season; never after a special),
-  which the catalog finds; a series with no aired episode left drops out;
+  the next one of the season, then the first of the next numbered season; after a special, only
+  the next special), which the catalog finds; a series with no aired episode left drops out;
 - "Remove from Continue watching" flags the place's entry, which only hides the row: Play and its
   Resume label still go on from the place. Playing the title again clears it.
 

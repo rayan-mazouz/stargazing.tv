@@ -8,7 +8,8 @@ input while the video plays. Every input's actions reach the player first (play 
 seeking wherever it plays; the arrows and `select` from the picture on its page), and keys the
 actions leave alone reach its shortcuts while its page shows. A live
 region announces what changes without a press: an error, a skipped intro, the next episode's
-countdown, another provider taking over.
+countdown, another provider taking over. In a watch-together room, the room's state shows over
+the picture (paused out of sync, with "Catch up").
 -->
 <script lang="ts" module>
 	/** How far a touch may move and still be a tap, in pixels. */
@@ -33,13 +34,21 @@ countdown, another provider taking over.
 	import { getPlayer } from './player-state.svelte.ts';
 	import SkipButton from './SkipButton.svelte';
 	import SubtitleOverlay from './subtitles/SubtitleOverlay.svelte';
+	import RoomPlayerStatus from '#lib/together/RoomPlayerStatus.svelte';
+	import { getTogether } from '#lib/together/together.svelte.ts';
 	import TapFeedback from './TapFeedback.svelte';
 
 	let { host }: { host: HTMLElement } = $props();
 
 	const player = getPlayer();
 	const nowPlaying = getNowPlaying();
-	const screen = new PlayerScreen(player, nowPlaying, getSettings());
+	const together = getTogether();
+	const screen = new PlayerScreen(
+		player,
+		nowPlaying,
+		getSettings(),
+		() => together.room !== undefined
+	);
 	const input = getInput();
 
 	const ACTIONS: readonly InputAction[] = [
@@ -82,6 +91,10 @@ countdown, another provider taking over.
 	]}
 	{@attach () => screen.attach(host)}
 	{@attach handleActions}
+	{@attach () =>
+		together.onRoomGone(() => {
+			screen.roomGone();
+		})}
 >
 	<SubtitleOverlay {screen} />
 
@@ -115,6 +128,7 @@ countdown, another provider taking over.
 	<PlayerStatus {screen} />
 	<SkipButton {screen} />
 	<NextEpisodeCard {screen} />
+	<RoomPlayerStatus />
 	<PlayerControls {screen} />
 
 	<div role="status" class="sr-only">

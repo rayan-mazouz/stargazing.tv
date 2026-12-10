@@ -18,7 +18,12 @@ const seriesId = tmdbId(9);
 const seasonNumber = (value: number) => v.parse(seasonNumberSchema, value);
 
 function seasonSummary(number: number): SeasonSummary {
-	return { seasonNumber: seasonNumber(number), name: `Season ${String(number)}`, episodeCount: 1 };
+	return {
+		seasonNumber: seasonNumber(number),
+		name: `Season ${String(number)}`,
+		episodeCount: 1,
+		browsable: true
+	};
 }
 
 /** A series with seasons 1 to `count`, and specials. */
@@ -31,6 +36,9 @@ function seriesWith(count: number): SeriesDetails {
 		cast: [],
 		crew: [],
 		recommendations: [],
+		browsable: true,
+		adult: false,
+		softcore: false,
 		isAnime: false,
 		creators: [],
 		seasons: Array.from({ length: count }, (_, index) => seasonSummary(index + 1)),
@@ -48,7 +56,9 @@ function season(number: SeasonNumber): Season {
 				seriesId,
 				seasonNumber: number,
 				episodeNumber: v.parse(episodeNumberSchema, 1),
-				name: 'Episode 1'
+				name: 'Episode 1',
+				aired: true,
+				browsable: true
 			}
 		]
 	};

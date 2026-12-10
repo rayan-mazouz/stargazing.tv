@@ -72,14 +72,15 @@ project owner's approval.
 | `eslint-config-prettier`                                                       | Turns off the lint rules Prettier owns                                                                                                                                                                                |
 | `prettier`, `prettier-plugin-svelte`, `prettier-plugin-tailwindcss`            | Formatting, Svelte files, sorted Tailwind classes                                                                                                                                                                     |
 | `@types/node`                                                                  | Node's types, for configuration files and scripts                                                                                                                                                                     |
-| `wrangler`                                                                     | Deploys to Cloudflare Pages (and, later, the backend Worker); serves the website's build as Pages does for its end-to-end suite                                                                                       |
+| `wrangler`                                                                     | Deploys the website to Cloudflare Pages and the backend Worker; runs the backend locally (`wrangler dev`); serves the website's build as Pages does for its end-to-end suite                                          |
 | `aws4fetch`                                                                    | Signs the release scripts' requests to R2's S3-compatible API (AWS Signature Version 4), for multipart uploads of the packages Cloudflare's API can't take in one request. Release scripts only; no dependencies, MIT |
 
 ## Tests
 
-| Package                                  | Why                                                                   |
-| ---------------------------------------- | --------------------------------------------------------------------- |
-| `vitest`                                 | Unit tests                                                            |
-| `@playwright/test`, `playwright`         | The end-to-end suites, and the browser for the artwork and Lighthouse |
-| `@axe-core/playwright` (with `axe-core`) | Automated accessibility checks of every page, in both themes          |
-| `lighthouse`                             | The performance and accessibility budgets                             |
+| Package                                  | Why                                                                                                                                                              |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vitest`                                 | Unit tests                                                                                                                                                       |
+| `@cloudflare/vitest-plugin`              | The backend's tests in the Workers runtime, with real local Durable Objects (the renamed `@cloudflare/vitest-pool-workers`, approved by the owner on 2026-12-09) |
+| `@playwright/test`, `playwright`         | The end-to-end suites, and the browser for the artwork and Lighthouse                                                                                            |
+| `@axe-core/playwright` (with `axe-core`) | Automated accessibility checks of every page, in both themes                                                                                                     |
+| `lighthouse`                             | The performance and accessibility budgets                                                                                                                        |

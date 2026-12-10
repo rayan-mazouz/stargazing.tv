@@ -16,6 +16,8 @@ export interface PlayerSession {
 	readonly controller: AbortController;
 	readonly media: StreamMedia;
 	readonly runtime: Seconds | undefined;
+	/** Whether the first stream starts paused. */
+	readonly startPaused: boolean;
 	/** The providers whose stream failed to play here. */
 	readonly failed: Set<string>;
 	services: PlayerServices | undefined;
@@ -30,12 +32,14 @@ export interface PlayerSession {
 /** A new session of `media`. */
 export function createPlayerSession(
 	media: StreamMedia,
-	runtime: Seconds | undefined
+	runtime: Seconds | undefined,
+	startPaused: boolean
 ): PlayerSession {
 	return {
 		controller: new AbortController(),
 		media,
 		runtime,
+		startPaused,
 		failed: new Set(),
 		services: undefined,
 		source: undefined,

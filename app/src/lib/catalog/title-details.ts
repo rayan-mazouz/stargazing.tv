@@ -4,6 +4,7 @@
  * @module
  */
 
+import type { ContentFlags } from './content-rules.ts';
 import type { CastCredit, CrewCredit } from './credits.ts';
 import type { ExternalLink } from './external-links.ts';
 import type { Genre } from './genres.ts';
@@ -15,8 +16,8 @@ import type { SeriesDetails } from './series-details.ts';
 import type { TitleSummary } from './title-summary.ts';
 import type { Trailer } from './trailer.ts';
 
-/** The fields every title's page has. */
-export interface TitleDetailsBase {
+/** The fields every title's page has, with what TMDB says about its content. */
+export interface TitleDetailsBase extends ContentFlags {
 	readonly id: TmdbId;
 	/** The title in English, or its original title. */
 	readonly name: string;

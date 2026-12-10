@@ -19,12 +19,13 @@ dev:
 # Format, then lint everything: ESLint (with the Svelte rules), the project's conventions, pnpm audit, Android lint
 lint: generate format eslint conventions audit android-lint
 
-# Type-check everything: svelte-check over the app and the website, tsc over the desktop shell, the packages and scripts
+# Type-check everything: svelte-check over the app and the website, tsc over the desktop shell, the backend, the packages and scripts
 check: generate
     pnpm --dir app exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
     pnpm --dir website exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
     pnpm exec tsc --project desktop/tsconfig.json
     pnpm exec tsc --project desktop/tests/tsconfig.json
+    pnpm exec tsc --project backend/tsconfig.json
     pnpm exec tsc --project packages/bridge/tsconfig.json
     pnpm exec tsc --project packages/room-protocol/tsconfig.json
     pnpm exec tsc --project packages/releases/tsconfig.json
@@ -32,7 +33,7 @@ check: generate
     pnpm exec tsc --project packages/telescope/tsconfig.json
     pnpm exec tsc --project tsconfig.json
 
-# Run the unit tests of the app, the website, the desktop shell, the packages and the scripts, and the Android app's
+# Run the unit tests of the app, the website, the desktop shell, the packages and the scripts, the backend's (in the Workers runtime), and the Android app's
 test: generate && android-test
     pnpm --dir app exec vitest run
     pnpm --dir website exec vitest run
@@ -49,8 +50,9 @@ android: build (android-gradle "sync" "installDebug")
 [private]
 full-without-audit: generate format eslint conventions android-lint check test build e2e budgets e2e-desktop package-desktop android-apk
 
-# Build the website and deploy it to production (CI runs it on every merge to main)
+# Deploy the backend Worker, then build and deploy the website, to production (CI runs it on every merge to main)
 deploy: generate
+    node scripts/deploy-backend.ts
     node scripts/deploy-website.ts
 
 # Publish release <version> from its packages in <folder> to the download bucket (CI runs it from a version tag)
@@ -62,9 +64,10 @@ release version folder:
 website:
     pnpm --dir website exec vite dev
 
-# Generate what the code imports but git ignores: SvelteKit's types and tsconfig, Paraglide's messages
+# Generate what the code imports but git ignores: SvelteKit's types and tsconfig, Paraglide's messages, the backend's Workers types
 [private]
 generate:
+    cd backend && WRANGLER_SEND_METRICS=false pnpm exec wrangler types --strict-vars=false --env-interface Env worker-configuration.d.ts > /dev/null
     pnpm --dir app exec svelte-kit sync
     node app/scripts/generate-messages.ts
     pnpm --dir website exec svelte-kit sync

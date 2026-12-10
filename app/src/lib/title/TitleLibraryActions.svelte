@@ -2,7 +2,8 @@
 @component
 A title page's library actions, first among its hero's actions (AGENTS.md, What the interface
 shows): Play, or Resume for a started movie, or for a series the episode it goes on with (from
-its place, even once removed from Continue watching); Add to or Remove from the watchlist; the
+its place, even once removed from Continue watching, or the one after it when the user can't open
+its place's); Add to or Remove from the watchlist; the
 watched mark of a movie, or a menu marking every episode of a series; and Remove from Continue
 watching while the title is there. Marking a series loads its
 seasons first, and a live region says when it is done, or why it failed.
@@ -17,6 +18,7 @@ seasons first, and a live region says when it is done, or why it failed.
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getLibrary } from '#lib/library/library-state.svelte.ts';
 	import {
+		episodeMayOpen,
 		mayHaveEpisodeAfter,
 		seriesEpisodes,
 		type LibraryCatalog
@@ -42,17 +44,17 @@ seasons first, and a live region says when it is done, or why it failed.
 			const saved = library.savedPosition({ kind: 'movie', id: details.id });
 			return saved === undefined ? m.action_play() : m.action_resume();
 		}
-		if (pick?.kind === 'episode') {
+		if (pick === undefined || pick.kind === 'movie') return m.action_play();
+		// Its place's episode when it opens, otherwise the one after it, as Play leads.
+		if (pick.kind === 'episode' && episodeMayOpen(details, pick.episode)) {
 			if (!isStarted(pick.entry)) return m.action_continue();
 			return m.action_resume_episode({
 				season: String(pick.episode.season),
 				episode: String(pick.episode.episode)
 			});
 		}
-		if (pick?.kind === 'nextEpisode' && mayHaveEpisodeAfter(details, pick.after)) {
-			return m.action_continue();
-		}
-		return m.action_play();
+		const after = pick.kind === 'episode' ? pick.episode : pick.after;
+		return mayHaveEpisodeAfter(details, after) ? m.action_continue() : m.action_play();
 	});
 
 	/** Why marking the series stopped, or that it is done: the live region's text. */

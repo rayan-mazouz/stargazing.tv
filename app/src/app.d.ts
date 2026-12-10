@@ -1,8 +1,8 @@
 /**
  * SvelteKit's app-wide types. The app has no server, so only the error shape and one page data
  * field are declared: the message SvelteKit gives a page when a route fails, and the catalog
- * failure behind it, which the shell's error page turns into its own text and a retry action; and
- * the player's page's movie or episode, which the root layout's player opens.
+ * failure behind it, which the shell's error page turns into its own text and a retry action;
+ * and the player's page's movie or episode, which the root layout's player opens.
  * @module
  */
 

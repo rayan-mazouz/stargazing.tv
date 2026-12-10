@@ -3,10 +3,10 @@
 The settings that exist so far (AGENTS.md, What the interface shows): playback (autoplay next
 episode, skipping intros and outros, the seek step), subtitles (the preferred language and the
 style), content (specials, adult and softcore titles), appearance (the theme, the visual
-effects, the screen border and its setup), backups (`BackupSettings`), the library (clearing it,
-after a confirmation), and updates (the version, "Install updates automatically", "Check for
-updates"). Each change applies at once and is saved on the device. The display name arrives with
-the milestone that builds it.
+effects, the screen border and its setup), watch together (the display name for rooms), backups
+(`BackupSettings`), the library (clearing it, after a confirmation), and updates (the version,
+"Install updates automatically", "Check for updates"). Each change applies at once and is saved
+on the device.
 -->
 <script lang="ts">
 	import {
@@ -31,6 +31,7 @@ the milestone that builds it.
 	import { SUBTITLE_LANGUAGES } from '#lib/player/subtitles/subtitle-style.ts';
 	import SubtitleStyleSettings from '#lib/player/subtitles/SubtitleStyleSettings.svelte';
 	import { getScreenBorder } from '#lib/shell/screen-border.svelte.ts';
+	import DisplayNameField from '#lib/together/DisplayNameField.svelte';
 	import UpdateSettings from '#lib/updates/UpdateSettings.svelte';
 
 	const settings = getSettings();
@@ -48,6 +49,9 @@ the milestone that builds it.
 	const languages = SUBTITLE_LANGUAGES.map((code) => ({ code, name: formatLanguage(code) })).sort(
 		(first, second) => first.name.localeCompare(second.name)
 	);
+
+	/** The display name as typed: saved once it is one. */
+	let displayName = $state(settings.displayName ?? '');
 
 	/** Says the library is cleared, once it is. */
 	let libraryStatus = $state<string | undefined>();
@@ -238,6 +242,11 @@ the milestone that builds it.
 				</Button>
 			</div>
 		</div>
+	</section>
+
+	<section class="flex max-w-md flex-col gap-4" aria-labelledby="together-heading">
+		<h2 id="together-heading" class="text-xl font-semibold">{m.settings_together()}</h2>
+		<DisplayNameField bind:value={displayName} />
 	</section>
 
 	<BackupSettings />

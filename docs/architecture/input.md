@@ -28,6 +28,12 @@ horizontal `slider`, so it keeps left and right, which move its preview; `select
 and `back` cancels. The keys no action uses reach the player's own shortcuts
 (`player-shortcuts.ts`): Space and K, F, M, C, N and `MediaTrackNext`, P, T, `<` and `>`.
 
+A key or button held down repeats only the directions and the seeks (`repeatsWhenHeld`). The
+system's repeats of any other action's key (a keyboard's or a remote's Enter, Escape or
+play-pause key) and of every player shortcut do nothing, and nothing else acts on them: a held
+key never presses a button again and again, goes back page after page, toggles playback on and
+off, or sends a room change after change. A controller's buttons don't repeat either.
+
 `InputController` (`input-controller.ts`, created by the root layout, shared by context) listens
 to `keydown` in the capture phase, before any component. An action goes to the handlers the app
 registers with `handle(action, handler)` (the latest first: the title preview, the screen-border

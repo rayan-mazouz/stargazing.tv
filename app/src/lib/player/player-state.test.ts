@@ -246,4 +246,77 @@ describe('PlayerState', () => {
 		detach();
 		expect(fake.engines[0]?.destroyed).toBe(true);
 	});
+
+	it('sends the commands that change playback for everyone to the room while routed', async () => {
+		const { player, video, engines } = await openPlayer([
+			playable('Light', 2160),
+			playable('Nebula', 1080)
+		]);
+		const calls: unknown[] = [];
+		const stop = player.routeCommands({
+			play: () => calls.push('play'),
+			pause: () => calls.push('pause'),
+			seek: (position) => calls.push(['seek', position]),
+			setSpeed: (speed) => calls.push(['speed', speed]),
+			switchProvider: (name) => calls.push(['provider', name])
+		});
+		player.pause();
+		player.seekBy(-500);
+		player.setSpeed(1.5);
+		player.switchProvider('Nebula');
+		player.togglePlay();
+		expect(calls).toEqual(['pause', ['seek', 0], ['speed', 1.5], ['provider', 'Nebula'], 'pause']);
+		expect(video.paused).toBe(false);
+		expect(engines).toHaveLength(1);
+
+		player.applyPause();
+		player.applySeek(300);
+		player.applySpeed(2);
+		expect(player.applyProvider('Nebula')).toBe(true);
+		expect([video.paused, player.speed, engines.at(-1)?.provider]).toEqual([true, 2, 'Nebula']);
+		expect(player.applyProvider('Polaris')).toBe(false);
+
+		stop();
+		player.play();
+		expect(calls).toHaveLength(5);
+	});
+
+	it('nudges the rate around the speed, and keeps the nudge across a speed of its own', async () => {
+		const { player, video } = await openPlayer([playable('Light', 2160)]);
+		player.applySpeed(2);
+		player.nudge(1.05);
+		expect(video.playbackRate).toBeCloseTo(2.1);
+		expect(player.speed).toBe(2);
+		player.nudge(1);
+		expect(video.playbackRate).toBe(2);
+		player.nudge(0.95);
+		player.applySpeed(1);
+		expect(video.playbackRate).toBe(1);
+	});
+
+	it('drops the nudge when another movie or episode opens', async () => {
+		const { player, video } = await openPlayer([playable('Light', 2160)]);
+		player.nudge(1.05);
+		expect(video.playbackRate).toBeCloseTo(1.05);
+		player.open({
+			media: { kind: 'movie', id: v.parse(tmdbIdSchema, 155) },
+			runtime: undefined,
+			startPosition: seconds(0)
+		});
+		await settle();
+		expect(video.playbackRate).toBe(1);
+	});
+
+	it('opens paused when asked, until a play', async () => {
+		const fake = fakeServices([playable('Light', 1080)]);
+		const player = new PlayerState(() => Promise.resolve(fake.services));
+		const video = new FakeVideo();
+		player.attach(video);
+		player.open({ media, runtime: undefined, startPosition: seconds(30), paused: true });
+		await settle();
+		expect(fake.engines.map((engine) => engine.position)).toEqual([30]);
+		expect(video.paused).toBe(true);
+		player.play();
+		expect(video.paused).toBe(false);
+	});
 });

@@ -54,8 +54,9 @@ player state class, never bundles telescope.
   provider could beat it, by quality (`qualityHeight`, the snapped height the menu names it by):
   a provider whose site claims 4K could offer 2160p, any other 1080p (a wider 1080p, such as
   Nebula's 2592×1080, doesn't hold a 1920×1080 back, and a letterboxed 1916×800 is a 1080p too),
-  and a stream of unknown size (Polaris, when its media can't be read) can be beaten by anyone. A provider whose last two
-  lookups failed (`ProviderHistory`, kept for the session) doesn't hold the start back.
+  and a stream of unknown size (Polaris, when its media can't be read) can be beaten by anyone. A
+  provider whose last two lookups failed (`ProviderHistory`, kept for the session) doesn't hold
+  the start back.
 - **Fallback.** When a stream fails to play, the player asks the same lookup for the best stream
   of the providers not yet failed, under the same rule.
 - **Why nothing plays**, once every provider answered: `playbackFailed` (streams existed, all
@@ -103,11 +104,12 @@ the player. Its state is read-only from outside (getters over `$state`), and it 
 through its commands. telescope and hls.js load with `player-services.ts` the first time
 something is opened.
 
-**Replacing the source.** Moving to another provider tears the engine down, and recovering from
-a media error rebuilds the media source; both reload the `<video>`: back to 0, with a `timeupdate`. Until the new source can play (`playing` or
-`canplay`), and while no engine is attached, the element's positions are ignored: the player's
-position stays where playback is headed, so a fallback starts where the last one stood, and
-neither the seek bar nor automatic skipping sees the 0.
+**Replacing the source.** Moving to another provider tears the engine down, and recovering from a
+media error rebuilds the media source; both reload the `<video>`: back to 0, with a `timeupdate`.
+Until the new source can play (`playing` or `canplay`), and while no engine is attached, the
+element's positions are ignored: the player's position stays where playback is headed, so a
+fallback starts where the last one stood, and neither the seek bar nor automatic skipping sees
+the 0.
 
 **Pauses.** `PauseTracker` counts the pauses the player itself asks for. A `pause` event nobody
 asked for is the system's (audio focus, headphones, the picture-in-picture window closed): it
@@ -139,14 +141,27 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   episode the library goes on with (see [the library](library.md)), otherwise to the first aired
   episode.
 - **The view outlives its page.** `PlayerView` (and its `PlayerScreen`) stays mounted, out of
-  sight, while `NowPlaying` holds an item, so what belongs to the video (the subtitles and their
-  offset, the parts skipped, the next-episode card) is still there when picture-in-picture leads
-  back to the player's page. A new video (`opened`) resets it.
+  sight, while `NowPlaying` holds an item (or switches to a room's), so what belongs to the video
+  (the subtitles and their offset, the parts skipped, the next-episode card) is still there when
+  picture-in-picture leads back to the player's page. A new video (`opened`) resets it.
 - **Another episode** (the next one, or one of the episode list): on the player's page it
   replaces the page in the history. In picture-in-picture while another page shows, that page
-  stays: `NowPlaying` loads the episode's watch item itself (`load-episode.ts`, which the
-  episode's route uses too) and opens it, so leaving picture-in-picture leads to the new
+  stays: `NowPlaying` loads the episode's watch item itself (`load-watch-item.ts`, which the
+  player's routes use too) and opens it, so leaving picture-in-picture leads to the new
   episode's page.
+- **A watch-together room's movie or episode** (`NowPlaying.switchTo`, see
+  [Watch together](watch-together.md)) replaces the one open wherever the player shows: the one
+  open stops at once, and the room's loads in place through the same loader, in the same
+  `<video>` element (Chromium keeps the picture-in-picture window on the element while its source
+  changes, as it does for the next episode). On the player's page, the page follows once it
+  loaded, replacing the page in the history; its own load finds the item cached and the player
+  already on it, so the player opens once. A newer switch begun before that page arrives keeps
+  loading when it does (the page is the earlier one's), and its own page follows. While it
+  loads, the player says so; one that can't load says why, with "Try again", and the player
+  never goes back to the one before. Closing
+  the picture-in-picture window during a switch pauses too, though no video plays to pause: in a
+  playing room, the room's movie or episode then opens paused, with "Catch up". The element
+  says only that picture-in-picture ended, so "Back to tab" during a switch pauses the same way.
 - **Layout.** `PlayerHost` sits at the top of the page's `<main>` on the player's page (the
   picture, then the page's text below), fills the window in cinema mode (`NowPlaying.cinema`,
   the app's frame hiding around it) and on a phone held sideways (a short landscape viewport), and
@@ -176,9 +191,10 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   always reach them, a narrow window wrapping the controls onto two rows. Only where the main
   pointer is touch (`pointer: coarse`) do they make room on narrow screens (mute below 640 px,
   the slider below 768 px): a phone or tablet has its own volume keys. The rule reads the
-  pointer, never the device. `back` leaves fullscreen, then cinema mode, then goes back (closing the player). The keys no action
-  uses reach the player's shortcuts (`#lib/input/player-shortcuts.ts`); Space plays and pauses
-  only from the picture, since on a control it presses the control.
+  pointer, never the device. `back` leaves fullscreen, then cinema mode, then goes back (closing
+  the player). The keys no action uses reach the player's shortcuts
+  (`#lib/input/player-shortcuts.ts`); Space plays and pauses only from the picture, since on a
+  control it presses the control.
 - **Seek bar.** Our own `slider`: the buffered range, the intro, recap and credits, and a preview
   with the provider's sprite (or the time alone). Hovering previews; a drag or the arrows move the
   preview, releasing or `select` seeks, `back` cancels, so a remote previews before it seeks.

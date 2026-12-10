@@ -51,6 +51,15 @@ export function keyAction(press: KeyPress): InputAction | undefined {
 	return KEY_ACTIONS.get(press.key);
 }
 
+/**
+ * Whether `action` repeats while its key or button is held down: the directions and the seeks.
+ * The others (`select`, `back`, `playPause`, `menu`) act once per press, so a held key never
+ * presses a button again and again, goes back page after page, or toggles playback on and off.
+ */
+export function repeatsWhenHeld(action: InputAction): boolean {
+	return isDirection(action) || action === 'seekForward' || action === 'seekBackward';
+}
+
 /** Whether `action` moves focus. */
 export function isDirection(action: InputAction): action is Direction {
 	return action === 'up' || action === 'down' || action === 'left' || action === 'right';

@@ -15,7 +15,7 @@ import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
 import type { InputController } from '#lib/input/input-controller.ts';
-import { backAction, inviteLinkCode } from './android-navigation.ts';
+import { backAction, inviteLinkCode, type BackAction } from './android-navigation.ts';
 import { openRoomPage } from './open-room-page.ts';
 
 /**
@@ -59,8 +59,11 @@ async function connect(input: InputController): Promise<(() => void) | undefined
 				if (code !== undefined) openRoomPage(code);
 			})
 		]);
-		const stopGoingBack = input.goBackWith(() => {
-			goBack(() => void App.exitApp());
+		const stopGoingBack = input.goBackWith({
+			goBack: () => {
+				goBack(() => void App.exitApp());
+			},
+			leavesApp: () => currentBackAction() === 'exit'
 		});
 		return () => {
 			stopGoingBack();
@@ -71,9 +74,14 @@ async function connect(input: InputController): Promise<(() => void) | undefined
 	}
 }
 
+/** What Back does now, once nothing in the app takes it. */
+function currentBackAction(): BackAction {
+	return backAction({ atHome: page.route.id === '/', canGoBack: navigation.canGoBack });
+}
+
 /** Goes back as `backAction` decides, once nothing in the app took Back; `exit` leaves the app. */
 function goBack(exit: () => void): void {
-	const action = backAction({ atHome: page.route.id === '/', canGoBack: navigation.canGoBack });
+	const action = currentBackAction();
 	switch (action) {
 		case 'historyBack':
 			history.back();
