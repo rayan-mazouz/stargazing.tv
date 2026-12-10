@@ -121,9 +121,16 @@ function isOnSeekBar(target: Element | null): boolean {
 	return target !== null && target.closest('[data-player-seek-bar]:not([data-adjusting])') !== null;
 }
 
-/** Whether `target` is in the controls' bar below the picture. */
+/**
+ * Whether `target` is among the buttons of the controls' bar below the picture: the row under the
+ * seek bar, whose down leads to the picture (the seek bar's leads to play).
+ */
 function isInBottomBar(target: Element | null): boolean {
-	return target !== null && target.closest('[data-player-bottom-bar]') !== null;
+	return (
+		target !== null &&
+		target.closest('[data-player-bottom-bar]') !== null &&
+		target.closest('[data-player-seek-bar]') === null
+	);
 }
 
 function isPlayerFocus(target: EventTarget | null): boolean {
@@ -334,7 +341,7 @@ export class PlayerScreen {
 			case 'down':
 			case 'select':
 				if (!this.nowPlaying.onPlayerPage) return false;
-				// Down from the bar below the picture leaves the controls for the picture itself, and so
+				// Down from the buttons below the seek bar leaves the controls for the picture itself, and so
 				// does up from its seek bar, the controls still showing.
 				if (
 					action === 'down' &&

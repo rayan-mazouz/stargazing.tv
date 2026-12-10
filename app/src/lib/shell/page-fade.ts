@@ -3,8 +3,8 @@
  * Transitions API, with the page's content (`<main>`) named `page` meanwhile (`data-page-change` on
  * `<html>`): the old page fades out and the new one fades in, rising into place (`app.css`),
  * while the header stays still. It is skipped
- * where it would only get in the way: a change within one page (a search as the user types, a
- * filter, a season), reduced visual effects (slow devices), and a browser without the API.
+ * where it would only get in the way: a change of the address's query alone (a search as the user
+ * types, a filter), reduced visual effects (slow devices), and a browser without the API.
  * @module
  */
 
@@ -14,7 +14,8 @@ import { prefersReducedMotion } from 'horizon-design';
 /** Whether to crossfade into the page `navigation` leads to. */
 function fades(navigation: OnNavigate): boolean {
 	if (navigation.to === null) return false;
-	if (navigation.from?.route.id === navigation.to.route.id) return false;
+	// The same page with another query (a search as the user types, a filter) changes in place.
+	if (navigation.from?.url.pathname === navigation.to.url.pathname) return false;
 	if (document.documentElement.dataset['effects'] === 'reduced') return false;
 	return !prefersReducedMotion() && 'startViewTransition' in document;
 }
