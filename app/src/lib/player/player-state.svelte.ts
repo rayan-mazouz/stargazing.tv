@@ -849,7 +849,9 @@ export class PlayerState {
 		const session = this.#session;
 		if (video === undefined || session === undefined) return;
 		if (!video.paused) {
-			// No command expects it: its `pause` event tells it apart.
+			// Its `pause` event records it, even while the source is replaced (a stream started,
+			// or the media source rebuilt, and playing before its first frames).
+			this.#pauses.expectSystemPause();
 			video.pause();
 			return;
 		}

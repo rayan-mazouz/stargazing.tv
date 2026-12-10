@@ -380,6 +380,38 @@ describe('PlayerState', () => {
 			expect([player.pausedBySystem, events.length]).toEqual([false, count]);
 		});
 
+		it('records a system pause when the app stops in the window before the stream’s first frames', async () => {
+			const fake = fakeServices([playable('Light', 1080)]);
+			const player = new PlayerState(() => Promise.resolve(fake.services));
+			const video = new FakeVideo();
+			video.deferEvents = true;
+			player.attach(video);
+			const events: PlayerEvent[] = [];
+			player.onEvent((event) => events.push(event));
+			player.open({ media, runtime: undefined, startPosition: seconds(0) });
+			await settle();
+			expect([events.at(-1), video.paused]).toEqual([
+				{ type: 'streamStarted', provider: 'Light', reason: 'first' },
+				false
+			]);
+			fake.pictureInPicture.emit({ type: 'stopped' });
+			video.flushEvents();
+			expect([video.paused, player.paused, player.pausedBySystem]).toEqual([true, true, true]);
+			expect(events.slice(-2)).toEqual([{ type: 'paused' }, { type: 'pausedBySystem' }]);
+		});
+
+		it('records a system pause when the app stops in the window as the media source is rebuilt', async () => {
+			const { player, video, engines, pictureInPicture, events } = await openPlayer([
+				playable('Light', 1080)
+			]);
+			video.reload();
+			engines[0]?.recover();
+			expect(video.paused).toBe(false);
+			pictureInPicture.emit({ type: 'stopped' });
+			expect([video.paused, player.paused, player.pausedBySystem]).toEqual([true, true, true]);
+			expect(events.slice(-2)).toEqual([{ type: 'paused' }, { type: 'pausedBySystem' }]);
+		});
+
 		it('starts the next provider paused when the app stops in the window during a fallback', async () => {
 			const { player, video, engines, pictureInPicture } = await openPlayer([
 				playable('Light', 2160),

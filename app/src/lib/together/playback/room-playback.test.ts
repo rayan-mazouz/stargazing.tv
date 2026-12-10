@@ -406,6 +406,20 @@ describe('RoomPlayback', () => {
 		expect([player.paused, playback.localPause, requests]).toEqual([true, true, []]);
 	});
 
+	it("keeps local the pause of Android's window closed before the stream's first frames", async () => {
+		const { playback, player, video, nowPlaying, requests, pictureInPicture } = inRoom();
+		pictureInPicture.holds = 'app';
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		nowPlaying.navigated(item(movie));
+		await settle();
+		expect([player.stream?.provider, video.paused]).toEqual(['Light', false]);
+		requests.length = 0;
+		pictureInPicture.emit({ type: 'stopped' });
+		expect([video.paused, player.pausedBySystem, playback.localPause]).toEqual([true, true, true]);
+		playback.receive(revised(2, { provider: 'Light', position: 200 }), false);
+		expect([video.paused, playback.localPause, requests]).toEqual([true, true, []]);
+	});
+
 	it('holds a pause as picture-in-picture ends during the switch, in a playing room only', async () => {
 		for (const playing of [true, false]) {
 			const { playback, player, video, nowPlaying, loads, open } = inRoom();
