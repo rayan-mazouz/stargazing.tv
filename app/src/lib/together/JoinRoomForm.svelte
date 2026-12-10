@@ -49,6 +49,7 @@ started, Join is off and says which.
 			invalid={codeInvalid}
 		>
 			<Input
+				size="lg"
 				bind:value={typedCode}
 				autocomplete="off"
 				autocapitalize="characters"

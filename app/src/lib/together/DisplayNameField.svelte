@@ -28,6 +28,7 @@ complete (on Enter or leaving the field). `value` is the text typed, for the for
 	{invalid}
 >
 	<Input
+		size="lg"
 		bind:value
 		autocomplete="nickname"
 		enterkeyhint="done"
