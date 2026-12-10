@@ -307,7 +307,9 @@ running the previous release, start the app, let it update (accepting Android's 
 it asks), and check Settings shows the new version.
 
 The update test runs only for automatic releases: a release the owner starts skips it (the owner
-checks the apps by hand). Every release, the owner's included, smoke-tests its own packages
+checks the apps by hand). A release the owner starts with a tag first checks that CI's run of the
+push to `main` passed on that very commit, so it ships a tree that passed `just full`; until it
+has, the release stops, to be re-run once it has. Every release, the owner's included, smoke-tests its own packages
 first ([Tooling](tooling.md#end-to-end-tests)): the x64 Linux build as it is packaged and as its
 AppImage, the Windows installer and the APK in jobs of their own; publishing waits for them.
 

@@ -1,6 +1,6 @@
 <!--
 @component
-The invite page, at `/together/{code}` (and `/fr/together/{code}`). The route's matcher has
+The invite page, at `/together/{code}`. The route's matcher has
 already read the code into its canonical form. Never listed by search engines: the code is the
 room's.
 -->

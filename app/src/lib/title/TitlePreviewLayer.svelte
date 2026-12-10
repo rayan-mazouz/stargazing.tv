@@ -6,11 +6,12 @@ watchlist, and Details, the link to the title page. It is placed from the card's
 `preview-placement`): beside the card, which it never hides. The mouse's preview repeats what the
 title page shows: it is hidden from assistive technology and out of the Tab order and of spatial
 navigation. One a held `select` opened is a modal dialog instead, its actions focused (Play
-first), the focus kept in it until Back. Either closes when the page scrolls. While a card has
+first), the focus kept in it until Back (the arrows by spatial navigation, Tab here). Either closes when the page scrolls. While a card has
 the focus of a keyboard, remote or controller, a hint under it says a held `select` opens it.
 -->
 <script lang="ts">
 	import { Button, buttonVariants } from 'horizon-design';
+	import { focusables } from '#lib/input/spatial-navigation.ts';
 	import type { Attachment } from 'svelte/attachments';
 	import AddIcon from '~icons/mingcute/add-line';
 	import CheckIcon from '~icons/mingcute/check-line';
@@ -98,6 +99,21 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 		};
 	}
 
+	/** Keeps Tab and Shift+Tab among the held preview's actions, as a modal dialog does. */
+	function keepTabInside(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
+		if (event.key !== 'Tab') return;
+		const actions = focusables(event.currentTarget);
+		const first = actions[0];
+		const last = actions.at(-1);
+		if (first === undefined || last === undefined) return;
+		const leaving = event.shiftKey
+			? document.activeElement === first
+			: document.activeElement === last;
+		if (!leaving) return;
+		event.preventDefault();
+		(event.shiftKey ? last : first).focus({ focusVisible: true });
+	}
+
 	/** Focuses the held preview's first action, without scrolling the page (which closes it). */
 	function focusFirstAction(dialog: HTMLElement): void {
 		const first = dialog.querySelector('[data-first-action]');
@@ -127,6 +143,7 @@ measured all the same, so its placement never flips back and forth. -->
 		aria-modal={held ? 'true' : undefined}
 		aria-label={held ? title.name : undefined}
 		{@attach held && shown ? focusFirstAction : undefined}
+		onkeydown={held ? keepTabInside : undefined}
 		bind:clientHeight={height}
 		class={[
 			'fixed top-(--preview-top) left-(--preview-left) z-40 w-(--preview-width) animate-zoom-in overflow-hidden rounded-xl border border-border-strong glass shadow-lg inset-shadow-highlight effects-reduced:animate-none',

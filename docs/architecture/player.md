@@ -181,8 +181,8 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   playing room, the room's movie or episode then opens paused, with "Catch up". The element
   says only that picture-in-picture ended, so "Back to tab" during a switch pauses the same way,
   as does expanding Android's window: one rule for both shells.
-- **Layout.** `PlayerHost` sits at the top of the page's `<main>` on the player's page (the
-  picture, then the page's text below), fills the window in cinema mode (`NowPlaying.cinema`,
+- **Layout.** `PlayerHost` fills the page's `<main>` on the player's page, under the header, and
+  the page never scrolls (the page itself holds only its hidden heading); it fills the window in cinema mode (`NowPlaying.cinema`,
   the app's frame hiding around it) and on a phone held sideways (a short landscape viewport), and
   is out of sight, alive, elsewhere. With the app's whole window in picture-in-picture (Android),
   it fills that window over everything, the app's frame hidden, and the view shows only the

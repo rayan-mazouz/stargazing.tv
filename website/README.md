@@ -47,7 +47,7 @@ Modules are imported through the `#lib/*` alias (`package.json`, `imports`).
 | `PUBLIC_WEBSITE_ORIGIN`  | `https://stargazing.tv`          | `http://localhost:5174` |
 | `PUBLIC_DOWNLOAD_ORIGIN` | `https://download.stargazing.tv` | the same                |
 
-The website's origin makes the canonical and alternate-language links absolute; the download
+The website's origin makes the canonical links absolute; the download
 origin, the R2 bucket holding the latest release, is where the download page reads an invite
 code's pointer and the release manifest, and where the download links point. Both are
 public and validated at build time (`src/env.ts`).

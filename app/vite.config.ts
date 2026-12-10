@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => {
 				adapter: adapter({ pages: output, assets: output, fallback: 'index.html', strict: true }),
 				...(endToEnd ? { outDir: '.svelte-kit-e2e' } : {}),
 				csp: { mode: 'hash', directives: contentSecurityPolicyDirectives(configuration) },
-				// The app's version (the About page); the app is never served, so nothing polls it.
+				// The app's version (shown in Settings); the app is never served, so nothing polls it.
 				version: { name: packageJson.version, pollInterval: 0 },
 				compilerOptions: {
 					// Runes mode for our code; libraries keep their own mode.
