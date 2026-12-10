@@ -86,6 +86,7 @@
 	"title_recommendations": "More like this",
 	"trailer_dialog_title": "{title}: trailer",
 	"trailer_frame_title": "Trailer of {title}",
+	"trailer_loading": "Loading the trailer…",
 	"person_known_for": "Known for",
 	"person_born": "Born",
 	"person_died": "Died",

@@ -16,7 +16,8 @@
  *   the list's edge could be nearer than what shows. Within its own list, it is, and focusing it
  *   scrolls to it.
  * - From the page's content (`<main>`), a direction prefers the page's own elements, even scrolled
- *   away: the header, always in view, is reached only when the page has nothing that way.
+ *   away: the header, always in view, is reached only when the page has nothing that way. From
+ *   the header, likewise, the header's own elements come first.
  * - {@link NAVIGATION_ROW} on a bar of controls makes left and right step through its elements
  *   in document order, whatever their places: a bar that wraps onto two rows (the player's, in a
  *   narrow window) is still one row to the arrows. Up and down stay spatial.
@@ -110,13 +111,21 @@ export function nextFocus(
 	// Leaving a group measured by its whole box starts from that box: from its element, the library
 	// would find the group itself, which it doesn't focus.
 	const origin = from.closest(`[${WHOLE_AREA_ATTRIBUTE}]`) ?? from;
+	const finish = (next: HTMLElement | undefined): HTMLElement | undefined =>
+		next === undefined ? undefined : (checkedRadioFor(next, from) ?? next);
 	const find = (within: HTMLElement): HTMLElement | undefined =>
 		withoutHiddenElsewhere(from, () => getNextFocus(origin, DIRECTION_CODES[direction], within));
-	// The page's own elements come first: the header, always in view, would be nearer than what
-	// the page has scrolled away above (a banner's buttons), and reached only past the page's top.
-	const page = scope.querySelector('main');
-	const next = (page?.contains(from) === true ? find(page) : undefined) ?? find(scope);
-	return next === undefined ? undefined : (checkedRadioFor(next, from) ?? next);
+	// The region's own elements come first. From the page, the header, always in view, would be
+	// nearer than what the page has scrolled away above (a banner's buttons), and is reached only
+	// past the page's top; from the header, the page below would be nearer than the header's far
+	// end (Downloads, Settings), and is reached only going down.
+	const region = [scope.querySelector('main'), scope.querySelector('header')].find(
+		(candidate) => candidate?.contains(from) === true
+	);
+	if (region === undefined || region === null) return finish(find(scope));
+	const within = find(region);
+	// Only up and down cross between the header and the page: left and right stop at its ends.
+	return finish(within ?? (direction === 'up' || direction === 'down' ? find(scope) : undefined));
 }
 
 /** How many scrolled lists a direction may look past before it gives up. */

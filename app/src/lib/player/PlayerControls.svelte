@@ -135,6 +135,7 @@ keyboard and remote never lose it.
 
 	<div
 		class="pointer-events-auto flex flex-col bg-linear-to-t from-sunken/90 to-transparent px-2 pt-2 pb-1 sm:px-4 sm:pt-10 sm:pb-2"
+		data-player-bottom-bar
 	>
 		<SeekBar {screen} />
 		<div class="flex flex-wrap items-center gap-0.5 sm:gap-1" {...NAVIGATION_ROW}>

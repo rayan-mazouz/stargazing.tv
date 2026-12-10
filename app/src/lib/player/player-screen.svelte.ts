@@ -116,6 +116,11 @@ function fromPicture(action: InputAction, target: Element | null): boolean {
 	return target !== null && target.closest('[data-skip-button]') !== null;
 }
 
+/** Whether `target` is in the controls' bar below the picture. */
+function isInBottomBar(target: Element | null): boolean {
+	return target !== null && target.closest('[data-player-bottom-bar]') !== null;
+}
+
 function isPlayerFocus(target: EventTarget | null): boolean {
 	if (!(target instanceof HTMLElement)) return true;
 	return (
@@ -304,6 +309,11 @@ export class PlayerScreen {
 				return true;
 			case 'back':
 				if (!this.nowPlaying.onPlayerPage) return false;
+				// On a control, Back first leaves the controls for the picture; the next one goes on.
+				if (this.#onControl()) {
+					this.toPicture();
+					return true;
+				}
 				if (this.nowPlaying.fullscreen) {
 					this.nowPlaying.toggleFullscreen();
 					return true;
@@ -319,6 +329,15 @@ export class PlayerScreen {
 			case 'down':
 			case 'select':
 				if (!this.nowPlaying.onPlayerPage) return false;
+				// Down from the bar below the picture leaves the controls for the picture itself.
+				if (
+					action === 'down' &&
+					this.panel === undefined &&
+					isInBottomBar(document.activeElement)
+				) {
+					this.toPicture();
+					return true;
+				}
 				if (this.panel !== undefined || !fromPicture(action, document.activeElement)) {
 					this.controls.show();
 					return false;
@@ -360,6 +379,23 @@ export class PlayerScreen {
 				throw new Error(`Unhandled action: ${String(unhandled)}`);
 			}
 		}
+	}
+
+	/** The focus goes to the picture, and the controls hide: nothing of them is selected. */
+	toPicture(): void {
+		this.focusPicture();
+		this.controls.hide();
+	}
+
+	/** Whether one of the player's controls has the focus (not the picture, nor a panel's). */
+	#onControl(): boolean {
+		const active = document.activeElement;
+		return (
+			this.panel === undefined &&
+			!isPlayerFocus(active) &&
+			active !== null &&
+			this.#host?.contains(active) === true
+		);
 	}
 
 	/** Whether the focus is on the picture (or nowhere): no control of the player has it. */
