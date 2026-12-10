@@ -346,6 +346,11 @@ export class PlayerScreen {
 		}
 	}
 
+	/** Whether the focus is on the picture (or nowhere): no control of the player has it. */
+	focusOnPicture(): boolean {
+		return isPlayerFocus(document.activeElement);
+	}
+
 	/**
 	 * Focuses the picture: the controls are hiding, and focus on one of them would be lost once
 	 * they are inert. The keys then reach the player from the picture.

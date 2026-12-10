@@ -114,7 +114,17 @@ export class InputController {
 	readonly #focus = new FocusKeeper();
 	#firstInput: ((input: FirstInput) => boolean) | undefined;
 	#sawInput = false;
+	#lastInput: FirstInput['kind'] | undefined;
 	#back: BackRules = HISTORY_BACK;
+
+	/**
+	 * What the user used last: a pointer (mouse, touch), keys (a keyboard or a remote) or a
+	 * controller; `undefined` before any input. What only a remote, keyboard or controller user
+	 * needs (the focus brought to a button that just showed) follows it.
+	 */
+	get lastInput(): FirstInput['kind'] | undefined {
+		return this.#lastInput;
+	}
 
 	/**
 	 * Lets `handler` take `action` before the default, until the returned function is called. The
@@ -224,6 +234,7 @@ export class InputController {
 
 	readonly #gamepadListener: GamepadListener = {
 		action: (action, time) => {
+			this.#lastInput = 'gamepad';
 			this.#press({ action, source: 'gamepad', time, repeat: false });
 		},
 		held: (actions) => {
@@ -232,12 +243,15 @@ export class InputController {
 	};
 
 	readonly #onPointerDown = (event: PointerEvent): void => {
-		if (event.isTrusted) this.#takeFirstInput({ kind: 'pointer' });
+		if (!event.isTrusted) return;
+		this.#lastInput = 'pointer';
+		this.#takeFirstInput({ kind: 'pointer' });
 	};
 
 	readonly #onKeyDown = (event: KeyboardEvent): void => {
 		// Keys the app sends to the controls itself (see `sendKey`) are theirs.
 		if (!event.isTrusted || event.isComposing) return;
+		this.#lastInput = 'keys';
 		const action = keyAction(event);
 		if (action === undefined) {
 			this.#takeFirstInput({ kind: 'keys' });

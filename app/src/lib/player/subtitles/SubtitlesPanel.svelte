@@ -2,7 +2,8 @@
 @component
 The player's subtitles (AGENTS.md, Player): off, or one choice per language offered, which shows
 that language's best file (the provider's captions first, timed to its cut; see
-`subtitle-sources`); "Load a file…" opens an SRT or WebVTT file from the device. The panel opens
+`subtitle-sources`); "Load a file…" opens an SRT or WebVTT file from the device. In the list,
+right leaves it for what follows and left reaches the close button. The panel opens
 with the focus on the current choice (`data-autofocus`), not on the style's first field.
 Below: whether the file loads or why it can't be read, the timing offset for a file out of sync
 (steps of 0.1 s, for this video), and the subtitle style.
@@ -13,6 +14,8 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 	import LaterIcon from '~icons/mingcute/add-line';
 	import SubtitlesIcon from '~icons/mingcute/subtitle-line';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { getInput } from '#lib/input/input-controller.ts';
+	import { focusables, moveFocus } from '#lib/input/spatial-navigation.ts';
 	import { groupByLanguage } from '#lib/streams/subtitle-sources.ts';
 	import { subtitleLanguageName, type PlayerScreen } from '../player-screen.svelte.ts';
 	import type { SubtitleFileError } from './subtitle-file.ts';
@@ -25,6 +28,43 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 	const choice = $derived(track.choice);
 
 	let fileInput: HTMLInputElement | undefined = $state();
+
+	const input = getInput();
+
+	/**
+	 * In the list of choices, right leaves it for what follows (loading a file, then the timing and
+	 * the style) and left reaches the panel's close button, so a remote never walks the whole list
+	 * to get past it.
+	 */
+	function listShortcuts(list: HTMLElement): () => void {
+		const panel = (): HTMLElement | null => list.closest('[role="dialog"]');
+		const leave = (target: HTMLElement | undefined): boolean => {
+			if (!list.contains(document.activeElement) || target === undefined) return false;
+			moveFocus(target);
+			return true;
+		};
+		const stopRight = input.handle('right', () => {
+			const scope = panel();
+			const after = scope === null ? [] : focusables(scope);
+			return leave(
+				after.find(
+					(element) =>
+						!list.contains(element) &&
+						(list.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+				)
+			);
+		});
+		const stopLeft = input.handle('left', () => {
+			const close = panel()?.querySelector(
+				'[data-part="close-trigger"], [data-slot="sheet-close"]'
+			);
+			return leave(close instanceof HTMLElement ? close : undefined);
+		});
+		return () => {
+			stopRight();
+			stopLeft();
+		};
+	}
 
 	function errorMessage(error: SubtitleFileError): string {
 		switch (error.kind) {
@@ -64,7 +104,10 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 	<div class="flex flex-col gap-6">
 		<div class="flex flex-col gap-1">
 			<!-- The choices take half the panel at most, scrolling within it, so the style stays near. -->
-			<div class="-m-1 flex max-h-[50dvh] flex-col gap-1 overflow-y-auto p-1">
+			<div
+				class="-m-1 flex max-h-[50dvh] flex-col gap-1 overflow-y-auto p-1"
+				{@attach listShortcuts}
+			>
 				<button
 					type="button"
 					class={option}
