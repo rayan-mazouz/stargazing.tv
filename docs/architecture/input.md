@@ -28,7 +28,10 @@ adjust on `select` (`ADJUST_ON_SELECT` in `focused-control.ts`): sitting among o
 their own arrows would trap focus, so the arrows move focus past them until `select` starts
 adjusting one (marked `data-adjusting`, drawn with a thicker ring). The arrows then change it:
 the volume by 5 %, the seek bar's preview by the seek step. `select` ends it (the seek bar seeks
-there), `back` too (the seek bar cancels its preview), and so does focus leaving it. The keys no action uses reach the player's own shortcuts
+there), `back` too (the seek bar cancels its preview), and so does focus leaving it. The control
+bar is a navigation row (`NAVIGATION_ROW`): left and right step through its controls in order even
+when a narrow window wraps it onto two rows, and the player's view is one navigation group, so up
+from the bar reaches the skip button and the bar above before the app's header. The keys no action uses reach the player's own shortcuts
 (`player-shortcuts.ts`): Space and K, F, M, C, N and `MediaTrackNext`, P, T, `<` and `>`.
 
 A key or button held down repeats only the directions and the seeks (`repeatsWhenHeld`). The

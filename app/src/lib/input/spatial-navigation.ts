@@ -12,6 +12,9 @@
  * - The {@link NOT_NAVIGABLE} class takes an element, and what it holds, out of navigation.
  * - {@link WHOLE_AREA} on a group measures it by its whole box, whose element it focuses: a
  *   slider, whose thumb alone is small and wherever its value puts it.
+ * - {@link NAVIGATION_ROW} on a bar of controls makes left and right step through its elements
+ *   in document order, whatever their places: a bar that wraps onto two rows (the player's, in a
+ *   narrow window) is still one row to the arrows. Up and down stay spatial.
  * - `data-always-in-view` marks a sticky bar (the header), whose elements are never scrolled to:
  *   the page would scroll for nothing.
  *
@@ -39,6 +42,11 @@ const WHOLE_AREA_ATTRIBUTE = 'data-lrud-consider-container-distance';
 
 /** The attributes of a group measured by its whole box (see the module), with {@link FOCUS_GROUP}. */
 export const WHOLE_AREA = { [WHOLE_AREA_ATTRIBUTE]: '' } as const;
+
+const NAVIGATION_ROW_ATTRIBUTE = 'data-navigation-row';
+
+/** The attributes of a bar the arrows go through in document order (see the module). */
+export const NAVIGATION_ROW = { [NAVIGATION_ROW_ATTRIBUTE]: '' } as const;
 
 /** The library's types take the directions as key codes, which it maps to directions. */
 const DIRECTION_CODES: Readonly<Record<Direction, number>> = {
@@ -82,6 +90,16 @@ export function nextFocus(
 	direction: Direction,
 	scope: HTMLElement
 ): HTMLElement | undefined {
+	const row =
+		direction === 'left' || direction === 'right'
+			? from.closest(`[${NAVIGATION_ROW_ATTRIBUTE}]`)
+			: null;
+	if (row instanceof HTMLElement) {
+		const items = focusables(row);
+		const index = items.findIndex((item) => item === from);
+		// At either end of the row, focus stays.
+		if (index !== -1) return items[index + (direction === 'right' ? 1 : -1)];
+	}
 	// Leaving a group measured by its whole box starts from that box: from its element, the library
 	// would find the group itself, which it doesn't focus.
 	const origin = from.closest(`[${WHOLE_AREA_ATTRIBUTE}]`) ?? from;

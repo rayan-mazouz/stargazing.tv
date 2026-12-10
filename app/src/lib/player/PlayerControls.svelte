@@ -35,7 +35,7 @@ keyboard and remote never lose it.
 	import VolumeMutedIcon from '~icons/mingcute/volume-mute-line';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { ADJUST_ON_SELECT } from '#lib/input/focused-control.ts';
-	import { FOCUS_GROUP, WHOLE_AREA } from '#lib/input/spatial-navigation.ts';
+	import { FOCUS_GROUP, NAVIGATION_ROW, WHOLE_AREA } from '#lib/input/spatial-navigation.ts';
 	import { titleHref } from '#lib/title/title-links.ts';
 	import EpisodesPanel from './EpisodesPanel.svelte';
 	import type { PlayerScreen } from './player-screen.svelte.ts';
@@ -137,7 +137,7 @@ keyboard and remote never lose it.
 		class="pointer-events-auto flex flex-col bg-linear-to-t from-sunken/90 to-transparent px-2 pt-2 pb-1 sm:px-4 sm:pt-10 sm:pb-2"
 	>
 		<SeekBar {screen} />
-		<div class="flex flex-wrap items-center gap-0.5 sm:gap-1">
+		<div class="flex flex-wrap items-center gap-0.5 sm:gap-1" {...NAVIGATION_ROW}>
 			<IconButton
 				label={player.paused ? m.player_play() : m.player_pause()}
 				variant="ghost"
@@ -186,7 +186,7 @@ keyboard and remote never lose it.
 			<Slider
 				label={m.player_volume()}
 				hideLabel
-				class={`${FOCUS_GROUP} w-20 rounded-full outline-offset-4 outline-primary data-adjusting:outline-2 sm:w-24 max-md:pointer-coarse:hidden`}
+				class={`${FOCUS_GROUP} w-20 rounded-lg outline-offset-2 outline-primary data-adjusting:outline-2 sm:w-24 max-md:pointer-coarse:hidden`}
 				{...WHOLE_AREA}
 				{...ADJUST_ON_SELECT}
 				min={0}
