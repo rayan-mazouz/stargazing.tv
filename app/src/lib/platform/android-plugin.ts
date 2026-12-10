@@ -88,7 +88,7 @@ export interface AndroidWindowPlayback {
 	/** The picture's size in pixels, once known. */
 	readonly width?: number;
 	readonly height?: number;
-	/** Where the picture shows in the page, in CSS pixels. */
+	/** Where the picture shows in the page, in fractions of the page's width and height. */
 	readonly picture?: {
 		readonly left: number;
 		readonly top: number;
