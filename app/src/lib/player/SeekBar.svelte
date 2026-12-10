@@ -153,7 +153,8 @@ preview, so the bar is our own `slider`.
 		if (pressed || event.pointerType === 'mouse') startPreview(moment(event.clientX));
 	}}
 	onpointerup={() => {
-		if (pressed) endPreview(true);
+		// A drag's release seeks; the arrows' preview ends only with the adjusting (or blur).
+		if (pressed && !byArrows) endPreview(true);
 	}}
 	onpointercancel={() => {
 		endPreview(false);
