@@ -7,9 +7,9 @@
  * @module
  */
 
-import type { Locator, Page } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 import { expect, test } from './app-test.ts';
-import { playerPosition, waitForPlayback } from './player.ts';
+import { openSettings, playerPosition, waitForPlayback } from './player.ts';
 import { EVERY_PROVIDER } from './services/stream-services.ts';
 
 /** Checks the radio buttons of `group` are named `names`, in order. */
@@ -19,14 +19,6 @@ async function expectRadios(group: Locator, names: readonly string[]): Promise<v
 	for (const [index, name] of names.entries()) {
 		await expect(radios.nth(index)).toHaveAccessibleName(name);
 	}
-}
-
-/** Opens the player's settings and returns them. */
-async function openSettings(page: Page): Promise<Locator> {
-	// Moving the pointer over the picture shows the controls.
-	await page.locator('[data-player-surface]').hover();
-	await page.getByRole('button', { name: 'Playback settings' }).click();
-	return page.getByRole('dialog', { name: 'Playback settings' });
 }
 
 test('starts the best quality this device decodes, and switches quality in place', async ({

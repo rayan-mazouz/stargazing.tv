@@ -26,39 +26,48 @@ function expectedFailure(page: Page, url: string): boolean {
 }
 
 /** Problems seen on the page, checked to be empty after each test. */
-interface PageHealth {
+export interface PageHealth {
 	readonly problems: string[];
+}
+
+/**
+ * Starts watching `page`: TMDB answered from its fixtures, every other live request refused, and
+ * every problem recorded in the returned list.
+ */
+export async function watchPage(page: Page): Promise<PageHealth> {
+	const problems: string[] = [];
+	// Routes registered later take precedence: the fakes answer before this refusal.
+	await page.context().route(/^(?!http:\/\/localhost[:/])[a-z]+:\/\//, async (route) => {
+		problems.push(`live request: ${route.request().url()}`);
+		await route.abort('blockedbyclient');
+	});
+	await routeTmdbFixtures(page.context());
+	page.on('pageerror', (error) => problems.push(`uncaught: ${error.message}`));
+	page.on('console', (message) => {
+		if (message.type() !== 'error') return;
+		if (
+			message.text().startsWith('Failed to load resource') &&
+			expectedFailure(page, message.location().url)
+		)
+			return;
+		problems.push(`console: ${message.text()}`);
+	});
+	await page.addInitScript(() => {
+		document.addEventListener('securitypolicyviolation', (event) => {
+			// eslint-disable-next-line no-console -- reports the violation to the console listener above
+			console.error(`policy violation: ${event.violatedDirective} ${event.blockedURI}`);
+		});
+	});
+	return { problems };
 }
 
 /** Playwright's `test`, with every page watched for policy violations and errors. */
 export const test = base.extend<{ health: PageHealth }>({
 	health: [
 		async ({ page }, use) => {
-			const problems: string[] = [];
-			// Routes registered later take precedence: the fakes answer before this refusal.
-			await page.context().route(/^(?!http:\/\/localhost[:/])[a-z]+:\/\//, async (route) => {
-				problems.push(`live request: ${route.request().url()}`);
-				await route.abort('blockedbyclient');
-			});
-			await routeTmdbFixtures(page.context());
-			page.on('pageerror', (error) => problems.push(`uncaught: ${error.message}`));
-			page.on('console', (message) => {
-				if (message.type() !== 'error') return;
-				if (
-					message.text().startsWith('Failed to load resource') &&
-					expectedFailure(page, message.location().url)
-				)
-					return;
-				problems.push(`console: ${message.text()}`);
-			});
-			await page.addInitScript(() => {
-				document.addEventListener('securitypolicyviolation', (event) => {
-					// eslint-disable-next-line no-console -- reports the violation to the console listener above
-					console.error(`policy violation: ${event.violatedDirective} ${event.blockedURI}`);
-				});
-			});
-			await use({ problems });
-			expect(problems).toEqual([]);
+			const health = await watchPage(page);
+			await use(health);
+			expect(health.problems).toEqual([]);
 		},
 		{ auto: true }
 	]
