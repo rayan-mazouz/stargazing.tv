@@ -4,8 +4,9 @@
  * its invite link's page; every kind of change (play, pause, seek, speed, provider, episode,
  * title) made by each participant reaching the others, with the notice saying who; a dropped
  * connection coming back into the room as the same participant, with what changed meanwhile;
- * leaving, the others told and the one who left playing on alone; and a pause the player didn't
- * command, out of sync with the room until Catch up or Play.
+ * leaving, by Back (which asks first) and from the room's panel, the others told and the one who
+ * left playing on alone; and a pause the player didn't command, out of sync with the room until
+ * Catch up or Play.
  * @module
  */
 
@@ -383,7 +384,7 @@ test('a dropped connection comes back into the room with what changed meanwhile'
 	await expectNotice(page, 'Ben played');
 });
 
-test('a participant who leaves plays on alone, and the others are told', async ({
+test('Back asks before leaving; a participant who leaves plays on alone, and the others are told', async ({
 	page,
 	participant
 }) => {
@@ -392,17 +393,32 @@ test('a participant who leaves plays on alone, and the others are told', async (
 	if (ana === undefined || ben === undefined || cleo === undefined) {
 		throw new Error('no participant');
 	}
+	const episode = `/watch/series/${String(SERIES.id)}/1/1`;
+
+	// Back from the player's page asks first: Stay keeps Ben in the room, on the player.
+	await ben.page.keyboard.press('Escape');
+	const leaving = ben.page.getByRole('alertdialog', { name: 'Leave the room?' });
+	await expect(leaving).toBeVisible();
+	await expectNoAxeViolations(ben.page);
+	await leaving.getByRole('button', { name: 'Stay' }).click();
+	await expect(leaving).toBeHidden();
+	await expect(ben.page).toHaveURL(episode);
+	// Confirmed, it leaves the room and goes back, to the page Ben joined from.
+	await ben.page.keyboard.press('Escape');
+	await leaving.getByRole('button', { name: 'Leave the room' }).click();
+	await expect(ben.page).toHaveURL('/together');
+	await expectNotice(ana.page, 'Ben left');
+	await expectNotice(cleo.page, 'Ben left');
 
 	const panel = await openRoomPanel(cleo.page);
 	await panel.getByRole('button', { name: 'Leave the room' }).click();
 	await expect(panel).toBeHidden();
 	await expectNotice(ana.page, 'Cleo left');
-	await expectNotice(ben.page, 'Cleo left');
 	await showControls(cleo.page);
 	await expect(cleo.page.getByRole('button', { name: 'Watch together' })).toBeVisible();
 
 	await pressControl(ana.page, 'Pause');
-	await expectAllPaused([ana, ben], true);
+	await expect.poll(() => playerPaused(ana.page)).toBe(true);
 	await waitForPlayback(cleo.page, (await playerPosition(cleo.page)) + 1);
 	expect(await playerPaused(cleo.page)).toBe(false);
 });

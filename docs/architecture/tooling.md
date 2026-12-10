@@ -79,7 +79,8 @@ delay:
   seek, speed and provider changes from each participant, and episode and title changes, reaching
   the others with their notices; a connection dropped and refused for a while (the room socket
   routed through the test), back in the room as the same participant with the change made
-  meanwhile; leaving; and a pause the player didn't command, out of sync until Catch up or Play.
+  meanwhile; leaving, by Back (which asks first) and from the room's panel; and a pause the player
+  didn't command, out of sync until Catch up or Play.
   Each test's room creations come from an address of its own (`CF-Connecting-IP`, added past the
   page as Cloudflare adds it), so the backend's limit per network holds at any pace.
 - **The desktop app** (`desktop/tests/*.e2e.ts`), through Playwright's Electron support, on
