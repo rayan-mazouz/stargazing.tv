@@ -54,7 +54,7 @@ export interface SubtitleSettings {
 	readonly subtitleStyle: SubtitleStyle;
 }
 
-/** The style of a new installation: white on a half-opaque black, with a shadow. */
+/** The style of a new installation: white on a half-opaque black, with a shadow, near the bottom. */
 export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = {
 	size: 'medium',
 	textColour: 'white',
@@ -62,7 +62,7 @@ export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = {
 	backgroundOpacity: 0.5,
 	edge: 'shadow',
 	weight: 'regular',
-	position: 10
+	position: 4
 };
 
 /** The subtitle settings of a new installation: subtitles off. */

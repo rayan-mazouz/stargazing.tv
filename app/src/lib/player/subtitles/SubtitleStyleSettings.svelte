@@ -2,7 +2,7 @@
 @component
 The subtitle style (AGENTS.md, Player): size, text colour, background colour and opacity, edge,
 weight and vertical position, each from its fixed choices (colours from the token palette), with
-a sample in that style. Shared by the settings page and the player's subtitles panel; each change
+a sample in that style, at that position, over a picture drawn from the theme's colours. Shared by the settings page and the player's subtitles panel; each change
 applies at once and is saved. Each is a `horizon-design` select, whose list every input (a remote
 and a controller included) opens and moves through.
 -->
@@ -116,11 +116,11 @@ and a controller included) opens and moves through.
 	<div
 		data-theme="dark"
 		aria-hidden="true"
-		class="flex min-h-24 items-end justify-center rounded-lg bg-sunken p-4"
+		class="sample-picture relative h-28 overflow-hidden rounded-lg bg-sunken"
 	>
 		<span
 			class={[
-				'rounded-[0.15em] bg-[color-mix(in_oklab,var(--subtitle-background)_calc(var(--subtitle-opacity)*1%),transparent)] px-[0.3em] text-[calc(var(--subtitle-scale)*1.25rem)] text-(color:--subtitle-colour)',
+				'absolute bottom-(--subtitle-bottom) left-1/2 w-max max-w-[90%] -translate-x-1/2 rounded-[0.15em] bg-[color-mix(in_oklab,var(--subtitle-background)_calc(var(--subtitle-opacity)*1%),transparent)] px-[0.3em] text-center text-[calc(var(--subtitle-scale)*1.25rem)] text-(color:--subtitle-colour)',
 				style.weight === 'bold' ? 'font-bold' : 'font-medium',
 				style.edge === 'shadow' &&
 					'[text-shadow:0_0.04em_0.08em_var(--sunken),0_0_0.2em_var(--sunken)]',
@@ -131,6 +131,7 @@ and a controller included) opens and moves through.
 			style:--subtitle-colour={SUBTITLE_COLOUR_TOKENS[style.textColour]}
 			style:--subtitle-background={SUBTITLE_COLOUR_TOKENS[style.backgroundColour]}
 			style:--subtitle-opacity={style.backgroundOpacity * 100}
+			style:--subtitle-bottom="{style.position}%"
 		>
 			{m.subtitles_sample()}
 		</span>
@@ -150,3 +151,30 @@ and a controller included) opens and moves through.
 		{/each}
 	</div>
 </div>
+
+<style>
+	/* A picture to read the sample over: a night sky of the theme's colours, as a video's frame
+	   would be behind real subtitles. */
+	.sample-picture {
+		background-image:
+			radial-gradient(1px 1px at 12% 22%, var(--color-fg), transparent),
+			radial-gradient(1px 1px at 34% 12%, var(--color-fg), transparent),
+			radial-gradient(1.5px 1.5px at 61% 30%, var(--color-fg), transparent),
+			radial-gradient(1px 1px at 83% 18%, var(--color-fg), transparent),
+			radial-gradient(
+				ellipse 45% 70% at 25% 40%,
+				color-mix(in oklab, var(--color-primary) 45%, transparent),
+				transparent 70%
+			),
+			radial-gradient(
+				ellipse 40% 80% at 80% 35%,
+				color-mix(in oklab, var(--color-accent) 40%, transparent),
+				transparent 70%
+			),
+			linear-gradient(
+				to top,
+				color-mix(in oklab, var(--color-info) 30%, transparent),
+				transparent 60%
+			);
+	}
+</style>

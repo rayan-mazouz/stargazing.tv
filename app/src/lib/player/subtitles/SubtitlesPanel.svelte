@@ -63,37 +63,40 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 	{#snippet triggerIcon()}<SubtitlesIcon />{/snippet}
 	<div class="flex flex-col gap-6">
 		<div class="flex flex-col gap-1">
-			<button
-				type="button"
-				class={option}
-				aria-pressed={choice.kind === 'off'}
-				data-autofocus={choice.kind === 'off' ? '' : undefined}
-				onclick={() => {
-					track.off();
-				}}
-			>
-				{m.subtitles_off()}
-			</button>
-			{#each groups as group (group.language ?? '')}
+			<!-- The choices take half the panel at most, scrolling within it, so the style stays near. -->
+			<div class="-m-1 flex max-h-[50dvh] flex-col gap-1 overflow-y-auto p-1">
 				<button
 					type="button"
 					class={option}
-					aria-pressed={choice.kind === 'language' && choice.language === group.language}
-					data-autofocus={choice.kind === 'language' && choice.language === group.language
-						? ''
-						: undefined}
+					aria-pressed={choice.kind === 'off'}
+					data-autofocus={choice.kind === 'off' ? '' : undefined}
 					onclick={() => {
-						track.select(group.language, group.sources);
+						track.off();
 					}}
 				>
-					{subtitleLanguageName(group.language)}
+					{m.subtitles_off()}
 				</button>
-			{/each}
-			{#if choice.kind === 'file'}
-				<button type="button" class={option} aria-pressed="true" data-autofocus>
-					<span class="min-w-0 flex-1 break-words">{choice.name}</span>
-				</button>
-			{/if}
+				{#each groups as group (group.language ?? '')}
+					<button
+						type="button"
+						class={option}
+						aria-pressed={choice.kind === 'language' && choice.language === group.language}
+						data-autofocus={choice.kind === 'language' && choice.language === group.language
+							? ''
+							: undefined}
+						onclick={() => {
+							track.select(group.language, group.sources);
+						}}
+					>
+						{subtitleLanguageName(group.language)}
+					</button>
+				{/each}
+				{#if choice.kind === 'file'}
+					<button type="button" class={option} aria-pressed="true" data-autofocus>
+						<span class="min-w-0 flex-1 break-words">{choice.name}</span>
+					</button>
+				{/if}
+			</div>
 			<input
 				bind:this={fileInput}
 				type="file"

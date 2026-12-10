@@ -203,7 +203,7 @@ describe('SettingsState', () => {
 					backgroundOpacity: 0.5,
 					edge: 'shadow',
 					weight: 'regular',
-					position: 10
+					position: 4
 				},
 				visualEffects: 'automatic',
 				installUpdatesAutomatically: true
