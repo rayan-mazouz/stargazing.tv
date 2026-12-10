@@ -6,6 +6,10 @@
     <issue id="AndroidGradlePluginVersion" severity="ignore" />
     <issue id="GradleDependency" severity="ignore" />
     <issue id="NewerVersionAvailable" severity="ignore" />
+    <!-- The picture-in-picture window sets both, but enters by itself only while the video plays
+         (pictureinpicture/PictureInPictureWindow.kt: setAutoEnterEnabled(playback.playing)), which
+         lint, looking for a literal `true`, can't tell. -->
+    <issue id="PictureInPictureIssue" severity="ignore" />
     <!-- Cordova's configuration, which `cap sync` writes and Capacitor reads at run time. -->
     <issue id="UnusedResources">
         <ignore path="src/main/res/xml/config.xml" />

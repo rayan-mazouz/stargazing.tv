@@ -150,7 +150,8 @@ function inRoom(options: { roomTime?: number } = {}) {
 		clock,
 		open,
 		engines: fake.engines,
-		changeProviders: fake.changeProviders
+		changeProviders: fake.changeProviders,
+		pictureInPicture: fake.pictureInPicture
 	};
 }
 
@@ -379,6 +380,44 @@ describe('RoomPlayback', () => {
 		);
 		expect(player.paused).toBe(false);
 		expect(requests).toEqual([]);
+	});
+
+	it("switches in place in Android's window, whose closing pauses locally", async () => {
+		const { playback, player, loads, open, requests, pictureInPicture } = inRoom();
+		pictureInPicture.holds = 'app';
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		await open(movie);
+		pictureInPicture.emit({ type: 'entered' });
+		playback.receive(
+			revised(2, { media: { kind: 'movie', id: 551 }, provider: 'Light', position: 0 }),
+			false
+		);
+		await loads[0]?.finish(success(item(otherMovie)));
+		expect([player.media, player.paused, player.appInPictureInPicture]).toEqual([
+			otherMovie,
+			false,
+			true
+		]);
+		expect(pictureInPicture.exits).toBe(0);
+		requests.length = 0;
+		// The user closes the window: the activity stops in it, then leaves it.
+		pictureInPicture.emit({ type: 'stopped' });
+		pictureInPicture.emit({ type: 'left' });
+		expect([player.paused, playback.localPause, requests]).toEqual([true, true, []]);
+	});
+
+	it("keeps local the pause of Android's window closed before the stream's first frames", async () => {
+		const { playback, player, video, nowPlaying, requests, pictureInPicture } = inRoom();
+		pictureInPicture.holds = 'app';
+		playback.receive(revised(1, { provider: 'Light' }), true);
+		nowPlaying.navigated(item(movie));
+		await settle();
+		expect([player.stream?.provider, video.paused]).toEqual(['Light', false]);
+		requests.length = 0;
+		pictureInPicture.emit({ type: 'stopped' });
+		expect([video.paused, player.pausedBySystem, playback.localPause]).toEqual([true, true, true]);
+		playback.receive(revised(2, { provider: 'Light', position: 200 }), false);
+		expect([video.paused, playback.localPause, requests]).toEqual([true, true, []]);
 	});
 
 	it('holds a pause as picture-in-picture ends during the switch, in a playing room only', async () => {

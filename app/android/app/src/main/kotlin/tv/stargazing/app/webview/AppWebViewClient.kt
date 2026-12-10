@@ -1,12 +1,12 @@
 /*
  * The WebView client of the app: Capacitor's own (which serves the bundled build from
- * `https://localhost`), with four additions. The bundled files but pages carry the app's content
+ * `https://localhost`), with five additions. The bundled files but pages carry the app's content
  * security policy as a header (ContentSecurityPolicy.kt). Requests to `https://localhost/stream?url=…` go to
  * the stream proxy instead of the bundled files (their bodies adapted to the WebView's range
  * handling, see RangedBody.kt); the trailer player's requests carry the website as their referrer
  * (TrailerPlayerRequests.kt); and navigations follow the rules of Navigation.kt: the app's pages
  * load, a tapped or clicked `https:` link opens in the system browser, everything else is
- * refused.
+ * refused; and the page stays at its own scale (PageScale.kt).
  */
 package tv.stargazing.app.webview
 
@@ -45,6 +45,12 @@ class AppWebViewClient(
     private val policy =
         policyFromIndexHtml(bridge.context.assets.open(BUNDLED_INDEX_HTML).bufferedReader().use { it.readText() })
             ?: error("the bundled index.html holds no content security policy")
+
+    override fun onScaleChanged(view: WebView, oldScale: Float, newScale: Float) {
+        super.onScaleChanged(view, oldScale, newScale)
+        val zoom = zoomToPageScale(newScale, view.resources.displayMetrics.density) ?: return
+        view.post { view.zoomBy(zoom) }
+    }
 
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
         trailerPlayerUrl(request)?.let { url ->

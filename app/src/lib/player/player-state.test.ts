@@ -2,7 +2,8 @@
  * Tests of the player state class, with a fake `<video>` and fake services: opening plays the
  * stream the lookup picks, pauses the player didn't command are told apart, a stream that fails
  * hands over to the next provider from where it stood, playback resumes after the media source
- * is rebuilt, and closing releases everything.
+ * is rebuilt, closing releases everything, and the shell's picture-in-picture window follows the
+ * video, pauses it when the app stops in it, and drives it with its buttons.
  * @module
  */
 
@@ -13,10 +14,17 @@ import { seconds } from '#lib/seconds.ts';
 import { playable, playableVariant } from '#lib/streams/fixtures/streams.ts';
 import type { PlayableStream } from '#lib/streams/playable-stream.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
+import type { PictureInPictureControls } from '#lib/platform/picture-in-picture.ts';
 import { FakeVideo, fakeServices, settle } from './fixtures/fake-player.ts';
 import { bufferedEndAt, PlayerState, type PlayerEvent } from './player-state.svelte.ts';
 
 const media = { kind: 'movie', id: v.parse(tmdbIdSchema, 27205) } as const;
+
+const CONTROLS: PictureInPictureControls = {
+	seekStep: seconds(10),
+	labels: { play: 'Play', pause: 'Pause', seekBackward: 'Back', seekForward: 'Forward' },
+	nextEpisode: undefined
+};
 
 /** A player attached to a fake video, opened on `media` at 120 s. */
 async function openPlayer(streams: readonly PlayableStream[], lookupError?: StreamsError) {
@@ -318,5 +326,230 @@ describe('PlayerState', () => {
 		expect(video.paused).toBe(true);
 		player.play();
 		expect(video.paused).toBe(false);
+	});
+
+	describe('picture-in-picture', () => {
+		it('tells the window whether the video plays, and its buttons while one is open', async () => {
+			const { player, video, pictureInPicture } = await openPlayer([playable('Light', 1080)]);
+			player.setPictureInPictureControls(CONTROLS);
+			expect(pictureInPicture.updates.at(-1)).toEqual({ playing: true, controls: CONTROLS });
+			player.pause();
+			expect(pictureInPicture.updates.at(-1)).toEqual({ playing: false, controls: CONTROLS });
+			video.play().catch(() => undefined);
+			expect(pictureInPicture.updates.at(-1)).toEqual({ playing: true, controls: CONTROLS });
+			player.close();
+			expect(pictureInPicture.updates.at(-1)).toEqual({ playing: false, controls: undefined });
+			expect(player.pictureInPictureAvailable).toBe(true);
+		});
+
+		it('shows the picture alone while the app’s whole window is in it', async () => {
+			const fake = fakeServices([playable('Light', 1080)]);
+			fake.pictureInPicture.holds = 'app';
+			const player = new PlayerState(() => Promise.resolve(fake.services));
+			const video = new FakeVideo();
+			player.attach(video);
+			const events: PlayerEvent[] = [];
+			player.onEvent((event) => events.push(event));
+			player.open({ media, runtime: undefined, startPosition: seconds(0) });
+			await settle();
+			fake.pictureInPicture.emit({ type: 'entered' });
+			expect([player.pictureInPicture, player.appInPictureInPicture]).toEqual([true, true]);
+			fake.pictureInPicture.emit({ type: 'left' });
+			expect([player.pictureInPicture, player.appInPictureInPicture]).toEqual([false, false]);
+			expect(events.at(-1)).toEqual({ type: 'leftPictureInPicture' });
+		});
+
+		it('keeps the video alone in the desktop’s window', async () => {
+			const { player, video } = await openPlayer([playable('Light', 1080)]);
+			video.dispatchEvent(new Event('enterpictureinpicture'));
+			expect([player.pictureInPicture, player.appInPictureInPicture]).toEqual([true, false]);
+		});
+
+		it('pauses as the system when the app stops in the window, and only a playing video', async () => {
+			const { player, video, pictureInPicture, events } = await openPlayer([
+				playable('Light', 1080)
+			]);
+			pictureInPicture.emit({ type: 'stopped' });
+			expect([video.paused, player.paused, player.pausedBySystem]).toEqual([true, true, true]);
+			expect(events.slice(-2)).toEqual([{ type: 'paused' }, { type: 'pausedBySystem' }]);
+
+			player.play();
+			player.pause();
+			const count = events.length;
+			pictureInPicture.emit({ type: 'stopped' });
+			expect([player.pausedBySystem, events.length]).toEqual([false, count]);
+		});
+
+		it('records a system pause when the app stops in the window before the stream’s first frames', async () => {
+			const fake = fakeServices([playable('Light', 1080)]);
+			const player = new PlayerState(() => Promise.resolve(fake.services));
+			const video = new FakeVideo();
+			video.deferEvents = true;
+			player.attach(video);
+			const events: PlayerEvent[] = [];
+			player.onEvent((event) => events.push(event));
+			player.open({ media, runtime: undefined, startPosition: seconds(0) });
+			await settle();
+			expect([events.at(-1), video.paused]).toEqual([
+				{ type: 'streamStarted', provider: 'Light', reason: 'first' },
+				false
+			]);
+			fake.pictureInPicture.emit({ type: 'stopped' });
+			video.flushEvents();
+			expect([video.paused, player.paused, player.pausedBySystem]).toEqual([true, true, true]);
+			expect(events.slice(-2)).toEqual([{ type: 'paused' }, { type: 'pausedBySystem' }]);
+		});
+
+		it('records a system pause when the app stops in the window as the media source is rebuilt', async () => {
+			const { player, video, engines, pictureInPicture, events } = await openPlayer([
+				playable('Light', 1080)
+			]);
+			video.reload();
+			engines[0]?.recover();
+			expect(video.paused).toBe(false);
+			pictureInPicture.emit({ type: 'stopped' });
+			expect([video.paused, player.paused, player.pausedBySystem]).toEqual([true, true, true]);
+			expect(events.slice(-2)).toEqual([{ type: 'paused' }, { type: 'pausedBySystem' }]);
+		});
+
+		it('starts the next provider paused when the app stops in the window during a fallback', async () => {
+			const { player, video, engines, pictureInPicture } = await openPlayer([
+				playable('Light', 2160),
+				playable('Nebula', 1080)
+			]);
+			engines[0]?.fail();
+			pictureInPicture.emit({ type: 'stopped' });
+			await settle();
+			expect([engines.at(-1)?.provider, video.paused, player.pausedBySystem]).toEqual([
+				'Nebula',
+				true,
+				true
+			]);
+		});
+
+		it('starts the next video paused when the app stops in the window during its lookup', async () => {
+			const { player, video, engines, pictureInPicture, events } = await openPlayer([
+				playable('Light', 1080)
+			]);
+			player.setPictureInPictureControls(CONTROLS);
+			player.open({
+				media: { kind: 'movie', id: v.parse(tmdbIdSchema, 155) },
+				runtime: undefined,
+				startPosition: seconds(0)
+			});
+			pictureInPicture.emit({ type: 'stopped' });
+			expect([player.paused, player.pausedBySystem]).toEqual([true, true]);
+			expect(events.slice(-2)).toEqual([{ type: 'paused' }, { type: 'pausedBySystem' }]);
+			await settle();
+			expect([engines.length, video.paused, player.paused, player.pausedBySystem]).toEqual([
+				2,
+				true,
+				true,
+				true
+			]);
+			expect(pictureInPicture.updates.at(-1)).toEqual({ playing: false, controls: CONTROLS });
+
+			player.play();
+			expect([video.paused, player.pausedBySystem]).toEqual([false, false]);
+		});
+
+		it('keeps a pause made during the lookup the participant’s own in a room', async () => {
+			const { player, video, pictureInPicture } = await openPlayer([playable('Light', 1080)]);
+			const calls: unknown[] = [];
+			player.routeCommands({
+				play: () => calls.push('play'),
+				pause: () => calls.push('pause'),
+				seek: (position) => calls.push(['seek', position]),
+				setSpeed: () => undefined,
+				switchProvider: () => undefined
+			});
+			player.open({
+				media: { kind: 'movie', id: v.parse(tmdbIdSchema, 155) },
+				runtime: undefined,
+				startPosition: seconds(0)
+			});
+			pictureInPicture.emit({ type: 'stopped' });
+			await settle();
+			expect([calls, video.paused, player.pausedBySystem]).toEqual([[], true, true]);
+		});
+
+		it('records nothing when the app stops in the window during a lookup that starts paused', async () => {
+			const { player, video, pictureInPicture, events } = await openPlayer([
+				playable('Light', 1080)
+			]);
+			player.open({ media, runtime: undefined, startPosition: seconds(0), paused: true });
+			const count = events.length;
+			pictureInPicture.emit({ type: 'stopped' });
+			await settle();
+			expect([video.paused, player.pausedBySystem]).toEqual([true, false]);
+			expect(events.slice(count).map((event) => event.type)).toEqual(['streamStarted']);
+		});
+
+		it('tells the window nothing plays once paused while the source is replaced', async () => {
+			const { player, engines, pictureInPicture } = await openPlayer([
+				playable('Light', 2160),
+				playable('Nebula', 1080)
+			]);
+			player.setPictureInPictureControls(CONTROLS);
+			engines[0]?.fail();
+			player.pause();
+			expect(pictureInPicture.updates.at(-1)).toEqual({ playing: false, controls: CONTROLS });
+		});
+
+		it('tells the window nothing plays once every provider failed', async () => {
+			const { player, engines, pictureInPicture } = await openPlayer([playable('Light', 2160)]);
+			player.setPictureInPictureControls(CONTROLS);
+			engines[0]?.fail();
+			await settle();
+			expect(player.status).toBe('failed');
+			expect(pictureInPicture.updates.at(-1)).toEqual({ playing: false, controls: CONTROLS });
+		});
+
+		it('takes the window’s buttons as the user’s commands, a room’s while routed', async () => {
+			const { player, video, pictureInPicture } = await openPlayer([playable('Light', 1080)]);
+			video.playTo(300);
+			player.setPictureInPictureControls(CONTROLS);
+			pictureInPicture.emit({ type: 'control', control: 'seekBackward' });
+			expect(player.position).toBe(290);
+			pictureInPicture.emit({ type: 'control', control: 'seekForward' });
+			expect(player.position).toBe(300);
+			pictureInPicture.emit({ type: 'control', control: 'pause' });
+			expect([video.paused, player.pausedBySystem]).toEqual([true, false]);
+
+			const calls: unknown[] = [];
+			player.routeCommands({
+				play: () => calls.push('play'),
+				pause: () => calls.push('pause'),
+				seek: (position) => calls.push(['seek', position]),
+				setSpeed: () => undefined,
+				switchProvider: () => undefined
+			});
+			pictureInPicture.emit({ type: 'control', control: 'play' });
+			pictureInPicture.emit({ type: 'control', control: 'seekForward' });
+			expect(calls).toEqual(['play', ['seek', 310]]);
+		});
+
+		it('plays the next episode from the window’s button only while there is one', async () => {
+			const { player, pictureInPicture } = await openPlayer([playable('Light', 1080)]);
+			pictureInPicture.emit({ type: 'control', control: 'nextEpisode' });
+			player.setPictureInPictureControls(CONTROLS);
+			pictureInPicture.emit({ type: 'control', control: 'nextEpisode' });
+			const pressed: string[] = [];
+			const nextEpisode = { label: 'Next episode', play: () => pressed.push('next') };
+			player.setPictureInPictureControls({ ...CONTROLS, nextEpisode });
+			pictureInPicture.emit({ type: 'control', control: 'nextEpisode' });
+			expect(pressed).toEqual(['next']);
+			expect(pictureInPicture.updates.at(-1)).toEqual({
+				playing: true,
+				controls: { ...CONTROLS, nextEpisode }
+			});
+		});
+
+		it('disconnects the window as its element goes', async () => {
+			const { player, detach, pictureInPicture } = await openPlayer([playable('Light', 1080)]);
+			detach();
+			pictureInPicture.emit({ type: 'entered' });
+			expect([player.pictureInPicture, player.pictureInPictureAvailable]).toEqual([false, false]);
+		});
 	});
 });

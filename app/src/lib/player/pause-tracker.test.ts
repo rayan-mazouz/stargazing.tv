@@ -34,3 +34,28 @@ it('forgets expected pauses when the source is replaced', () => {
 	tracker.reset();
 	expect(tracker.classify(playing)).toBe('uncommanded');
 });
+
+it('takes the pause made as the system would as uncommanded, even while the source is replaced', () => {
+	const tracker = new PauseTracker();
+	tracker.expectSystemPause();
+	expect(tracker.classify({ ended: false, replacingSource: true })).toBe('uncommanded');
+	expect(tracker.classify({ ended: false, replacingSource: true })).toBe('notAPause');
+});
+
+it('recognises the pauses asked for before the one made as the system would', () => {
+	const tracker = new PauseTracker();
+	tracker.expectPause();
+	tracker.expectSystemPause();
+	expect(tracker.classify(playing)).toBe('commanded');
+	expect(tracker.classify({ ended: false, replacingSource: true })).toBe('uncommanded');
+});
+
+it('forgets the pause made as the system would at the end of the video, or when the source is replaced', () => {
+	const tracker = new PauseTracker();
+	tracker.expectSystemPause();
+	expect(tracker.classify({ ended: true, replacingSource: false })).toBe('notAPause');
+	expect(tracker.classify({ ended: false, replacingSource: true })).toBe('notAPause');
+	tracker.expectSystemPause();
+	tracker.reset();
+	expect(tracker.classify({ ended: false, replacingSource: true })).toBe('notAPause');
+});

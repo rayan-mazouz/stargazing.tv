@@ -95,6 +95,7 @@ android {
 }
 
 dependencies {
+    implementation "androidx.activity:activity:$rootProject.ext.androidxActivityVersion"
     implementation "androidx.appcompat:appcompat:$rootProject.ext.androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$rootProject.ext.androidxCoordinatorLayoutVersion"
     implementation "androidx.webkit:webkit:$rootProject.ext.androidxWebkitVersion"

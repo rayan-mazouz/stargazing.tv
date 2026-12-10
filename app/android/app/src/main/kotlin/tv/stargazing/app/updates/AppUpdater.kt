@@ -21,6 +21,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.pm.PackageInfoCompat
 import org.json.JSONException
+import tv.stargazing.app.json.parseJson
 import java.io.File
 import java.io.IOException
 

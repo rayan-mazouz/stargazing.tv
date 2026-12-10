@@ -9,7 +9,9 @@ seeking wherever it plays; the arrows and `select` from the picture on its page)
 actions leave alone reach its shortcuts while its page shows. A live
 region announces what changes without a press: an error, a skipped intro, the next episode's
 countdown, another provider taking over. In a watch-together room, the room's state shows over
-the picture (paused out of sync, with "Catch up").
+the picture (paused out of sync, with "Catch up"). While the app's whole window is in
+picture-in-picture (Android), only the picture, its subtitles and the state of the lookup show:
+the window has its own buttons, and the rest keeps its state for the way back.
 -->
 <script lang="ts" module>
 	/** How far a touch may move and still be a tap, in pixels. */
@@ -124,12 +126,14 @@ the picture (paused out of sync, with "Catch up").
 		}}
 	></button>
 
-	<TapFeedback {screen} />
 	<PlayerStatus {screen} />
-	<SkipButton {screen} />
-	<NextEpisodeCard {screen} />
-	<RoomPlayerStatus />
-	<PlayerControls {screen} />
+	<div class={player.appInPictureInPicture ? 'hidden' : 'contents'}>
+		<TapFeedback {screen} />
+		<SkipButton {screen} />
+		<NextEpisodeCard {screen} />
+		<RoomPlayerStatus />
+		<PlayerControls {screen} />
+	</div>
 
 	<div role="status" class="sr-only">
 		{#key screen.announcement.id}

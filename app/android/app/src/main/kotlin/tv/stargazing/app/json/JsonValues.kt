@@ -1,9 +1,10 @@
 /*
  * Turns Android's org.json values into plain Kotlin values (maps, lists, strings, longs, doubles,
- * booleans and nulls), the shape judgeAndroidFeed reads. Integers are always longs, as the JVM
- * tests' parser gives them, so the feed's rules see the same values on both.
+ * booleans and nulls), the shape the plugin's readers take (judgeAndroidFeed, readWindowPlayback),
+ * so the JVM tests hold them to plain values. Integers are always longs, as the JVM tests' parser
+ * gives them, so the readers see the same values on both.
  */
-package tv.stargazing.app.updates
+package tv.stargazing.app.json
 
 import org.json.JSONArray
 import org.json.JSONException

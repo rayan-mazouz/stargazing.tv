@@ -15,11 +15,21 @@
  * fails to play. While a source is replaced (another provider, or the media source rebuilt after
  * a media error), the position stays where playback is headed: the element's reload to 0 is no
  * move. A pause the player didn't command (`pausedBySystem`) is told apart from the user's.
- * Closing releases everything: the lookup, the engine and its media source, the wake lock.
+ * It drives the shell's picture-in-picture window (`#lib/platform/picture-in-picture.ts`): tells
+ * it whether the video plays (Android enters it as the user leaves the app only then), pauses the
+ * video as the system would when the app stops in it (Android: the window closed), and takes the
+ * window's buttons as the user's commands. Closing releases everything: the lookup, the engine and
+ * its media source, the wake lock.
  * @module
  */
 
 import { createContext } from 'svelte';
+import type {
+	PictureInPictureControl,
+	PictureInPictureControls,
+	PictureInPictureEvent,
+	PictureInPictureWindow
+} from '#lib/platform/picture-in-picture.ts';
 import { finiteSeconds, seconds, type Seconds } from '#lib/seconds.ts';
 import type { PlayableStream, PlayableVariant } from '#lib/streams/playable-stream.ts';
 import { NO_SKIP_SEGMENTS, type SkipSegments } from '#lib/streams/skip-times.ts';
@@ -127,6 +137,7 @@ export class PlayerState {
 	#ended = $state(false);
 	#pausedBySystem = $state(false);
 	#pictureInPicture = $state(false);
+	#pictureInPictureWindow = $state.raw<PictureInPictureWindow | undefined>();
 	#speed = $state<PlaybackSpeed>(NORMAL_SPEED);
 	#volume = $state(1);
 	#muted = $state(false);
@@ -153,6 +164,9 @@ export class PlayerState {
 	 */
 	#replacingSource = false;
 	#releaseWakeLock: (() => void) | undefined;
+	/** Set once the window's connection is asked for, with the element it was asked for. */
+	#windowVideo: PlayerVideo | undefined;
+	#pictureInPictureControls: PictureInPictureControls | undefined;
 	/** Waiting for data (the element's `waiting`), until it can play again. */
 	#waiting = false;
 	readonly #listeners = new EventListeners<PlayerEvent>();
@@ -207,6 +221,17 @@ export class PlayerState {
 	/** Whether the video plays in the system's picture-in-picture window. */
 	get pictureInPicture(): boolean {
 		return this.#pictureInPicture;
+	}
+	/** Whether the shell has a picture-in-picture window (known once the first video opened). */
+	get pictureInPictureAvailable(): boolean {
+		return this.#pictureInPictureWindow !== undefined;
+	}
+	/**
+	 * Whether the app's whole window is in picture-in-picture (Android's activity), rather than
+	 * the video alone: the page then shows the picture alone.
+	 */
+	get appInPictureInPicture(): boolean {
+		return this.#pictureInPicture && this.#pictureInPictureWindow?.holds === 'app';
 	}
 	get speed(): PlaybackSpeed {
 		return this.#speed;
@@ -284,13 +309,6 @@ export class PlayerState {
 			progress: () => {
 				this.#bufferedEnd = bufferedEndAt(video.buffered, this.#position);
 			},
-			enterpictureinpicture: () => {
-				this.#pictureInPicture = true;
-			},
-			leavepictureinpicture: () => {
-				this.#pictureInPicture = false;
-				this.#emit({ type: 'leftPictureInPicture' });
-			},
 			durationchange: () => {
 				// A live stream's `Infinity` has no duration to show.
 				this.#duration = finiteSeconds(video.duration);
@@ -299,6 +317,8 @@ export class PlayerState {
 				this.#paused = false;
 				this.#ended = false;
 				this.#pausedBySystem = false;
+				if (this.#session !== undefined) this.#session.pausedBySystem = false;
+				this.#updateWindow();
 			},
 			pause: () => {
 				this.#onPause(video);
@@ -344,6 +364,10 @@ export class PlayerState {
 				video.removeEventListener(type, handler);
 			}
 			this.close();
+			this.#pictureInPictureWindow?.disconnect();
+			this.#pictureInPictureWindow = undefined;
+			this.#pictureInPicture = false;
+			this.#windowVideo = undefined;
 			this.#video = undefined;
 		};
 	}
@@ -361,6 +385,7 @@ export class PlayerState {
 		this.#position = options.startPosition;
 		this.#speed = NORMAL_SPEED;
 		this.#nudge = 1;
+		this.#updateWindow();
 		this.#emit({ type: 'opened', media: options.media });
 		void this.#start(session, options.startPosition);
 	}
@@ -397,6 +422,7 @@ export class PlayerState {
 		this.#audioTrack = undefined;
 		this.#skipSegments = NO_SKIP_SEGMENTS;
 		this.#listedSubtitles = [];
+		this.#updateWindow();
 	}
 
 	/** Plays, or asks the room to (see `routeCommands`). */
@@ -418,11 +444,13 @@ export class PlayerState {
 	applyPlay(): void {
 		const video = this.#video;
 		if (video === undefined || this.#session === undefined) return;
+		this.#session.pausedBySystem = false;
+		this.#pausedBySystem = false;
 		if (this.#session.engine === undefined) {
 			this.#paused = false;
+			this.#updateWindow();
 			return;
 		}
-		this.#pausedBySystem = false;
 		video.play().catch(() => {
 			// Refused (the source changed meanwhile): the video stays paused, as shown.
 		});
@@ -438,6 +466,7 @@ export class PlayerState {
 		if (video === undefined || this.#session === undefined) return;
 		if (video.paused) {
 			this.#paused = true;
+			this.#updateWindow();
 			return;
 		}
 		this.#pauses.expectPause();
@@ -473,10 +502,8 @@ export class PlayerState {
 
 	/** Pops the video out into picture-in-picture, or brings it back. */
 	togglePictureInPicture(): void {
-		const video = this.#video;
-		const services = this.#session?.services;
-		if (video === undefined || services === undefined) return;
-		services.togglePictureInPicture(video).catch(() => {
+		if (this.#session?.services === undefined) return;
+		this.#pictureInPictureWindow?.toggle().catch(() => {
 			// Refused (no picture yet, or the system's own limits): the video stays where it is.
 		});
 	}
@@ -486,11 +513,17 @@ export class PlayerState {
 	 * leaves it where it is.
 	 */
 	async exitPictureInPicture(): Promise<void> {
-		const video = this.#video;
-		// The services loaded with the first video, which picture-in-picture needs.
-		const services = this.#services;
-		if (video === undefined || services === undefined || !this.#pictureInPicture) return;
-		await (await services).exitPictureInPicture(video);
+		if (!this.#pictureInPicture) return;
+		await this.#pictureInPictureWindow?.exit();
+	}
+
+	/**
+	 * Names the picture-in-picture window's buttons (where the shell draws them), with the seek
+	 * step they go by, and what its next-episode button does while there is one.
+	 */
+	setPictureInPictureControls(controls: PictureInPictureControls): void {
+		this.#pictureInPictureControls = controls;
+		this.#updateWindow();
 	}
 
 	/** Plays at `speed`, for the current video only, or asks the room to. */
@@ -567,6 +600,7 @@ export class PlayerState {
 		const services = await this.#services;
 		if (session !== this.#session) return;
 		session.services = services;
+		this.#connectWindow(services);
 		const { media, controller } = session;
 		void services.fetchSkipSegments(media, controller.signal).then((result) => {
 			if (session === this.#session && result.ok) this.#skipSegments = result.value;
@@ -636,7 +670,8 @@ export class PlayerState {
 			};
 			return;
 		}
-		const keepPaused = reason === 'first' ? session.startPaused && this.#paused : this.#paused;
+		const keepPaused = !this.#startsPlaying(session, reason === 'first');
+		session.pausedBySystem = false;
 		session.engine?.destroy();
 		this.#pauses.reset();
 		this.#replacingSource = true;
@@ -722,6 +757,7 @@ export class PlayerState {
 	#onPause(video: PlayerVideo): void {
 		this.#paused = true;
 		this.#releaseWakeLockNow();
+		this.#updateWindow();
 		if (this.#session === undefined) return;
 		this.#emit({ type: 'paused' });
 		const cause = this.#pauses.classify({
@@ -736,7 +772,124 @@ export class PlayerState {
 	#fail(error: StreamsError): void {
 		this.#status = 'failed';
 		this.#error = error;
+		this.#updateWindow();
 		this.#emit({ type: 'failed', error });
+	}
+
+	/**
+	 * Whether the next stream of `session` starts playing (`first`: its first, which plays unless
+	 * the session starts paused and nothing played it since): not after a pause the system made
+	 * meanwhile.
+	 */
+	#startsPlaying(session: PlayerSession, first: boolean): boolean {
+		if (session.pausedBySystem) return false;
+		return first ? !(session.startPaused && this.#paused) : !this.#paused;
+	}
+
+	/** Connects the element to the shell's picture-in-picture window, once. */
+	#connectWindow(services: PlayerServices): void {
+		const video = this.#video;
+		if (video === undefined || this.#windowVideo !== undefined) return;
+		this.#windowVideo = video;
+		void services
+			.connectPictureInPicture(video, (event) => {
+				this.#onWindowEvent(event);
+			})
+			.then((connected) => {
+				if (this.#windowVideo !== video) {
+					connected?.disconnect();
+					return;
+				}
+				this.#pictureInPictureWindow = connected;
+				this.#updateWindow();
+			});
+	}
+
+	/**
+	 * Tells the window how the video plays: playing or not (nothing plays once every provider
+	 * failed), and its buttons while one is open.
+	 */
+	#updateWindow(): void {
+		const open = this.#session !== undefined;
+		this.#pictureInPictureWindow?.update({
+			playing: open && this.#status !== 'failed' && !this.#paused,
+			controls: open ? this.#pictureInPictureControls : undefined
+		});
+	}
+
+	#onWindowEvent(event: PictureInPictureEvent): void {
+		switch (event.type) {
+			case 'entered':
+				this.#pictureInPicture = true;
+				return;
+			case 'left':
+				this.#pictureInPicture = false;
+				this.#emit({ type: 'leftPictureInPicture' });
+				return;
+			case 'stopped':
+				this.#pauseAsSystem();
+				return;
+			case 'control':
+				this.#pressed(event.control);
+				return;
+			default: {
+				const unhandled: never = event;
+				throw new Error(`Unhandled picture-in-picture event: ${String(unhandled)}`);
+			}
+		}
+	}
+
+	/**
+	 * Pauses as the system would (as Chromium does when its picture-in-picture window closes): a
+	 * pause the player didn't command, which in a room stays the participant's own, never a
+	 * request.
+	 */
+	#pauseAsSystem(): void {
+		const video = this.#video;
+		const session = this.#session;
+		if (video === undefined || session === undefined) return;
+		if (!video.paused) {
+			// Its `pause` event records it, even while the source is replaced (a stream started,
+			// or the media source rebuilt, and playing before its first frames).
+			this.#pauses.expectSystemPause();
+			video.pause();
+			return;
+		}
+		// No stream plays (the lookup, or the next provider's after one failed), so no `pause`
+		// comes: the stream to come starts paused, unless it would have anyway.
+		if (!this.#startsPlaying(session, this.#stream === undefined)) return;
+		session.pausedBySystem = true;
+		this.#paused = true;
+		this.#pausedBySystem = true;
+		this.#updateWindow();
+		this.#emit({ type: 'paused' });
+		this.#emit({ type: 'pausedBySystem' });
+	}
+
+	/** A button of the picture-in-picture window: the user's command, as from the controls. */
+	#pressed(control: PictureInPictureControl): void {
+		const seekStep = this.#pictureInPictureControls?.seekStep;
+		switch (control) {
+			case 'play':
+				this.play();
+				return;
+			case 'pause':
+				this.pause();
+				return;
+			case 'seekBackward':
+				if (seekStep !== undefined) this.seekBy(seekStep * -1);
+				return;
+			case 'seekForward':
+				if (seekStep !== undefined) this.seekBy(seekStep);
+				return;
+			case 'nextEpisode':
+				this.#pictureInPictureControls?.nextEpisode?.play();
+				return;
+			default: {
+				const unhandled: never = control;
+				throw new Error(`Unhandled picture-in-picture control: ${String(unhandled)}`);
+			}
+		}
 	}
 
 	#holdWakeLock(): void {

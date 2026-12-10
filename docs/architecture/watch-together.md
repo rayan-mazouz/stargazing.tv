@@ -114,7 +114,8 @@ estimate.
   another page, which stays shown. The one playing stops at once and the player says it loads the
   room's; its watch item loads through the same loader as the player's pages
   (`load-watch-item.ts`), into the same `<video>` element, so the picture-in-picture window stays
-  open (desktop's, which Chromium keeps on the element). On the player's page, the page follows
+  open (desktop's, which Chromium keeps on the element, and Android's activity's). On the
+  player's page, the page follows
   once the item loaded (replacing it in the history), and opens nothing again (a switch that
   began before that page arrived keeps loading, and its own page follows). The page never follows
   while the user's own navigation (Back, a link) is under way (`WatchChoices.navigating`): the
@@ -141,10 +142,10 @@ estimate.
   page the user left before it arrived is open like any other: it plays on if the user sees it.
   The room's page opened with the player closed (below) that arrives once the room went away
   gives way the same, if only the room could load it: out of a room, nothing the user doesn't see
-  opens. The Android activity's picture-in-picture isn't built yet (the manifest only declares
-  `supportsPictureInPicture`); once it is, it follows the same rules: a switch in place keeps the
-  activity in picture-in-picture, the room going away closing the player takes the activity out
-  of picture-in-picture mode, and closing its picture-in-picture window pauses. With the player
+  opens. The Android activity's picture-in-picture follows the same rules: a switch in place keeps
+  the activity in picture-in-picture, the room going away closing the player closes its window
+  (the activity goes to the background), and closing the window pauses, as a pause the player
+  didn't command (see [the player](player.md)). With the player
   closed, the room changing its movie or episode (or the one it plays when the participant first
   joins) opens its player's page. The app's own page changes for the room (following a switch,
   leaving the player's page as the room goes away, opening the room's page) all wait for the

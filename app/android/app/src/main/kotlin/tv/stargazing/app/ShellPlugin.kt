@@ -10,7 +10,12 @@
  * `updateConfirmationWaiting`, `updateInstallFailed`). An update step that fails unexpectedly (a
  * storage error, an installer refusing the session) resolves as failed, never crashes the app.
  * Android's confirmation of an installation is shown from the activity, as soon as it is in front
- * (InstallStatusReceiver.kt). Every method is harmless whatever page calls it: each checks every
+ * (InstallStatusReceiver.kt). And the activity's picture-in-picture window
+ * (pictureinpicture/PictureInPictureWindow.kt): the app describes how its video plays, enters and
+ * leaves the window, and hears of it as events: the activity entering or leaving it
+ * (`pictureInPictureChanged`), stopping while in it (`pictureInPictureStopped`: the window closed,
+ * or the screen went off, and the video pauses), and the window's buttons
+ * (`pictureInPictureControl`). Every method is harmless whatever page calls it: each checks every
  * argument, the downloads folder holds only the files the plugin made there, the backup folder
  * only backups, the permissions are asked of the user, and an update only ever comes from the
  * download origin, verified, and Android checks its signature. Capacitor runs the methods on its
@@ -47,6 +52,7 @@ import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import org.json.JSONException
 import org.json.JSONObject
 import tv.stargazing.app.backups.BackupFolder
 import tv.stargazing.app.backups.BackupFolders
@@ -63,6 +69,9 @@ import tv.stargazing.app.downloads.downloadFileErrorOf
 import tv.stargazing.app.downloads.downloadOffset
 import tv.stargazing.app.downloads.downloadSubtitles
 import tv.stargazing.app.downloads.isDownloadBaseName
+import tv.stargazing.app.json.parseJson
+import tv.stargazing.app.pictureinpicture.PictureInPictureWindow
+import tv.stargazing.app.pictureinpicture.readWindowPlayback
 import tv.stargazing.app.trailers.clearTrailerData as clearTrailerPlayerData
 import tv.stargazing.app.updates.AppUpdater
 import tv.stargazing.app.updates.InstallConfirmations
@@ -105,7 +114,18 @@ class ShellPlugin : Plugin() {
     /** Runs the update steps one at a time, off the main thread. */
     private val updateSteps: ExecutorService = Executors.newSingleThreadExecutor()
 
+    private lateinit var pictureInPicture: PictureInPictureWindow
+
     override fun load() {
+        pictureInPicture =
+            PictureInPictureWindow(
+                activity,
+                webView = { bridge.webView },
+                changed = { active -> notifyListeners("pictureInPictureChanged", JSObject().put("active", active)) },
+                controlPressed = { control ->
+                    notifyListeners("pictureInPictureControl", JSObject().put("control", control.id))
+                },
+            )
         updater = AppUpdater(context.applicationContext)
         InstallFailures.listener = { notifyListeners("updateInstallFailed", JSObject()) }
         InstallConfirmations.listener = {
@@ -120,7 +140,12 @@ class ShellPlugin : Plugin() {
         showWaitingConfirmation()
     }
 
+    override fun handleOnStop() {
+        if (pictureInPicture.active) notifyListeners("pictureInPictureStopped", JSObject())
+    }
+
     override fun handleOnDestroy() {
+        pictureInPicture.release()
         InstallFailures.listener = null
         InstallConfirmations.listener = null
         updateSteps.shutdown()
@@ -177,6 +202,45 @@ class ShellPlugin : Plugin() {
     @PluginMethod
     fun installUpdate(call: PluginCall) {
         runUpdateStep(call, "install") { updater.install() }
+    }
+
+    /** Whether this device has picture-in-picture: `{ supported }`. */
+    @PluginMethod
+    fun describePictureInPicture(call: PluginCall) {
+        call.resolve(JSObject().put("supported", pictureInPicture.supported))
+    }
+
+    /**
+     * `{ playing, width?, height?, picture?, controls? }`: how the video plays (WindowPlayback.kt),
+     * which the window follows. Answers `{}`.
+     */
+    @PluginMethod
+    fun setPictureInPicture(call: PluginCall) {
+        val playback =
+            try {
+                readWindowPlayback(parseJson(call.data.toString()))
+            } catch (_: JSONException) {
+                null
+            } ?: return call.reject("invalid playback")
+        bridge.executeOnMainThread {
+            pictureInPicture.update(playback)
+            call.resolve()
+        }
+    }
+
+    /** Enters the picture-in-picture window. Answers `{ entered }`. */
+    @PluginMethod
+    fun enterPictureInPicture(call: PluginCall) {
+        bridge.executeOnMainThread { call.resolve(JSObject().put("entered", pictureInPicture.enter())) }
+    }
+
+    /** Closes the picture-in-picture window, if the activity is in it. Answers `{}`. */
+    @PluginMethod
+    fun leavePictureInPicture(call: PluginCall) {
+        bridge.executeOnMainThread {
+            pictureInPicture.leave()
+            call.resolve()
+        }
     }
 
     /** Clears the trailer player's cookies and storage (TrailerData.kt). */

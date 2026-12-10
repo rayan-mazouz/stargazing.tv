@@ -3,7 +3,7 @@
 One Android package, `tv.stargazing.app`, for phones, tablets and Android TV, Android 8.0
 (API 26) and later. It is a [Capacitor](https://capacitorjs.com) shell around the app's static
 build, plus a little Kotlin of our own: the stream proxy, the navigation rules, the WebView
-version check and the writing of downloads. The rules it follows are in `AGENTS.md` (Android, Streams, Security).
+version check, the writing of downloads and the picture-in-picture window. The rules it follows are in `AGENTS.md` (Android, Streams, Security).
 
 ```
 app/
@@ -13,15 +13,19 @@ app/
       AndroidManifest.xml       launchers, TV banner, features, App Links, permissions
       kotlin/tv/stargazing/app/
         MainActivity.kt         Capacitor's activity, the WebView check, our WebView client
-        ShellPlugin.kt          our plugin, `Shell`: the trailer player's data, downloads
+        ShellPlugin.kt          our plugin, `Shell`: the trailer player's data, downloads,
+                                backups, updates, picture-in-picture
         downloads/              download names and ids, the MediaStore and folder writers
+        pictureinpicture/       the activity's picture-in-picture window and what the app says
+                                of its video
+        json/                   org.json values as plain Kotlin values, for the readers' tests
         streams/                the stream proxy: request rules, host rules, fetching
         trailers/               the trailer player's requests and data
         webview/                WebView client, navigation rules, range adapter, version check,
-                                the locked WebView plugin
+                                the page's scale, the locked WebView plugin
         backups/                the backup folder: picked tree, Documents through MediaStore or
                                 files, the name guard
-      res/                      artwork and colours (generated), strings, themes, XML configs
+      res/                      artwork, icons and colours (generated), strings, themes, XML configs
     app/src/test/               JVM unit tests (every rule of the proxy, the shared cases, the
                                 navigation, download names, ids and the folder writer)
     app/src/androidTest/        instrumented tests (the proxy inside a real WebView, the backup folder)
@@ -30,7 +34,9 @@ app/
     android-navigation.ts       their rules, pure and unit-tested
     android-plugin.ts           our plugin, as the app calls it
     android-download-files.ts   downloads through it
+    android-picture-in-picture.ts   the picture-in-picture window through it
   scripts/android-artwork.ts    launcher icon, TV banner and colours, from horizon-design
+  scripts/android-icons.ts      the picture-in-picture window's buttons, from Mingcute
 ```
 
 ## Building and running
@@ -285,6 +291,76 @@ subtitles' language `^[a-z]{2,3}$` and their text at most 8 Mi characters.
   `openDownload` marks a resumed item pending again; one that was deleted anyway is `missing`, and
   the download starts over.
 
+## Picture-in-picture
+
+The activity goes into Android's picture-in-picture window (AGENTS.md, Player), where the device
+has the feature (`FEATURE_PICTURE_IN_PICTURE`; never a device check). The whole activity shrinks
+into the window, the page with it: the page then shows the picture alone, filling the window
+(the player's `appInPictureInPicture`; see [the player](player.md)). Android System WebView has
+neither the Picture-in-Picture API nor a Media Session of the system's (no `navigator.mediaSession`,
+nothing in `dumpsys media_session`), so the window and its buttons are ours, through four methods
+of the plugin, called by `app/src/lib/platform/android-picture-in-picture.ts`:
+
+| Method                     | Arguments                                               | Answer          |
+| -------------------------- | ------------------------------------------------------- | --------------- |
+| `describePictureInPicture` |                                                         | `{ supported }` |
+| `setPictureInPicture`      | `playing`, `width?`, `height?`, `picture?`, `controls?` | `{}`            |
+| `enterPictureInPicture`    |                                                         | `{ entered }`   |
+| `leavePictureInPicture`    |                                                         | `{}`            |
+
+- **What the window follows** (`pictureinpicture/WindowPlayback.kt`, checked like any argument):
+  whether the video plays, the picture's size (the window's aspect ratio, narrowed to Android's
+  2.39:1 either way), where the picture shows in the page (its bounds in the window, for the
+  entering animation, the whole page when the ratio was narrowed), and the buttons with their names
+  (from the app's message catalog) and the seek step. The app sends it again only when it
+  changes, and when the page is resized or scrolled (once the scroll has stopped for 100 ms: each
+  message is a call on Android's main thread, and `scrollend` only comes with Chromium 114). The
+  plugin asks Android again only when what a call carries changes
+  (`pictureinpicture/WindowParameters.kt`; a scroll of the picture partly off the page, or by less
+  than a pixel, changes nothing), and makes the buttons again only when they, their names or the
+  playing state change. Android keeps what a
+  call leaves unset, so a size not known yet (a switch to another movie or episode) keeps the
+  window's shape. It keeps the animation's bounds too, even past a call giving none or empty
+  ones (`PictureInPictureParams.copyOnlySet`), so without a picture to start from the plugin gives
+  the whole page: where Android's animation without bounds starts anyway (Android 12 and later
+  ignore it unless its shape is the window's).
+- **Refusals** (`pictureinpicture/WindowRequest.kt`). Android refuses an aspect ratio outside the
+  device's limits, or a new one asked too often; it drops the buttons beyond what the device
+  shows from the end of the list, so the plugin picks which ones show. A refused request is asked
+  again without its aspect ratio (the window keeps its last), then without its buttons, so the
+  window always follows whether the video plays.
+- **Entering.** The player's button, or `P`. Leaving the app (Home, Recents, another app) enters
+  the window only while the video plays: on Android 12 and later by itself
+  (`setAutoEnterEnabled`, set as the video plays or pauses), before that from the activity's leave
+  hint (`addOnUserLeaveHintListener`). Android refuses it when the user only moved to another
+  activity of the app's task (the file picker of "Load a file…").
+- **The buttons** (`RemoteAction`s): back by the seek step, play or pause, forward by the seek step,
+  and the next episode while the player offers one, in forward's place where the window has room
+  for three only (play or pause alone where it has room for fewer, none where it has none: never
+  more than `getMaxNumPictureInPictureActions()`). Their presses come back as
+  a broadcast to a receiver registered with `RECEIVER_NOT_EXPORTED`, from immutable
+  `PendingIntent`s naming our package, and reach the app as `pictureInPictureControl`; the player
+  state class runs them as the user's commands (a room's requests in a room; the next episode as
+  the player's next-episode button does, for the room in a room). Their icons are
+  Mingcute's, as vector drawables (see Artwork and colours).
+- **Events.** `pictureInPictureChanged` (`{ active }`, from `addOnPictureInPictureModeChangedListener`),
+  `pictureInPictureStopped` (the activity stopping while in the window: the user closed it, or the
+  screen went off), and `pictureInPictureControl` (`{ control }`). Every one is validated by the app.
+  Closing the window stops the activity before it leaves picture-in-picture, so the player pauses
+  on `pictureInPictureStopped`, as the system would (a pause it didn't command: in a room, the
+  participant's own). Expanding the window brings the activity back, on the player's page.
+- **Leaving on request.** `leavePictureInPicture` (the room going away mid-switch) closes the
+  window as the user's dismissing it does: `moveTaskToBack`, which takes a task out of
+  picture-in-picture into the background, stopped.
+- Capacitor never pauses the WebView with the activity, so the page goes on playing, and hearing
+  the plugin's events, while the activity is in the window or stopped. The page keeps its wake
+  lock while it shows in the window.
+- **The page's scale.** Resizing the WebView into and out of the window leaves it zoomed (about
+  1.57 on a phone, for every page and reload after it: Chromium anchors the page across the
+  resize). The app can't be zoomed otherwise (the WebView's zoom gestures are off, as by
+  default), so the WebView client undoes any scale the WebView takes on its own
+  (`onScaleChanged`, `webview/PageScale.kt`).
+
 ## Back and invite links
 
 Capacitor's App plugin turns the system's Back (the gesture, the button, a remote's Back key, and
@@ -337,6 +413,11 @@ horizon-design's tokens and font (see [The app shell](shell.md), Brand):
 - `values/colors.xml` and `values-night/colors.xml`: the theme's background, text and muted
   text, for the window (shown until the WebView paints, and behind Android 12's splash screen)
   and the WebView update page.
+
+`app/scripts/android-icons.ts`, called by the same recipe, writes the picture-in-picture window's
+buttons (`drawable/picture_in_picture_*.xml`) as vector drawables of Mingcute's icons, the player's
+own (play, pause, back and forward by each seek step, and the next episode), in the dark theme's
+foreground colour.
 
 Since the minimum is Android 8.0, which has adaptive icons, there are no legacy icon bitmaps.
 

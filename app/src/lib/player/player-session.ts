@@ -27,6 +27,11 @@ export interface PlayerSession {
 	engine: PlaybackEngine | undefined;
 	/** Starts a stream that waits for the `<video>` element to be attached. */
 	waiting: (() => void) | undefined;
+	/**
+	 * The system paused the video while no stream played (looked up, or replaced after one
+	 * failed): the next stream starts paused, until the next play.
+	 */
+	pausedBySystem: boolean;
 }
 
 /** A new session of `media`. */
@@ -45,7 +50,8 @@ export function createPlayerSession(
 		source: undefined,
 		stopListening: undefined,
 		engine: undefined,
-		waiting: undefined
+		waiting: undefined,
+		pausedBySystem: false
 	};
 }
 
