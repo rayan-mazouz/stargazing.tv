@@ -1,6 +1,7 @@
 /**
- * Tests of whom a movie or episode loads for: the room's movie, and any episode of the series the
- * room plays, load for the room; anything else, and anything outside a room, as the user browses.
+ * Tests of whom a movie or episode loads for: the room's movie or episode loads for the room,
+ * another episode of the series the room plays for the room's series; anything else, and
+ * anything outside a room, as the user browses.
  * @module
  */
 
@@ -29,12 +30,12 @@ function playing(media: StreamMedia | undefined): RoomAudience {
 }
 
 describe('RoomAudience.of', () => {
-	it('loads any episode of the series the room plays for the room, specials included', () => {
+	it("loads the room's episode for the room, its series' others for the series", () => {
 		const audience = playing(episode(1396, 1, 2));
 		expect(audience.of(episode(1396, 1, 2))).toBe('room');
-		expect(audience.of(episode(1396, 1, 3))).toBe('room');
-		expect(audience.of(episode(1396, 2, 1))).toBe('room');
-		expect(audience.of(episode(1396, 0, 1))).toBe('room');
+		expect(audience.of(episode(1396, 1, 3))).toBe('roomSeries');
+		expect(audience.of(episode(1396, 2, 2))).toBe('roomSeries');
+		expect(audience.of(episode(1396, 0, 1))).toBe('roomSeries');
 		expect(audience.of(episode(1399, 1, 2))).toBe('browsing');
 		expect(audience.of({ kind: 'movie', id: id(1396) })).toBe('browsing');
 	});

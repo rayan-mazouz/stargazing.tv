@@ -16,6 +16,19 @@ import { failure, success } from '#lib/result.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import { episodeWatchItem, movieWatchItem, seasonAfter, type WatchItem } from './watch-item.ts';
 
+/**
+ * Whom a movie or episode loads for: the user browsing on their own (every rule applies), their
+ * watch-together room, for the movie or episode it plays (no rule applies), or the room's series,
+ * for another of its episodes (its series and season load for the room, but the episode must
+ * have aired: see `RoomAudience`).
+ */
+export type WatchAudience = 'browsing' | 'room' | 'roomSeries';
+
+/** Whom the catalog loads a title and its seasons for, when a movie or episode loads for `audience`. */
+export function catalogAudience(audience: WatchAudience): TitleAudience {
+	return audience === 'browsing' ? 'browsing' : 'room';
+}
+
 /** The catalog calls an episode's loader makes. */
 export type EpisodeCatalog = Pick<CatalogClient, 'series' | 'season'>;
 
@@ -30,7 +43,7 @@ export async function loadWatchItem(
 	catalog: WatchItemCatalog,
 	media: StreamMedia,
 	context: CatalogContext,
-	audience: TitleAudience = 'browsing'
+	audience: WatchAudience = 'browsing'
 ): Promise<CatalogResult<WatchItem>> {
 	if (media.kind === 'episode') {
 		return loadEpisodeWatchItem(
@@ -42,14 +55,14 @@ export async function loadWatchItem(
 			audience
 		);
 	}
-	const movie = await catalog.movie(media.id, context, audience);
+	const movie = await catalog.movie(media.id, context, catalogAudience(audience));
 	return movie.ok ? success(movieWatchItem(movie.value)) : movie;
 }
 
 /**
  * The watch item of episode `episode` of season `season` of the series `seriesId`; `notFound`
  * when any of them hasn't aired or is hidden by the user's filters, unless it loads for a room
- * (`audience`).
+ * (`audience`: for the room's series, only the episode the room plays may be unaired).
  */
 export async function loadEpisodeWatchItem(
 	catalog: EpisodeCatalog,
@@ -57,11 +70,12 @@ export async function loadEpisodeWatchItem(
 	season: SeasonNumber,
 	episode: EpisodeNumber,
 	context: CatalogContext,
-	audience: TitleAudience = 'browsing'
+	audience: WatchAudience = 'browsing'
 ): Promise<CatalogResult<WatchItem>> {
+	const titleAudience = catalogAudience(audience);
 	const [seriesResult, seasonResult] = await Promise.all([
-		catalog.series(seriesId, context, audience),
-		catalog.season(seriesId, season, context, audience)
+		catalog.series(seriesId, context, titleAudience),
+		catalog.season(seriesId, season, context, titleAudience)
 	]);
 	if (!seriesResult.ok) return seriesResult;
 	if (!seasonResult.ok) return seasonResult;
@@ -73,12 +87,18 @@ export async function loadEpisodeWatchItem(
 	const following =
 		followingNumber === undefined
 			? undefined
-			: await catalog.season(seriesId, followingNumber, context, audience);
+			: await catalog.season(seriesId, followingNumber, context, titleAudience);
 	const watch = episodeWatchItem(
 		series,
 		episodes,
 		episode,
 		following?.ok === true ? following.value : undefined
 	);
-	return watch === undefined ? failure({ kind: 'notFound' }) : success(watch);
+	if (watch === undefined) return failure({ kind: 'notFound' });
+	// Another episode of the room's series than the room's own: a participant's library, or a
+	// time zone ahead of theirs, could otherwise make an unaired one play for everyone.
+	if (audience === 'roomSeries' && watch.episode?.aired !== true) {
+		return failure({ kind: 'notFound' });
+	}
+	return success(watch);
 }

@@ -1,7 +1,8 @@
 /**
  * Tests of loading a watch item: a movie's, as the room's audience asks for it; an episode's, the
- * next season loaded only after a season's last episode; and a catalog failure, or an episode the
- * season doesn't hold, is the result.
+ * next season loaded only after a season's last episode; and a catalog failure, an episode the
+ * season doesn't hold, or an unaired episode of the room's series other than the room's own, is
+ * the result.
  * @module
  */
 
@@ -15,7 +16,12 @@ import type { MovieDetails } from '#lib/catalog/movie-details.ts';
 import type { Season } from '#lib/catalog/season.ts';
 import type { SeasonSummary, SeriesDetails } from '#lib/catalog/series-details.ts';
 import { failure, success } from '#lib/result.ts';
-import { loadEpisodeWatchItem, loadWatchItem, type EpisodeCatalog } from './load-watch-item.ts';
+import {
+	loadEpisodeWatchItem,
+	loadWatchItem,
+	type EpisodeCatalog,
+	type WatchAudience
+} from './load-watch-item.ts';
 
 const seriesId = tmdbId(1396);
 const seasonNumber = (value: number) => v.parse(seasonNumberSchema, value);
@@ -46,33 +52,39 @@ const series: SeriesDetails = {
 	seasons: [seasonSummary(1), seasonSummary(2)]
 };
 
-function season(number: number): Season {
+/** Season `number`, its episodes 1 and 2 aired; for a room, also its episode 3, unaired. */
+function season(number: number, audience: TitleAudience = 'browsing'): Season {
+	const numbers = audience === 'room' ? [1, 2, 3] : [1, 2];
 	return {
 		seriesId,
 		seasonNumber: seasonNumber(number),
 		name: `Season ${String(number)}`,
-		episodes: [1, 2].map((each) => ({
+		episodes: numbers.map((each) => ({
 			seriesId,
 			seasonNumber: seasonNumber(number),
 			episodeNumber: episodeNumber(each),
 			name: `Episode ${String(each)}`,
-			aired: true,
-			browsable: true
+			aired: each <= 2,
+			browsable: each <= 2
 		}))
 	};
 }
 
-/** A catalog with seasons 1 and 2, recording the seasons asked for. */
+/** A catalog with seasons 1 and 2, recording the seasons asked for, and for whom. */
 function fakeCatalog(seriesResult: CatalogResult<SeriesDetails> = success(series)) {
 	const seasonsAsked: SeasonNumber[] = [];
+	const audiences: TitleAudience[] = [];
 	const catalog: EpisodeCatalog = {
 		series: () => Promise.resolve(seriesResult),
-		season: (_id, number) => {
+		season: (_id, number, _context, audience) => {
 			seasonsAsked.push(number);
-			return Promise.resolve(number <= 2 ? success(season(number)) : failure({ kind: 'notFound' }));
+			audiences.push(audience ?? 'browsing');
+			return Promise.resolve(
+				number <= 2 ? success(season(number, audience)) : failure({ kind: 'notFound' })
+			);
 		}
 	};
-	return { catalog, seasonsAsked };
+	return { catalog, seasonsAsked, audiences };
 }
 
 const context = { fetch, signal: new AbortController().signal };
@@ -175,5 +187,34 @@ describe('loadEpisodeWatchItem', () => {
 		expect(
 			await loadEpisodeWatchItem(catalog, seriesId, seasonNumber(1), episodeNumber(9), context)
 		).toEqual(failure({ kind: 'notFound' }));
+	});
+
+	it("loads an unaired episode for the room only when it is the room's own", async () => {
+		const { catalog, audiences } = fakeCatalog();
+		const load = (episode: number, audience: WatchAudience) =>
+			loadEpisodeWatchItem(
+				catalog,
+				seriesId,
+				seasonNumber(1),
+				episodeNumber(episode),
+				context,
+				audience
+			);
+		const own = await load(3, 'room');
+		expect(own.ok && own.value.media).toEqual({
+			kind: 'episode',
+			seriesId: 1396,
+			season: 1,
+			episode: 3
+		});
+		expect(await load(3, 'roomSeries')).toEqual(failure({ kind: 'notFound' }));
+		expect(await load(3, 'browsing')).toEqual(failure({ kind: 'notFound' }));
+		// Another aired episode of the room's series loads its season for the room all the same.
+		const aired = await load(2, 'roomSeries');
+		expect(aired.ok && aired.value.seasonEpisodes.map((each) => each.episodeNumber)).toEqual([
+			1, 2
+		]);
+		// The room's season ends with episode 3, after which season 2 loads too.
+		expect(audiences).toEqual(['room', 'room', 'room', 'room', 'browsing', 'room']);
 	});
 });

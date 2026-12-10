@@ -4,14 +4,16 @@
  * episode load for every participant, whatever their content filters and the unaired rule, since
  * a participant of the room chose them; anything else loads as the user browses), asked by the
  * player's pages and the player's own loads (the next episode, a room's switch); and the page that
- * takes the place of one the user didn't choose (see `watch-redirect.ts`). Any episode of the
- * series the room plays loads for the room: the next episode, or one of the player's list, is the
- * room's to play whatever the participant's settings (AGENTS.md, Watch together: anyone's press
- * starts the next episode for the room), and those offer only aired ones (`watch-item.ts`).
+ * takes the place of one the user didn't choose (see `watch-redirect.ts`). Another episode of the
+ * series the room plays loads its series and season for the room: the next episode, or one of the
+ * player's list, is the room's to play whatever the participant's content filters and "Show
+ * specials" (AGENTS.md, Watch together: anyone's press starts the next episode for the room); but
+ * it must have aired, since only the room's own episode was chosen by a participant, and the
+ * library's pick or a time zone ahead could otherwise name an unaired one.
  * @module
  */
 
-import type { TitleAudience } from '#lib/catalog/content-rules.ts';
+import type { WatchAudience } from '#lib/player/load-watch-item.ts';
 import { sameMedia } from '#lib/player/watch-item.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 
@@ -32,15 +34,17 @@ export class RoomAudience {
 		this.#room = room;
 	}
 
-	/** Whom `media` loads for: the room for its movie, or any episode of its series. */
-	of(media: StreamMedia): TitleAudience {
+	/**
+	 * Whom `media` loads for: the room for its own movie or episode, the room's series for another
+	 * episode of it, otherwise the user browsing.
+	 */
+	of(media: StreamMedia): WatchAudience {
 		const playing = this.#room.media();
 		if (playing === undefined) return 'browsing';
-		const ofTheRoom =
-			playing.kind === 'episode' && media.kind === 'episode'
-				? playing.seriesId === media.seriesId
-				: sameMedia(playing, media);
-		return ofTheRoom ? 'room' : 'browsing';
+		if (sameMedia(playing, media)) return 'room';
+		const sameSeries =
+			playing.kind === 'episode' && media.kind === 'episode' && playing.seriesId === media.seriesId;
+		return sameSeries ? 'roomSeries' : 'browsing';
 	}
 
 	/**
