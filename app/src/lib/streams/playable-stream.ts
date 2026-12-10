@@ -26,8 +26,9 @@ export interface PlayableVariant {
 	readonly hdr: boolean;
 	readonly frameRate: number | undefined;
 	/**
-	 * The media playlist of the audio it plays by default, when its audio is separate (Light's
-	 * always, Nebula's on a few titles); `undefined` when the audio is in its own segments.
+	 * The media playlist of the audio it plays by default (English when the stream has it), when
+	 * its audio is separate (Light's always, Nebula's on a few titles); `undefined` when the audio
+	 * is in its own segments.
 	 */
 	readonly audioPlaylistUrl: string | undefined;
 }

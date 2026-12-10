@@ -228,10 +228,17 @@ export function unknownVariant(url: string): Variant {
 	};
 }
 
+/** Whether `language` (an RFC 5646 tag, "en-US", or an ISO 639-2 code, "eng") is English. */
+function isEnglish(language: string | undefined): boolean {
+	const primary = language?.toLowerCase().split('-')[0];
+	return primary === 'en' || primary === 'eng';
+}
+
 /**
- * The audio rendition a variant of `group` plays by default: the group's `isDefault` one, or its
- * first; `undefined` when the variant has no separate audio (`group` is `undefined`, or names no
- * rendition).
+ * The audio rendition a variant of `group` plays by default: its English one, whatever the
+ * playlist marks as default (a foreign title's original audio, Nebula's Korean on Squid Game),
+ * else the group's `isDefault` one, else its first; `undefined` when the variant has no separate
+ * audio (`group` is `undefined`, or names no rendition).
  */
 export function groupRendition(
 	renditions: readonly AudioRendition[],
@@ -239,7 +246,11 @@ export function groupRendition(
 ): AudioRendition | undefined {
 	if (group === undefined) return undefined;
 	const members = renditions.filter((rendition) => rendition.group === group);
-	return members.find((member) => member.isDefault) ?? members[0];
+	return (
+		members.find((member) => isEnglish(member.language)) ??
+		members.find((member) => member.isDefault) ??
+		members[0]
+	);
 }
 
 /**

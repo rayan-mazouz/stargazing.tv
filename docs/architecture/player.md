@@ -231,7 +231,9 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   picked once per video, unless the user chose; the timing offset is the video's only; the style is a setting, edited in the
   settings page and in the player's panel (`SubtitleStyleSettings`).
 - **Audio tracks** are named by language, numbered within one: the providers' own names claim
-  channel layouts their streams don't have.
+  channel layouts their streams don't have. English plays by default when the stream has it
+  (telescope's `groupRendition`, which downloads use too; the engine starts hls.js on that track),
+  whatever the playlist marks as default.
 - **Media Session**: the title and episode, the poster, and handlers that call the player's
   commands; reconnected for each video, with the picture-in-picture window's buttons named again
   (Android's WebView has no Media Session of the system's).

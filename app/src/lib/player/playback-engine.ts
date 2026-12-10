@@ -130,6 +130,19 @@ export function startPlaybackEngine(
 	};
 	const currentVariant = (): PlayableVariant | undefined =>
 		options.find((option) => option.level === hls.currentLevel)?.variant;
+	let audioChosen = false;
+	/**
+	 * Starts on the audio the variant plays by default (English when the stream has it, see
+	 * `PlayableVariant.audioPlaylistUrl`), not the one the playlist marks: once, before the user
+	 * may choose another.
+	 */
+	const chooseAudio = (): void => {
+		if (audioChosen) return;
+		audioChosen = true;
+		const wanted = (chosen ?? stream.startVariant).audioPlaylistUrl;
+		const track = hls.audioTracks.find(({ url }) => url === wanted);
+		if (track !== undefined && track.id !== hls.audioTrack) hls.audioTrack = track.id;
+	};
 	const reportAudioTracks = (): void => {
 		listener({
 			type: 'audioTracks',
@@ -183,7 +196,10 @@ export function startPlaybackEngine(
 	hls.on(Events.LEVEL_SWITCHED, () => {
 		listener({ type: 'qualities', options, current: currentVariant() });
 	});
-	hls.on(Events.AUDIO_TRACKS_UPDATED, reportAudioTracks);
+	hls.on(Events.AUDIO_TRACKS_UPDATED, () => {
+		chooseAudio();
+		reportAudioTracks();
+	});
 	hls.on(Events.AUDIO_TRACK_SWITCHED, reportAudioTracks);
 	hls.on(Events.ERROR, (_event, data) => {
 		if (!data.fatal) return;
