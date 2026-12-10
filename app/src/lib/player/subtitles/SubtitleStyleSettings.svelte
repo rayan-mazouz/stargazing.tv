@@ -17,6 +17,8 @@ and a controller included) opens and moves through.
 		SUBTITLE_COLOUR_TOKENS,
 		SUBTITLE_EDGES,
 		SUBTITLE_POSITIONS,
+		subtitleOffset,
+		subtitleSide,
 		SUBTITLE_SIZES,
 		SUBTITLE_TEXT_COLOURS,
 		SUBTITLE_SIZE_SCALES,
@@ -107,7 +109,9 @@ and a controller included) opens and moves through.
 		field('edge', m.subtitles_edge(), SUBTITLE_EDGES, (choice) => EDGE_NAMES[choice]()),
 		field('weight', m.subtitles_weight(), SUBTITLE_WEIGHTS, (choice) => WEIGHT_NAMES[choice]()),
 		field('position', m.subtitles_position(), SUBTITLE_POSITIONS, (choice) =>
-			m.subtitles_position_from_bottom({ percent: formatPercent(choice) })
+			subtitleSide(choice) === 'top'
+				? m.subtitles_position_from_top({ percent: formatPercent(subtitleOffset(choice)) })
+				: m.subtitles_position_from_bottom({ percent: formatPercent(subtitleOffset(choice)) })
 		)
 	]);
 </script>
@@ -120,7 +124,10 @@ and a controller included) opens and moves through.
 	>
 		<span
 			class={[
-				'absolute bottom-(--subtitle-bottom) left-1/2 w-max max-w-[90%] -translate-x-1/2 rounded-[0.15em] bg-[color-mix(in_oklab,var(--subtitle-background)_calc(var(--subtitle-opacity)*1%),transparent)] px-[0.3em] text-center text-[calc(var(--subtitle-scale)*1.25rem)] text-(color:--subtitle-colour)',
+				'absolute left-1/2 w-max max-w-[90%] -translate-x-1/2 rounded-[0.15em] bg-[color-mix(in_oklab,var(--subtitle-background)_calc(var(--subtitle-opacity)*1%),transparent)] px-[0.3em] text-center text-[calc(var(--subtitle-scale)*1.25rem)] text-(color:--subtitle-colour)',
+				subtitleSide(style.position) === 'top'
+					? 'top-(--subtitle-offset)'
+					: 'bottom-(--subtitle-offset)',
 				style.weight === 'bold' ? 'font-bold' : 'font-medium',
 				style.edge === 'shadow' &&
 					'[text-shadow:0_0.04em_0.08em_var(--sunken),0_0_0.2em_var(--sunken)]',
@@ -131,7 +138,7 @@ and a controller included) opens and moves through.
 			style:--subtitle-colour={SUBTITLE_COLOUR_TOKENS[style.textColour]}
 			style:--subtitle-background={SUBTITLE_COLOUR_TOKENS[style.backgroundColour]}
 			style:--subtitle-opacity={style.backgroundOpacity * 100}
-			style:--subtitle-bottom="{style.position}%"
+			style:--subtitle-offset="{subtitleOffset(style.position)}%"
 		>
 			{m.subtitles_sample()}
 		</span>

@@ -30,7 +30,7 @@ describe('readStoredRecord', () => {
 					backgroundOpacity: 0.5,
 					edge: 'shadow',
 					weight: 'regular',
-					position: 4
+					position: 'bottom-4'
 				},
 				visualEffects: 'automatic',
 				installUpdatesAutomatically: true

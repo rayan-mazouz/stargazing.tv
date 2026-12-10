@@ -1,7 +1,7 @@
 <!--
 @component
 What the player's page shows until the movie or episode's first frame, rather than a black
-picture: its backdrop, dimmed, its name, and a spinner that says the stream is being looked for.
+picture: its backdrop, dimmed, its name, and a spinner that says it loads.
 Part of the player's place in the root layout, so it shows at once, while the player's view still
 loads; the controls draw over it.
 -->
@@ -31,6 +31,6 @@ loads; the controls draw over it.
 				{item.title.name}
 			</p>
 		{/if}
-		<Spinner size="xl" label={m.player_looking()} class="text-lg text-on-art" />
+		<Spinner size="xl" label={m.player_loading()} class="text-lg text-on-art" />
 	</div>
 </div>

@@ -19,11 +19,14 @@ async function openSubtitles(page: Page): Promise<Locator> {
 	return page.getByRole('dialog', { name: 'Subtitles' });
 }
 
-test('offers one choice per language', async ({ page }) => {
+test('offers one choice per language, English first, the others behind More', async ({ page }) => {
 	const subtitles = await openSubtitles(page);
 	// The choices are toggle buttons; the panel's other buttons (close, load a file) are not.
 	const choices = subtitles.locator('button[aria-pressed]');
+	await expect(choices).toHaveText(['Off', 'English']);
+	await subtitles.getByRole('button', { name: 'More languages (1)' }).click();
 	await expect(choices).toHaveText(['Off', 'English', 'French']);
+	await expect(subtitles.getByRole('button', { name: 'French' })).toBeFocused();
 	await expect(subtitles.getByRole('button', { name: 'Off', pressed: true })).toBeVisible();
 });
 
@@ -38,6 +41,7 @@ test("shows a language's best file over the picture, as text: the provider's cap
 
 test("shows the subtitle service's file of a language without captions", async ({ page }) => {
 	const subtitles = await openSubtitles(page);
+	await subtitles.getByRole('button', { name: 'More languages (1)' }).click();
 	await subtitles.getByRole('button', { name: 'French' }).click();
 	await expect(page.getByText(SUBTITLE_TEXT)).toBeVisible();
 });

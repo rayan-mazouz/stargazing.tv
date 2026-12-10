@@ -3,7 +3,8 @@
 "Skip intro", "Skip recap" or "Skip credits" while that part plays (AGENTS.md, Player), above the
 controls' corner, shown even while the controls hide. Skipping the credits plays the next episode
 when there is one. For a remote, keyboard or controller user (the last input) whose focus is on
-the picture, the button takes the focus as it shows, so `select` skips; when it goes, a focus it
+the picture, the button takes the focus as it shows, so `select` skips (left and right still
+seek, as from the picture); when it goes, a focus it
 held returns to the picture.
 -->
 <script lang="ts">
@@ -57,6 +58,7 @@ held returns to the picture.
 		<Button
 			variant="art"
 			size="lg"
+			data-skip-button
 			onclick={() => {
 				// The button goes as the part is skipped: the focus returns to the picture first.
 				if (focused) screen.focusPicture();

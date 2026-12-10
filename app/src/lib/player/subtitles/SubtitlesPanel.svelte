@@ -1,6 +1,7 @@
 <!--
 @component
-The player's subtitles (AGENTS.md, Player): off, or one choice per language offered, which shows
+The player's subtitles (AGENTS.md, Player): off, or one choice per language offered (English,
+the preferred language and the one chosen; the others behind "More languages"), which shows
 that language's best file (the provider's captions first, timed to its cut; see
 `subtitle-sources`); "Load a file…" opens an SRT or WebVTT file from the device. In the list,
 right leaves it for what follows and left reaches the close button. The panel opens
@@ -10,13 +11,14 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 -->
 <script lang="ts">
 	import { Button, iconButtonVariants, IconButton, Sheet } from 'horizon-design';
+	import { tick } from 'svelte';
 	import EarlierIcon from '~icons/mingcute/subtract-line';
 	import LaterIcon from '~icons/mingcute/add-line';
 	import SubtitlesIcon from '~icons/mingcute/subtitle-line';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getInput } from '#lib/input/input-controller.ts';
 	import { focusables, moveFocus } from '#lib/input/spatial-navigation.ts';
-	import { groupByLanguage } from '#lib/streams/subtitle-sources.ts';
+	import { FIRST_LANGUAGE, groupByLanguage } from '#lib/streams/subtitle-sources.ts';
 	import { subtitleLanguageName, type PlayerScreen } from '../player-screen.svelte.ts';
 	import type { SubtitleFileError } from './subtitle-file.ts';
 	import SubtitleStyleSettings from './SubtitleStyleSettings.svelte';
@@ -26,6 +28,33 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 	const track = $derived(screen.subtitles);
 	const groups = $derived(groupByLanguage(screen.player.subtitles));
 	const choice = $derived(track.choice);
+
+	/** Whether every language shows, rather than the few most wanted ones. */
+	let allLanguages = $state(false);
+	const preferred = $derived(screen.settings.subtitles.subtitleLanguage);
+	/** English, the preferred language and the one chosen, then the others behind "More". */
+	const shownGroups = $derived(
+		allLanguages
+			? groups
+			: groups.filter(
+					({ language }) =>
+						language === FIRST_LANGUAGE ||
+						language === preferred ||
+						(choice.kind === 'language' && choice.language === language)
+				)
+	);
+	const hiddenCount = $derived(groups.length - shownGroups.length);
+
+	/** Shows every language, the focus on the first one that was hidden. */
+	async function showAllLanguages(list: HTMLElement | null): Promise<void> {
+		const firstHidden = groups.find((group) => !shownGroups.includes(group));
+		allLanguages = true;
+		await tick();
+		const button = list?.querySelector(
+			`[data-language="${CSS.escape(firstHidden?.language ?? '')}"]`
+		);
+		if (button instanceof HTMLElement) button.focus({ focusVisible: true });
+	}
 
 	let fileInput: HTMLInputElement | undefined = $state();
 
@@ -119,10 +148,11 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 				>
 					{m.subtitles_off()}
 				</button>
-				{#each groups as group (group.language ?? '')}
+				{#each shownGroups as group (group.language ?? '')}
 					<button
 						type="button"
 						class={option}
+						data-language={group.language ?? ''}
 						aria-pressed={choice.kind === 'language' && choice.language === group.language}
 						data-autofocus={choice.kind === 'language' && choice.language === group.language
 							? ''
@@ -134,6 +164,17 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 						{subtitleLanguageName(group.language)}
 					</button>
 				{/each}
+				{#if hiddenCount > 0}
+					<button
+						type="button"
+						class={option}
+						onclick={(event) => {
+							void showAllLanguages(event.currentTarget.parentElement);
+						}}
+					>
+						{m.subtitles_more_languages({ count: String(hiddenCount) })}
+					</button>
+				{/if}
 				{#if choice.kind === 'file'}
 					<button type="button" class={option} aria-pressed="true" data-autofocus>
 						<span class="min-w-0 flex-1 break-words">{choice.name}</span>

@@ -87,6 +87,20 @@ describe('subtitleSources and groupByLanguage', () => {
 	});
 });
 
+describe('groupByLanguage', () => {
+	it('lists English first, then the other languages in the order they came', () => {
+		const sources = subtitleSources(
+			[],
+			['fr', 'de', 'en', 'fr'].map((language, index) => ({
+				url: `https://subs2.wing.st/file/${String(index)}.srt`,
+				language,
+				format: 'srt' as const
+			}))
+		);
+		expect(groupByLanguage(sources).map(({ language }) => language)).toEqual(['en', 'fr', 'de']);
+	});
+});
+
 function source(id: string, language: string | undefined, hearingImpaired = false): SubtitleSource {
 	return {
 		id,

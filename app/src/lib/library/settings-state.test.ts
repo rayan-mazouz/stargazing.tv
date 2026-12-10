@@ -32,7 +32,7 @@ const STORED_SETTINGS = {
 			backgroundOpacity: 1,
 			edge: 'outline',
 			weight: 'bold',
-			position: 30
+			position: 'top-2'
 		},
 		visualEffects: 'full',
 		installUpdatesAutomatically: false
@@ -203,7 +203,7 @@ describe('SettingsState', () => {
 					backgroundOpacity: 0.5,
 					edge: 'shadow',
 					weight: 'regular',
-					position: 4
+					position: 'bottom-4'
 				},
 				visualEffects: 'automatic',
 				installUpdatesAutomatically: true

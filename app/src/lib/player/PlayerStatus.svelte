@@ -59,7 +59,7 @@ another provider took over.
 	<div
 		class="pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center"
 	>
-		<Spinner size="xl" label={m.player_looking()} class="text-lg text-on-art" />
+		<Spinner size="xl" label={m.player_loading()} class="text-lg text-on-art" />
 	</div>
 {:else if player.status === 'failed' && error !== undefined}
 	<div

@@ -97,9 +97,12 @@ function rank(source: SubtitleSource): number {
 	return source.hearingImpaired ? 1 : 0;
 }
 
+/** The language listed first, whatever order the files came in. */
+export const FIRST_LANGUAGE = 'en';
+
 /**
- * `sources` grouped by language, each language where its first file came in the list, its files
- * best first (see {@link SubtitleLanguage}).
+ * `sources` grouped by language, English first, then each language where its first file came in
+ * the list, its files best first (see {@link SubtitleLanguage}).
  */
 export function groupByLanguage(sources: readonly SubtitleSource[]): readonly SubtitleLanguage[] {
 	const groups = new Map<string | undefined, SubtitleSource[]>();
@@ -108,8 +111,12 @@ export function groupByLanguage(sources: readonly SubtitleSource[]): readonly Su
 		if (group === undefined) groups.set(source.language, [source]);
 		else group.push(source);
 	}
-	return [...groups].map(([language, grouped]) => ({
-		language,
-		sources: grouped.toSorted((first, second) => rank(first) - rank(second))
-	}));
+	return [...groups]
+		.toSorted(
+			([first], [second]) => Number(second === FIRST_LANGUAGE) - Number(first === FIRST_LANGUAGE)
+		)
+		.map(([language, grouped]) => ({
+			language,
+			sources: grouped.toSorted((first, second) => rank(first) - rank(second))
+		}));
 }

@@ -105,6 +105,17 @@ function isEditable(target: EventTarget | null): boolean {
  * or the picture itself. On a control, the arrows move focus (or a slider), and Enter and Space
  * press it.
  */
+/**
+ * Whether `action` acts as from the picture: the focus is on it (see {@link isPlayerFocus}), or,
+ * for left and right, on the skip button that took it as it showed, so the arrows keep seeking
+ * through the part it skips (`select` still presses the button).
+ */
+function fromPicture(action: InputAction, target: Element | null): boolean {
+	if (isPlayerFocus(target)) return true;
+	if (action !== 'left' && action !== 'right') return false;
+	return target !== null && target.closest('[data-skip-button]') !== null;
+}
+
 function isPlayerFocus(target: EventTarget | null): boolean {
 	if (!(target instanceof HTMLElement)) return true;
 	return (
@@ -308,7 +319,7 @@ export class PlayerScreen {
 			case 'down':
 			case 'select':
 				if (!this.nowPlaying.onPlayerPage) return false;
-				if (this.panel !== undefined || !isPlayerFocus(document.activeElement)) {
+				if (this.panel !== undefined || !fromPicture(action, document.activeElement)) {
 					this.controls.show();
 					return false;
 				}
