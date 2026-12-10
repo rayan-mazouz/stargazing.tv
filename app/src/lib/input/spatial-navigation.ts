@@ -15,6 +15,8 @@
  * - An element scrolled out of sight in a list focus isn't in is never a candidate: its place past
  *   the list's edge could be nearer than what shows. Within its own list, it is, and focusing it
  *   scrolls to it.
+ * - From the page's content (`<main>`), a direction prefers the page's own elements, even scrolled
+ *   away: the header, always in view, is reached only when the page has nothing that way.
  * - {@link NAVIGATION_ROW} on a bar of controls makes left and right step through its elements
  *   in document order, whatever their places: a bar that wraps onto two rows (the player's, in a
  *   narrow window) is still one row to the arrows. Up and down stay spatial.
@@ -29,7 +31,8 @@
  * nothing has focus, a direction
  * focuses the first element of the page on screen. The element focused is scrolled into view
  * with room around it, from the `scroll-margin` the stylesheet gives every focusable element:
- * smoothly, or at once when presses follow each other quickly, so the scroll keeps up.
+ * smoothly, or at once when presses follow each other quickly, so the scroll keeps up; an element
+ * the page's first screen holds scrolls the page back to its top.
  * @module
  */
 
@@ -107,9 +110,12 @@ export function nextFocus(
 	// Leaving a group measured by its whole box starts from that box: from its element, the library
 	// would find the group itself, which it doesn't focus.
 	const origin = from.closest(`[${WHOLE_AREA_ATTRIBUTE}]`) ?? from;
-	const next = withoutHiddenElsewhere(from, () =>
-		getNextFocus(origin, DIRECTION_CODES[direction], scope)
-	);
+	const find = (within: HTMLElement): HTMLElement | undefined =>
+		withoutHiddenElsewhere(from, () => getNextFocus(origin, DIRECTION_CODES[direction], within));
+	// The page's own elements come first: the header, always in view, would be nearer than what
+	// the page has scrolled away above (a banner's buttons), and reached only past the page's top.
+	const page = scope.querySelector('main');
+	const next = (page?.contains(from) === true ? find(page) : undefined) ?? find(scope);
 	return next === undefined ? undefined : (checkedRadioFor(next, from) ?? next);
 }
 
@@ -231,12 +237,19 @@ export function revealFocused(element: Element): void {
 	const quick = now - lastReveal < QUICK_REVEAL_MS;
 	lastReveal = now;
 	const smooth = !quick && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-	element.scrollIntoView({
-		block: 'nearest',
-		inline: 'nearest',
-		behavior: smooth ? 'smooth' : 'instant'
-	});
+	const behavior = smooth ? 'smooth' : 'instant';
+	element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior });
+	// Back near the top of the page, it goes all the way up: what sits above the element (the
+	// page's top, a banner's artwork) shows again, as it did before the user moved down.
+	const box = element.getBoundingClientRect();
+	const inPage = element.closest('[role="dialog"], [role="alertdialog"]') === null;
+	if (inPage && scrollY > 0 && box.bottom + scrollY + TOP_ROOM_PX <= innerHeight) {
+		scrollTo({ top: 0, behavior });
+	}
 }
+
+/** The room below an element that, near the top of the page, still sends the page to its top. */
+const TOP_ROOM_PX = 64;
 
 function isOnScreen(element: Element): boolean {
 	const box = element.getBoundingClientRect();

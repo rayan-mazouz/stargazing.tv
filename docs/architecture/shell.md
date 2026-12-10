@@ -86,17 +86,20 @@ backed up.
 
 ## Title previews
 
-Resting the pointer on a card (0.7 s), or keeping keyboard focus on it (1.2 s), opens its preview
-(`app/src/lib/title/title-preview.svelte.ts`): one at a time, drawn by `TitlePreviewLayer.svelte`
-in a fixed layer, so the rows' horizontal scrolling never clips it (`preview-placement.ts`): beside
-the card (or above or below it), for the pointer and focus alike, never over the card; without
-room, the preview doesn't show.
-It loads the title's details (cached for its page). It is a convenience over what the title page
-shows, so it is hidden from assistive technology and out of the Tab order, and closes on Escape,
-scroll, resize, navigation, a moment after the pointer leaves (so it can reach the preview), and
-at once when focus leaves the card, so moving along a row with a remote never leaves one behind. `horizon-design`'s `HoverCard`
-(and `HoverCardGroup`) isn't used: it doesn't drop a preview that has no room
-beside the card, and doesn't close at once when focus leaves the card.
+Resting the mouse on a card (0.7 s) opens its preview (`app/src/lib/title/title-preview.svelte.ts`):
+one at a time, drawn by `TitlePreviewLayer.svelte` in a fixed layer, so the rows' horizontal
+scrolling never clips it (`preview-placement.ts`): beside the card (or above or below it), never
+over the card; without room, the preview doesn't show. It loads the title's details (cached for
+its page). It is a convenience over what the title page shows, so it is hidden from assistive
+technology and out of the Tab order, and closes on Escape, scroll, resize, navigation, and a
+moment after the pointer leaves (so it can reach the preview).
+
+A keyboard, remote or controller never opens it by resting: the arrows move on along a row without
+a preview in the way. Holding `select` on a card (0.5 s, the input module's held `select`,
+`HOLD_SELECT`) opens it as a modal dialog, its actions focused (Play first), the focus kept in it
+until Back, which returns it to the card; with no room beside the card, it shows in the middle. A
+short press opens the title page, as the press is let go. While a card has such focus, a hint under it ("Hold OK for more") says so, placed from the card's box as rows and the page scroll. `horizon-design`'s `HoverCard` (and `HoverCardGroup`)
+isn't used: it doesn't drop a preview that has no room beside the card, and has no held press.
 
 ## Themes
 

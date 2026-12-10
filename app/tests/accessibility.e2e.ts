@@ -99,18 +99,24 @@ for (const colorScheme of ['light', 'dark'] as const) {
 			});
 		}
 
-		test('the title preview passes axe', async ({ page }) => {
+		test('the title preview, and its hint, pass axe', async ({ page }) => {
 			await page.goto('/');
 			await settle(page, 'Home');
 			const card = page.locator('main li a[href^="/movie/"]').first();
 			await card.scrollIntoViewIfNeeded();
-			const preview = page.locator('[aria-hidden="true"].fixed');
-			// The menu action opens the focused card's preview; a scroll still settling closes it.
+			await page.keyboard.press('Shift');
+			await card.focus();
+			await expect(page.getByText('Hold OK for more')).toBeVisible();
+			await expectNoAxeViolations(page);
+			// A held select opens the card's preview; a scroll still settling closes it.
+			const preview = page.getByRole('dialog');
 			await expect(async () => {
 				await card.focus();
-				await page.keyboard.press('ContextMenu');
-				await expect(preview).toBeVisible({ timeout: 1000 });
+				await page.keyboard.down('Enter');
+				await expect(preview).toBeVisible({ timeout: 2000 });
+				await page.keyboard.up('Enter');
 			}).toPass();
+			await expect(preview.getByRole('link', { name: 'Play' })).toBeFocused();
 			await expectNoAxeViolations(page);
 		});
 

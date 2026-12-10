@@ -60,6 +60,11 @@ setup), then to its default:
   the Enter it chooses on, and gives a text field focus anew and a click, as a tap would, to
   open the on-screen keyboard (on Android, the key the controller also sends still reaches the
   field).
+- **A held `select`**: on an element marked `HOLD_SELECT` (a title card), `select` waits for its
+  release. Let go within `HOLD_SELECT_MS` (0.5 s), it clicks the element; held that long, it
+  dispatches `holdselect` on it instead (the card opens its preview), and the key's repeats, or the
+  controller's copy as a key on Android, do nothing until it is let go. Focus leaving the element
+  before then cancels it.
 - **`back`** closes the open `horizon-design` dialog, menu or list (Escape reaches it by itself;
   other Backs send it the Escape it closes on), then lets a handler close its layer, then goes
   back in history. Escape in a search field with text clears it instead. On Android, the system's
