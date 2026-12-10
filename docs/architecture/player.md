@@ -116,6 +116,20 @@ asked for is the system's (audio focus, headphones, the picture-in-picture windo
 sets `pausedBySystem` and emits `pausedBySystem`. The end of the video, and the source being
 replaced (until the new one can play), are no pauses.
 
+**Picture-in-picture.** One interface for both shells (`#lib/platform/picture-in-picture.ts`),
+connected to the `<video>` with the player's services: on desktop, the standard
+Picture-in-Picture API pops the element out (`document-picture-in-picture.ts`; Chromium draws the
+window's buttons from the Media Session, and pauses the video itself when its window closes); on
+Android, the whole activity goes into the system's window through our plugin
+(`android-picture-in-picture.ts`, see [The Android app](android.md#picture-in-picture)), and
+`appInPictureInPicture` tells the page to show the picture alone. The player tells the window
+whether the video plays (Android enters it as the user leaves the app only then) and, from
+`PlayerScreen`, the names of its buttons and the seek step; it takes the buttons' presses as the
+user's commands (`play`, `pause`, `seekBy`: a room's requests in a room), and pauses as the system
+would when the app stops in the window (Android's `stopped`: the window closed), so in a room the
+pause stays the participant's own. The button shows where the shell has a window
+(`pictureInPictureAvailable`, known once the first video opened).
+
 **Events**: `opened`, `timeUpdated`, `playing` (the video really plays, not only seeks),
 `subtitlesListed`, `streamStarted` (with `first`, `fallback` or `chosen`), `paused`,
 `pausedBySystem`, `ended`, `closing`, `failed`, `leftPictureInPicture`. The screen
@@ -153,7 +167,9 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   [Watch together](watch-together.md)) replaces the one open wherever the player shows: the one
   open stops at once, and the room's loads in place through the same loader, in the same
   `<video>` element (Chromium keeps the picture-in-picture window on the element while its source
-  changes, as it does for the next episode). On the player's page, the page follows once it
+  changes, as it does for the next episode; Android's activity stays in its window, which nothing
+  the player does on a change of source ends, keeping its shape until the new picture's size is
+  known). On the player's page, the page follows once it
   loaded, replacing the page in the history; its own load finds the item cached and the player
   already on it, so the player opens once. A newer switch begun before that page arrives keeps
   loading when it does (the page is the earlier one's), and its own page follows. While it
@@ -161,11 +177,16 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   never goes back to the one before. Closing
   the picture-in-picture window during a switch pauses too, though no video plays to pause: in a
   playing room, the room's movie or episode then opens paused, with "Catch up". The element
-  says only that picture-in-picture ended, so "Back to tab" during a switch pauses the same way.
+  says only that picture-in-picture ended, so "Back to tab" during a switch pauses the same way,
+  as does expanding Android's window: one rule for both shells.
 - **Layout.** `PlayerHost` sits at the top of the page's `<main>` on the player's page (the
   picture, then the page's text below), fills the window in cinema mode (`NowPlaying.cinema`,
   the app's frame hiding around it) and on a phone held sideways (a short landscape viewport), and
-  is out of sight, alive, elsewhere. Fullscreen is the whole document's (`documentElement`), laid
+  is out of sight, alive, elsewhere. With the app's whole window in picture-in-picture (Android),
+  it fills that window over everything, the app's frame hidden, and the view shows only the
+  picture, its subtitles (never raised for the controls) and the state of the lookup: the
+  window has its own buttons, and the rest (controls, skip button, next-episode card) stays
+  mounted, hidden, with its state. Fullscreen is the whole document's (`documentElement`), laid
   out like cinema mode, never the player's element: `horizon-design`'s sheets, dialogs and
   tooltips are placed at the end of `<body>`, outside the player, and would stay hidden behind
   an element in fullscreen. A trailer's fullscreen (its frame's) isn't the player's. Leaving the
@@ -206,7 +227,8 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
 - **Audio tracks** are named by language, numbered within one: the providers' own names claim
   channel layouts their streams don't have.
 - **Media Session**: the title and episode, the poster, and handlers that call the player's
-  commands; reconnected for each video.
+  commands; reconnected for each video, with the picture-in-picture window's buttons named again
+  (Android's WebView has no Media Session of the system's).
 
 ## Subtitles and thumbnails
 

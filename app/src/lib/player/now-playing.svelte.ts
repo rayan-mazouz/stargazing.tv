@@ -142,9 +142,14 @@ export class NowPlaying {
 	get fullscreen(): boolean {
 		return this.#fullscreen;
 	}
-	/** Whether the app's frame hides around the player: in cinema mode, or fullscreen. */
+	/**
+	 * Whether the app's frame hides around the player: in cinema mode, fullscreen, or with the
+	 * app's whole window in picture-in-picture (Android).
+	 */
 	get immersive(): boolean {
-		return this.#onPlayerPage && (this.cinema || this.#fullscreen);
+		return (
+			this.#onPlayerPage && (this.cinema || this.#fullscreen || this.#player.appInPictureInPicture)
+		);
 	}
 
 	/**

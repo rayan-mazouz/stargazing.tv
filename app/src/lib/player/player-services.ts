@@ -1,11 +1,17 @@
 /**
  * What the player state class uses to play: the stream lookup and the skip times and subtitle
- * list fetched beside it, the playback engine, and the screen wake lock. Loaded on demand the
+ * list fetched beside it, the playback engine, the screen wake lock and the shell's
+ * picture-in-picture window. Loaded on demand the
  * first time something plays, so telescope and hls.js never weigh on the first screen; tests
  * replace the whole set.
  * @module
  */
 
+import {
+	connectPictureInPicture,
+	type PictureInPictureEvent,
+	type PictureInPictureWindow
+} from '#lib/platform/picture-in-picture.ts';
 import { fetchThroughStreamProxy } from '#lib/platform/stream-proxy.ts';
 import { keepScreenAwake } from '#lib/platform/screen-wake-lock.ts';
 import { failure, type Result } from '#lib/result.ts';
@@ -67,16 +73,20 @@ export interface PlayerServices {
 		listener: (event: EngineEvent) => void
 	) => PlaybackEngine;
 	readonly keepScreenAwake: () => () => void;
-	/** Pops `video` out into the system's picture-in-picture window, or brings it back. */
-	readonly togglePictureInPicture: (video: PlayerVideo) => Promise<void>;
 	/**
-	 * Brings `video` back from the system's picture-in-picture window, if it is there. A refusal
-	 * leaves it where it is.
+	 * Connects `video` to the shell's picture-in-picture window, with `listener` told what happens
+	 * to it; `undefined` where there is none.
 	 */
-	readonly exitPictureInPicture: (video: PlayerVideo) => Promise<void>;
+	readonly connectPictureInPicture: (
+		video: PlayerVideo,
+		listener: (event: PictureInPictureEvent) => void
+	) => Promise<PictureInPictureWindow | undefined>;
 }
 
-/** The app's services: telescope through the stream proxy, hls.js, the page's wake lock. */
+/**
+ * The app's services: telescope through the stream proxy, hls.js, the page's wake lock, the
+ * shell's picture-in-picture.
+ */
 export function createPlayerServices(): PlayerServices {
 	const history = new ProviderHistory();
 	const support = pageMediaSupport();
@@ -100,23 +110,7 @@ export function createPlayerServices(): PlayerServices {
 			return startPlaybackEngine(video, stream, startPosition, listener);
 		},
 		keepScreenAwake: () => keepScreenAwake(),
-		togglePictureInPicture: async (video) => {
-			if (!(video instanceof HTMLVideoElement)) return;
-			if (document.pictureInPictureElement === video) {
-				await document.exitPictureInPicture();
-			} else if (document.pictureInPictureEnabled) {
-				await video.requestPictureInPicture();
-			}
-		},
-		exitPictureInPicture: async (video) => {
-			if (!(video instanceof HTMLVideoElement) || document.pictureInPictureElement !== video) {
-				return;
-			}
-			try {
-				await document.exitPictureInPicture();
-			} catch {
-				// Refused (already leaving, through the system's own gesture): nothing to undo.
-			}
-		}
+		connectPictureInPicture: async (video, listener) =>
+			video instanceof HTMLVideoElement ? connectPictureInPicture(video, listener) : undefined
 	};
 }

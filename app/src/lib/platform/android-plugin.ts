@@ -8,9 +8,10 @@ import type { PluginListenerHandle } from '@capacitor/core';
 
 /**
  * The plugin's methods. Their answers come from native code, and the app validates them
- * (`android-download-files.ts`, `android-backup-folder.ts`, `android-updates.ts`). A download
- * method's rejection carries one of `DOWNLOAD_FILE_ERRORS` as its `code`; the backup folder's
- * methods always resolve, with `{ ok: true, value }` or `{ ok: false, error: { kind } }`.
+ * (`android-download-files.ts`, `android-backup-folder.ts`, `android-updates.ts`,
+ * `android-picture-in-picture.ts`). A download method's rejection carries one of
+ * `DOWNLOAD_FILE_ERRORS` as its `code`; the backup folder's methods always resolve, with
+ * `{ ok: true, value }` or `{ ok: false, error: { kind } }`.
  */
 export interface AndroidShellPlugin {
 	/** Clears the WebView's cookies and the storage of YouTube's and Google's sites. */
@@ -51,16 +52,75 @@ export interface AndroidShellPlugin {
 	readonly downloadUpdate: () => Promise<unknown>;
 	/** Hands the downloaded APK to Android's installer. */
 	readonly installUpdate: () => Promise<unknown>;
-	/**
-	 * Listens to the plugin's update events: the download's progress (`updateProgress`), Android's
-	 * confirmation of an installation waiting for the app to be in front
-	 * (`updateConfirmationWaiting`), and an installation Android reported as failed or declined
-	 * (`updateInstallFailed`).
-	 */
+	/** Whether the device has picture-in-picture: `{ supported }`. */
+	readonly describePictureInPicture: () => Promise<unknown>;
+	/** Tells the picture-in-picture window how the video plays (`android-picture-in-picture.ts`). */
+	readonly setPictureInPicture: (playback: AndroidWindowPlayback) => Promise<unknown>;
+	/** Puts the activity into the picture-in-picture window: `{ entered }`. */
+	readonly enterPictureInPicture: () => Promise<unknown>;
+	/** Closes the picture-in-picture window, if the activity is in it. */
+	readonly leavePictureInPicture: () => Promise<unknown>;
+	/** Listens to one of the plugin's events (`ShellPluginEvent`), whose data is unchecked. */
 	readonly addListener: (
-		event: 'updateProgress' | 'updateConfirmationWaiting' | 'updateInstallFailed',
+		event: ShellPluginEvent,
 		listener: (data: unknown) => void
 	) => Promise<PluginListenerHandle>;
+}
+
+/**
+ * The plugin's events: the update's download progress (`updateProgress`), Android's confirmation
+ * of an installation waiting for the app to be in front (`updateConfirmationWaiting`), an
+ * installation Android reported as failed or declined (`updateInstallFailed`), the activity
+ * entering or leaving picture-in-picture (`pictureInPictureChanged`), stopping while in it
+ * (`pictureInPictureStopped`), and a button of its window pressed (`pictureInPictureControl`).
+ */
+export type ShellPluginEvent =
+	| 'updateProgress'
+	| 'updateConfirmationWaiting'
+	| 'updateInstallFailed'
+	| 'pictureInPictureChanged'
+	| 'pictureInPictureStopped'
+	| 'pictureInPictureControl';
+
+/** How the video plays, as the plugin reads it (`WindowPlayback.kt`). */
+export interface AndroidWindowPlayback {
+	readonly playing: boolean;
+	/** The picture's size in pixels, once known. */
+	readonly width?: number;
+	readonly height?: number;
+	/** Where the picture shows in the page, in CSS pixels. */
+	readonly picture?: {
+		readonly left: number;
+		readonly top: number;
+		readonly width: number;
+		readonly height: number;
+	};
+	/** The window's buttons and their names. */
+	readonly controls?: {
+		readonly seekStep: number;
+		readonly play: string;
+		readonly pause: string;
+		readonly seekBackward: string;
+		readonly seekForward: string;
+	};
+}
+
+/**
+ * Listens to the plugin's `event`; returns the function that stops. The listener's handle arrives
+ * later, so a stop before it arrives removes it as soon as it does.
+ */
+export function listenToPlugin(
+	plugin: AndroidShellPlugin,
+	event: ShellPluginEvent,
+	listener: (data: unknown) => void
+): () => void {
+	let stopped = false;
+	const handle = plugin.addListener(event, listener).catch(() => undefined);
+	return () => {
+		if (stopped) return;
+		stopped = true;
+		void handle.then((listening) => listening?.remove());
+	};
 }
 
 /**

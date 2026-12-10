@@ -1,0 +1,204 @@
+/**
+ * Tests of Android's picture-in-picture window as the app drives it: what the plugin is told of
+ * the video (its size, where the picture shows, the buttons), sent again only when it changes;
+ * the plugin's events validated before the player hears of them; entering and closing the window
+ * only when it makes sense; and everything released on disconnecting.
+ * @module
+ */
+
+import { describe, expect, it } from 'vitest';
+import { seconds } from '#lib/seconds.ts';
+import type { AndroidWindowPlayback } from './android-plugin.ts';
+import {
+	connectAndroidPictureInPicture,
+	containedPicture,
+	windowPlayback,
+	type MeasuredVideo,
+	type PageBox
+} from './android-picture-in-picture.ts';
+import { fakeShellPlugin } from './fixtures/fake-shell-plugin.ts';
+import type { PictureInPictureControls, PictureInPictureEvent } from './picture-in-picture.ts';
+
+const CONTROLS: PictureInPictureControls = {
+	seekStep: seconds(10),
+	labels: {
+		play: 'Play',
+		pause: 'Pause',
+		seekBackward: 'Back 10 seconds',
+		seekForward: 'Forward 10 seconds'
+	}
+};
+
+/** A page of 400 × 800 CSS pixels. */
+class FakePage extends EventTarget {
+	innerWidth = 400;
+	innerHeight = 800;
+}
+
+/** A `<video>` element as the window measures it. */
+class FakeVideo extends EventTarget implements MeasuredVideo {
+	videoWidth = 1920;
+	videoHeight = 1080;
+	box: PageBox = { left: 0, top: 64, width: 400, height: 300 };
+
+	getBoundingClientRect(): PageBox {
+		return this.box;
+	}
+}
+
+/** Lets the plugin's answers and listeners settle. */
+async function settle(): Promise<void> {
+	for (let turn = 0; turn < 5; turn++) await Promise.resolve();
+}
+
+/** A window connected through a fake plugin that has picture-in-picture (unless `described`). */
+async function connected(described: unknown = { supported: true }) {
+	const sent: AndroidWindowPlayback[] = [];
+	const calls: string[] = [];
+	const fake = fakeShellPlugin(() => ({
+		describePictureInPicture: () => Promise.resolve(described),
+		setPictureInPicture: (playback) => {
+			sent.push(playback);
+			return Promise.resolve({});
+		},
+		enterPictureInPicture: () => {
+			calls.push('enter');
+			return Promise.resolve({ entered: true });
+		},
+		leavePictureInPicture: () => {
+			calls.push('leave');
+			return Promise.resolve({});
+		}
+	}));
+	const video = new FakeVideo();
+	const page = new FakePage();
+	const events: PictureInPictureEvent[] = [];
+	const pictureInPicture = await connectAndroidPictureInPicture(
+		fake.plugin,
+		video,
+		(event) => {
+			events.push(event);
+		},
+		page
+	);
+	await settle();
+	return { fake, sent, calls, video, page, events, pictureInPicture };
+}
+
+describe('containedPicture', () => {
+	it('letterboxes a wide picture in a taller box', () => {
+		expect(containedPicture({ left: 0, top: 64, width: 400, height: 300 }, 1920, 1080)).toEqual({
+			left: 0,
+			top: 101.5,
+			width: 400,
+			height: 225
+		});
+	});
+
+	it('pillarboxes a picture in a wider box', () => {
+		expect(containedPicture({ left: 10, top: 0, width: 400, height: 100 }, 800, 400)).toEqual({
+			left: 110,
+			top: 0,
+			width: 200,
+			height: 100
+		});
+	});
+
+	it('finds no picture in an element out of sight', () => {
+		expect(containedPicture({ left: 0, top: 0, width: 1, height: 1 }, 1920, 1080)).toBeUndefined();
+	});
+});
+
+describe('windowPlayback', () => {
+	/** A 1920 × 1080 video in a 400 × 300 element, below a header, in a 400 × 800 page. */
+	const measured = {
+		videoWidth: 1920,
+		videoHeight: 1080,
+		box: { left: 0, top: 64, width: 400, height: 300 },
+		pageWidth: 400,
+		pageHeight: 800
+	};
+
+	it('describes the picture, where it shows in the page and the buttons', () => {
+		expect(windowPlayback({ playing: true, controls: CONTROLS }, measured)).toEqual({
+			playing: true,
+			width: 1920,
+			height: 1080,
+			picture: { left: 0, top: 0.126875, width: 1, height: 0.28125 },
+			controls: {
+				seekStep: 10,
+				play: 'Play',
+				pause: 'Pause',
+				seekBackward: 'Back 10 seconds',
+				seekForward: 'Forward 10 seconds'
+			}
+		});
+	});
+
+	it('leaves out a size not known yet, and buttons while no video is open', () => {
+		const video = { ...measured, videoWidth: 0, videoHeight: 0 };
+		expect(windowPlayback({ playing: false, controls: undefined }, video)).toEqual({
+			playing: false
+		});
+	});
+});
+
+describe('connectAndroidPictureInPicture', () => {
+	it('connects nothing on a device without picture-in-picture, or an invalid answer', async () => {
+		for (const described of [{ supported: false }, { supported: 'yes' }, {}]) {
+			const { pictureInPicture, fake } = await connected(described);
+			expect([pictureInPicture, fake.listening()]).toEqual([undefined, 0]);
+		}
+	});
+
+	it('tells the plugin of a change, once, and again when the page is resized', async () => {
+		const { pictureInPicture, sent, video, page } = await connected();
+		pictureInPicture?.update({ playing: true, controls: CONTROLS });
+		pictureInPicture?.update({ playing: true, controls: CONTROLS });
+		expect(sent).toHaveLength(1);
+		video.box = { left: 0, top: 0, width: 800, height: 450 };
+		page.innerWidth = 800;
+		page.dispatchEvent(new Event('resize'));
+		expect(sent.at(-1)?.picture).toEqual({ left: 0, top: 0, width: 1, height: 0.5625 });
+		video.videoWidth = 1280;
+		video.videoHeight = 720;
+		video.dispatchEvent(new Event('resize'));
+		expect([sent.length, sent.at(-1)?.width]).toEqual([3, 1280]);
+	});
+
+	it('passes on valid events only, and each change of the window once', async () => {
+		const { fake, events } = await connected();
+		fake.emit('pictureInPictureChanged', { active: true });
+		fake.emit('pictureInPictureChanged', { active: true });
+		fake.emit('pictureInPictureChanged', { active: 'no' });
+		fake.emit('pictureInPictureControl', { control: 'pause' });
+		fake.emit('pictureInPictureControl', { control: 'eject' });
+		fake.emit('pictureInPictureStopped', {});
+		fake.emit('pictureInPictureChanged', { active: false });
+		expect(events).toEqual([
+			{ type: 'entered' },
+			{ type: 'control', control: 'pause' },
+			{ type: 'stopped' },
+			{ type: 'left' }
+		]);
+	});
+
+	it('enters only out of the window, and closes it only from inside', async () => {
+		const { pictureInPicture, fake, calls } = await connected();
+		await pictureInPicture?.exit();
+		await pictureInPicture?.toggle();
+		fake.emit('pictureInPictureChanged', { active: true });
+		await pictureInPicture?.toggle();
+		await pictureInPicture?.exit();
+		expect(calls).toEqual(['enter', 'leave']);
+	});
+
+	it('stops listening and turns entering off on disconnecting', async () => {
+		const { pictureInPicture, fake, sent, page } = await connected();
+		pictureInPicture?.update({ playing: true, controls: CONTROLS });
+		pictureInPicture?.disconnect();
+		await settle();
+		page.dispatchEvent(new Event('resize'));
+		expect([fake.listening(), sent.at(-1), sent.length]).toEqual([0, { playing: false }, 2]);
+	});
+});

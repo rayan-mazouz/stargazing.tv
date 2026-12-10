@@ -11,7 +11,7 @@ import * as v from 'valibot';
 import { UPDATE_ERRORS } from '@stargazing/bridge/updates';
 import { versionSchema } from '@stargazing/releases/version';
 import type { UpdateShell } from '#lib/updates/update-shell.ts';
-import type { AndroidShellPlugin } from './android-plugin.ts';
+import { listenToPlugin, type AndroidShellPlugin } from './android-plugin.ts';
 
 const failedSchema = v.object({ kind: v.literal('failed'), error: v.picklist(UPDATE_ERRORS) });
 
@@ -49,31 +49,13 @@ async function answer<Output>(
 	}
 }
 
-/**
- * Listens to the plugin's `event`; returns the function that stops. The listener's handle arrives
- * later, so a stop before it arrives removes it as soon as it does.
- */
-function listen(
-	plugin: AndroidShellPlugin,
-	event: 'updateProgress' | 'updateConfirmationWaiting' | 'updateInstallFailed',
-	listener: (data: unknown) => void
-): () => void {
-	let stopped = false;
-	const handle = plugin.addListener(event, listener).catch(() => undefined);
-	return () => {
-		if (stopped) return;
-		stopped = true;
-		void handle.then((listening) => listening?.remove());
-	};
-}
-
 /** The updater of the Android shell, through `plugin`. */
 export function androidUpdateShell(plugin: AndroidShellPlugin): UpdateShell {
 	return {
 		installs: 'whenDownloaded',
 		check: () => answer(() => plugin.checkForUpdate(), checkSchema),
 		async download(onProgress) {
-			const stop = listen(plugin, 'updateProgress', (data) => {
+			const stop = listenToPlugin(plugin, 'updateProgress', (data) => {
 				const progress = v.safeParse(progressSchema, data);
 				if (progress.success) onProgress(progress.output.fraction);
 			});
@@ -83,10 +65,10 @@ export function androidUpdateShell(plugin: AndroidShellPlugin): UpdateShell {
 		},
 		install: () => answer(() => plugin.installUpdate(), installSchema),
 		listenToInstallation(listeners) {
-			const stopFailures = listen(plugin, 'updateInstallFailed', () => {
+			const stopFailures = listenToPlugin(plugin, 'updateInstallFailed', () => {
 				listeners.failed();
 			});
-			const stopConfirmations = listen(plugin, 'updateConfirmationWaiting', () => {
+			const stopConfirmations = listenToPlugin(plugin, 'updateConfirmationWaiting', () => {
 				listeners.waitingForConfirmation();
 			});
 			return () => {

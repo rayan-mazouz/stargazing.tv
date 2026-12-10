@@ -5,8 +5,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { AndroidShellPlugin } from './android-plugin.ts';
 import { androidUpdateShell } from './android-updates.ts';
+import { fakeShellPlugin, type FakeShellPlugin } from './fixtures/fake-shell-plugin.ts';
 
 /** A fake plugin answering each update method with what `answers` holds. */
 function fakePlugin(answers: {
@@ -14,28 +14,8 @@ function fakePlugin(answers: {
 	download?: unknown;
 	install?: unknown;
 	progress?: unknown;
-}): {
-	readonly plugin: AndroidShellPlugin;
-	readonly listening: () => number;
-	readonly emit: (event: string, data: unknown) => void;
-} {
-	const listeners = new Map<string, Set<(data: unknown) => void>>();
-	const emit = (event: string, data: unknown): void => {
-		for (const listener of listeners.get(event) ?? []) listener(data);
-	};
-	const plugin: AndroidShellPlugin = {
-		clearTrailerData: () => Promise.resolve(),
-		openDownload: () => Promise.resolve(),
-		writeDownload: () => Promise.resolve(),
-		finishDownload: () => Promise.resolve(),
-		discardDownload: () => Promise.resolve(),
-		describeBackupFolder: () => Promise.resolve(),
-		pickBackupFolder: () => Promise.resolve(),
-		requestBackupFolderAccess: () => Promise.resolve(),
-		listBackups: () => Promise.resolve(),
-		writeBackup: () => Promise.resolve(),
-		readBackup: () => Promise.resolve(),
-		deleteBackup: () => Promise.resolve(),
+}): FakeShellPlugin {
+	return fakeShellPlugin((emit) => ({
 		checkForUpdate: () => Promise.resolve(answers.check),
 		downloadUpdate: () => {
 			emit('updateProgress', answers.progress);
@@ -44,24 +24,8 @@ function fakePlugin(answers: {
 		installUpdate: () =>
 			answers.install instanceof Error
 				? Promise.reject(answers.install)
-				: Promise.resolve(answers.install),
-		addListener: (event, listener) => {
-			const set = listeners.get(event) ?? new Set();
-			set.add(listener);
-			listeners.set(event, set);
-			return Promise.resolve({
-				remove: () => {
-					set.delete(listener);
-					return Promise.resolve();
-				}
-			});
-		}
-	};
-	return {
-		plugin,
-		emit,
-		listening: () => [...listeners.values()].reduce((count, set) => count + set.size, 0)
-	};
+				: Promise.resolve(answers.install)
+	}));
 }
 
 describe('androidUpdateShell', () => {

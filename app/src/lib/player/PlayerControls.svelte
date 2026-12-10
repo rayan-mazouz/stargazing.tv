@@ -64,8 +64,6 @@ keyboard and remote never lose it.
 	const BackwardIcon = $derived(BACKWARD_ICONS[step]);
 	const ForwardIcon = $derived(FORWARD_ICONS[step]);
 	const visible = $derived(screen.controls.visible);
-	const pictureInPictureAvailable =
-		'pictureInPictureEnabled' in document && document.pictureInPictureEnabled;
 	const fullscreenAvailable = document.fullscreenEnabled;
 	const button = 'text-on-art hover:text-on-art [&_svg]:size-6';
 	/** How far an arrow moves the volume, in percent: the arrows are how a remote changes it. */
@@ -208,7 +206,7 @@ keyboard and remote never lose it.
 					}}
 					triggerClass={button}
 				/>
-				{#if pictureInPictureAvailable}
+				{#if player.pictureInPictureAvailable}
 					<IconButton
 						label={m.player_picture_in_picture()}
 						variant="ghost"

@@ -4,6 +4,10 @@
  * @module
  */
 
+import type {
+	PictureInPictureEvent,
+	PictureInPicturePlayback
+} from '#lib/platform/picture-in-picture.ts';
 import { failure, success, type Result } from '#lib/result.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
 import type { PlayableStream, PlayableVariant } from '#lib/streams/playable-stream.ts';
@@ -100,6 +104,21 @@ export interface StartedEngine {
 	destroyed: boolean;
 }
 
+/**
+ * The fake picture-in-picture window: the element's `enterpictureinpicture` and
+ * `leavepictureinpicture` events enter and leave it, as the desktop's do.
+ */
+export interface FakePictureInPicture {
+	/** What goes into the window: set before the first video opens. */
+	holds: 'video' | 'app';
+	/** How many times the video was brought back from the window. */
+	exits: number;
+	/** What the player told the window, in order. */
+	readonly updates: PictureInPicturePlayback[];
+	/** Sends `event` to the player, as the shell does. */
+	readonly emit: (event: PictureInPictureEvent) => void;
+}
+
 /** Fake player services, and what they were asked for. */
 export interface FakeServices {
 	readonly services: PlayerServices;
@@ -109,8 +128,7 @@ export interface FakeServices {
 	readonly signals: AbortSignal[];
 	/** How many wake locks are held. */
 	readonly wakeLocks: { held: number };
-	/** How many times the video was brought back from the picture-in-picture window. */
-	readonly pictureInPicture: { exits: number };
+	readonly pictureInPicture: FakePictureInPicture;
 	/** Replaces the lookups' provider states, telling their listeners. */
 	readonly changeProviders: (states: readonly ProviderState[]) => void;
 }
@@ -123,7 +141,15 @@ export function fakeServices(
 	const engines: StartedEngine[] = [];
 	const signals: AbortSignal[] = [];
 	const wakeLocks = { held: 0 };
-	const pictureInPicture = { exits: 0 };
+	let windowListener: ((event: PictureInPictureEvent) => void) | undefined;
+	const pictureInPicture: FakePictureInPicture = {
+		holds: 'video',
+		exits: 0,
+		updates: [],
+		emit: (event) => {
+			windowListener?.(event);
+		}
+	};
 	let providers: readonly ProviderState[] = streams.map((stream) => ({
 		name: stream.provider,
 		status: 'playable',
@@ -190,10 +216,32 @@ export function fakeServices(
 				wakeLocks.held--;
 			};
 		},
-		togglePictureInPicture: () => Promise.resolve(),
-		exitPictureInPicture: () => {
-			pictureInPicture.exits++;
-			return Promise.resolve();
+		connectPictureInPicture: (video, listener) => {
+			windowListener = listener;
+			const entered = (): void => {
+				listener({ type: 'entered' });
+			};
+			const left = (): void => {
+				listener({ type: 'left' });
+			};
+			video.addEventListener('enterpictureinpicture', entered);
+			video.addEventListener('leavepictureinpicture', left);
+			return Promise.resolve({
+				holds: pictureInPicture.holds,
+				toggle: () => Promise.resolve(),
+				exit: () => {
+					pictureInPicture.exits++;
+					return Promise.resolve();
+				},
+				update: (playback) => {
+					pictureInPicture.updates.push(playback);
+				},
+				disconnect: () => {
+					windowListener = undefined;
+					video.removeEventListener('enterpictureinpicture', entered);
+					video.removeEventListener('leavepictureinpicture', left);
+				}
+			});
 		}
 	};
 	const changeProviders = (states: readonly ProviderState[]): void => {

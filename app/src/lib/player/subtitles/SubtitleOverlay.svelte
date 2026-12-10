@@ -34,7 +34,7 @@ overlay is hidden from it, like the picture.
 		style:--subtitle-colour={SUBTITLE_COLOUR_TOKENS[style.textColour]}
 		style:--subtitle-background={SUBTITLE_COLOUR_TOKENS[style.backgroundColour]}
 		style:--subtitle-opacity={style.backgroundOpacity * 100}
-		style:--subtitle-bottom={screen.controls.visible
+		style:--subtitle-bottom={screen.controls.visible && !screen.player.appInPictureInPicture
 			? `calc(${String(style.position)}% + 7rem)`
 			: `${String(style.position)}%`}
 	>
