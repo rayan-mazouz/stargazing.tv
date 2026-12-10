@@ -74,6 +74,20 @@ describe('PlayerState', () => {
 		]);
 	});
 
+	it('has shown no picture until the first frames arrive, and none once closed', async () => {
+		const fake = fakeServices([playable('Light', 2160)]);
+		const player = new PlayerState(() => Promise.resolve(fake.services));
+		const video = new FakeVideo();
+		player.attach(video);
+		player.open({ media, runtime: seconds(8880), startPosition: seconds(0) });
+		await settle();
+		expect(player.pictureShown).toBe(false);
+		video.dispatchEvent(new Event('loadeddata'));
+		expect(player.pictureShown).toBe(true);
+		player.close();
+		expect(player.pictureShown).toBe(false);
+	});
+
 	it('hands the engine the variants of its stream probed after it started', async () => {
 		const light = playable('Light', 2160);
 		const { engines, changeProviders } = await openPlayer([light]);

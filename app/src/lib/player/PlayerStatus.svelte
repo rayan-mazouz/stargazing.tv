@@ -1,8 +1,9 @@
 <!--
 @component
 The player's state over the picture: loading the movie or episode a watch-together room switched
-it to (and why it can't, with "Try again" where trying again may help), looking for a stream,
-loading while the video waits for data, why nothing plays
+it to (and why it can't, with "Try again" where trying again may help), looking for another
+stream or loading while the video waits for data once a frame has shown (before, the loading
+screen of `PlayerHost` says it), why nothing plays
 (with "Try again" where trying again may help, and the way back to the title), and the notice that
 another provider took over.
 -->
@@ -54,7 +55,7 @@ another provider took over.
 		<Spinner size="xl" />
 		<span>{m.together_room_media_loading()}</span>
 	</div>
-{:else if player.status === 'loading'}
+{:else if player.status === 'loading' && player.pictureShown}
 	<div
 		class="pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center"
 	>
@@ -87,7 +88,7 @@ another provider took over.
 			{/if}
 		</div>
 	</div>
-{:else if player.status === 'playing' && player.buffering}
+{:else if player.status === 'playing' && player.buffering && player.pictureShown}
 	<div class="pointer-events-none absolute inset-0 flex items-center justify-center">
 		<Spinner size="xl" aria-label={m.player_buffering()} class="text-on-art" />
 	</div>

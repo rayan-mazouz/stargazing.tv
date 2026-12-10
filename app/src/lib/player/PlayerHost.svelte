@@ -6,13 +6,15 @@ On the player's page it fills the page, which never scrolls (the window in cinem
 fullscreen, and on a phone held sideways), with the player's view over it: subtitles and controls, loaded on demand.
 Elsewhere, while picture-in-picture plays, it stays in the page, out of sight; leaving
 picture-in-picture from another page leads back to the player's page (of the movie or episode a
-watch-together room switches it to, while it loads). While the app's whole window is in
+watch-together room switches it to, while it loads). Until the video's first frame, the loading
+screen (`PlayerLoading`) covers the black picture. While the app's whole window is in
 picture-in-picture (Android's activity), it fills that window, over everything else.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
 	import { getNowPlaying } from './now-playing.svelte.ts';
+	import PlayerLoading from './PlayerLoading.svelte';
 	import { getPlayer } from './player-state.svelte.ts';
 	import { getWatchChoices } from './watch-choice.ts';
 	import { watchHref } from './watch-links.ts';
@@ -23,6 +25,20 @@ picture-in-picture (Android's activity), it fills that window, over everything e
 	const watchChoices = getWatchChoices();
 
 	let host: HTMLElement | undefined = $state();
+
+	/**
+	 * Until the first frame, on the player's page, the loading screen shows: not once the lookup
+	 * failed (the view says why), nor while a watch-together room switches the movie or episode
+	 * (the view says that it loads).
+	 */
+	const loading = $derived(
+		nowPlaying.onPlayerPage &&
+			nowPlaying.media !== undefined &&
+			nowPlaying.switching === undefined &&
+			!player.appInPictureInPicture &&
+			!player.pictureShown &&
+			player.status !== 'failed'
+	);
 
 	/**
 	 * Attaches the element once: nothing read here may make it run again, since detaching closes
@@ -70,6 +86,9 @@ picture-in-picture (Android's activity), it fills that window, over everything e
 >
 	<!-- Our own overlay draws the subtitles: the element has no text tracks. -->
 	<video {@attach attachVideo} class="size-full object-contain" playsinline></video>
+	{#if loading}
+		<PlayerLoading item={nowPlaying.item} />
+	{/if}
 	<!-- Mounted while the player is open (a room's movie or episode loading included), out of
 	sight too: its state (the subtitles and their offset, the parts skipped, the next-episode
 	card) is the video's, and outlives the page. -->
