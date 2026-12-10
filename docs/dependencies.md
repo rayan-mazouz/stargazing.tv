@@ -34,9 +34,10 @@ the rest. The app and the website use the same versions.
 | `@capacitor/core`, `@capacitor/android`, `@capacitor/cli` | The Android shell: the WebView host, its bridge to native code, the native project's tools |
 | `@capacitor/app`                                          | The Back button and App Links reaching the app (`backButton`, `appUrlOpen`)                |
 
-The native project adds no library of its own: AndroidX `appcompat`, `coordinatorlayout` and
-`webkit` (the WebView package's version) are Capacitor's, JUnit and AndroidX Test are its
-template's, and Kotlin is compiled by the Android Gradle plugin.
+The native project adds no library of its own: AndroidX `activity` (the activity's
+picture-in-picture and leave-hint listeners), `appcompat`, `coordinatorlayout` and `webkit` (the
+WebView package's version) are Capacitor's, at Capacitor's versions, JUnit and AndroidX Test are
+its template's, and Kotlin is compiled by the Android Gradle plugin.
 
 `@capacitor/cli` depends on `tar` 7, which every 2026 `tar` advisory affects:
 `pnpm-workspace.yaml` overrides it (see below).
