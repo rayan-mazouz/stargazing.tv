@@ -172,26 +172,17 @@ interface AiredEpisodes {
 }
 
 /**
- * How far the season of TMDB's `latest` episode, first aired on `seasonAirDate`, has aired by
- * `today`. TMDB picks its latest episode by its own date, which may be a day ahead of the user's:
- * an episode after `today` caps its season just before it, and leaves it unaired when it is the
- * season's first episode: its episode 0, or its episode 1 unless the season first aired before
- * it, which only an earlier episode 0 explains.
+ * How far the season of TMDB's `latest` episode has aired by `today`. TMDB picks its latest
+ * episode by its own date, which may be a day ahead of the user's: an episode after `today` caps
+ * its season just before it, and leaves it unaired when it is its episode 0 or 1, since TMDB's
+ * season dates are too unreliable to tell an aired episode 0 before it (such a season stays
+ * hidden until its episode 1 airs).
  */
-function airedEpisodes(
-	latest: LastEpisode,
-	seasonAirDate: CalendarDate | undefined,
-	today: CalendarDate
-): AiredEpisodes {
+function airedEpisodes(latest: LastEpisode, today: CalendarDate): AiredEpisodes {
 	const number = latest.episode_number;
 	if (airedDate(latest.air_date, today) !== undefined)
 		return { lastNumber: number, hasAired: true };
-	const afterEpisodeZero =
-		number === 1 &&
-		seasonAirDate !== undefined &&
-		latest.air_date !== undefined &&
-		seasonAirDate < latest.air_date;
-	return { lastNumber: Math.max(0, number - 1), hasAired: number > 1 || afterEpisodeZero };
+	return { lastNumber: Math.max(0, number - 1), hasAired: number > 1 };
 }
 
 /**
@@ -206,9 +197,7 @@ function seasonSummary(
 	forRoom: boolean
 ): SeasonSummary | undefined {
 	const aired =
-		latest?.season_number === season.season_number
-			? airedEpisodes(latest, season.air_date, today)
-			: undefined;
+		latest?.season_number === season.season_number ? airedEpisodes(latest, today) : undefined;
 	const browsable = airedDate(season.air_date, today) !== undefined && aired?.hasAired !== false;
 	if (!forRoom && !browsable) return undefined;
 	const announced = season.episode_count ?? 0;

@@ -169,7 +169,7 @@ describe('seriesDetails', () => {
 			air_date: '2026-12-08',
 			runtime: 24
 		};
-		const seasons = [season(1, '2022-09-13', 10), season(2, '2026-12-08', 12)];
+		const seasons = [season(1, '2022-09-13', 10), season(2, '2026-12-07', 12)];
 		const browsing = seriesDetails(
 			variant({ seasons, last_episode_to_air: latest }),
 			rules,
@@ -232,7 +232,7 @@ describe('seriesDetails', () => {
 		]);
 	});
 
-	it("shows the season of an aired episode 0 when its episode 1, TMDB's latest, is after today", () => {
+	it("hides the season whose episode 1, TMDB's latest, is after today, even after an aired episode 0", () => {
 		const result = seriesDetails(
 			variant({
 				seasons: [season(1, '2022-09-13', 10), season(2, '2026-12-01', 13)],
@@ -246,17 +246,7 @@ describe('seriesDetails', () => {
 			rules,
 			'browsing'
 		);
-		expect(
-			result.ok &&
-				result.value.seasons.map((entry) => [
-					entry.seasonNumber,
-					entry.episodeCount,
-					entry.browsable
-				])
-		).toEqual([
-			[1, 10, true],
-			[2, 0, true]
-		]);
+		expect(result.ok && result.value.seasons.map((entry) => entry.seasonNumber)).toEqual([1]);
 	});
 
 	it("shows only TMDB's statuses it knows", () => {
