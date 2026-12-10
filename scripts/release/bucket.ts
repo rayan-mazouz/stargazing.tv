@@ -27,6 +27,7 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
 	'.zip': 'application/zip',
 	'.deb': 'application/vnd.debian.binary-package',
 	'.rpm': 'application/x-rpm',
+	'.AppImage': 'application/vnd.appimage',
 	'.apk': 'application/vnd.android.package-archive',
 	'.json': 'application/json',
 	'.yml': 'text/yaml; charset=utf-8'

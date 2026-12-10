@@ -129,7 +129,7 @@ e2e-desktop: build-desktop-e2e
 
 # The desktop packages this machine can make, in desktop/release, then their executables'
 # processors checked (scripts/check-packages.ts), and on Linux, the x64 Linux build started
-# (desktop/tests/packaged). `--signed` (the release) signs them with the self-signed
+# (desktop/tests/packaged), unpacked then as its AppImage (which needs FUSE's fusermount3). `--signed` (the release) signs them with the self-signed
 # certificates, and needs the app built with DOWNLOAD_APP_PATH (see
 # docs/architecture/releases.md). On Linux, the Linux and Windows packages, in
 # electron-builder's image (Wine for Windows, rpm), as the current user with a home of its own
@@ -148,6 +148,7 @@ package-desktop *flags: build-desktop
         {{ builder_image }} node desktop/scripts/package.ts {{flags}} linux windows
     node desktop/scripts/check-packages.ts linux windows
     if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then cd desktop && pnpm exec playwright test --config playwright.packaged.config.ts; else cd desktop && xvfb-run --auto-servernum pnpm exec playwright test --config playwright.packaged.config.ts; fi
+    appimage="$(ls "$PWD"/desktop/release/*-linux-x86_64.AppImage)"; if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then cd desktop && STARGAZING_EXECUTABLE="$appimage" pnpm exec playwright test --config playwright.packaged.config.ts; else cd desktop && STARGAZING_EXECUTABLE="$appimage" xvfb-run --auto-servernum pnpm exec playwright test --config playwright.packaged.config.ts; fi
 
 # The macOS release job's signing keychain, holding the certificate from signing/, trusted for
 # code signing, named to the job's next steps as CSC_KEYCHAIN

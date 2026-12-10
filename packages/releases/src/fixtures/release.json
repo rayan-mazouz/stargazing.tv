@@ -44,6 +44,14 @@
 			"sha256": "6666666666666666666666666666666666666666666666666666666666666666"
 		},
 		{
+			"platform": "linux",
+			"architecture": "x64",
+			"kind": "appimage",
+			"file": "stargazing-linux-x86_64.AppImage",
+			"size": 115000000,
+			"sha256": "9999999999999999999999999999999999999999999999999999999999999999"
+		},
+		{
 			"platform": "android",
 			"architecture": "universal",
 			"kind": "apk",

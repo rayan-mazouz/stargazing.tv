@@ -18,7 +18,7 @@ import type {
 export const PLATFORMS: readonly Platform[] = ['windows', 'macos', 'linux', 'android'];
 
 /** The order of the kinds of build within a platform: installers first. */
-const KIND_ORDER: readonly ReleaseBuild['kind'][] = ['installer', 'deb', 'rpm', 'apk'];
+const KIND_ORDER: readonly ReleaseBuild['kind'][] = ['installer', 'deb', 'rpm', 'appimage', 'apk'];
 
 /** The order of the architectures: the most common first. */
 const ARCHITECTURE_ORDER: readonly Architecture[] = ['universal', 'x64', 'arm64'];
@@ -80,6 +80,8 @@ function kindName(build: ReleaseBuild): string {
 			return m.kind_deb();
 		case 'rpm':
 			return m.kind_rpm();
+		case 'appimage':
+			return m.kind_appimage();
 		case 'apk':
 			return m.kind_apk();
 		default: {

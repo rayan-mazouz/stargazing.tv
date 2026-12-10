@@ -4,8 +4,8 @@
 # than every version the bucket names (release.json's and each feed's), builds every package with
 # the version stamped in (Linux and Windows on Linux, macOS on macOS, the APK on Linux), signed
 # with the project's keys (committed in signing/, by the owner's decision), smoke-tests the
-# Windows installer and the APK (the x64 Linux build is started by its packaging), then
-# publishes: the new version's files, then the feeds and release.json (all under the secret app
+# Windows installer and the APK (the x64 Linux build and its AppImage are started by their
+# packaging), then publishes: the new version's files, then the feeds and release.json (all under the secret app
 # path), then the edge cache purged; then, in the same job so no other release runs meanwhile,
 # deletes the files of every release but this one, the one it replaced and any a feed named
 # before it. The website needs no deploy: its download page reads the release in the visitor's
@@ -144,6 +144,7 @@ jobs:
             desktop/release/*.exe
             desktop/release/*.deb
             desktop/release/*.rpm
+            desktop/release/*.AppImage
           if-no-files-found: error
           retention-days: 3
 
@@ -210,7 +211,8 @@ jobs:
 
   # The smoke tests of every release's own packages (docs/architecture/tooling.md): the Windows
   # installer installed, started and uninstalled on Windows, and the signed APK started on an
-  # emulated phone and TV. The x64 Linux build is started by `just package-desktop` itself.
+  # emulated phone and TV. The x64 Linux build and its AppImage are started by
+  # `just package-desktop` itself.
   smoke-windows:
     name: Windows installer smoke test
     needs: [prepare, desktop-linux]

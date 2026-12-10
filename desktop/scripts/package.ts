@@ -2,6 +2,8 @@
  * Packages the desktop app built in `dist/` (`scripts/build.ts`) with electron-builder, for the
  * platforms named on the command line (`linux`, `windows`, `mac`), into `release/`, for x64 and
  * arm64: in one installer on Windows (NSIS installs the right one), as separate files elsewhere.
+ * Each Linux package is made in a build of its own (`LINUX_TARGETS`), so each holds the
+ * `package-type` of its own kind, and the AppImage none.
  *
  * Run by `just package-desktop`, which picks the platforms the machine can build (on Linux, in
  * electron-builder's Docker image, which has Wine for the Windows packages and rpm). With
@@ -21,7 +23,7 @@ import {
 	signingVariables
 } from '@stargazing/releases/signing';
 import { Arch, Platform, build } from 'electron-builder';
-import { configuration, signedConfiguration } from '../electron-builder.config.ts';
+import { configuration, LINUX_TARGETS, signedConfiguration } from '../electron-builder.config.ts';
 
 /** electron-builder's platform for each name the command line takes. */
 const PLATFORMS = { linux: Platform.LINUX, windows: Platform.WINDOWS, mac: Platform.MAC } as const;
@@ -64,16 +66,44 @@ if (signed) {
 	}
 }
 
+/**
+ * One electron-builder build: the target it makes (the configuration's when unnamed), and for
+ * which architectures.
+ */
+interface PackageBuild {
+	readonly target: string | undefined;
+	readonly architectures: readonly Arch[];
+}
+
+/** The builds that package platform `name`. */
+function buildsOf(name: keyof typeof PLATFORMS): readonly PackageBuild[] {
+	switch (name) {
+		case 'windows':
+			// Every architecture in one build, which makes one installer holding them all.
+			return [{ target: undefined, architectures: ARCHITECTURES }];
+		case 'linux':
+			return ARCHITECTURES.flatMap((architecture) =>
+				LINUX_TARGETS.map((target) => ({ target, architectures: [architecture] }))
+			);
+		case 'mac':
+			return ARCHITECTURES.map((architecture) => ({
+				target: undefined,
+				architectures: [architecture]
+			}));
+		default: {
+			const unknown: never = name;
+			return unknown;
+		}
+	}
+}
+
 const projectDir = new URL('..', import.meta.url).pathname;
 for (const name of names) {
-	// Windows takes every architecture in one build, which makes one installer holding them all.
-	const builds =
-		name === 'windows' ? [ARCHITECTURES] : ARCHITECTURES.map((architecture) => [architecture]);
-	for (const buildArchitectures of builds) {
+	for (const { target, architectures } of buildsOf(name)) {
 		await build({
 			projectDir,
 			config: signed ? signedConfiguration : configuration,
-			targets: PLATFORMS[name].createTarget(undefined, ...buildArchitectures),
+			targets: PLATFORMS[name].createTarget(target, ...architectures),
 			publish: 'never'
 		});
 	}

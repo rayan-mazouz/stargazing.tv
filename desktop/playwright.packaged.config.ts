@@ -1,7 +1,7 @@
 /**
  * The smoke test of the packaged app (`tests/packaged/`), run by `just package-desktop` on Linux
- * once the packages are made: the x64 Linux build, as its `.deb` and `.rpm` install it, started
- * as a user would and driven over the Chrome DevTools Protocol (its fuses turn off the inspector
+ * once the packages are made: the x64 Linux build, as its `.deb` and `.rpm` install it, then its
+ * AppImage, each started as a user would and driven over the Chrome DevTools Protocol (its fuses turn off the inspector
  * Playwright's Electron support needs).
  * @module
  */

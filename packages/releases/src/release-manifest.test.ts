@@ -24,10 +24,11 @@ function refusal(value: unknown): string {
 	return result.ok ? 'accepted' : result.error;
 }
 
-/** The indexes of the fixture's Windows installer (`universal`), Intel disk image and APK. */
+/** The indexes of the fixture's Windows installer (`universal`), Intel disk image, AppImage and APK. */
 const WINDOWS_INSTALLER = 0;
 const MACOS_X64 = 2;
-const ANDROID = 5;
+const APPIMAGE = 5;
+const ANDROID = 6;
 
 describe('parseReleaseManifest', () => {
 	it('accepts a valid manifest as it is', () => {
@@ -81,6 +82,12 @@ describe('parseReleaseManifest', () => {
 			/^invalid release manifest:\nbuilds\.0/
 		);
 		expect(refusal(withBuild(ANDROID, { architecture: 'arm64' }))).toMatch(
+			/^invalid release manifest:\nbuilds\.6/
+		);
+	});
+
+	it('refuses an AppImage whose extension is not spelled `.AppImage`', () => {
+		expect(refusal(withBuild(APPIMAGE, { file: 'stargazing-linux-x86_64.appimage' }))).toMatch(
 			/^invalid release manifest:\nbuilds\.5/
 		);
 	});

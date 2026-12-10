@@ -30,9 +30,10 @@ From the repository's root:
 - `just full` adds the end-to-end suite (on a virtual display when there is none; see
   [Tooling](../docs/architecture/tooling.md#end-to-end-tests)) and the packages this machine can
   make, in `release/`, their executables' processors checked (`scripts/check-packages.ts`), and
-  on Linux the x64 build started (`tests/packaged/`, `playwright.packaged.config.ts`: watched from
-  outside, since a packaged app refuses the debugging switches). On Linux
-  they are made in electron-builder's Docker image (Wine and `rpmbuild`), so Docker is needed: the Linux `.deb` and `.rpm` (x64 and arm64) and the
+  on Linux the x64 build started, unpacked then as its AppImage (`tests/packaged/`,
+  `playwright.packaged.config.ts`: watched from outside, since a packaged app refuses the
+  debugging switches; the AppImage needs FUSE's `fusermount3`). On Linux
+  they are made in electron-builder's Docker image (Wine and `rpmbuild`), so Docker is needed: the Linux `.deb`, `.rpm` and AppImage (x64 and arm64) and the
   Windows installer (one NSIS installer holding both). macOS packages (`.dmg`, and the `.zip`
   only the updater downloads, per architecture) are made on a Mac.
 

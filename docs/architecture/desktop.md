@@ -176,7 +176,10 @@ hands its arguments to the running instance (`requestSingleInstanceLock`), which
 front; on macOS links arrive through `open-url`. `deep-links.ts` reads only an argument that is
 exactly such a link (no user, port, query or fragment), its code through `parseRoomCode` of
 `@stargazing/room-protocol`. Windows registers the scheme at start, with `--` before the link so
-it can't pass for a Chromium switch; macOS and Linux get it from the package.
+it can't pass for a Chromium switch; macOS and Linux's `.deb` and `.rpm` get it from the package.
+An AppImage registers nothing: its desktop entry declares the scheme, which the system knows only
+once a tool such as AppImageLauncher adds the AppImage to its menu; otherwise the user types the
+invite page's code in the app.
 
 The main process holds the newest link until the page says it is ready, and the preload holds it
 until the app listens. The bridge (`window.stargazingDesktop`: its version, `listenToDeepLinks`,
@@ -218,10 +221,23 @@ format a sandboxed preload loads) with Vite, `electron` left external; `scripts/
 `app/build` in `dist/app/`, which electron-builder packages as the app, so no `node_modules` is
 packaged. `scripts/package.ts` makes the packages of `AGENTS.md`, Distribution: one NSIS
 installer per user holding x64 and arm64, and per architecture the macOS `.dmg` and `.zip` and
-the Linux `.deb` and `.rpm`. On Linux it runs in electron-builder's Docker image
+the Linux `.deb`, `.rpm` and AppImage. On Linux it runs in electron-builder's Docker image
 (`electronuserland/builder:wine`, pinned by digest) as the current user, whose home
 (`~/.cache/stargazing-packaging`) keeps Electron's downloads and Wine's prefix between runs.
 `just full` runs it; CI builds packages from M11.
+
+Each Linux package is made in an electron-builder build of its own: the `.deb` and `.rpm` targets
+write `package-type` (which tells electron-updater the kind to install) into the build folder the
+targets of one build share, so packages made together could carry another's, and the AppImage
+must carry none. The AppImage uses electron-builder's static runtime (`toolsets.appimage`), which
+mounts it with the system's FUSE 3 (`fusermount3`, installed on current distributions) rather
+than the `libfuse2` most no longer ship, and leaves Chromium's sandbox as it is: its launcher adds
+`--no-sandbox` only where the system refuses the unprivileged user namespaces the sandbox needs (a
+setuid `chrome-sandbox` can't work from an AppImage's mount). The owner's decision: the AppImage
+runs everywhere, without Chromium's OS sandbox on such systems; the `.deb` and `.rpm` always keep
+it (they install the setuid helper and an AppArmor profile). Its file name has no version
+(`stargazing-linux-x86_64.AppImage`), so its updates replace it under the same name
+([Releases and updates](releases.md#updates-in-the-apps)).
 
 ## Decisions
 

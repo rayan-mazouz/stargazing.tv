@@ -35,7 +35,8 @@ the Android and desktop shells, telescope and Daily maintenance.
   JDK 21. Without the SDK, `just lint` and `just test` skip the Android steps and say so.
 - For `just full`: `openssl`, with which the Lighthouse budgets make a throwaway certificate to
   serve the app over HTTP/2; on Linux, Docker too, which runs electron-builder's image for the
-  desktop packages.
+  desktop packages, and FUSE's `fusermount3` (the `fuse3` package), with which the packaged
+  AppImage's smoke test mounts it.
   ffmpeg only to remake the end-to-end suites' committed stream media (`just test-media`).
 - Linux, macOS or Windows (WSL). Chromium for the tests comes from Playwright (below); Electron
   downloads its own binary the first time it runs.

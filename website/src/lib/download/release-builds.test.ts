@@ -29,7 +29,8 @@ describe('buildsFor', () => {
 		]);
 		expect(buildsFor(fixture(), 'linux').map((build) => build.file)).toEqual([
 			'stargazing-1.4.0-linux-amd64.deb',
-			'stargazing-1.4.0-linux-aarch64.rpm'
+			'stargazing-1.4.0-linux-aarch64.rpm',
+			'stargazing-linux-x86_64.AppImage'
 		]);
 	});
 });
@@ -43,7 +44,8 @@ describe('buildLabel', () => {
 		]);
 		expect(buildsFor(fixture(), 'linux').map(buildLabel)).toEqual([
 			'Debian and Ubuntu (.deb), x64',
-			'Fedora and openSUSE (.rpm), ARM64'
+			'Fedora and openSUSE (.rpm), ARM64',
+			'Any distribution (AppImage), x64'
 		]);
 		expect(buildsFor(fixture(), 'android').map(buildLabel)).toEqual(['APK']);
 	});

@@ -123,11 +123,13 @@ function desktopFeed(version: string, name: DesktopFeedFileName = 'latest.yml'):
 		linux: {
 			x64: {
 				deb: measuredPackage(version, 'linux-amd64.deb'),
-				rpm: measuredPackage(version, 'linux-x86_64.rpm')
+				rpm: measuredPackage(version, 'linux-x86_64.rpm'),
+				appImage: { file: 'stargazing-linux-x86_64.AppImage', size: 1000, sha512: 'c2hhNTEy' }
 			},
 			arm64: {
 				deb: measuredPackage(version, 'linux-arm64.deb'),
-				rpm: measuredPackage(version, 'linux-aarch64.rpm')
+				rpm: measuredPackage(version, 'linux-aarch64.rpm'),
+				appImage: { file: 'stargazing-linux-arm64.AppImage', size: 1000, sha512: 'c2hhNTEy' }
 			}
 		}
 	});

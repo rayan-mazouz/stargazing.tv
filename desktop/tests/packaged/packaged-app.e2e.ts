@@ -1,7 +1,8 @@
 /**
  * Smoke test of a packaged desktop app, started as a user would: the x64 Linux build
- * (`release/linux-unpacked/`, what its `.deb` and `.rpm` install) after packaging, or the app
- * the Windows installer installed (`STARGAZING_EXECUTABLE`, from `scripts/windows-smoke.ts`).
+ * (`release/linux-unpacked/`, what its `.deb` and `.rpm` install) after packaging, or the
+ * executable `STARGAZING_EXECUTABLE` names: the x64 AppImage (`just package-desktop`), or the app
+ * the Windows installer installed (`scripts/windows-smoke.ts`).
  *
  * A packaged app opens no debugging channel (`src/main/refuse-debugging.ts`) and its fuses turn
  * the inspector off, so nothing drives it from inside: the test reads what it does from outside.
@@ -26,6 +27,9 @@ import { startRefusingProxy, type RefusingProxy } from './refusing-proxy.ts';
 const EXECUTABLE =
 	process.env['STARGAZING_EXECUTABLE'] ??
 	fileURLToPath(new URL('../../release/linux-unpacked/stargazing', import.meta.url));
+
+/** Whether the executable is an AppImage, which holds its build in itself, mounted while it runs. */
+const APPIMAGE = EXECUTABLE.endsWith('.AppImage');
 
 /** Host resolution: nothing resolves, so only the proxy (an IP address) is reachable. */
 const HOST_RESOLVER_RULES = '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1';
@@ -95,7 +99,7 @@ test.afterEach(async () => {
 });
 
 test('the packaged app runs the app and asks only TMDB for the home page', async () => {
-	expect(existsSync(join(dirname(EXECUTABLE), 'resources', 'app.asar'))).toBe(true);
+	if (!APPIMAGE) expect(existsSync(join(dirname(EXECUTABLE), 'resources', 'app.asar'))).toBe(true);
 	proxy = await startRefusingProxy();
 	const requestedHosts = proxy.requestedHosts;
 	app = spawn(

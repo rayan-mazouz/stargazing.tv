@@ -2,7 +2,8 @@
 # just, the workspace's dependencies from the lockfile, and when asked, Playwright's Chromium
 # (cached), JDK 21 for the Android project
 # (the runner has the Android SDK), and for the desktop suite and packages, Electron's downloads
-# cached and, on Linux, its sandbox allowed. A job that runs `just full` asks for all of it, and
+# cached and, on Linux, its sandbox allowed and FUSE's fusermount3 (an AppImage mounts itself with
+# it). A job that runs `just full` asks for all of it, and
 # for the room it needs on Linux: the runner of a private repository guarantees only 14 GB of free
 # disk, about what `just full` writes, so the toolchains the project never uses are removed
 # first. Its memory, swap and disk are logged from then on, for `.github/actions/report-resources`
@@ -17,7 +18,7 @@ inputs:
     description: Whether to install JDK 21 for the Android project's Gradle tasks
     default: 'false'
   desktop:
-    description: Whether to cache Electron's downloads and allow its sandbox, for `just full`
+    description: Whether to cache Electron's downloads, allow its sandbox and install fusermount3 (AppImages), for `just full`
     default: 'false'
   free-disk:
     description: Whether to remove the preinstalled toolchains the project never uses, on Linux, for electron-builder's image and the packages, or the emulators
@@ -72,6 +73,10 @@ runs:
     # sandbox needs them: the desktop smoke test launches Electron.
     - if: (inputs.desktop == 'true' || inputs.full == 'true') && runner.os == 'Linux'
       run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      shell: bash
+    # The AppImage's runtime mounts it through FUSE: the smoke test and the update test start one.
+    - if: (inputs.desktop == 'true' || inputs.full == 'true') && runner.os == 'Linux'
+      run: sudo apt-get install --yes --no-install-recommends fuse3
       shell: bash
     - if: inputs.browsers == 'true' || inputs.full == 'true'
       id: playwright

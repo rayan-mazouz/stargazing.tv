@@ -17,7 +17,7 @@ warning about an app from outside its store (Windows SmartScreen, macOS Gatekeep
 			case 'macos':
 				return [m.install_macos_choose(), m.install_macos_drag(), m.install_macos_gatekeeper()];
 			case 'linux':
-				return [m.install_linux_deb(), m.install_linux_rpm()];
+				return [m.install_linux_deb(), m.install_linux_rpm(), m.install_linux_appimage()];
 			case 'android':
 				return [
 					m.install_android_download(),

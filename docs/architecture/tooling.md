@@ -97,7 +97,8 @@ The packages are started too, from outside, since nothing can drive a packaged a
 ([The desktop app](desktop.md)):
 
 - **The packaged desktop app** (`desktop/tests/packaged/`, `playwright.packaged.config.ts`): the
-  x64 Linux build after every packaging on Linux, and the app the Windows installer installed
+  x64 Linux build after every packaging on Linux, unpacked then as its AppImage (which its
+  runtime mounts through FUSE: the setup installs `fuse3`), and the app the Windows installer installed
   (`just windows-smoke`, `desktop/scripts/windows-smoke.ts`: a silent per-user install, its
   Start menu shortcut, then a silent uninstall through the command its entry in the registry's
   list of installed programs gives, which leaves neither, nor that entry). It runs the app on its
@@ -123,8 +124,8 @@ The packages are started too, from outside, since nothing can drive a packaged a
   because it lost the device for a moment runs again once the device is back. Each emulator's
   output, and when the app fails, the device's log, screenshot and accessibility tree, are kept in
   `app/android/build/smoke-logs/`, the artifact `android-smoke-logs` when the job fails.
-- **The update test**, before every automatic release: the published build of x64 Linux and
-  Windows updating itself to the new one ([Releases and updates](releases.md#the-update-test)).
+- **The update test**, before every automatic release: the published build of x64 Linux (its
+  `.deb`, then its AppImage) and Windows updating itself to the new one ([Releases and updates](releases.md#the-update-test)).
   `desktop/scripts/check-packages.ts` checks after every packaging that each package is named as
   the release recipe publishes it and its update feeds list it.
 
@@ -171,8 +172,8 @@ one.
 
 1. **`just full`** on Linux, then a check that formatting was committed (`git diff --exit-code`):
    lint, check, test, the production and end-to-end builds, the three end-to-end suites, the
-   budgets ([Performance](performance.md)), and the packages Linux can make: the Linux `.deb` and
-   `.rpm` and the Windows installer (Wine, in electron-builder's image) for x64 and arm64, and the
+   budgets ([Performance](performance.md)), and the packages Linux can make: the Linux `.deb`,
+   `.rpm` and AppImage and the Windows installer (Wine, in electron-builder's image) for x64 and arm64, and the
    Android APK. The arm64 builds are cross-compiled and never run: `desktop/scripts/check-packages.ts`
    reads each build's executable header (ELF, PE, Mach-O) and fails when one isn't for its
    processor.
@@ -195,7 +196,7 @@ a workflow's token start no workflow); a dispatched run deploys like a push, and
 package. Every action is pinned to a commit SHA, and checkouts don't keep the job's token. The
 shared setup (pnpm, Node, `just`, the dependencies, and when asked Playwright's Chromium, JDK 21,
 and for the desktop suite and packages Electron's downloads cached and, on Linux, its sandbox
-allowed) is the composite action `.github/actions/setup`; a job that runs `just full` asks for
+allowed and `fuse3` installed for the AppImage) is the composite action `.github/actions/setup`; a job that runs `just full` asks for
 all of it with `full`, which also makes room on the runner and logs its resources (below).
 
 ### The runner
@@ -215,7 +216,7 @@ which leaves no log at all. The run's resources, measured there since:
   size their workers to the CPUs (one each), and the desktop suites run one at a time.
 - **Disk**: `just full` writes about 11.5 GB (the dependencies, Chromium, electron-builder's
   image, about 6.5 GB once pulled, Wine's prefix, Electron's downloads, and the packages of both
-  architectures, about 2 GB), close to the 14 GB guaranteed (the image had 15.6 GB free). So the
+  architectures, about 2 GB, and 0.25 GB more with the AppImages), close to the 14 GB guaranteed (the image had 15.6 GB free). So the
   setup first removes the toolchains the runner image preinstalls and nothing here uses (.NET,
   GHC, Swift, Boost, CodeQL and the Android NDKs: the app has no native code), as GitHub advises
   (actions/runner-images#2840): about 20 GB more, in 40 seconds. `full` asks for it, and
@@ -235,24 +236,26 @@ macOS minute counts as ten and a Windows minute as two. Measured or estimated pe
 
 | Run                                     | Runner         | Minutes | Billed |
 | --------------------------------------- | -------------- | ------- | ------ |
-| `just full` (a pull request's push)     | Linux          | ~28     | 28     |
+| `just full` (a pull request's push)     | Linux          | ~32     | 32     |
 | macOS packages (a push to `main`)       | macOS          | ~10     | 100    |
 | Windows installer smoke test (a push)   | Windows        | ~8      | 16     |
 | APK smoke test, phone and TV (a push)   | Linux          | ~12     | 12     |
 | Deploy (a push to `main`)               | Linux          | ~3      | 3      |
 | Daily maintenance's daily jobs          | Linux          | ~8      | 8      |
-| The weekly update, and CI it dispatches | Linux, Windows | ~70     | 90     |
+| The weekly update, and CI it dispatches | Linux, Windows | ~78     | 98     |
 
 `just full`'s minutes, measured on the runner: setup 2 (the toolchains removed, dependencies,
 Chromium, JDK), lint 3.5 (ESLint 1, the audit and the Android lint 2), check 0.5, test 1, the
 builds and the app's and website's suites 4.5 (watch together about 1), the budgets 1.5, the desktop suite 0.5, the
-desktop packages 12 (pulling electron-builder's image, then the Linux and Windows packages of
-both architectures, their check and the packaged app's smoke test), the APK 1.5.
+desktop packages 16 (pulling electron-builder's image, then the Linux and Windows packages of
+both architectures, their check and the packaged app's smoke test, unpacked and as its AppImage;
+of which about 4 for the AppImages and building each Linux package on its own, estimated, not yet
+measured on the runner), the APK 1.5.
 
-A month: Daily maintenance takes about 240 (daily) and 390 (weekly, the smoke tests of the CI
-run it dispatches on `main` included) minutes, and each milestone merged to `main` about 160 (its
+A month: Daily maintenance takes about 240 (daily) and 420 (weekly, the smoke tests of the CI
+run it dispatches on `main` included) minutes, and each milestone merged to `main` about 165 (its
 push's `just full`, macOS packages, smoke tests and deploy). With four merges a month, that
-leaves about 720 minutes, some 25 pushes to pull requests. Releases come on top, each with its
+leaves about 680 minutes, some 21 pushes to pull requests. Releases come on top, each with its
 smoke tests (about 28 billed minutes), and an automatic one with its update tests. When the
 month runs short, the pushes to pull requests are what to spend less of: push a branch once its
 local checks pass, and let the cancelled runs of a pull request (each new push cancels the one

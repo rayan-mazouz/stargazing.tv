@@ -82,7 +82,14 @@ function macExecutables(folder: string): string {
 
 const PLATFORMS: Readonly<Record<string, PlatformPackages>> = {
 	linux: {
-		files: ['linuxDebX64', 'linuxDebArm64', 'linuxRpmX64', 'linuxRpmArm64'],
+		files: [
+			'linuxDebX64',
+			'linuxDebArm64',
+			'linuxRpmX64',
+			'linuxRpmArm64',
+			'linuxAppImageX64',
+			'linuxAppImageArm64'
+		],
 		executables: {
 			x64: join('linux-unpacked', 'stargazing'),
 			arm64: join('linux-arm64-unpacked', 'stargazing')
