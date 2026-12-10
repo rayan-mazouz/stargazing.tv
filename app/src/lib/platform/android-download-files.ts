@@ -2,7 +2,9 @@
  * The Android shell's download writer, as the app uses it: our plugin writes into
  * `Download/stargazing.tv/` (a pending `MediaStore` item on Android 10 and later, a `.partial`
  * file with the storage permission on Android 9 and earlier), so there is nothing to choose: the
- * target is the base name. A plugin call carries JSON, so a chunk crosses as base64 text, encoded
+ * target is the base name. A finished download is found again by its file (the `MediaStore` id,
+ * on Android 10 and later) and the name it took (the file's, on Android 9 and earlier). A plugin
+ * call carries JSON, so a chunk crosses as base64 text, encoded
  * in the downloads worker: Capacitor offers no binary path to a plugin, and base64 in one call per
  * MiB costs a third more bytes and a few copies, against a native write that takes far longer.
  * Every answer and failure of the plugin is validated.
@@ -21,6 +23,7 @@ const fileSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(256));
 
 const openedSchema = v.object({ file: fileSchema });
 const finishedSchema = v.object({ name: v.pipe(v.string(), v.minLength(1), v.maxLength(256)) });
+const checkedSchema = v.object({ exists: v.boolean() });
 const rejectionSchema = v.object({ code: v.picklist(DOWNLOAD_FILE_ERRORS) });
 
 /** The failure a rejection of the plugin comes to. */
@@ -72,6 +75,10 @@ export function androidDownloadFiles(plugin: AndroidShellPlugin): DownloadFiles 
 			return discarded.ok ? success(undefined) : discarded;
 		},
 		// The target is only a base name: the plugin keeps nothing to forget.
-		forget: () => Promise.resolve(success(undefined))
+		forget: () => Promise.resolve(success(undefined)),
+		async exists({ file, name }) {
+			const checked = await call(checkedSchema, () => plugin.checkDownload({ file, name }));
+			return checked.ok ? success(checked.value.exists) : checked;
+		}
 	};
 }

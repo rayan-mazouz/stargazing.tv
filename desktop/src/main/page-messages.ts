@@ -3,8 +3,8 @@
  * from the main frame of our window, showing our page, and match its schema. Anything else is
  * dropped and logged. The page says it is ready for deep links, and that it is ready to close;
  * and, waiting for the answer, asks to clear the trailer player's data, to write its downloads
- * and for operations on the backup folder (a refused download or backup message is answered as
- * failed). It asks to check for an update and to download it (each answered with its outcome,
+ * (and whether a finished one's file is still there) and for operations on the backup folder (a
+ * refused download or backup message is answered as failed). It asks to check for an update and to download it (each answered with its outcome,
  * the download's progress sent as it goes), and to restart into the downloaded update.
  * @module
  */
@@ -17,14 +17,17 @@ import {
 } from '@stargazing/bridge/backups';
 import { deepLinksReadyMessageSchema } from '@stargazing/bridge/deep-link';
 import {
+	checkDownloadFileMessageSchema,
 	chooseDownloadTargetMessageSchema,
 	discardDownloadFileMessageSchema,
 	finishDownloadFileMessageSchema,
 	openDownloadFileMessageSchema,
 	writeDownloadFileMessageSchema,
+	type CheckDownloadFileMessage,
 	type ChooseDownloadTargetMessage,
 	type DiscardDownloadFileMessage,
 	type DownloadAnswer,
+	type DownloadCheckAnswer,
 	type FinishDownloadFileMessage,
 	type OpenDownloadFileMessage,
 	type WriteDownloadFileMessage
@@ -90,6 +93,7 @@ export interface PageMessageHandlers {
 	readonly writeDownloadFile: (message: WriteDownloadFileMessage) => Promise<DownloadAnswer>;
 	readonly finishDownloadFile: (message: FinishDownloadFileMessage) => Promise<DownloadAnswer>;
 	readonly discardDownloadFile: (message: DiscardDownloadFileMessage) => Promise<DownloadAnswer>;
+	readonly checkDownloadFile: (message: CheckDownloadFileMessage) => Promise<DownloadCheckAnswer>;
 	/** An operation on the backup folder; the page waits for its answer. Never rejects. */
 	readonly backups: (message: BackupMessage) => Promise<BackupReply<unknown>>;
 	/** The page is done with what it had to do before the window closes. */
@@ -212,10 +216,10 @@ export function receivePageMessages(
 		if (clear !== undefined) await handlers.clearTrailerData();
 	});
 	/** Answers the download messages on `channel` with `handler`, a refused one as failed. */
-	function handleDownloads<Message>(
+	function handleDownloads<Message, Answer extends DownloadAnswer | DownloadCheckAnswer>(
 		channel: string,
 		schema: v.GenericSchema<unknown, Message>,
-		handler: (message: Message) => Promise<DownloadAnswer>
+		handler: (message: Message) => Promise<Answer>
 	): void {
 		ipc.handle(channel, (event, message: unknown) => {
 			const valid = accepted(channel, schema, expected, event, message);
@@ -246,6 +250,11 @@ export function receivePageMessages(
 		CHANNELS.discardDownloadFile,
 		discardDownloadFileMessageSchema,
 		handlers.discardDownloadFile
+	);
+	handleDownloads(
+		CHANNELS.checkDownloadFile,
+		checkDownloadFileMessageSchema,
+		handlers.checkDownloadFile
 	);
 	ipc.handle(
 		CHANNELS.checkForUpdate,
@@ -288,6 +297,7 @@ export function receivePageMessages(
 			CHANNELS.writeDownloadFile,
 			CHANNELS.finishDownloadFile,
 			CHANNELS.discardDownloadFile,
+			CHANNELS.checkDownloadFile,
 			CHANNELS.checkForUpdate,
 			CHANNELS.downloadUpdate
 		]) {

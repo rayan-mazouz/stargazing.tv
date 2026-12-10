@@ -215,6 +215,7 @@ function openMainWindow(downloads: DownloadFiles): void {
 		writeDownloadFile: (message) => downloads.write(message.target, message.offset, message.bytes),
 		finishDownloadFile: (message) => downloads.finish(message.target, message.subtitles),
 		discardDownloadFile: (message) => downloads.discard(message.target),
+		checkDownloadFile: (message) => downloads.check(message.target),
 		backups: createBackupFolderHandler({
 			dataFolder: app.getPath('userData'),
 			pickFolder: () => pickBackupFolder(window)

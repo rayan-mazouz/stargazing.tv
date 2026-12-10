@@ -54,7 +54,8 @@ function fakeDesktop(
 				'openDownloadFile',
 				'writeDownloadFile',
 				'finishDownloadFile',
-				'discardDownloadFile'
+				'discardDownloadFile',
+				'checkDownloadFile'
 			].map((name) => [
 				name,
 				(...args: unknown[]) => {
@@ -217,6 +218,26 @@ describe('downloadFiles', () => {
 		expect(calls).toEqual([['discardDownloadFile', TARGET]]);
 	});
 
+	it('asks the shell about the target of a finished file, and reads its answer', async () => {
+		const finished = { target: TARGET, file: TARGET, name: 'Movie.mp4' };
+		const there = writerAnswering({ type: 'downloadChecked', version: 0, exists: true });
+		expect(await there.files.exists(finished)).toEqual({ ok: true, value: true });
+		expect(there.calls).toEqual([['checkDownloadFile', TARGET]]);
+		const gone = writerAnswering({ type: 'downloadChecked', version: 0, exists: false });
+		expect(await gone.files.exists(finished)).toEqual({ ok: true, value: false });
+		const denied = writerAnswering({ type: 'downloadFailed', version: 0, error: 'denied' });
+		expect(await denied.files.exists(finished)).toEqual({ ok: false, error: { kind: 'denied' } });
+		for (const answer of [
+			{ type: 'downloadChecked', version: 0 },
+			{ type: 'downloadChecked', version: 1, exists: false },
+			{ type: 'downloadDone', version: 0 },
+			undefined
+		]) {
+			const { files } = writerAnswering(answer);
+			expect(await files.exists(finished)).toEqual({ ok: false, error: { kind: 'failed' } });
+		}
+	});
+
 	it("passes the shell's failures, and turns invalid answers into failures", async () => {
 		const full = writerAnswering({ type: 'downloadFailed', version: 0, error: 'full' });
 		expect(
@@ -257,6 +278,7 @@ describe('listenToAppClosing', () => {
 				writeDownloadFile: () => Promise.resolve(undefined),
 				finishDownloadFile: () => Promise.resolve(undefined),
 				discardDownloadFile: () => Promise.resolve(undefined),
+				checkDownloadFile: () => Promise.resolve(undefined),
 				listenToAppClosing(listener: () => Promise<void>) {
 					listeners.add(listener);
 					return () => listeners.delete(listener);

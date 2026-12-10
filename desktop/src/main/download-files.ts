@@ -6,19 +6,22 @@
  * stream's container. Chunks go to a partial file of its own (`<name>.<extension>.partial`,
  * numbered when two downloads share a name), cut at their offset first so an interrupted
  * download resumes cleanly; once whole, the file takes its name (numbered, never overwriting a
- * file), with its subtitles beside it. Targets are kept in `download-targets.json` in the app's
- * data folder, so a download resumes after a restart. Every failure is an answer.
+ * file), with its subtitles beside it, and the target keeps that name, so the page can ask whether
+ * the finished file is still there (a look, never a write) until it forgets the download. Targets
+ * are kept in `download-targets.json` in the app's data folder, so a download resumes after a
+ * restart. Every failure is an answer.
  * @module
  */
 
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { link, lstat, open, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { link, lstat, open, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { BRIDGE_VERSION } from '@stargazing/bridge/contract';
 import type { VideoExtension } from '@stargazing/bridge/download-names';
 import type {
 	DownloadAnswer,
+	DownloadCheckAnswer,
 	DownloadFileErrorKind,
 	DownloadSubtitles
 } from '@stargazing/bridge/downloads';
@@ -58,6 +61,9 @@ const TYPED_EXTENSION = /\.(?:mp4|ts|m4v|mkv)$/i;
 /** A partial file's name: a plain name in the target's folder, never a path. */
 const PARTIAL_NAME = /^[^/\\]+\.(?:mp4|ts)\.partial$/;
 
+/** A finished file's name: a plain name in the target's folder, never a path. */
+const SAVED_NAME = /^[^/\\]+\.(?:mp4|ts)$/;
+
 const targetSchema = v.strictObject({
 	target: v.pipe(v.string(), v.uuid()),
 	folder: v.pipe(v.string(), v.minLength(1)),
@@ -67,7 +73,8 @@ const targetSchema = v.strictObject({
 			extension: v.picklist(['mp4', 'ts']),
 			partial: v.pipe(v.string(), v.regex(PARTIAL_NAME))
 		})
-	)
+	),
+	saved: v.optional(v.pipe(v.string(), v.regex(SAVED_NAME)))
 });
 
 const targetsFileSchema = v.strictObject({
@@ -77,8 +84,8 @@ const targetsFileSchema = v.strictObject({
 });
 
 /**
- * A place the user chose: the folder and the name without extension, and once the extension is
- * known, the partial file being written.
+ * A place the user chose: the folder and the name without extension; once the extension is known,
+ * the partial file being written; once finished, the name the file took instead.
  */
 type Target = v.InferOutput<typeof targetSchema>;
 
@@ -98,24 +105,35 @@ function failed(error: DownloadFileErrorKind): DownloadAnswer {
 	return { type: 'downloadFailed', version: BRIDGE_VERSION, error };
 }
 
-/** The answer a file system error comes to. */
-function answerFor(error: unknown): DownloadAnswer {
+/** The error a file system error comes to. */
+function errorKindOf(error: unknown): DownloadFileErrorKind {
 	switch (codeOf(error)) {
 		case 'ENOENT':
 		case 'ENOTDIR':
-			return failed('missing');
+			return 'missing';
 		case 'ENOSPC':
 		case 'EDQUOT':
 		case 'EFBIG':
-			return failed('full');
+			return 'full';
 		case 'EACCES':
 		case 'EPERM':
 		case 'EROFS':
-			return failed('denied');
+			return 'denied';
 		default:
-			logError('could not write a download', error);
-			return failed('failed');
+			return 'failed';
 	}
+}
+
+/** The answer a file system error comes to. */
+function answerFor(error: unknown): DownloadAnswer {
+	const kind = errorKindOf(error);
+	if (kind === 'failed') logError('could not write a download', error);
+	return failed(kind);
+}
+
+/** The answer to a check that couldn't tell whether the file is there. */
+function checkFailed(error: DownloadFileErrorKind): DownloadCheckAnswer {
+	return { type: 'downloadFailed', version: BRIDGE_VERSION, error };
 }
 
 /** The code of a file system error, if it has one. */
@@ -236,7 +254,7 @@ export class DownloadFiles {
 	 */
 	async openFile(id: string, extension: VideoExtension): Promise<DownloadAnswer> {
 		const target = this.#target(id);
-		if (target === undefined) return failed('missing');
+		if (target === undefined || target.saved !== undefined) return failed('missing');
 		try {
 			const file = target.file;
 			if (file?.extension === extension && (await exists(join(target.folder, file.partial)))) {
@@ -292,8 +310,8 @@ export class DownloadFiles {
 
 	/**
 	 * Gives the whole file of `id` its name, the first of "Name", "Name (2)", … that is free (for
-	 * the subtitles' name too), saves `subtitles` beside it, and forgets the target. Answers the
-	 * file's name.
+	 * the subtitles' name too), saves `subtitles` beside it, and keeps that name under the target
+	 * instead of the partial file. Answers the file's name.
 	 */
 	async finish(id: string, subtitles: DownloadSubtitles | undefined): Promise<DownloadAnswer> {
 		const target = this.#target(id);
@@ -318,17 +336,20 @@ export class DownloadFiles {
 			}
 			if (stem === undefined) return failed('failed');
 			if (subtitles !== undefined) await this.#saveSubtitles(folder, stem, subtitles);
-			// The file has its name: a target that can't be forgotten on disk only lingers there.
-			await this.#forget(id).catch((error: unknown) => {
-				logError('could not forget a finished download', error);
+			const saved = `${stem}.${extension}`;
+			this.#replace({ target: target.target, folder, name: target.name, saved });
+			// The file has its name: a target whose name isn't kept on disk only can't be checked
+			// after a restart, and a check that can't tell leaves the download listed.
+			await this.#save().catch((error: unknown) => {
+				logError('could not keep the name of a finished download', error);
 			});
-			return { type: 'downloadDone', version: BRIDGE_VERSION, value: `${stem}.${extension}` };
+			return { type: 'downloadDone', version: BRIDGE_VERSION, value: saved };
 		} catch (error) {
 			return answerFor(error);
 		}
 	}
 
-	/** Deletes the partial file of `id`, if any, and forgets the target. */
+	/** Deletes the partial file of `id`, if any, and forgets the target. A finished file stays. */
 	async discard(id: string): Promise<DownloadAnswer> {
 		const target = this.#target(id);
 		if (target === undefined) return DONE;
@@ -338,6 +359,33 @@ export class DownloadFiles {
 			return DONE;
 		} catch (error) {
 			return answerFor(error);
+		}
+	}
+
+	/**
+	 * Whether the finished file of `id` is still in its folder: only looks, never writes. Answers a
+	 * failure when that can't be told: a target that isn't finished or isn't ours, or a folder
+	 * that can't be read or is gone (a drive unplugged looks the same as a folder deleted, so
+	 * neither makes the file count as gone).
+	 */
+	async check(id: string): Promise<DownloadCheckAnswer> {
+		const target = this.#target(id);
+		if (target?.saved === undefined) return checkFailed('missing');
+		try {
+			if (!(await stat(target.folder)).isDirectory()) return checkFailed('missing');
+		} catch (error) {
+			return checkFailed(errorKindOf(error));
+		}
+		try {
+			await lstat(join(target.folder, target.saved));
+			return { type: 'downloadChecked', version: BRIDGE_VERSION, exists: true };
+		} catch (error) {
+			if (codeOf(error) === 'ENOENT') {
+				return { type: 'downloadChecked', version: BRIDGE_VERSION, exists: false };
+			}
+			const kind = errorKindOf(error);
+			if (kind === 'failed') logError('could not check a download', error);
+			return checkFailed(kind);
 		}
 	}
 

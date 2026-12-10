@@ -7,8 +7,10 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import {
+	checkDownloadFileMessageSchema,
 	chooseDownloadTargetMessageSchema,
 	downloadAnswerSchema,
+	downloadCheckAnswerSchema,
 	finishDownloadFileMessageSchema,
 	MAXIMUM_WRITE_BYTES,
 	openDownloadFileMessageSchema,
@@ -116,5 +118,38 @@ describe('download messages', () => {
 			false
 		);
 		expect(valid(downloadAnswerSchema, { type: 'downloadDone', version: 1 })).toBe(false);
+	});
+
+	it('accept a check of a target, never of a path, and only its two answers', () => {
+		const check = { type: 'checkDownloadFile', version: 0, target: TARGET };
+		expect(valid(checkDownloadFileMessageSchema, check)).toBe(true);
+		for (const message of [
+			{ ...check, version: 1 },
+			{ ...check, target: '/home/me/Downloads/Movie.mp4' },
+			{ ...check, target: undefined },
+			{ ...check, path: '/tmp/x' },
+			{ ...check, type: 'discardDownloadFile' }
+		]) {
+			expect(
+				valid(checkDownloadFileMessageSchema, message),
+				JSON.stringify(Object.entries(message))
+			).toBe(false);
+		}
+		for (const exists of [true, false]) {
+			expect(
+				valid(downloadCheckAnswerSchema, { type: 'downloadChecked', version: 0, exists })
+			).toBe(true);
+		}
+		expect(
+			valid(downloadCheckAnswerSchema, { type: 'downloadFailed', version: 0, error: 'denied' })
+		).toBe(true);
+		for (const answer of [
+			{ type: 'downloadChecked', version: 0 },
+			{ type: 'downloadChecked', version: 0, exists: 'yes' },
+			{ type: 'downloadChecked', version: 1, exists: true },
+			{ type: 'downloadDone', version: 0 }
+		]) {
+			expect(valid(downloadCheckAnswerSchema, answer), JSON.stringify(answer)).toBe(false);
+		}
 	});
 });

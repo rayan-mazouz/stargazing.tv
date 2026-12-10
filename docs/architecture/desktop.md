@@ -204,7 +204,11 @@ name write apart) and, once whole, the first free `<name>.<extension>` and
 is taken with a hard link, which fails when the name exists, so a file appearing at that moment
 is never replaced either; on a drive without hard links (FAT, exFAT), the name is checked, then
 the file renamed. File system failures come back as `missing`, `shorter`, `full`,
-`denied` or `failed`.
+`denied` or `failed`. A finished target keeps the name its file took, so `downloads:check` can
+answer whether that file is still there (`downloadChecked`, `exists`): it only looks (`lstat`),
+for a target it gave and finished, the name a plain file name of its own record; a folder gone
+or unreadable (a drive unplugged looks the same) can't tell, and fails. `downloads:discard`
+forgets a finished target without touching its file.
 
 ## The backup folder and closing
 

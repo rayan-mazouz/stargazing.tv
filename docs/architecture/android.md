@@ -245,14 +245,15 @@ Privacy: nothing left once the dialog closes) comes with the end-to-end suites, 
 
 The app's download engine makes the file (AGENTS.md, Downloads); the shell only writes it, into
 `Download/stargazing.tv/` and nowhere else, through four methods of our plugin (`ShellPlugin.kt`),
-called by `app/src/lib/platform/android-download-files.ts`:
+called by `app/src/lib/platform/android-download-files.ts`, and a fifth that only looks:
 
-| Method            | Arguments                                  | Answer     |
-| ----------------- | ------------------------------------------ | ---------- |
-| `openDownload`    | `name` (a base name), `extension`, `file?` | `{ file }` |
-| `writeDownload`   | `file`, `offset`, `data` (base64)          | `{}`       |
-| `finishDownload`  | `file`, `subtitles?` (`language`, `text`)  | `{ name }` |
-| `discardDownload` | `file`                                     | `{}`       |
+| Method            | Arguments                                          | Answer       |
+| ----------------- | -------------------------------------------------- | ------------ |
+| `openDownload`    | `name` (a base name), `extension`, `file?`         | `{ file }`   |
+| `writeDownload`   | `file`, `offset`, `data` (base64)                  | `{}`         |
+| `finishDownload`  | `file`, `subtitles?` (`language`, `text`)          | `{ name }`   |
+| `discardDownload` | `file`                                             | `{}`         |
+| `checkDownload`   | `file`, `name` (the one `finishDownload` answered) | `{ exists }` |
 
 A failure rejects with one `code` the app reads (`DOWNLOAD_FILE_ERRORS`: `missing`, `shorter`,
 `full`, `denied`, `failed`, from `downloads/DownloadFileError.kt`), never with what the system
@@ -291,6 +292,15 @@ subtitles' language `^[a-z]{2,3}$` and their text at most 8 Mi characters.
 - MediaStore deletes a pending item about a week after it was marked pending, so
   `openDownload` marks a resumed item pending again; one that was deleted anyway is `missing`, and
   the download starts over.
+- **Checking a finished download** (`checkDownload`, `DownloadWriter.exists`), so the Downloads
+  page drops one the user deleted in another app: it reads, never writes, and never asks for a
+  permission. On Android 10 and later, the item is there while its row is, published, in the
+  folder; a row gone means the file is gone, unless a published item of ours in the folder has
+  its name (MediaStore may number its rows anew); a row moved elsewhere or pending can't be
+  judged. On Android 9 and earlier, the name must be a published download's
+  (`<stem>.<mp4|ts>`) directly inside the folder, not a link (`resolveDownloadFile`); only "no
+  such file" means gone. Without the storage permission, or with the shared storage unmounted, the
+  check fails (`denied`, `failed`), and the app keeps the download.
 
 ## Picture-in-picture
 

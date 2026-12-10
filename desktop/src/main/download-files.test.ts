@@ -2,7 +2,8 @@
  * Tests of the download writer over a temporary folder: the save dialog's choice, writing at
  * offsets (cutting what follows, refusing to leave a gap), changing extension, two downloads under
  * one name, finishing under a free name with the subtitles beside it, never over a file,
- * discarding, targets kept across launches, and the targets the page can't use.
+ * discarding, targets kept across launches, checking whether a finished file is still there, and
+ * the targets the page can't use.
  * @module
  */
 
@@ -56,6 +57,12 @@ async function chosen(
 }
 
 const bytes = (...values: number[]): Uint8Array => Uint8Array.from(values);
+
+/** The answer of a check that found the file there, or not. */
+const checked = (exists: boolean): unknown => ({ type: 'downloadChecked', version: 0, exists });
+
+/** The answer of a check that couldn't tell. */
+const CHECK_FAILED = { type: 'downloadFailed', version: 0, error: 'missing' };
 
 describe('DownloadFiles', () => {
 	it('asks in the Downloads folder, and answers a cancel as such', async () => {
@@ -170,8 +177,9 @@ describe('DownloadFiles', () => {
 		]);
 		expect(await readFile(join(downloads, 'Movie.mp4'), 'utf8')).toBe('mine');
 		expect(await readFile(join(downloads, 'Movie (3).en.srt'), 'utf8')).toBe('1\r\n');
-		// The target is forgotten once finished.
+		// A finished target takes no more writes.
 		expect((await files.write(target, 0, bytes(1))).type).toBe('downloadFailed');
+		expect((await files.openFile(target, 'mp4')).type).toBe('downloadFailed');
 	});
 
 	it('discards the partial file and forgets the target', async () => {
@@ -210,7 +218,65 @@ describe('DownloadFiles', () => {
 		expect((await files.openFile(unknown, 'mp4')).type).toBe('downloadFailed');
 		expect((await files.write(unknown, 0, bytes(1))).type).toBe('downloadFailed');
 		expect((await files.finish(unknown, undefined)).type).toBe('downloadFailed');
+		expect((await files.check(unknown)).type).toBe('downloadFailed');
 		expect(await readdir(downloads)).toStrictEqual([]);
+	});
+
+	it('tells whether a finished file is still there, only looking', async () => {
+		const files = await writer();
+		const target = await chosen(files, join(downloads, 'Movie'));
+		// Not finished: nothing to check.
+		expect(await files.check(target)).toStrictEqual(CHECK_FAILED);
+		await files.openFile(target, 'mp4');
+		await files.write(target, 0, bytes(1));
+		await files.finish(target, { language: 'en', text: '1\r\n' });
+		expect(await files.check(target)).toStrictEqual(checked(true));
+		// The finished file's name is kept across launches.
+		expect(await (await writer()).check(target)).toStrictEqual(checked(true));
+		await rm(join(downloads, 'Movie.mp4'));
+		expect(await files.check(target)).toStrictEqual(checked(false));
+		// Nothing written, nothing deleted: the subtitles stay.
+		expect(await readdir(downloads)).toStrictEqual(['Movie.en.srt']);
+		// A folder gone (a drive unplugged looks the same) can't tell.
+		await rm(downloads, { recursive: true });
+		expect(await files.check(target)).toStrictEqual(CHECK_FAILED);
+	});
+
+	it('forgets a finished target discarded, leaving its file', async () => {
+		const files = await writer();
+		const target = await chosen(files, join(downloads, 'Movie'));
+		await files.openFile(target, 'ts');
+		await files.write(target, 0, bytes(1));
+		await files.finish(target, undefined);
+		expect((await files.discard(target)).type).toBe('downloadDone');
+		expect(await readdir(downloads)).toStrictEqual(['Movie.ts']);
+		expect(await files.check(target)).toStrictEqual(CHECK_FAILED);
+	});
+
+	it('refuses a kept finished name that is a path', async () => {
+		const target = '7d444840-9dc0-11d1-b245-5ffdce74fad2';
+		await writeFile(join(downloads, 'Movie.mp4'), 'mine');
+		for (const saved of ['../Downloads/Movie.mp4', join(downloads, 'Movie.mp4'), 'Movie.exe']) {
+			await writeFile(
+				join(data, DOWNLOAD_TARGETS_FILE),
+				JSON.stringify({
+					format: 'stargazing-download-targets',
+					version: 0,
+					targets: [{ target, folder: data, name: 'Movie', saved }]
+				})
+			);
+			expect(await (await writer()).check(target), saved).toStrictEqual(CHECK_FAILED);
+		}
+		// The same file, named plainly, is found.
+		await writeFile(
+			join(data, DOWNLOAD_TARGETS_FILE),
+			JSON.stringify({
+				format: 'stargazing-download-targets',
+				version: 0,
+				targets: [{ target, folder: downloads, name: 'Movie', saved: 'Movie.mp4' }]
+			})
+		);
+		expect(await (await writer()).check(target)).toStrictEqual(checked(true));
 	});
 });
 

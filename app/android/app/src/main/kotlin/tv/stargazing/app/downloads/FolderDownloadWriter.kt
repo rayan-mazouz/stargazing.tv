@@ -4,8 +4,10 @@
  * A download is written to `<stem>.<extension>.partial`, created new (numbered when a partial file
  * of that name exists, so two downloads never share one) and named by its id; once whole, its
  * subtitles are written beside it (through their own `.partial` file) and it takes the first free
- * name, never replacing a file. Nothing outside the folder is reachable: ids are checked by
- * [resolvePartialFile], and every other name is built here. No Android API, so the JVM tests run
+ * name, never replacing a file. A published download is found again by its name alone (the
+ * partial file's is gone by then). Nothing outside the folder is reachable: ids are checked by
+ * [resolvePartialFile], published names by [resolveDownloadFile], and every other name is built
+ * here. No Android API, so the JVM tests run
  * it on a temporary folder.
  */
 package tv.stargazing.app.downloads
@@ -14,8 +16,10 @@ import java.io.File
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.BasicFileAttributes
 
 /**
  * Writes downloads into [folder], which it creates when needed. [published] is told of each file
@@ -64,6 +68,18 @@ class FolderDownloadWriter(private val folder: File, private val published: (Fil
 
     override fun discard(file: String) {
         Files.deleteIfExists(partialFile(file))
+    }
+
+    override fun exists(file: String, name: String): Boolean {
+        val video = resolveDownloadFile(folder, name) ?: throw DownloadFileException(DownloadFileError.MISSING)
+        return try {
+            // Read without following a link; only "no such file" says it is gone, any other
+            // failure (no permission) can't tell.
+            Files.readAttributes(video.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+            true
+        } catch (error: NoSuchFileException) {
+            false
+        }
     }
 
     /** The partial download [file] names, or a [DownloadFileError.MISSING] failure. */

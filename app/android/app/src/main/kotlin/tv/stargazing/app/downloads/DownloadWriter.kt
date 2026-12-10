@@ -4,7 +4,8 @@
  * gives the app. Two writers do it: MediaStore's pending items on Android 10 and later
  * (MediaStoreDownloadWriter.kt), a `.partial` file on Android 9 and earlier
  * (FolderDownloadWriter.kt). Every id the app hands back is checked to be one of ours in that
- * folder before anything is touched.
+ * folder before anything is touched. Each can also tell whether a published download is still
+ * there (the user may delete it in another app), by looking only.
  */
 package tv.stargazing.app.downloads
 
@@ -46,4 +47,11 @@ interface DownloadWriter {
 
     /** Deletes the partial download [file]; one already gone is fine. */
     fun discard(file: String)
+
+    /**
+     * Whether the published download [file] (the id [open] gave), which [finish] named [name], is
+     * still in the downloads folder. Only looks: nothing is written or deleted. Fails when that
+     * can't be told, and for an id or a name that isn't one of ours.
+     */
+    fun exists(file: String, name: String): Boolean
 }

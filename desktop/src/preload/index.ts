@@ -7,8 +7,8 @@
  * link that arrives, and keeps the newest one until the app listens (the app subscribes after it
  * starts, which may be after the link that launched it arrived). It asks the main process to
  * clear the trailer player's data and for operations on the backup folder, and waits for them.
- * It relays the download messages, answering each with the main process's answer once validated
- * (a failure otherwise). It passes the app's update requests on, and the update download's
+ * It relays the download messages (writing, and checking that a finished file is still there),
+ * answering each with the main process's answer once validated (a failure otherwise). It passes the app's update requests on, and the update download's
  * progress back, validated. When the app is closing, it lets the app's listener finish, then
  * tells the main process the page is ready to close.
  * @module
@@ -32,9 +32,10 @@ import {
 } from '@stargazing/bridge/deep-link';
 import {
 	downloadAnswerSchema,
+	downloadCheckAnswerSchema,
+	type CheckDownloadFileMessage,
 	type ChooseDownloadTargetMessage,
 	type DiscardDownloadFileMessage,
-	type DownloadAnswer,
 	type FinishDownloadFileMessage,
 	type OpenDownloadFileMessage,
 	type WriteDownloadFileMessage
@@ -73,12 +74,19 @@ ipcRenderer.on(CHANNELS.deepLink, (_event, message: unknown) => {
 	for (const listener of listeners) listener(link);
 });
 
-const FAILED: DownloadAnswer = { type: 'downloadFailed', version: BRIDGE_VERSION, error: 'failed' };
+const FAILED = { type: 'downloadFailed', version: BRIDGE_VERSION, error: 'failed' } as const;
 
-/** Sends a download message on `channel` and resolves with the main process's valid answer. */
-async function askMain(channel: string, message: unknown): Promise<DownloadAnswer> {
+/**
+ * Sends a download message on `channel` and resolves with the main process's answer, valid by
+ * `schema`.
+ */
+async function askMain<Answer>(
+	channel: string,
+	message: unknown,
+	schema: v.GenericSchema<unknown, Answer>
+): Promise<Answer | typeof FAILED> {
 	try {
-		const answer = v.safeParse(downloadAnswerSchema, await ipcRenderer.invoke(channel, message));
+		const answer = v.safeParse(schema, await ipcRenderer.invoke(channel, message));
 		return answer.success ? answer.output : FAILED;
 	} catch {
 		return FAILED;
@@ -115,7 +123,7 @@ const bridge: DesktopBridge = {
 			version: BRIDGE_VERSION,
 			baseName
 		};
-		return askMain(CHANNELS.chooseDownloadTarget, message);
+		return askMain(CHANNELS.chooseDownloadTarget, message, downloadAnswerSchema);
 	},
 	openDownloadFile(target, extension) {
 		const message: OpenDownloadFileMessage = {
@@ -124,7 +132,7 @@ const bridge: DesktopBridge = {
 			target,
 			extension
 		};
-		return askMain(CHANNELS.openDownloadFile, message);
+		return askMain(CHANNELS.openDownloadFile, message, downloadAnswerSchema);
 	},
 	writeDownloadFile(target, offset, bytes) {
 		const message: WriteDownloadFileMessage = {
@@ -134,7 +142,7 @@ const bridge: DesktopBridge = {
 			offset,
 			bytes
 		};
-		return askMain(CHANNELS.writeDownloadFile, message);
+		return askMain(CHANNELS.writeDownloadFile, message, downloadAnswerSchema);
 	},
 	finishDownloadFile(target, subtitles) {
 		const message: FinishDownloadFileMessage = {
@@ -143,7 +151,7 @@ const bridge: DesktopBridge = {
 			target,
 			...(subtitles === undefined ? {} : { subtitles })
 		};
-		return askMain(CHANNELS.finishDownloadFile, message);
+		return askMain(CHANNELS.finishDownloadFile, message, downloadAnswerSchema);
 	},
 	discardDownloadFile(target) {
 		const message: DiscardDownloadFileMessage = {
@@ -151,7 +159,15 @@ const bridge: DesktopBridge = {
 			version: BRIDGE_VERSION,
 			target
 		};
-		return askMain(CHANNELS.discardDownloadFile, message);
+		return askMain(CHANNELS.discardDownloadFile, message, downloadAnswerSchema);
+	},
+	checkDownloadFile(target) {
+		const message: CheckDownloadFileMessage = {
+			type: 'checkDownloadFile',
+			version: BRIDGE_VERSION,
+			target
+		};
+		return askMain(CHANNELS.checkDownloadFile, message, downloadCheckAnswerSchema);
 	},
 	async backups(operation) {
 		const message: BackupMessage = { ...operation, version: BRIDGE_VERSION };

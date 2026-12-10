@@ -31,6 +31,7 @@ export function fakeShellPlugin(
 		writeDownload: nothing,
 		finishDownload: nothing,
 		discardDownload: nothing,
+		checkDownload: nothing,
 		describeBackupFolder: nothing,
 		pickBackupFolder: nothing,
 		requestBackupFolderAccess: nothing,

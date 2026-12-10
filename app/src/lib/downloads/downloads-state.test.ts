@@ -1,7 +1,8 @@
 /**
  * Tests of the downloads state: adding through the shell's choice, the queue of two, pausing and
  * resuming from the saved point, finishing with the subtitles, failing, cancelling (the partial
- * file deleted once the run stops), and the list read back after a restart.
+ * file deleted once the run stops), dropping a finished download whose file is gone (and nothing
+ * else), and the list read back after a restart.
  * @module
  */
 
@@ -9,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { tmdbId } from '#lib/catalog/fixtures/values.ts';
 import { fixedClock } from '#lib/clock.ts';
 import type { StorageError } from '#lib/library/library-database.ts';
-import type { DownloadFiles } from '#lib/platform/download-files.ts';
+import type { DownloadFiles, FinishedFile } from '#lib/platform/download-files.ts';
 import { failure, success, type Result } from '#lib/result.ts';
 import { seconds } from '#lib/seconds.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
@@ -47,11 +48,15 @@ const POINT: ResumePoint = {
 	fragments: 4
 };
 
-/** A shell that records what it is asked, choosing `target-<name>` unless `cancelChoice`. */
+/**
+ * A shell that records what it is asked, choosing `target-<name>` unless `cancelChoice`, and
+ * answering whether a finished file exists from `present` (by file; a failure for any other).
+ */
 class FakeFiles implements DownloadFiles {
 	readonly encoding = 'bytes';
 	cancelChoice = false;
 	readonly calls: unknown[][] = [];
+	readonly present = new Map<string, Result<boolean, DownloadFileError>>();
 
 	choose(baseName: string): Promise<Result<string | undefined, DownloadFileError>> {
 		this.calls.push(['choose', baseName]);
@@ -75,6 +80,10 @@ class FakeFiles implements DownloadFiles {
 	forget(target: string): Promise<Result<undefined, DownloadFileError>> {
 		this.calls.push(['forget', target]);
 		return Promise.resolve(success(undefined));
+	}
+	exists({ target, file, name }: FinishedFile): Promise<Result<boolean, DownloadFileError>> {
+		this.calls.push(['exists', target, file, name]);
+		return Promise.resolve(this.present.get(file) ?? failure({ kind: 'failed' }));
 	}
 }
 
@@ -273,6 +282,76 @@ describe('DownloadsState', () => {
 			['forget', 'target-Movie 3 (2010)'],
 			['forget', 'target-Movie 1 (2010)']
 		]);
+	});
+
+	it('drops a finished download whose file is gone, and keeps every other', async () => {
+		const { state, files, runner, store } = await setUp();
+		for (const id of [1, 2, 3, 4, 5, 6]) await state.add(movie(id), undefined);
+		const ids = [1, 2, 3, 4, 5, 6].map((id) => idOf(state, movie(id).media));
+		const [gone, present, unknown, paused, failed, running] = ids;
+		/** Ends the run of download `id` with `result`, after it opened its file. */
+		async function end(id: string | undefined, result: Result<undefined, DownloadError>) {
+			const run = runner.runs.get(id ?? '');
+			if (run === undefined) expect.unreachable('a run');
+			await run.file({ kind: 'open', extension: 'mp4' });
+			run.end(result);
+			await settle();
+		}
+		await end(gone, success(undefined));
+		await end(present, success(undefined));
+		await end(unknown, success(undefined));
+		state.pause(paused ?? '');
+		await settle();
+		await end(failed, failure({ kind: 'file', error: { kind: 'full' } }));
+		expect(state.downloads.map((download) => download.status)).toEqual([
+			'finished',
+			'finished',
+			'finished',
+			'paused',
+			'failed',
+			'running'
+		]);
+		files.present.set('file-target-Movie 1 (2010)', success(false));
+		files.present.set('file-target-Movie 2 (2010)', success(true));
+		files.present.set('file-target-Movie 3 (2010)', failure({ kind: 'denied' }));
+		files.calls.length = 0;
+
+		await state.checkFinished();
+		await settle();
+
+		// Only the finished ones are asked about, by the file and name each kept.
+		expect(files.calls.filter(([call]) => call === 'exists')).toEqual([
+			['exists', 'target-Movie 1 (2010)', 'file-target-Movie 1 (2010)', 'Movie.mp4'],
+			['exists', 'target-Movie 2 (2010)', 'file-target-Movie 2 (2010)', 'Movie.mp4'],
+			['exists', 'target-Movie 3 (2010)', 'file-target-Movie 3 (2010)', 'Movie.mp4']
+		]);
+		expect(state.downloads.map((download) => download.id)).toEqual([
+			present,
+			unknown,
+			paused,
+			failed,
+			running
+		]);
+		expect(store.records.has(gone ?? '')).toBe(false);
+		expect(store.records.size).toBe(5);
+		// The shell forgets its target; nothing is deleted.
+		expect(files.calls.filter(([call]) => call !== 'exists')).toEqual([
+			['forget', 'target-Movie 1 (2010)']
+		]);
+	});
+
+	it('forgets the target of a finished download removed by hand, leaving its file', async () => {
+		const { state, files, runner } = await setUp();
+		await state.add(movie(1), undefined);
+		const id = idOf(state, movie(1).media);
+		await runner.runs.get(id)?.file({ kind: 'open', extension: 'mp4' });
+		runner.runs.get(id)?.end(success(undefined));
+		await settle();
+		files.calls.length = 0;
+		state.remove(id);
+		await settle();
+		expect(state.downloads).toEqual([]);
+		expect(files.calls).toEqual([['forget', 'target-Movie 1 (2010)']]);
 	});
 
 	it('reads the list back, restarting what ran and setting aside what it cannot read', async () => {
