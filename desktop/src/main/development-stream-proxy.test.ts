@@ -1,13 +1,15 @@
 /**
  * Tests of the development routing: only `/stream` on the dev server's origin reaches the
- * stream proxy; everything else goes on to the network.
+ * stream proxy; everything else goes on to the network, with the page's `Origin` when it leaves
+ * the dev server's origin.
  * @module
  */
 
 import { describe, expect, it } from 'vitest';
 import {
 	createDevelopmentRequestHandler,
-	isDevelopmentProxyRequest
+	isDevelopmentProxyRequest,
+	withPageOrigin
 } from './development-stream-proxy.ts';
 
 const ORIGIN = 'http://localhost:5173';
@@ -47,5 +49,26 @@ describe('createDevelopmentRequestHandler', () => {
 		await handler(new Request(`${ORIGIN}/@vite/client`));
 		expect(routed).toEqual([`proxy ${STREAM}`, `network ${ORIGIN}/@vite/client`]);
 		expect(proxied.headers.get('x-content-type-options')).toBe('nosniff');
+	});
+});
+
+describe('withPageOrigin', () => {
+	it('gives a request to another origin the page’s', () => {
+		const request = withPageOrigin(
+			new Request('http://localhost:8787/v0/rooms', { method: 'POST', body: '{}' }),
+			ORIGIN
+		);
+		expect(request.headers.get('origin')).toBe(ORIGIN);
+		expect(request.method).toBe('POST');
+	});
+
+	it('leaves the dev server’s own requests, and an origin already set, as they are', () => {
+		expect(
+			withPageOrigin(new Request(`${ORIGIN}/@vite/client`), ORIGIN).headers.has('origin')
+		).toBe(false);
+		const set = new Request('https://api.themoviedb.org/3/movie/1', {
+			headers: { origin: 'http://localhost:5174' }
+		});
+		expect(withPageOrigin(set, ORIGIN).headers.get('origin')).toBe('http://localhost:5174');
 	});
 });

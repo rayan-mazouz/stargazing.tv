@@ -88,8 +88,9 @@ In `just dev`, the page comes from Vite's dev server (its hot reload needs its o
 the `app` scheme doesn't exist. So that the player still plays real streams there, the unpackaged
 shell intercepts the window's `http:` requests (`development-stream-proxy.ts`): `/stream` on the
 dev server's origin goes to the same `proxyStream`, with the same session and the same request
-filter, and every other request goes on to the network untouched (`net.fetch`, bypassing the
-handler). The page asks the same same-origin `/stream?url=…` as in a build. A packaged app never
+filter, and every other request goes on to the network (`net.fetch`, bypassing the handler).
+Chromium adds a request's `Origin` header past this interception, so a request leaving the dev
+server's origin gets the page's there, which the backend requires. The page asks the same same-origin `/stream?url=…` as in a build. A packaged app never
 has a dev server origin (`development.ts`), so none of this exists in a release.
 
 ## The trailer player
