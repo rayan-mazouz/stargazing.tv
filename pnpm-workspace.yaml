@@ -23,7 +23,7 @@ allowBuilds:
 # reason; Daily maintenance removes each once its version is 7 days old.
 minimumReleaseAgeExclude:
   # Owner-announced horizon-design release (2026-12-10); 7 days old on 2026-12-17.
-  - horizon-design@3.5.1
+  - horizon-design@3.5.2
   # Owner-announced release of horizon-design's companion package (2026-12-06); 7 days old on
   # 2026-12-13.
   - horizon-layout@2.1.1
