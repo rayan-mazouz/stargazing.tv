@@ -111,84 +111,83 @@ estimate.
   plays the room's movie or episode. An open player that holds another (the room changed it, or
   rejoining finds the user's own change lost) switches to it in place, wherever it shows
   (`NowPlaying.switchTo`): on the player's page, or in picture-in-picture while the user browses
-  another page, which stays shown. The one playing stops at once and the player says it loads
-  the room's; its watch item loads through the same loader as the player's pages
+  another page, which stays shown. The one playing stops at once and the player says it loads the
+  room's; its watch item loads through the same loader as the player's pages
   (`load-watch-item.ts`), into the same `<video>` element, so the picture-in-picture window stays
-  open (desktop's, which Chromium keeps on the element). On the player's page, the page
-  follows once the item loaded (replacing it in the history), and opens nothing again (a switch
-  that began before that page arrived keeps loading, and its own page follows). The page never
-  follows while the user's own navigation (Back, a link) is under way
-  (`WatchChoices.navigating`): the page it reaches decides (another page leaves the player, or
-  keeps it in picture-in-picture), and only if it is cancelled does the page follow (as it is
-  when Back or Forward to a fragment's entry, the skip link's, drops it: SvelteKit then goes idle
-  without `afterNavigate`, which the root layout sees in its `navigating` state). Such an entry
-  can drop the navigation to the page following, too: it then follows again, while the player's
-  page shows and the switch's movie or episode is still open (a newer switch follows on its own). One that
-  can't load (the catalog failing) shows why over the player, with "Try again", and the room's
-  bar says so away from the player, as it does when no stream plays (none found, or placeholders
-  only); the player never goes back to the one before, and the room's next change of movie or
-  episode, or "Try again", tries again. The room going away (left, or ended) leaves the player
-  playing, unless what it holds loads only for the room, whatever the user's content filters and
-  the unaired rule: a switch loading, failed, or open while the player's page hasn't reached it
-  yet (its page on the way, or waiting for the user's navigation), or a movie or episode open
-  that the user browsing on their own doesn't see, judged as the room goes away with the content
-  filters and the day as they are then, which may have changed since it loaded (its watch item
-  keeps its title's date and flags, and for an episode its air date and season: the specials
-  only while "Show specials" is on). The player then closes, so "Back to tab" never leads to a
-  page that can't load: the player's page gives way to its title's page (never reopening the one
-  it showed), or to the home page when that title is hidden from the user too, once any
-  navigation of the user's under way is over (the page it reaches decides), and the
-  picture-in-picture window closes. A switch whose page the user left before it arrived is open
-  like any other: it plays on if the user sees it. The room's page opened with the player closed
-  (below) that arrives once the room went away gives way the same, if only the room could load
-  it: out of a room, nothing the user doesn't see opens. The Android activity's picture-in-picture
-  isn't built yet (the manifest only declares `supportsPictureInPicture`); once it is, it
-  follows the same rules: a switch in place keeps the activity in picture-in-picture, the room
-  going away closing the player takes the activity out of picture-in-picture mode, and closing
-  its picture-in-picture window pauses. With the player
+  open (desktop's, which Chromium keeps on the element). On the player's page, the page follows
+  once the item loaded (replacing it in the history), and opens nothing again (a switch that
+  began before that page arrived keeps loading, and its own page follows). The page never follows
+  while the user's own navigation (Back, a link) is under way (`WatchChoices.navigating`): the
+  page it reaches decides (another page leaves the player, or keeps it in picture-in-picture),
+  and only if it is cancelled does the page follow (as it is when Back or Forward to a fragment's
+  entry, the skip link's, drops it: SvelteKit then goes idle without `afterNavigate`, which the
+  root layout sees in its `navigating` state). Such an entry can drop the navigation to the page
+  following, too: it then follows again, while the player's page shows and the switch's movie or
+  episode is still open (a newer switch follows on its own). One that can't load (the catalog
+  failing) shows why over the player, with "Try again", and the room's bar says so away from the
+  player, as it does when no stream plays (none found, or placeholders only); the player never
+  goes back to the one before, and the room's next change of movie or episode, or "Try again",
+  tries again. The room going away (left, or ended) leaves the player playing, unless what it
+  holds loads only for the room, whatever the user's content filters and the unaired rule: a
+  switch loading, failed, or open while the player's page hasn't reached it yet (its page on the
+  way, or waiting for the user's navigation), or a movie or episode open that the user browsing
+  on their own doesn't see, judged as the room goes away with the content filters and the day as
+  they are then, which may have changed since it loaded (its watch item keeps its title's date
+  and flags, and for an episode its air date and season: the specials only while "Show specials"
+  is on). The player then closes, so "Back to tab" never leads to a page that can't load: the
+  player's page gives way to its title's page (never reopening the one it showed), or to the home
+  page when that title is hidden from the user too, once any navigation of the user's under way
+  is over (the page it reaches decides), and the picture-in-picture window closes. A switch whose
+  page the user left before it arrived is open like any other: it plays on if the user sees it.
+  The room's page opened with the player closed (below) that arrives once the room went away
+  gives way the same, if only the room could load it: out of a room, nothing the user doesn't see
+  opens. The Android activity's picture-in-picture isn't built yet (the manifest only declares
+  `supportsPictureInPicture`); once it is, it follows the same rules: a switch in place keeps the
+  activity in picture-in-picture, the room going away closing the player takes the activity out
+  of picture-in-picture mode, and closing its picture-in-picture window pauses. With the player
   closed, the room changing its movie or episode (or the one it plays when the participant first
   joins) opens its player's page. The app's own page changes for the room (following a switch,
   leaving the player's page as the room goes away, opening the room's page) all wait for the
   user's navigation under way, whose page decides, and are made only if it is cancelled (or
-  dropped, as above), the room still there (the room going away drops the room's page waiting); "Back to tab" in picture-in-picture, the user's own action, goes to the
-  player's page at once. Either
-  way, the player asks the room where to start (`NowPlaying`'s room hook): the room's position
-  now, paused if the room is or a local pause holds. On the one the player plays, the room's
-  provider, speed and playing or paused are applied, then the drift is corrected. A participant
-  who closed the player and browses isn't pulled back by the others' play, pause, seek or speed
-  (nor by rejoining a room that plays the same): they are recorded, for "Back to the player" or
-  "Catch up". A movie or episode the user chooses (Play or Resume on a title, an episode, the
-  next episode, the player's episode list) is asked of the room, from its start, and counts as
-  the room's while that request is on its way, so the others' changes made before it don't
-  switch the player back. Only a choice asks, with one exception: a player's page reached
+  dropped, as above), the room still there (the room going away drops the room's page waiting);
+  "Back to tab" in picture-in-picture, the user's own action, goes to the player's page at once.
+  Either way, the player asks the room where to start (`NowPlaying`'s room hook): the room's
+  position now, paused if the room is or a local pause holds. On the one the player plays, the
+  room's provider, speed and playing or paused are applied, then the drift is corrected. A
+  participant who closed the player and browses isn't pulled back by the others' play, pause,
+  seek or speed (nor by rejoining a room that plays the same): they are recorded, for "Back to
+  the player" or "Catch up". A movie or episode the user chooses (Play or Resume on a title, an
+  episode, the next episode, the player's episode list) is asked of the room, from its start, and
+  counts as the room's while that request is on its way, so the others' changes made before it
+  don't switch the player back. Only a choice asks, with one exception: a player's page reached
   otherwise while the room plays nothing loads, and asks the room to play it. A player's page
   reached otherwise (Back or Forward to a page the room has left, which picture-in-picture or a
   failed switch leaves in the history) while the room plays another redirects, before its `load`
   function loads anything (`watch-redirect.ts`), to the page of the one the user asked the room
-  for, while that request is on its way, otherwise of the room's movie or episode, and the
-  player plays on. The page the room has left never loads: it would load as the user browses,
-  and their content filters, or a failing network, would turn it into the error page. Whether a
-  navigation is a choice is known as it starts (`watch-choice.ts`): a link, the app's start, or
-  the app's navigation for a choice (`WatchChoices.choose`); history and the app's own
-  navigations (`WatchChoices.follow`) never are, and the error page's "Try again" repeats the
-  failed navigation's choice (`WatchChoices.retry`). SvelteKit calls no `beforeNavigate` for a
+  for, while that request is on its way, otherwise of the room's movie or episode, and the player
+  plays on. The page the room has left never loads: it would load as the user browses, and their
+  content filters, or a failing network, would turn it into the error page. Whether a navigation
+  is a choice is known as it starts (`watch-choice.ts`): a link, the app's start, or the app's
+  navigation for a choice (`WatchChoices.choose`); history and the app's own navigations
+  (`WatchChoices.follow`) never are, and the error page's "Try again" repeats the failed
+  navigation's choice (`WatchChoices.retry`). SvelteKit calls no `beforeNavigate` for a
   navigation that starts while another is under way, so history is also told as the browser
   traverses it (a capturing `popstate` listener, for Back pressed twice quickly), and a link
   clicked meanwhile is known as one when its navigation ends (`afterNavigate`'s type, which a
   redirect keeps, so a page history gave way to stays no choice). A redirect during Back or
   Forward leaves that history entry at its own address (SvelteKit writes the redirect's address
-  only into a new or replaced entry): reached through history again, it redirects again while
-  the room plays another; scroll and focus are what SvelteKit restores for that entry. A room's
-  title and episode load whatever the user's content filters, "Show specials" and the unaired
-  rule (`RoomAudience`). Another episode of the series the room plays, which a participant
-  chooses for the room (the next episode, the player's episode list, the library's Resume), loads
-  its series and season for the room too, whatever the user's content filters and "Show
-  specials": anyone's press starts it for everyone, whatever their own settings. It must have
-  aired, though: only the room's own episode was chosen by a participant, and the library's pick,
-  or a time zone ahead of the others', could otherwise name an unaired one, which then loads as
-  not found (`load-watch-item.ts`). The player's episode list and next episode of the room's
-  series follow the same rule (`watch-item.ts`): the room's own episode shows in the list even
-  unaired, the season's other unaired episodes, and an unaired next season, don't.
+  only into a new or replaced entry): reached through history again, it redirects again while the
+  room plays another; scroll and focus are what SvelteKit restores for that entry. A room's title
+  and episode load whatever the user's content filters, "Show specials" and the unaired rule
+  (`RoomAudience`). Another episode of the series the room plays, which a participant chooses for
+  the room (the next episode, the player's episode list, the library's Resume), loads its series
+  and season for the room too, whatever the user's content filters and "Show specials": anyone's
+  press starts it for everyone, whatever their own settings. It must have aired, though: only the
+  room's own episode was chosen by a participant, and the library's pick, or a time zone ahead of
+  the others', could otherwise name an unaired one, which then loads as not found
+  (`load-watch-item.ts`). The player's episode list and next episode of the room's series follow
+  the same rule (`watch-item.ts`): the room's own episode shows in the list even unaired, the
+  season's other unaired episodes, and an unaired next season, don't.
 - **Drift**, at each `timeupdate`, against where the room says playback should be: under 0.3 s
   nothing; up to 2 s the rate is nudged 5 % around the room's speed until within 0.15 s; beyond,
   a seek. Not while buffering: the participant catches up once it plays again, and the room
