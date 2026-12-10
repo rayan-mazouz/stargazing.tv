@@ -1,7 +1,8 @@
 /**
  * The subtitle files the player offers: the captions the provider serves with its stream (timed
  * to its cut, so they come first) and the files telescope's subtitle service lists, grouped by
- * language. The service's list is fetched alongside the stream lookup (`fetch-subtitle-list.ts`);
+ * language. The player shows one choice per language, its best file first, and falls back to the
+ * next files of that language when one can't be read. The service's list is fetched alongside the stream lookup (`fetch-subtitle-list.ts`);
  * a failure leaves only the provider's captions, never blocks playback.
  * @module
  */
@@ -15,8 +16,6 @@ export interface ListedSubtitle {
 	readonly url: string;
 	/** ISO 639-1. */
 	readonly language: string;
-	/** The original file name, which tells the release it was synced to. */
-	readonly name: string;
 	readonly format: 'srt' | 'vtt';
 }
 
@@ -30,17 +29,21 @@ export interface SubtitleSource {
 	readonly origin: 'provider' | 'service';
 	readonly url: string;
 	readonly language: string | undefined;
-	/** The file's name, as its source gives it. */
-	readonly name: string;
 	readonly format: 'srt' | 'vtt';
 	readonly hearingImpaired: boolean;
 }
 
-/** The subtitle sources of one language (`undefined`: unknown), provider captions first. */
+/**
+ * The subtitle sources of one language (`undefined`: unknown), best first: the provider's captions
+ * (those for the hearing impaired after the others), then the service's files in its order.
+ */
 export interface SubtitleLanguage {
 	readonly language: string | undefined;
 	readonly sources: readonly SubtitleSource[];
 }
+
+/** How many files of one language are tried, best first, before that language gives up. */
+export const MAXIMUM_SUBTITLE_TRIES = 3;
 
 /**
  * The service's files, keeping only those on its own origin: they are fetched directly, and the
@@ -49,7 +52,7 @@ export interface SubtitleLanguage {
 export function listedSubtitlesOf(subtitles: readonly Subtitle[]): readonly ListedSubtitle[] {
 	return subtitles
 		.filter((subtitle) => new URL(subtitle.url).origin === SUBTITLE_SERVICE_ORIGIN)
-		.map(({ url, language, name, format }) => ({ url, language, name, format }));
+		.map(({ url, language, format }) => ({ url, language, format }));
 }
 
 /** Every file offered: the provider's captions first, then the service's, without duplicates. */
@@ -65,7 +68,6 @@ export function subtitleSources(
 			origin: 'provider',
 			url: caption.url,
 			language: caption.language,
-			name: caption.label,
 			format: caption.format,
 			hearingImpaired: caption.hearingImpaired
 		});
@@ -78,18 +80,27 @@ export function subtitleSources(
 }
 
 /**
- * The file picked for the preferred language (the settings'): the first of `language` in
- * `sources`, so the provider's captions first; none without a preferred language.
+ * The files of the preferred language (the settings'), best first; none without a preferred
+ * language or without its files.
  */
-export function preferredSource(
+export function preferredSources(
 	sources: readonly SubtitleSource[],
 	language: string | undefined
-): SubtitleSource | undefined {
-	if (language === undefined) return undefined;
-	return sources.find((source) => source.language === language);
+): readonly SubtitleSource[] {
+	if (language === undefined) return [];
+	return groupByLanguage(sources).find((group) => group.language === language)?.sources ?? [];
 }
 
-/** `sources` grouped by language, each language where its first file came in the list. */
+/** The rank of a source in its language: the lower, the better. */
+function rank(source: SubtitleSource): number {
+	if (source.origin === 'service') return 2;
+	return source.hearingImpaired ? 1 : 0;
+}
+
+/**
+ * `sources` grouped by language, each language where its first file came in the list, its files
+ * best first (see {@link SubtitleLanguage}).
+ */
 export function groupByLanguage(sources: readonly SubtitleSource[]): readonly SubtitleLanguage[] {
 	const groups = new Map<string | undefined, SubtitleSource[]>();
 	for (const source of sources) {
@@ -97,5 +108,8 @@ export function groupByLanguage(sources: readonly SubtitleSource[]): readonly Su
 		if (group === undefined) groups.set(source.language, [source]);
 		else group.push(source);
 	}
-	return [...groups].map(([language, grouped]) => ({ language, sources: grouped }));
+	return [...groups].map(([language, grouped]) => ({
+		language,
+		sources: grouped.toSorted((first, second) => rank(first) - rank(second))
+	}));
 }

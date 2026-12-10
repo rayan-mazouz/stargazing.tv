@@ -1,7 +1,7 @@
 /**
- * Subtitles in the player (AGENTS.md, Player, Subtitles): the provider's captions and the
- * subtitle service's files, grouped by language, the provider's first; a chosen file rendered as
- * text over the picture; a file loaded from the device, and one the player can't read.
+ * Subtitles in the player (AGENTS.md, Player, Subtitles): one choice per language, showing its
+ * best file (the provider's captions first, else the subtitle service's), rendered as text over
+ * the picture; a file loaded from the device, and one the player can't read.
  * @module
  */
 
@@ -19,39 +19,27 @@ async function openSubtitles(page: Page): Promise<Locator> {
 	return page.getByRole('dialog', { name: 'Subtitles' });
 }
 
-test('lists every file by language, the provider captions first', async ({ page }) => {
+test('offers one choice per language', async ({ page }) => {
 	const subtitles = await openSubtitles(page);
-	await expect(subtitles.getByRole('heading', { level: 3 })).toHaveText([
-		'English',
-		'French',
-		'Style'
-	]);
 	// The choices are toggle buttons; the panel's other buttons (close, load a file) are not.
 	const choices = subtitles.locator('button[aria-pressed]');
-	await expect(choices).toHaveCount(5);
-	await expect(choices).toContainText([
-		'Off',
-		/^en\s*Provider/,
-		'Spirited.Away.2001.1080p.BluRay.srt',
-		'Spirited.Away.2001.WEB.vtt',
-		'Le.Voyage.de.Chihiro.2001.srt'
-	]);
+	await expect(choices).toHaveText(['Off', 'English', 'French']);
 	await expect(subtitles.getByRole('button', { name: 'Off', pressed: true })).toBeVisible();
 });
 
-test('shows the chosen file over the picture, as text', async ({ page }) => {
+test("shows a language's best file over the picture, as text: the provider's captions first", async ({
+	page
+}) => {
 	const subtitles = await openSubtitles(page);
-	await subtitles.getByRole('button', { name: 'Spirited.Away.2001.1080p.BluRay.srt' }).click();
-	await expect(
-		subtitles.getByRole('button', { name: 'Spirited.Away.2001.1080p.BluRay.srt', pressed: true })
-	).toBeVisible();
-	await expect(page.getByText(SUBTITLE_TEXT)).toBeVisible();
+	await subtitles.getByRole('button', { name: 'English' }).click();
+	await expect(subtitles.getByRole('button', { name: 'English', pressed: true })).toBeVisible();
+	await expect(page.getByText("The provider's own caption.")).toBeVisible();
 });
 
-test("shows the provider's captions", async ({ page }) => {
+test("shows the subtitle service's file of a language without captions", async ({ page }) => {
 	const subtitles = await openSubtitles(page);
-	await subtitles.getByRole('button', { name: /^en/ }).click();
-	await expect(page.getByText("The provider's own caption.")).toBeVisible();
+	await subtitles.getByRole('button', { name: 'French' }).click();
+	await expect(page.getByText(SUBTITLE_TEXT)).toBeVisible();
 });
 
 test('loads a file from the device', async ({ page }) => {

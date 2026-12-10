@@ -19,7 +19,8 @@ import { unwrappedSegment } from '#lib/streams/segments.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
 import {
-	preferredSource,
+	MAXIMUM_SUBTITLE_TRIES,
+	preferredSources,
 	subtitleSources,
 	type ListedSubtitle,
 	type SubtitleSource
@@ -46,9 +47,6 @@ import {
 import type { MediaFetchError } from './media-fetch.ts';
 import { srtText } from './subtitle-text.ts';
 import { decryptSegment, importSegmentKey } from './segment-decryption.ts';
-
-/** How many subtitle files of the preferred language are tried before giving up on subtitles. */
-const MAXIMUM_SUBTITLE_TRIES = 3;
 
 /** What a download is of. */
 export interface DownloadJob {
@@ -370,7 +368,7 @@ export class DownloadRun {
 
 	/**
 	 * Saves the preferred language's subtitles beside the file, when there are any: the player's
-	 * pick first (the provider's captions), then the next files of the language while one can't
+	 * pick first (the language's best file), then the next files of the language while one can't
 	 * be read, {@link MAXIMUM_SUBTITLE_TRIES} at most.
 	 */
 	async #saveSubtitles(stream: PlayableStream): Promise<void> {
@@ -378,8 +376,7 @@ export class DownloadRun {
 		if (subtitleLanguage === undefined) return;
 		const listed = await this.#services.fetchListedSubtitles(media, this.#signal);
 		const sources = subtitleSources(stream.captions, listed.ok ? listed.value : []);
-		const preferred = preferredSource(sources, subtitleLanguage);
-		const candidates = sources.filter((source) => source.language === preferred?.language);
+		const candidates = preferredSources(sources, subtitleLanguage);
 		for (const source of candidates.slice(0, MAXIMUM_SUBTITLE_TRIES)) {
 			const cues = await this.#services.fetchSubtitleFile(source, this.#signal);
 			if (this.#signal.aborted) return;

@@ -103,7 +103,10 @@ module that imports it. It moves real DOM focus, and components configure it wit
 - `NOT_NAVIGABLE` (`lrud-ignore`) takes an element out: the skip link, which Tab still reaches.
 - The library counts links, buttons, inputs and elements with a `tabindex`.
 
-A group of radio buttons is entered at its checked one. While a modal dialog is open, navigation
+A group of radio buttons is entered at its checked one. In a column of radio buttons (the
+player's quality, audio, provider and speed), the arrows only move focus, along the column and past
+it, and `select` checks one: checking each on the way would switch the stream at every step. A row
+(a segmented control) keeps its arrows, which change it. While a modal dialog is open, navigation
 stays in it, and while a select's or a menu's open list has focus, in that list (a select's list
 sits in a portal, outside the dialog it opened from). The trailer's frame is never entered, so focus stays in our document. The element
 focused scrolls into view by the least, keeping room around it: every focusable element has a

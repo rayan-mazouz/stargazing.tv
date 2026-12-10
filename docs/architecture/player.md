@@ -223,8 +223,11 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   preview, releasing or `select` seeks, `back` cancels, so a remote previews before it seeks.
 - **Next episode** (`NextEpisodeCard`): from the credits (or 30 s before the end), a 10 s
   countdown when "Autoplay next episode" is on; any input stops it, the card stays.
-- **Subtitles** (`SubtitleTrack`): the preferred language is picked once per video, unless the
-  user chose; the timing offset is the video's only; the style is a setting, edited in the
+- **Subtitles** (`SubtitleTrack`): one choice per language, its files ranked best first
+  (`groupByLanguage`: the provider's captions, those for the hearing impaired after the others,
+  then the service's files in its order); a choice shows the first of its files that can be read,
+  three tried at most (`MAXIMUM_SUBTITLE_TRIES`, shared with downloads). The preferred language is
+  picked once per video, unless the user chose; the timing offset is the video's only; the style is a setting, edited in the
   settings page and in the player's panel (`SubtitleStyleSettings`).
 - **Audio tracks** are named by language, numbered within one: the providers' own names claim
   channel layouts their streams don't have.
@@ -236,8 +239,9 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
 
 - Files are read with a 4 MiB cap (`MAX_SUBTITLE_FILE_BYTES`), decoded as UTF-16 (by its mark),
   UTF-8 or else Windows-1252 (older SRT files), and parsed by our SRT and WebVTT readers into
-  cues of plain text: tags, ASS overrides and cue settings are dropped, entities decoded. A file
-  with no cue is `invalid`. A provider's captions are fetched through the proxy, the service's
+  cues of plain text: tags, ASS overrides and cue settings are dropped, entities decoded, and the
+  subtitle sites' advertising and credits removed (`subtitle-ads.ts`). A file with no cue left is
+  `invalid`. A provider's captions are fetched through the proxy, the service's
   directly, a local file through the same parser.
 - `SubtitleTimeline` finds the cues showing at a moment by binary search, bounded by the longest
   cue; the timing offset moves in steps of 0.1 s, rounded so repeated presses never drift.

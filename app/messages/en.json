@@ -201,8 +201,6 @@
 	"player_speed_normal": "Normal",
 	"player_subtitles_unknown_language": "Unknown language",
 	"subtitles_off": "Off",
-	"subtitles_from_provider": "Provider",
-	"subtitles_hearing_impaired": "SDH",
 	"subtitles_load_file": "Load a file…",
 	"subtitles_loading": "Loading subtitles…",
 	"subtitles_error_too_large": "This file is too large.",

@@ -1,18 +1,19 @@
 <!--
 @component
-The player's subtitles (AGENTS.md, Player): off, or one of the files offered, grouped by
-language, the provider's captions first in each (timed to its cut), each with its file name,
-which tells the release it matches; "Load a file…" opens an SRT or WebVTT file from the device.
+The player's subtitles (AGENTS.md, Player): off, or one choice per language offered, which shows
+that language's best file (the provider's captions first, timed to its cut; see
+`subtitle-sources`); "Load a file…" opens an SRT or WebVTT file from the device. The panel opens
+with the focus on the current choice (`data-autofocus`), not on the style's first field.
 Below: whether the file loads or why it can't be read, the timing offset for a file out of sync
 (steps of 0.1 s, for this video), and the subtitle style.
 -->
 <script lang="ts">
-	import { Badge, Button, iconButtonVariants, IconButton, Sheet } from 'horizon-design';
+	import { Button, iconButtonVariants, IconButton, Sheet } from 'horizon-design';
 	import EarlierIcon from '~icons/mingcute/subtract-line';
 	import LaterIcon from '~icons/mingcute/add-line';
 	import SubtitlesIcon from '~icons/mingcute/subtitle-line';
 	import { m } from '#lib/i18n/messages/messages.js';
-	import { groupByLanguage, type SubtitleSource } from '#lib/streams/subtitle-sources.ts';
+	import { groupByLanguage } from '#lib/streams/subtitle-sources.ts';
 	import { subtitleLanguageName, type PlayerScreen } from '../player-screen.svelte.ts';
 	import type { SubtitleFileError } from './subtitle-file.ts';
 	import SubtitleStyleSettings from './SubtitleStyleSettings.svelte';
@@ -43,10 +44,6 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 		}
 	}
 
-	function selected(source: SubtitleSource): boolean {
-		return choice.kind === 'source' && choice.source.id === source.id;
-	}
-
 	const option =
 		'flex min-h-touch-target w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-md hover:bg-hover focus-visible:outline-2 focus-visible:outline-primary aria-pressed:bg-primary-subtle aria-pressed:text-primary';
 </script>
@@ -70,6 +67,7 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 				type="button"
 				class={option}
 				aria-pressed={choice.kind === 'off'}
+				data-autofocus={choice.kind === 'off' ? '' : undefined}
 				onclick={() => {
 					track.off();
 				}}
@@ -77,30 +75,22 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 				{m.subtitles_off()}
 			</button>
 			{#each groups as group (group.language ?? '')}
-				<h3 class="mt-3 px-3 text-sm font-semibold text-muted">
+				<button
+					type="button"
+					class={option}
+					aria-pressed={choice.kind === 'language' && choice.language === group.language}
+					data-autofocus={choice.kind === 'language' && choice.language === group.language
+						? ''
+						: undefined}
+					onclick={() => {
+						track.select(group.language, group.sources);
+					}}
+				>
 					{subtitleLanguageName(group.language)}
-				</h3>
-				{#each group.sources as source (source.id)}
-					<button
-						type="button"
-						class={option}
-						aria-pressed={selected(source)}
-						onclick={() => {
-							track.select(source);
-						}}
-					>
-						<span class="min-w-0 flex-1 break-words">{source.name}</span>
-						{#if source.origin === 'provider'}
-							<Badge>{m.subtitles_from_provider()}</Badge>
-						{/if}
-						{#if source.hearingImpaired}
-							<Badge>{m.subtitles_hearing_impaired()}</Badge>
-						{/if}
-					</button>
-				{/each}
+				</button>
 			{/each}
 			{#if choice.kind === 'file'}
-				<button type="button" class={option} aria-pressed="true">
+				<button type="button" class={option} aria-pressed="true" data-autofocus>
 					<span class="min-w-0 flex-1 break-words">{choice.name}</span>
 				</button>
 			{/if}
