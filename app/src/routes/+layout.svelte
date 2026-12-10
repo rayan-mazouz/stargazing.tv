@@ -26,7 +26,7 @@ once.
 	import { tick, untrack, type Snippet } from 'svelte';
 	import * as v from 'valibot';
 	import { PUBLIC_BACKEND_ORIGIN, PUBLIC_WEBSITE_ORIGIN } from '$app/env/public';
-	import { afterNavigate, beforeNavigate, snapshot } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, onNavigate, snapshot } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { setVisualEffects, VisualEffects } from '#lib/effects/visual-effects.svelte.ts';
 	import { InputController, setInput } from '#lib/input/input-controller.ts';
@@ -50,6 +50,7 @@ once.
 	import RoomNotices from '#lib/together/RoomNotices.svelte';
 	import { setTogether, Together } from '#lib/together/together.svelte.ts';
 	import AppFrame from '#lib/shell/AppFrame.svelte';
+	import { fadeBetweenPages } from '#lib/shell/page-fade.ts';
 	import SearchField from '#lib/search/SearchField.svelte';
 	import { attachDensity } from '#lib/shell/density.ts';
 	import { ScreenBorder, setScreenBorder } from '#lib/shell/screen-border.svelte.ts';
@@ -153,6 +154,8 @@ once.
 		input.navigationStarts();
 	});
 
+	onNavigate(fadeBetweenPages);
+
 	afterNavigate((navigation) => {
 		input.navigationEnded();
 		services.watchChoices.navigationEnded(navigation.type, navigation.to?.url);
@@ -192,7 +195,6 @@ once.
 	{@attach screenBorder.attach}
 	{@attach () => input.handle('back', screenBorder.closeSetup)}
 	{@attach () => input.handle('back', preview.dismiss)}
-	{@attach () => input.handle('menu', preview.openFocused)}
 	{@attach attachAndroidShell(input)}
 	{@attach services.backups.attach}
 	{@attach attachDesktopShell(() => services.backups.appClosing())}
