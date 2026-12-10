@@ -452,6 +452,26 @@ describe('PlayerState', () => {
 			expect(events.slice(count).map((event) => event.type)).toEqual(['streamStarted']);
 		});
 
+		it('tells the window nothing plays once paused while the source is replaced', async () => {
+			const { player, engines, pictureInPicture } = await openPlayer([
+				playable('Light', 2160),
+				playable('Nebula', 1080)
+			]);
+			player.setPictureInPictureControls(CONTROLS);
+			engines[0]?.fail();
+			player.pause();
+			expect(pictureInPicture.updates.at(-1)).toEqual({ playing: false, controls: CONTROLS });
+		});
+
+		it('tells the window nothing plays once every provider failed', async () => {
+			const { player, engines, pictureInPicture } = await openPlayer([playable('Light', 2160)]);
+			player.setPictureInPictureControls(CONTROLS);
+			engines[0]?.fail();
+			await settle();
+			expect(player.status).toBe('failed');
+			expect(pictureInPicture.updates.at(-1)).toEqual({ playing: false, controls: CONTROLS });
+		});
+
 		it('takes the window’s buttons as the user’s commands, a room’s while routed', async () => {
 			const { player, video, pictureInPicture } = await openPlayer([playable('Light', 1080)]);
 			video.playTo(300);

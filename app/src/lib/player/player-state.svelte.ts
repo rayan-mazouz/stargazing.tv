@@ -466,6 +466,7 @@ export class PlayerState {
 		if (video === undefined || this.#session === undefined) return;
 		if (video.paused) {
 			this.#paused = true;
+			this.#updateWindow();
 			return;
 		}
 		this.#pauses.expectPause();
@@ -771,6 +772,7 @@ export class PlayerState {
 	#fail(error: StreamsError): void {
 		this.#status = 'failed';
 		this.#error = error;
+		this.#updateWindow();
 		this.#emit({ type: 'failed', error });
 	}
 
@@ -803,11 +805,14 @@ export class PlayerState {
 			});
 	}
 
-	/** Tells the window how the video plays: playing or not, and its buttons while one is open. */
+	/**
+	 * Tells the window how the video plays: playing or not (nothing plays once every provider
+	 * failed), and its buttons while one is open.
+	 */
 	#updateWindow(): void {
 		const open = this.#session !== undefined;
 		this.#pictureInPictureWindow?.update({
-			playing: open && !this.#paused,
+			playing: open && this.#status !== 'failed' && !this.#paused,
 			controls: open ? this.#pictureInPictureControls : undefined
 		});
 	}
