@@ -2,8 +2,7 @@
 @component
 How to install the app on one platform, step by step, including how to get past the system's
 warning about an app from outside its store (Windows SmartScreen, macOS Gatekeeper, Android's
-"unknown apps"), and on Android TV, through a downloader app; and where to find the app
-afterwards.
+"unknown apps"), and on Android TV, through a downloader app.
 -->
 <script lang="ts">
 	import { m } from '#lib/i18n/messages/messages.js';
@@ -14,21 +13,16 @@ afterwards.
 	const steps = $derived.by((): readonly string[] => {
 		switch (platform) {
 			case 'windows':
-				return [
-					m.install_windows_choose(),
-					m.install_windows_smartscreen(),
-					m.install_windows_done()
-				];
+				return [m.install_windows_choose(), m.install_windows_smartscreen()];
 			case 'macos':
 				return [m.install_macos_choose(), m.install_macos_drag(), m.install_macos_gatekeeper()];
 			case 'linux':
-				return [m.install_linux_deb(), m.install_linux_rpm(), m.install_linux_find()];
+				return [m.install_linux_deb(), m.install_linux_rpm()];
 			case 'android':
 				return [
 					m.install_android_download(),
 					m.install_android_unknown_apps(),
-					m.install_android_tv(),
-					m.install_android_find()
+					m.install_android_tv()
 				];
 			default: {
 				const unknown: never = platform;

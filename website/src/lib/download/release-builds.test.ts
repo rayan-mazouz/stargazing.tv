@@ -35,8 +35,8 @@ describe('buildsFor', () => {
 });
 
 describe('buildLabel', () => {
-	it('names the kind and the architecture as each platform calls them', () => {
-		expect(buildsFor(fixture(), 'windows').map(buildLabel)).toEqual(['Installer, x64 and ARM64']);
+	it('names the kind and the architecture as each platform calls them, the kind alone for a build of every device', () => {
+		expect(buildsFor(fixture(), 'windows').map(buildLabel)).toEqual(['Installer']);
 		expect(buildsFor(fixture(), 'macos').map(buildLabel)).toEqual([
 			'Disk image, Intel',
 			'Disk image, Apple silicon'

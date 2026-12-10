@@ -89,29 +89,27 @@ function kindName(build: ReleaseBuild): string {
 	}
 }
 
-/** The name of a build's architecture, as a Mac's owner knows it on macOS. */
-function architectureName(build: ReleaseBuild): string {
-	switch (build.architecture) {
-		case 'universal':
-			return m.architecture_universal();
-		case 'arm64':
-			return build.platform === 'macos' ? m.architecture_apple_silicon() : m.architecture_arm64();
-		case 'x64':
-			return build.platform === 'macos' ? m.architecture_intel() : m.architecture_x64();
-		default: {
-			const unknown: never = build.architecture;
-			return unknown;
-		}
+/** The name of an architecture, as a Mac's owner knows it on macOS. */
+function architectureName(
+	platform: Platform,
+	architecture: Exclude<Architecture, 'universal'>
+): string {
+	if (architecture === 'arm64') {
+		return platform === 'macos' ? m.architecture_apple_silicon() : m.architecture_arm64();
 	}
+	return platform === 'macos' ? m.architecture_intel() : m.architecture_x64();
 }
 
 /**
- * How a build is named on the page: its kind and its architecture, except for the APK, whose one
- * file serves every device.
+ * How a build is named on the page: its kind and its architecture, except for a build that serves
+ * every device (the APK, the Windows installer), named by its kind alone.
  */
 export function buildLabel(build: ReleaseBuild): string {
-	if (build.platform === 'android') return kindName(build);
-	return m.download_build({ kind: kindName(build), architecture: architectureName(build) });
+	if (build.architecture === 'universal') return kindName(build);
+	return m.download_build({
+		kind: kindName(build),
+		architecture: architectureName(build.platform, build.architecture)
+	});
 }
 
 /** A file's size, in megabytes, in the page's language (`85.2 MB`, `85,2 Mo`). */

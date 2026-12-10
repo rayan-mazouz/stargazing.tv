@@ -46,10 +46,10 @@ under `/fr`. The routes exist once: the `reroute` hook (`src/hooks.ts`) strips t
 - Each page links to its address in every language (`<link rel="alternate" hreflang>`, English as
   `x-default`) and gives its canonical address, absolute on `PUBLIC_WEBSITE_ORIGIN`
   (`src/lib/frame/PageHead.svelte`).
-- **The language switcher** (in the header and the footer) links to the same page in the other
-  language, named in that language and marked with `lang` and `hreflang`. It loads the page
-  afresh (`data-sveltekit-reload`), so the whole document, `<html lang>` included, is in the new
-  language; links within a page's language stay client-side.
+- **The language menu** of the header shows the page's language and names each language in
+  that language. Choosing another loads the same page afresh in it, so the whole document,
+  `<html lang>` included, is in the new language; links within a page's language stay
+  client-side.
 - **Invite links** carry no language (the app builds `https://stargazing.tv/together/{code}`).
   When the website starts on an English invite address (`src/hooks.client.ts`), a visitor who
   arrived from elsewhere and whose browser prefers French (`navigator.languages`) is moved to the
@@ -107,8 +107,7 @@ code works: Windows (one installer for x64 and ARM64), macOS (a disk image for A
 one for Intel), Linux (`.deb` and `.rpm`, x64 and ARM64) and Android (one APK for phones, tablets
 and Android TV). The steps cover Windows SmartScreen ("More info", then "Run anyway"), macOS
 Gatekeeper (System Settings, Privacy & Security, "Open Anyway"), Linux's packages, Android's
-"unknown apps", Android TV through a downloader app, and where to find the app once installed; a
-note says the app keeps itself up to date. The invite page shows the room code without any invite
+"unknown apps" and Android TV through a downloader app, in as few words as they take. The invite page shows the room code without any invite
 code, and leads to the download page for the app.
 
 **The visitor's platform** comes first, as a convenience only (every build stays listed): the
@@ -202,8 +201,8 @@ and buttons with horizon-design's focus ring on `:focus-visible`, at least 48 px
 touch density, `data-density="touch"` in `app.html`), and a skip
 link leads to the content. There are no screenshots of the app yet.
 
-**Theme.** The header's theme switch (horizon-design's `ThemeSwitch`: system, dark, light)
-sets the theme; the system's is followed until the visitor chooses one. The choice is kept the
+**Theme.** The header's theme menu (system, dark, light; an icon button, so the header holds one
+line on a phone) sets the theme; the system's is followed until the visitor chooses one. The choice is kept the
 way the kit keeps the app's: horizon-design's theme controller, started by the site's frame
 (`src/lib/frame/SiteFrame.svelte`), saves the mode in `localStorage` (`horizon-theme`), and
 `static/theme.js`, a classic script in `<head>`, reads it and sets `data-theme` before the first
@@ -226,7 +225,7 @@ chosen.
 - End-to-end (`website/tests/`, `just full`): the production build served by `wrangler pages dev`,
   which emulates Pages (`_headers`, `_redirects`, the nearest `404.html`). Every page in both
   languages and both themes renders with its heading, title and `lang`, and axe finds no
-  violation; the alternate-language links; the language switcher; the theme switch; the download page against a fake bucket (no build
+  violation; the alternate-language links; the language menu; the theme menu; the download page against a fake bucket (no build
   before the code, every build after it, a wrong and a malformed code, no release yet, a link
   carrying the code, a fragment changed on the page, and only the code's SHA-256 read); the invite page with valid codes (canonical, grouped, lower case, look-alike
   letters), invalid ones, the copy button, and a browser that prefers French; the 404 status; the

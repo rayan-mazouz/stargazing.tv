@@ -66,7 +66,6 @@ room code in the address, and never listed by search engines: the code is the ro
 					{m.invite_open()}
 				</a>
 				<p class="text-md text-fg-2">{m.invite_open_hint()}</p>
-				<p class="text-md text-fg-2">{m.invite_android_hint()}</p>
 			</div>
 		</div>
 	</section>

@@ -75,7 +75,6 @@ anywhere as a form: only its SHA-256 is, by the lookup.
 	<label for="invite-code" class="text-lg font-semibold">
 		{m.download_code_label()}
 	</label>
-	<p id="invite-code-hint" class="text-md text-fg-2">{m.download_code_hint()}</p>
 	<div class="flex flex-col gap-2 sm:flex-row">
 		<Input
 			id="invite-code"
@@ -88,7 +87,7 @@ anywhere as a form: only its SHA-256 is, by the lookup.
 			spellcheck="false"
 			enterkeyhint="go"
 			maxlength={MAX_TYPED_LENGTH}
-			aria-describedby="invite-code-hint invite-code-status"
+			aria-describedby="invite-code-status"
 		>
 			{#snippet start()}
 				<KeyIcon aria-hidden="true" />

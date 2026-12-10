@@ -3,8 +3,7 @@
 The download page. The builds are unlisted: the page asks for an invite code first, and once the
 code works (see `download-access.svelte.ts`), shows the latest release's builds, those for the
 visitor's device first, a link that carries the code, and every platform with its builds.
-Every platform's requirements and install steps, and how the app updates itself, are shown from
-the start. A code that works
+Every platform's requirements and install steps are shown from the start. A code that works
 before the first release says the first release is coming. The builds come from the download
 bucket (`PUBLIC_DOWNLOAD_ORIGIN`).
 -->
@@ -56,7 +55,6 @@ bucket (`PUBLIC_DOWNLOAD_ORIGIN`).
 
 <section aria-labelledby="all-platforms" class="mx-auto max-w-6xl px-4 pb-24 sm:px-6">
 	<h2 id="all-platforms" class="text-3xl font-bold">{m.download_all_heading()}</h2>
-	<p class="mt-3 max-w-3xl text-md text-pretty text-fg-2">{m.download_updates_note()}</p>
 	<ul class="mt-6 grid gap-4 lg:grid-cols-2">
 		{#each PLATFORMS as platform (platform)}
 			<li class="flex [&>section]:flex-1">

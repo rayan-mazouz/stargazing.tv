@@ -1,7 +1,7 @@
 /**
  * End-to-end tests of the website as Cloudflare Pages serves it: every page in English and
  * French, in both themes, renders with its heading, title and language and passes axe; the
- * language switcher; the theme switch; the download page's invite code, against a fake download
+ * language menu; the theme menu; the download page's invite code, against a fake download
  * bucket serving the tests' release (`fixtures/release.json`), failing or not; the invite page with valid and
  * invalid room codes, and in the browser's language; the not-found page and its status; the
  * short links; and the response headers.
@@ -9,7 +9,7 @@
  */
 
 import AxeBuilder from '@axe-core/playwright';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import releaseFixture from './fixtures/release.json' with { type: 'json' };
 import { expect, test } from './page-health.ts';
 
@@ -108,34 +108,34 @@ test('every page links to its translation', async ({ page }) => {
 	);
 });
 
-test('the language switcher leads to the same page in the other language, and back', async ({
+/**
+ * Opens a header menu with its button and chooses one of its items. The page is prerendered and a
+ * click before it hydrates does nothing, so the button is pressed until its menu opens.
+ */
+async function chooseInMenu(page: Page, button: string, item: string): Promise<void> {
+	const menuItem = page.getByRole('menuitem', { name: item });
+	await expect(async () => {
+		await page.getByRole('banner').getByRole('button', { name: button }).click();
+		await expect(menuItem).toBeVisible({ timeout: 2000 });
+	}).toPass();
+	await menuItem.click();
+}
+
+test('the language menu leads to the same page in the other language, and back', async ({
 	page
 }) => {
 	await page.goto('/download');
-	await page.getByRole('banner').getByRole('link', { name: 'Français' }).click();
+	await chooseInMenu(page, 'Language: English', 'Français');
 	await expect(page).toHaveURL('/fr/download');
 	await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Télécharger stargazing.tv');
 
-	await page.getByRole('banner').getByRole('link', { name: 'English' }).click();
+	await chooseInMenu(page, 'Langue : Français', 'English');
 	await expect(page).toHaveURL('/download');
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });
 
-/**
- * Chooses a theme with its button, and waits for the page to take it. The page is prerendered and a
- * click before it hydrates does nothing (the prerendered switch even shows "System" pressed), so
- * the click is repeated until the page's theme is the one expected; choosing a theme twice is the
- * same as choosing it once.
- */
-async function chooseTheme(page: Page, button: Locator, theme: 'light' | 'dark'): Promise<void> {
-	await expect(async () => {
-		await button.click();
-		await expect(page.locator('html')).toHaveAttribute('data-theme', theme, { timeout: 2000 });
-	}).toPass();
-}
-
-test.describe('the theme switch', () => {
+test.describe('the theme menu', () => {
 	test.use({ colorScheme: 'dark' });
 
 	test('applies the chosen theme, and keeps it on every page until the system is chosen again', async ({
@@ -144,18 +144,14 @@ test.describe('the theme switch', () => {
 		const html = page.locator('html');
 		await page.goto('/');
 		await expect(html).toHaveAttribute('data-theme', 'dark');
-		const light = page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Light' });
-		await chooseTheme(page, light, 'light');
-		await expect(light).toHaveAttribute('aria-pressed', 'true');
+		await chooseInMenu(page, 'Theme', 'Light');
+		await expect(html).toHaveAttribute('data-theme', 'light');
 		await expect(page.locator('meta[name="theme-color"]')).toHaveCount(1);
 
 		await page.goto('/fr/download');
 		await expect(html).toHaveAttribute('data-theme', 'light');
-		await chooseTheme(
-			page,
-			page.getByRole('group', { name: 'Thème' }).getByRole('button', { name: 'Système' }),
-			'dark'
-		);
+		await chooseInMenu(page, 'Thème', 'Système');
+		await expect(html).toHaveAttribute('data-theme', 'dark');
 		await expect(page.locator('meta[name="theme-color"]')).toHaveCount(2);
 		await page.reload();
 		await expect(html).toHaveAttribute('data-theme', 'dark');
@@ -217,7 +213,7 @@ test.describe('the download page', () => {
 
 		await page.getByLabel('Invite code').fill(' stargazing-2026 ');
 		await page.getByRole('button', { name: 'Show the downloads' }).click();
-		await expect(page.getByRole('status')).toHaveText('Version 1.4.0: the downloads are below.');
+		await expect(page.getByRole('status')).toHaveText('Version 1.4.0');
 		await expect(allPlatforms.getByRole('link')).toHaveCount(releaseFixture.builds.length);
 		for (const build of releaseFixture.builds) {
 			await expect(allPlatforms.locator(`a[href="${BUILDS}/${build.file}"]`)).toHaveCount(1);
@@ -226,7 +222,7 @@ test.describe('the download page', () => {
 			page.getByRole('region', { name: 'Android' }).getByRole('link', { name: /^APK/ })
 		).toHaveAttribute('href', `${BUILDS}/stargazing-1.4.0.apk`);
 		await expect(page.getByText(/Privacy & Security, and select “Open Anyway”/)).toBeVisible();
-		await expect(page.getByText(/install a downloader app from the Play Store/)).toBeVisible();
+		await expect(page.getByText(/open stargazing.tv\/apk in a downloader app/)).toBeVisible();
 		await expect(page.getByLabel('Link to the downloads')).toHaveValue(
 			'https://stargazing.tv/download#code=STARGAZING2026'
 		);
@@ -247,14 +243,10 @@ test.describe('the download page', () => {
 		await page.goto('/download');
 		const code = page.getByLabel('Invite code');
 		await page.getByRole('button', { name: 'Show the downloads' }).click();
-		await expect(page.getByRole('status')).toHaveText(
-			'An invite code is 8 to 64 letters and digits: check the one you typed.'
-		);
+		await expect(page.getByRole('status')).toHaveText("This isn't an invite code.");
 		await code.fill('not the code');
 		await code.press('Enter');
-		await expect(page.getByRole('status')).toHaveText(
-			"This invite code doesn't work. Check it, or ask the person who gave it to you."
-		);
+		await expect(page.getByRole('status')).toHaveText("This invite code doesn't work.");
 		await expect(code).toHaveAttribute('aria-invalid', 'true');
 		await expect(page.getByRole('link', { name: /^APK/ })).toHaveCount(0);
 	});
@@ -305,7 +297,7 @@ test.describe('the download page', () => {
 
 		await submit.click();
 		await expect(page.getByRole('status')).toHaveText(
-			"The downloads can't be reached. Check your connection, then try again."
+			"Can't reach the downloads. Check your connection and try again."
 		);
 		await expect(code).not.toHaveAttribute('aria-invalid', 'true');
 		for (const unavailable of ['status', 'invalid'] as const) {
@@ -319,7 +311,7 @@ test.describe('the download page', () => {
 
 		failure = undefined;
 		await submit.click();
-		await expect(page.getByRole('status')).toHaveText('Version 1.4.0: the downloads are below.');
+		await expect(page.getByRole('status')).toHaveText('Version 1.4.0');
 		await expect(page.getByRole('region', { name: 'All platforms' }).getByRole('link')).toHaveCount(
 			releaseFixture.builds.length
 		);
@@ -331,7 +323,7 @@ test.describe('the download page', () => {
 		await page.evaluate(() => {
 			location.hash = 'code=STARGAZING2026';
 		});
-		await expect(page.getByRole('status')).toHaveText('Version 1.4.0: the downloads are below.');
+		await expect(page.getByRole('status')).toHaveText('Version 1.4.0');
 	});
 });
 
@@ -391,7 +383,7 @@ test.describe('an invite opened in a browser that prefers French', () => {
 
 	test('stays in English once the visitor picks English', async ({ page }) => {
 		await page.goto(`/together/${CODE}`);
-		await page.getByRole('banner').getByRole('link', { name: 'English' }).click();
+		await chooseInMenu(page, 'Langue : Français', 'English');
 		await expect(page).toHaveURL(`/together/${CODE}`);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
 			"You're invited to watch together"
