@@ -27,6 +27,7 @@ import {
 	continueWatchingTitles,
 	episodeMayOpen,
 	libraryTitles,
+	mayHaveEpisodeAfter,
 	pickedEpisode,
 	type EpisodeAudience,
 	type LibraryCatalog
@@ -329,5 +330,20 @@ describe('episodeMayOpen', () => {
 			false
 		);
 		expect(episodeMayOpen({ ...room, browsable: false }, reference(1, 1))).toBe(false);
+	});
+});
+
+describe('mayHaveEpisodeAfter', () => {
+	it('goes on in the season, then with a later season', () => {
+		expect(mayHaveEpisodeAfter(series(), reference(1, 1))).toBe(true);
+		expect(mayHaveEpisodeAfter(series(), reference(1, 2))).toBe(true);
+		expect(mayHaveEpisodeAfter(series(), reference(2, 1))).toBe(true);
+		expect(mayHaveEpisodeAfter(series(), reference(2, 2))).toBe(false);
+	});
+
+	it('goes on after a special with another special only', () => {
+		expect(mayHaveEpisodeAfter(series('room'), reference(0, 1))).toBe(true);
+		expect(mayHaveEpisodeAfter(series('room'), reference(0, 2))).toBe(false);
+		expect(mayHaveEpisodeAfter(series(), reference(0, 1))).toBe(false);
 	});
 });

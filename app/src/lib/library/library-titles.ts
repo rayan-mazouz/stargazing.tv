@@ -231,12 +231,14 @@ export function episodeMayOpen(series: SeriesDetails, episode: EpisodeReference)
 /**
  * Whether `series` may have an aired episode after `after`, judged from its seasons' counts of
  * aired episodes alone (without loading the season): enough to name the Play button, while the
- * player's page finds the episode itself.
+ * player's page finds the episode itself. After a special, only another special (see
+ * `nextEpisode`).
  */
 export function mayHaveEpisodeAfter(series: SeriesDetails, after: EpisodeReference): boolean {
-	const season = series.seasons.find((each) => each.seasonNumber === after.season);
+	const season = shownSeason(series, after.season);
 	if (season !== undefined && after.episode < season.episodeCount) return true;
-	return series.seasons.some((each) => each.seasonNumber > after.season);
+	if (after.season === 0) return false;
+	return series.seasons.some((each) => each.seasonNumber > after.season && each.browsable);
 }
 
 /** How many seasons marking a whole series loads at once. */
