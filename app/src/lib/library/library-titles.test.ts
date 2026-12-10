@@ -1,7 +1,8 @@
 /**
  * Tests of the library's titles as lists show them, through the catalog client serving the
  * recorded fixtures: hidden titles drop out, a series names the episode it goes on with (or
- * drops out without one), and a failure other than a hidden title fails the page. And of the
+ * drops out without one), and a failure other than a hidden title fails the page. Of the
+ * episode a series' card names, from the series alone unless its place's can't open. Of the
  * episode a series' pick plays, through a catalog applying the rules by hand: never one whose
  * player's page wouldn't load for the user browsing, or for the room they are in.
  * @module
@@ -14,7 +15,7 @@ import type { CatalogResult } from '#lib/catalog/catalog-error.ts';
 import { DEFAULT_CONTENT_FILTERS, type TitleAudience } from '#lib/catalog/content-rules.ts';
 import { fakeFetch, jsonResponse, tmdbFixtureFetch } from '#lib/catalog/fixtures/fake-fetch.ts';
 import { recordedFixture } from '#lib/catalog/fixtures/recorded-fixtures.ts';
-import { tmdbId } from '#lib/catalog/fixtures/values.ts';
+import { date, tmdbId } from '#lib/catalog/fixtures/values.ts';
 import { episodeNumberSchema, seasonNumberSchema } from '#lib/catalog/ids.ts';
 import type { Season } from '#lib/catalog/season.ts';
 import type { SeasonSummary, SeriesDetails } from '#lib/catalog/series-details.ts';
@@ -24,6 +25,7 @@ import { pickOf } from './continue-watching.ts';
 import { episode, movie, progress, title } from './fixtures/entries.ts';
 import {
 	continueWatchingTitles,
+	episodeMayOpen,
 	libraryTitles,
 	pickedEpisode,
 	type EpisodeAudience,
@@ -135,6 +137,7 @@ function series(audience: TitleAudience = 'browsing'): SeriesDetails {
 		kind: 'tv',
 		id: tmdbId(1396),
 		name: 'Breaking Bad',
+		firstAirDate: date('2008-01-20'),
 		genres: [],
 		cast: [],
 		crew: [],
@@ -248,5 +251,83 @@ describe('pickedEpisode', () => {
 		)(context);
 		expect(page.ok && page.value.items).toEqual([]);
 		expect(episodes).toEqual(new Map());
+	});
+});
+
+/** {@link rulesCatalog}, counting the series and the seasons it loads. */
+function countingCatalog() {
+	const calls = { series: 0, seasons: 0 };
+	const catalog: LibraryCatalog = {
+		movie: rulesCatalog.movie,
+		series: (...args) => {
+			calls.series += 1;
+			return rulesCatalog.series(...args);
+		},
+		season: (...args) => {
+			calls.seasons += 1;
+			return rulesCatalog.season(...args);
+		}
+	};
+	return { catalog, calls };
+}
+
+/** The episode the card of the series 1396 names for its place `entry`, and the loads it took. */
+async function cardOf(entry: Parameters<typeof pickOf>[0]) {
+	const { catalog, calls } = countingCatalog();
+	const episodes = new Map<string, EpisodeReference>();
+	const page = await continueWatchingTitles(catalog, [pick(entry)], episodes)(context);
+	expect(page.ok && page.value.items.map((item) => item.id)).toEqual([1396]);
+	return { episode: episodes.get('tv:1396'), calls };
+}
+
+describe('continueWatchingTitles, from the series alone', () => {
+	it('names the place’s episode without loading a season when it may open', async () => {
+		expect(await cardOf(progress(episode(1396, 1, 2), { position: 300 }))).toEqual({
+			episode: { season: 1, episode: 2 },
+			calls: { series: 1, seasons: 0 }
+		});
+		expect(await cardOf(progress(episode(1396, 2, 1), { watched: false }))).toEqual({
+			episode: { season: 2, episode: 1 },
+			calls: { series: 1, seasons: 0 }
+		});
+	});
+
+	it('loads the seasons only for an episode the user can’t open, or one after a watched one', async () => {
+		// Season 1 has aired 2 episodes: its episode 3 (from a room) goes on with season 2's first,
+		// once season 1 shows nothing after it.
+		expect(await cardOf(progress(episode(1396, 1, 3), { position: 300 }))).toEqual({
+			episode: { season: 2, episode: 1 },
+			calls: { series: 2, seasons: 2 }
+		});
+		expect(await cardOf(progress(episode(1396, 1, 1), { watched: true }))).toEqual({
+			episode: { season: 1, episode: 2 },
+			calls: { series: 2, seasons: 1 }
+		});
+	});
+});
+
+describe('episodeMayOpen', () => {
+	const browsing = series();
+	const room = series('room');
+
+	it('opens an episode of a shown season, up to its count of aired episodes', () => {
+		expect(episodeMayOpen(browsing, reference(1, 1))).toBe(true);
+		expect(episodeMayOpen(browsing, reference(2, 2))).toBe(true);
+		expect(episodeMayOpen(browsing, reference(1, 3))).toBe(false);
+		expect(episodeMayOpen(browsing, reference(3, 1))).toBe(false);
+	});
+
+	it('opens a special only while the specials show', () => {
+		expect(episodeMayOpen(browsing, reference(0, 1))).toBe(false);
+		expect(episodeMayOpen(room, reference(0, 2))).toBe(true);
+		expect(episodeMayOpen(room, reference(0, 3))).toBe(false);
+	});
+
+	it('opens nothing of a season or series the user browsing doesn’t see', () => {
+		const unaired = { ...seasonSummary(2), browsable: false };
+		expect(episodeMayOpen({ ...room, seasons: [seasonSummary(1), unaired] }, reference(2, 1))).toBe(
+			false
+		);
+		expect(episodeMayOpen({ ...room, browsable: false }, reference(1, 1))).toBe(false);
 	});
 });

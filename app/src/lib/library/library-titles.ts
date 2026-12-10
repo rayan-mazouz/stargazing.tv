@@ -3,16 +3,16 @@
  * each title's name, artwork and facts (cached), and applies its rules, so a title the user's
  * content filters hide drops out of the lists. A list loads {@link LIBRARY_PAGE_SIZE} titles at a
  * time, as catalog lists do. For a series, "continue watching" also says which episode plays:
- * its place's, or the aired episode after it once it is watched (or when the user can't open its
- * place's on their own, as after a room), which needs its season.
+ * its place's, judged from the series alone, or the aired episode after it once it is watched (or
+ * when the user can't open its place's on their own, as after a room), which needs its season.
  * Marking a whole series needs its episodes, a few seasons at a time.
  * @module
  */
 
 import type { CatalogClient } from '#lib/catalog/catalog-client.ts';
 import type { CatalogError, CatalogResult } from '#lib/catalog/catalog-error.ts';
-import type { TitleKey, TmdbId } from '#lib/catalog/ids.ts';
-import type { SeriesDetails } from '#lib/catalog/series-details.ts';
+import type { SeasonNumber, TitleKey, TmdbId } from '#lib/catalog/ids.ts';
+import type { SeasonSummary, SeriesDetails } from '#lib/catalog/series-details.ts';
 import { firstPage, type Page, type PageSource } from '#lib/catalog/list-cursor.ts';
 import { titleSummaryOf } from '#lib/catalog/title-details.ts';
 import type { TitleSummary } from '#lib/catalog/title-summary.ts';
@@ -55,8 +55,8 @@ export type EpisodeAudience = (episode: EpisodeReference) => WatchAudience;
 /** Every episode loads as the user browses. */
 const browsing: EpisodeAudience = () => 'browsing';
 
-/** `result`'s failure, or no episode when it is `notFound`. */
-function noEpisodeIfNotFound(result: Failure<CatalogError>): CatalogResult<undefined> {
+/** `result`'s failure, or nothing when it is `notFound`. */
+function noneIfNotFound(result: Failure<CatalogError>): CatalogResult<undefined> {
 	return result.error.kind === 'notFound' ? success(undefined) : result;
 }
 
@@ -78,7 +78,7 @@ export async function episodeAfter(
 		catalog.series(seriesId, context, titleAudience),
 		catalog.season(seriesId, after.season, context, titleAudience)
 	]);
-	if (!seriesResult.ok) return noEpisodeIfNotFound(seriesResult);
+	if (!seriesResult.ok) return noneIfNotFound(seriesResult);
 	if (!seasonResult.ok && seasonResult.error.kind !== 'notFound') return seasonResult;
 	// A season the catalog hides (the specials, or none of it aired) has no episode to go on with.
 	const inSeason = seasonResult.ok ? nextEpisode(after, [seasonResult.value]) : undefined;
@@ -86,7 +86,7 @@ export async function episodeAfter(
 	const followingNumber = seasonAfter(seriesResult.value, after.season);
 	if (followingNumber === undefined) return success(undefined);
 	const following = await catalog.season(seriesId, followingNumber, context, titleAudience);
-	if (!following.ok) return noEpisodeIfNotFound(following);
+	if (!following.ok) return noneIfNotFound(following);
 	return success(nextEpisode(after, [following.value]));
 }
 
@@ -164,6 +164,22 @@ export function libraryTitles(
 }
 
 /**
+ * The episode a series' card in "continue watching" names for `pick`, its place's episode, from
+ * `series` alone when it may open (see {@link episodeMayOpen}), so a usual card loads no season;
+ * otherwise the episode after it (see {@link episodeAfter}). The player's page checks the episode
+ * itself (see {@link pickedEpisode}).
+ */
+async function cardEpisode(
+	catalog: LibraryCatalog,
+	series: SeriesDetails,
+	pick: Extract<ContinueWatchingPick, { kind: 'episode' }>,
+	context: CatalogContext
+): Promise<CatalogResult<EpisodeReference | undefined>> {
+	if (episodeMayOpen(series, pick.episode)) return success(pick.episode);
+	return episodeAfter(catalog, pick.seriesId, pick.episode, context);
+}
+
+/**
  * Loads the first page of "continue watching": the titles of `picks`, in their order, without a
  * series that has no episode to go on with. `episodes` receives, by title key, the episode each
  * series plays, before its title joins the list.
@@ -174,18 +190,42 @@ export function continueWatchingTitles(
 	episodes: Map<string, EpisodeReference>
 ): (context: CatalogContext) => Promise<CatalogResult<Page<TitleSummary>>> {
 	const source = libraryPages(picks, async (pick, context) => {
-		const title = pickTitle(pick);
-		const [summary, episode] = await Promise.all([
-			titleSummary(catalog, title, context),
-			pickedEpisode(catalog, pick, context)
-		]);
-		if (!summary.ok) return summary;
+		if (pick.kind === 'movie') return titleSummary(catalog, pickTitle(pick), context);
+		const seriesLoad = catalog.series(pick.seriesId, context);
+		// The episode after a watched one needs its season: it loads with the series.
+		const episodeLoad =
+			pick.kind === 'nextEpisode'
+				? episodeAfter(catalog, pick.seriesId, pick.after, context)
+				: seriesLoad.then((series) =>
+						series.ok ? cardEpisode(catalog, series.value, pick, context) : success(undefined)
+					);
+		const [series, episode] = await Promise.all([seriesLoad, episodeLoad]);
+		if (!series.ok) return noneIfNotFound(series);
 		if (!episode.ok) return episode;
-		if (pick.kind !== 'movie' && episode.value === undefined) return success(undefined);
-		if (episode.value !== undefined) episodes.set(titleKey(title), episode.value);
-		return success(summary.value);
+		if (episode.value === undefined) return success(undefined);
+		episodes.set(titleKey(pickTitle(pick)), episode.value);
+		return success(titleSummaryOf(series.value));
 	});
 	return (context) => firstPage(source, context);
+}
+
+/** The season `number` of `series` the user browsing sees, if any: the specials for season 0. */
+function shownSeason(series: SeriesDetails, number: SeasonNumber): SeasonSummary | undefined {
+	if (!series.browsable) return undefined;
+	const season =
+		number === 0 ? series.specials : series.seasons.find((each) => each.seasonNumber === number);
+	return season?.browsable === true ? season : undefined;
+}
+
+/**
+ * Whether the player's page of `episode` of `series` may load for the user browsing, judged from
+ * its seasons' counts of aired episodes alone (without loading the season): its season is shown
+ * and has aired that many episodes. Enough to name a card's episode or the Play button; the
+ * player's page checks the episode itself.
+ */
+export function episodeMayOpen(series: SeriesDetails, episode: EpisodeReference): boolean {
+	const season = shownSeason(series, episode.season);
+	return season !== undefined && episode.episode <= season.episodeCount;
 }
 
 /**
