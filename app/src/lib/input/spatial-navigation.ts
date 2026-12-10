@@ -12,6 +12,9 @@
  * - The {@link NOT_NAVIGABLE} class takes an element, and what it holds, out of navigation.
  * - {@link WHOLE_AREA} on a group measures it by its whole box, whose element it focuses: a
  *   slider, whose thumb alone is small and wherever its value puts it.
+ * - An element scrolled out of sight in a list focus isn't in is never a candidate: its place past
+ *   the list's edge could be nearer than what shows. Within its own list, it is, and focusing it
+ *   scrolls to it.
  * - {@link NAVIGATION_ROW} on a bar of controls makes left and right step through its elements
  *   in document order, whatever their places: a bar that wraps onto two rows (the player's, in a
  *   narrow window) is still one row to the arrows. Up and down stay spatial.
@@ -104,8 +107,63 @@ export function nextFocus(
 	// Leaving a group measured by its whole box starts from that box: from its element, the library
 	// would find the group itself, which it doesn't focus.
 	const origin = from.closest(`[${WHOLE_AREA_ATTRIBUTE}]`) ?? from;
-	const next = getNextFocus(origin, DIRECTION_CODES[direction], scope) ?? undefined;
+	const next = withoutHiddenElsewhere(from, () =>
+		getNextFocus(origin, DIRECTION_CODES[direction], scope)
+	);
 	return next === undefined ? undefined : (checkedRadioFor(next, from) ?? next);
+}
+
+/** How many scrolled lists a direction may look past before it gives up. */
+const MAXIMUM_HIDDEN_RETRIES = 4;
+
+/**
+ * The library's next element (`find`), never one scrolled out of sight in a list that `from`
+ * isn't in: such an element still has its place, past the list's edge, which may be nearer than
+ * what shows (the button under a scrolled list of languages). Within its own list, moving on to
+ * an element out of sight scrolls to it, as a row of cards does.
+ */
+function withoutHiddenElsewhere(
+	from: Element,
+	find: () => HTMLElement | null
+): HTMLElement | undefined {
+	const ignored: Element[] = [];
+	try {
+		let next = find() ?? undefined;
+		for (let tries = 0; next !== undefined && tries < MAXIMUM_HIDDEN_RETRIES; tries++) {
+			const list = hidingList(next, from);
+			if (list === undefined) return next;
+			for (const element of focusables(list)) {
+				if (isHiddenIn(element, list)) {
+					element.classList.add(NOT_NAVIGABLE);
+					ignored.push(element);
+				}
+			}
+			next = find() ?? undefined;
+		}
+		return next;
+	} finally {
+		for (const element of ignored) element.classList.remove(NOT_NAVIGABLE);
+	}
+}
+
+/** The scrolling ancestor that hides `element` from sight, unless `from` is in it too. */
+function hidingList(element: Element, from: Element): HTMLElement | undefined {
+	for (let ancestor = element.parentElement; ancestor !== null; ancestor = ancestor.parentElement) {
+		if (ancestor.contains(from)) return undefined;
+		const style = getComputedStyle(ancestor);
+		if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+		if (isHiddenIn(element, ancestor)) return ancestor;
+	}
+	return undefined;
+}
+
+/** Whether `element` lies wholly outside `list`'s box, scrolled out of sight. */
+function isHiddenIn(element: Element, list: Element): boolean {
+	const own = element.getBoundingClientRect();
+	const box = list.getBoundingClientRect();
+	return (
+		own.bottom <= box.top || own.top >= box.bottom || own.right <= box.left || own.left >= box.right
+	);
 }
 
 /** The checked radio button of `next`'s group, when focus enters that group from `from`. */
