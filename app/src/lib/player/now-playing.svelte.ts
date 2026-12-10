@@ -162,6 +162,9 @@ export class NowPlaying {
 		return () => {
 			if (this.#room !== room) return;
 			this.#room = undefined;
+			// A page change for the room waiting for the user's navigation (the room's page, opened
+			// with the player closed) goes with it; closing the player may wait with its own.
+			this.#waiting = undefined;
 			const switching = this.#switch !== undefined || this.#following !== undefined;
 			const item = this.#item;
 			if (!switching && (item === undefined || watchItemBrowsable(item, this.#rules()))) return;

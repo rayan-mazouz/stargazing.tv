@@ -660,6 +660,26 @@ describe('NowPlaying', () => {
 			});
 		});
 
+		it('drops the room’s page waiting for the user’s navigation as the room goes away', async () => {
+			const choices = new WatchChoices(() => false);
+			const nowPlaying = new NowPlaying(
+				new PlayerState(() => Promise.resolve(fakeServices([]).services)),
+				() => new Promise(() => undefined),
+				() => undefined,
+				choices,
+				today
+			);
+			const leave = nowPlaying.joinRoom({ opening: vi.fn() });
+			vi.mocked(goto).mockClear();
+			const link = cancellable();
+			choices.navigationStarts('link', seriesPage, link.complete);
+			nowPlaying.openPage(second);
+			leave();
+			link.cancel();
+			await settle();
+			expect(goto).not.toHaveBeenCalled();
+		});
+
 		it('opens the room’s page with the player closed only once the user’s navigation is over', async () => {
 			const choices = new WatchChoices(() => false);
 			const nowPlaying = new NowPlaying(
