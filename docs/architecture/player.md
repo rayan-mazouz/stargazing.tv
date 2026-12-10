@@ -215,7 +215,9 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   always reach them, a narrow window wrapping the controls onto two rows. Only where the main
   pointer is touch (`pointer: coarse`) do they make room on narrow screens (mute below 640 px,
   the slider below 768 px): a phone or tablet has its own volume keys. The rule reads the
-  pointer, never the device. `back` on a control first takes the focus to the picture (the controls
+  pointer, never the device. Up from the seek bar takes the focus to the picture (the controls still
+  showing), and up from the picture reaches the bar above it: Start over when it shows, else the way
+  back, left and right moving between them. `back` on a control first takes the focus to the picture (the controls
   hiding), as down from the bar below does; then it leaves fullscreen, then cinema mode, then goes
   back (closing the player). The keys no action uses reach the player's shortcuts
   (`#lib/input/player-shortcuts.ts`); Space plays and pauses only from the picture, since on a

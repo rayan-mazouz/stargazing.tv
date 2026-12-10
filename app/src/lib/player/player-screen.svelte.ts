@@ -116,6 +116,11 @@ function fromPicture(action: InputAction, target: Element | null): boolean {
 	return target !== null && target.closest('[data-skip-button]') !== null;
 }
 
+/** Whether `target` is the seek bar (not while it is adjusted, whose arrows are its own). */
+function isOnSeekBar(target: Element | null): boolean {
+	return target !== null && target.closest('[data-player-seek-bar]:not([data-adjusting])') !== null;
+}
+
 /** Whether `target` is in the controls' bar below the picture. */
 function isInBottomBar(target: Element | null): boolean {
 	return target !== null && target.closest('[data-player-bottom-bar]') !== null;
@@ -329,13 +334,19 @@ export class PlayerScreen {
 			case 'down':
 			case 'select':
 				if (!this.nowPlaying.onPlayerPage) return false;
-				// Down from the bar below the picture leaves the controls for the picture itself.
+				// Down from the bar below the picture leaves the controls for the picture itself, and so
+				// does up from its seek bar, the controls still showing.
 				if (
 					action === 'down' &&
 					this.panel === undefined &&
 					isInBottomBar(document.activeElement)
 				) {
 					this.toPicture();
+					return true;
+				}
+				if (action === 'up' && this.panel === undefined && isOnSeekBar(document.activeElement)) {
+					this.focusPicture();
+					this.controls.show();
 					return true;
 				}
 				if (this.panel !== undefined || !fromPicture(action, document.activeElement)) {
@@ -352,6 +363,18 @@ export class PlayerScreen {
 	}
 
 	/** A direction or `select` from the picture. */
+	/** Shows the controls, then focuses the control the first of `selectors` finds. */
+	#showControlsAndFocus(...selectors: readonly string[]): void {
+		this.controls.show();
+		// Once the controls show (they can't take the focus while hidden).
+		void tick().then(() => {
+			const control = selectors
+				.map((selector) => this.#host?.querySelector(selector))
+				.find((found) => found instanceof HTMLElement);
+			if (control instanceof HTMLElement) moveFocus(control);
+		});
+	}
+
 	#onPicture(action: 'left' | 'right' | 'up' | 'down' | 'select'): void {
 		switch (action) {
 			case 'left':
@@ -365,14 +388,12 @@ export class PlayerScreen {
 				this.controls.show();
 				return;
 			case 'up':
+				// Up reaches the bar above the picture: Start over when it shows, else the way back.
+				this.#showControlsAndFocus('[data-player-start-over]', '[data-player-back]');
+				return;
 			case 'down':
 			case 'select':
-				this.controls.show();
-				// Once the controls show (they can't take the focus while hidden).
-				void tick().then(() => {
-					const play = this.#host?.querySelector('[data-player-play]');
-					if (play instanceof HTMLElement) moveFocus(play);
-				});
+				this.#showControlsAndFocus('[data-player-play]');
 				return;
 			default: {
 				const unhandled: never = action;

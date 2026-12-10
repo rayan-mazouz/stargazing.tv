@@ -130,6 +130,7 @@ preview, so the bar is our own `slider`.
 	role="slider"
 	tabindex="0"
 	{...ADJUST_ON_SELECT}
+	data-player-seek-bar
 	aria-label={m.player_seek()}
 	aria-valuemin={0}
 	aria-valuemax={Math.round(duration ?? 0)}

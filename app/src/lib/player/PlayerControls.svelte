@@ -96,6 +96,7 @@ keyboard and remote never lose it.
 >
 	<div
 		class="pointer-events-auto flex items-center gap-2 bg-linear-to-b from-sunken/85 to-transparent px-2 pt-2 pb-2 sm:px-4 sm:pb-8"
+		{...NAVIGATION_ROW}
 	>
 		{#if item !== undefined}
 			<Tooltip content={m.player_back_to_title({ title: item.title.name })}>
@@ -104,6 +105,7 @@ keyboard and remote never lose it.
 						{...props}
 						href={titleHref(item.title.kind, item.title.id)}
 						aria-label={m.player_back_to_title({ title: item.title.name })}
+						data-player-back
 						class={iconButtonVariants({ variant: 'ghost', size: 'md', className: button })}
 					>
 						<BackIcon aria-hidden="true" />
@@ -122,6 +124,7 @@ keyboard and remote never lose it.
 				variant="ghost"
 				size="md"
 				class={['ms-auto shrink-0', button]}
+				data-player-start-over
 				onclick={() => {
 					player.seek(0);
 					player.play();
