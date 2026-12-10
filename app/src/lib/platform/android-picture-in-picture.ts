@@ -4,8 +4,8 @@
  * hears how the video plays (whether it plays, which alone lets leaving the app enter the
  * window; the picture's size, which shapes the window; where it shows in the page, for the
  * entering animation; the window's buttons and their names), sent again only when that changes, and
- * whenever the page is resized (the picture moves). Every event the plugin sends is validated
- * here before the player hears of it.
+ * whenever the page is resized or scrolled (the picture moves; a scroll at most once a frame).
+ * Every event the plugin sends is validated here before the player hears of it.
  * @module
  */
 
@@ -53,11 +53,17 @@ export interface MeasuredVideo extends EventTarget {
 	getBoundingClientRect(): PageBox;
 }
 
-/** The page the window follows: its size, and its resizes. */
-export interface WindowPage extends Pick<EventTarget, 'addEventListener' | 'removeEventListener'> {
+/** The page the window follows: its size, its resizes and scrolls, and its frames. */
+export interface WindowPage
+	extends
+		Pick<EventTarget, 'addEventListener' | 'removeEventListener'>,
+		Pick<Window, 'requestAnimationFrame' | 'cancelAnimationFrame'> {
 	readonly innerWidth: number;
 	readonly innerHeight: number;
 }
+
+/** Scrolls of any element of the page, heard as they pass the page (they don't bubble). */
+const SCROLLS = { capture: true, passive: true } as const;
 
 /** What the plugin needs of the `<video>` element, measured. */
 export interface WindowVideo {
@@ -141,7 +147,7 @@ function measure(video: MeasuredVideo, page: WindowPage): WindowVideo {
 }
 
 /**
- * The window for `video`, through `plugin`, following the resizes of `page`; `undefined` where
+ * The window for `video`, through `plugin`, following the resizes and scrolls of `page`; `undefined` where
  * the device has no picture-in-picture (or the plugin can't say).
  */
 export async function connectAndroidPictureInPicture(
@@ -185,8 +191,16 @@ export async function connectAndroidPictureInPicture(
 			if (control !== undefined) listener({ type: 'control', control });
 		})
 	];
+	let frame: number | undefined;
+	const scrolled = (): void => {
+		frame ??= page.requestAnimationFrame(() => {
+			frame = undefined;
+			send();
+		});
+	};
 	video.addEventListener('resize', send);
 	page.addEventListener('resize', send);
+	page.addEventListener('scroll', scrolled, SCROLLS);
 
 	return {
 		holds: 'app',
@@ -204,6 +218,8 @@ export async function connectAndroidPictureInPicture(
 			for (const stop of stops) stop();
 			video.removeEventListener('resize', send);
 			page.removeEventListener('resize', send);
+			page.removeEventListener('scroll', scrolled, SCROLLS);
+			if (frame !== undefined) page.cancelAnimationFrame(frame);
 			void plugin.setPictureInPicture({ playing: false }).catch(() => undefined);
 		}
 	};

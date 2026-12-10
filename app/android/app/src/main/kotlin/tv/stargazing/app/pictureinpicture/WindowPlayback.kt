@@ -5,7 +5,8 @@
  * hold whatever the WebView's scale), and the window's buttons with their names, read from plain
  * JSON values (json/JsonValues.kt) and checked, since any page could call the plugin. Also the
  * window's shape it comes to: Android refuses an aspect ratio beyond 2.39:1 either way, and wants
- * the picture's bounds in the window's pixels, inside the page, for its entering animation.
+ * the picture's bounds in the window's pixels, inside the page, for its entering animation (the
+ * whole page when there are none to give).
  * Pure Kotlin, so the JVM tests cover it.
  */
 package tv.stargazing.app.pictureinpicture
@@ -166,4 +167,21 @@ fun windowRect(
         )
     val inside = bounds.left >= page.left && bounds.top >= page.top && bounds.right <= page.right && bounds.bottom <= page.bottom
     return bounds.takeIf { inside && it.right > it.left && it.bottom > it.top }
+}
+
+/**
+ * The bounds the window's entering animation starts from, for a page showing at [page] in the
+ * window: the picture's ([windowRect]) when it shows whole at the window's aspect ratio, the whole
+ * page otherwise. Android can't be told of no bounds: a call giving none, or empty ones, keeps the
+ * last it was given (`PictureInPictureParams.copyOnlySet`), which would animate from where the
+ * picture once was. The whole page stands for none: it is where Android's animation without
+ * bounds starts from, and Android 12 and later ignore it unless its shape is the window's.
+ */
+fun sourceHint(
+    picture: PageRect?,
+    size: Ratio?,
+    page: WindowRect,
+): WindowRect {
+    if (picture == null || size == null) return page
+    return windowRect(picture, size, page) ?: page
 }

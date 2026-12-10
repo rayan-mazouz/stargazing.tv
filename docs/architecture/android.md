@@ -311,10 +311,14 @@ of the plugin, called by `app/src/lib/platform/android-picture-in-picture.ts`:
 - **What the window follows** (`pictureinpicture/WindowPlayback.kt`, checked like any argument):
   whether the video plays, the picture's size (the window's aspect ratio, narrowed to Android's
   2.39:1 either way), where the picture shows in the page (its bounds in the window, for the
-  entering animation, left out when the ratio was narrowed), and the buttons with their names
+  entering animation, the whole page when the ratio was narrowed), and the buttons with their names
   (from the app's message catalog) and the seek step. The app sends it again only when it
-  changes, and when the page is resized. Android keeps what a call leaves unset, so a size not
-  known yet (a switch to another movie or episode) keeps the window's shape.
+  changes, and when the page is resized or scrolled (at most once a frame). Android keeps what a
+  call leaves unset, so a size not known yet (a switch to another movie or episode) keeps the
+  window's shape. It keeps the animation's bounds too, even past a call giving none or empty
+  ones (`PictureInPictureParams.copyOnlySet`), so without a picture to start from the plugin gives
+  the whole page: where Android's animation without bounds starts anyway (Android 12 and later
+  ignore it unless its shape is the window's).
 - **Refusals** (`pictureinpicture/WindowRequest.kt`). Android refuses an aspect ratio outside the
   device's limits, or a new one asked too often; it drops the buttons beyond what the device
   shows from the end of the list, so the plugin picks which ones show. A refused request is asked

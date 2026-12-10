@@ -116,4 +116,20 @@ class WindowPlaybackTest {
     fun placesNoPictureTheWindowWouldShowAskew() {
         assertNull(windowRect(PageRect(0.0, 0.0, 1.0, 0.2), Ratio(2560, 1000), page))
     }
+
+    @Test
+    fun startsTheAnimationFromThePicture() {
+        val picture = PageRect(0.0, 0.0625, 1.0, 0.30375)
+        assertEquals(WindowRect(0, 253, 1080, 861), sourceHint(picture, Ratio(1920, 1080), page))
+    }
+
+    @Test
+    fun startsTheAnimationFromTheWholePageWithoutAPictureToShow() {
+        assertEquals(page, sourceHint(null, Ratio(1920, 1080), page))
+        assertEquals(page, sourceHint(PageRect(0.0, 0.0625, 1.0, 0.30375), null, page))
+        // Scrolled partly off the page.
+        assertEquals(page, sourceHint(PageRect(0.0, -0.1, 1.0, 0.30375), Ratio(1920, 1080), page))
+        // Narrowed to Android's limits.
+        assertEquals(page, sourceHint(PageRect(0.0, 0.0, 1.0, 0.2), Ratio(2560, 1000), page))
+    }
 }

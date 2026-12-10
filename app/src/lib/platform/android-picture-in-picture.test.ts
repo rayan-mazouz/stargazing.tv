@@ -29,10 +29,40 @@ const CONTROLS: PictureInPictureControls = {
 	}
 };
 
-/** A page of 400 × 800 CSS pixels. */
+/** A page of 400 × 800 CSS pixels, whose frames run when the test says. */
 class FakePage extends EventTarget {
 	innerWidth = 400;
 	innerHeight = 800;
+	readonly frames = new Map<number, FrameRequestCallback>();
+	/** The options of the last listener added, by event type. */
+	readonly options = new Map<string, unknown>();
+	#nextFrame = 1;
+
+	override addEventListener(
+		type: string,
+		listener: EventListenerOrEventListenerObject | null,
+		options?: AddEventListenerOptions | boolean
+	): void {
+		this.options.set(type, options);
+		super.addEventListener(type, listener, options);
+	}
+
+	requestAnimationFrame(callback: FrameRequestCallback): number {
+		const id = this.#nextFrame++;
+		this.frames.set(id, callback);
+		return id;
+	}
+
+	cancelAnimationFrame(id: number): void {
+		this.frames.delete(id);
+	}
+
+	/** Runs the frames requested so far. */
+	runFrames(): void {
+		const callbacks = [...this.frames.values()];
+		this.frames.clear();
+		for (const callback of callbacks) callback(0);
+	}
 }
 
 /** A `<video>` element as the window measures it. */
@@ -166,6 +196,20 @@ describe('connectAndroidPictureInPicture', () => {
 		expect([sent.length, sent.at(-1)?.width]).toEqual([3, 1280]);
 	});
 
+	it('tells the plugin where the picture moved once a frame as anything scrolls', async () => {
+		const { pictureInPicture, sent, video, page } = await connected();
+		// Scrolls don't bubble: heard as they pass the page, whatever element scrolls.
+		expect(page.options.get('scroll')).toEqual({ capture: true, passive: true });
+		pictureInPicture?.update({ playing: true, controls: CONTROLS });
+		video.box = { left: 0, top: -136, width: 400, height: 300 };
+		page.dispatchEvent(new Event('scroll'));
+		page.dispatchEvent(new Event('scroll'));
+		expect([sent.length, page.frames.size]).toEqual([1, 1]);
+		page.runFrames();
+		expect(sent.length).toBe(2);
+		expect(sent.at(-1)?.picture).toEqual({ left: 0, top: -0.123125, width: 1, height: 0.28125 });
+	});
+
 	it('passes on valid events only, and each change of the window once', async () => {
 		const { fake, events } = await connected();
 		fake.emit('pictureInPictureChanged', { active: true });
@@ -194,11 +238,15 @@ describe('connectAndroidPictureInPicture', () => {
 	});
 
 	it('stops listening and turns entering off on disconnecting', async () => {
-		const { pictureInPicture, fake, sent, page } = await connected();
+		const { pictureInPicture, fake, sent, page, video } = await connected();
 		pictureInPicture?.update({ playing: true, controls: CONTROLS });
+		video.box = { left: 0, top: 0, width: 400, height: 300 };
+		page.dispatchEvent(new Event('scroll'));
 		pictureInPicture?.disconnect();
 		await settle();
 		page.dispatchEvent(new Event('resize'));
+		page.dispatchEvent(new Event('scroll'));
+		expect(page.frames.size).toBe(0);
 		expect([fake.listening(), sent.at(-1), sent.length]).toEqual([0, { playing: false }, 2]);
 	});
 });

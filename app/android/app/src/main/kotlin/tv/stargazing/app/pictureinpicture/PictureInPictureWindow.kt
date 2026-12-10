@@ -124,23 +124,26 @@ class PictureInPictureWindow(
      */
     private fun params(request: WindowRequest): PictureInPictureParams {
         val builder = PictureInPictureParams.Builder().setActions(if (request.buttons) actions() else emptyList())
-        playback.pictureSize?.takeIf { request.aspectRatio }?.let { size ->
+        val size = playback.pictureSize?.takeIf { request.aspectRatio }
+        if (size != null) {
             val ratio = windowAspectRatio(size)
             builder.setAspectRatio(Rational(ratio.width, ratio.height))
-            sourceRect(size)?.let(builder::setSourceRectHint)
         }
+        sourceRect(size)?.let(builder::setSourceRectHint)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setAutoEnterEnabled(playback.playing)
         return builder.build()
     }
 
-    /** Where the picture is in the window, for the entering animation. */
-    private fun sourceRect(size: Ratio): Rect? {
-        val picture = playback.picture ?: return null
+    /**
+     * Where the entering animation starts from in the window: the picture of [size], or the whole
+     * page (sourceHint); `null` before the WebView shows.
+     */
+    private fun sourceRect(size: Ratio?): Rect? {
         val view = webView() ?: return null
         val origin = IntArray(2)
         view.getLocationInWindow(origin)
         val page = WindowRect(origin[0], origin[1], origin[0] + view.width, origin[1] + view.height)
-        val bounds = windowRect(picture, size, page) ?: return null
+        val bounds = sourceHint(playback.picture, size, page)
         return Rect(bounds.left, bounds.top, bounds.right, bounds.bottom)
     }
 
