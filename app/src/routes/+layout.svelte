@@ -155,7 +155,11 @@ once.
 	});
 
 	// SvelteKit tells of no navigation ending without `afterNavigate` (one a fragment's history
-	// entry aborted): its `navigating` state going back to none is the only sign.
+	// entry aborted): its `navigating` state going back to none is the only sign. The effect sets
+	// no state itself (`navigationIdle` keeps plain fields), and `untrack` keeps what the call reads
+	// out of its dependencies. The navigation it may start (the player's own page change, through
+	// `follow`) only reruns it: it returns while that one is under way, and `navigationIdle` does
+	// nothing once it ends (no history traversed meanwhile).
 	$effect(() => {
 		if (navigating.type !== null) return;
 		untrack(() => {
