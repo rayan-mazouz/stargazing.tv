@@ -14,6 +14,10 @@ import { PlayerState } from '#lib/player/player-state.svelte.ts';
 import { playable } from '#lib/streams/fixtures/streams.ts';
 import type { SocketHandlers } from './socket/room-connection.ts';
 import { Together } from './together.svelte.ts';
+// Loaded on demand by watch together: imported here, they are transformed before the first test
+// runs, which would otherwise spend its time limit on it.
+import '#lib/backend/backend-client.ts';
+import './room/room.svelte.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
