@@ -9,7 +9,7 @@
  */
 
 import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import releaseFixture from './fixtures/release.json' with { type: 'json' };
 import { expect, test } from './page-health.ts';
 
@@ -122,6 +122,19 @@ test('the language switcher leads to the same page in the other language, and ba
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });
 
+/**
+ * Chooses a theme with its button, and waits for the page to take it. The page is prerendered and a
+ * click before it hydrates does nothing (the prerendered switch even shows "System" pressed), so
+ * the click is repeated until the page's theme is the one expected; choosing a theme twice is the
+ * same as choosing it once.
+ */
+async function chooseTheme(page: Page, button: Locator, theme: 'light' | 'dark'): Promise<void> {
+	await expect(async () => {
+		await button.click();
+		await expect(page.locator('html')).toHaveAttribute('data-theme', theme, { timeout: 2000 });
+	}).toPass();
+}
+
 test.describe('the theme switch', () => {
 	test.use({ colorScheme: 'dark' });
 
@@ -132,18 +145,17 @@ test.describe('the theme switch', () => {
 		await page.goto('/');
 		await expect(html).toHaveAttribute('data-theme', 'dark');
 		const light = page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Light' });
-		await light.click();
+		await chooseTheme(page, light, 'light');
 		await expect(light).toHaveAttribute('aria-pressed', 'true');
-		await expect(html).toHaveAttribute('data-theme', 'light');
 		await expect(page.locator('meta[name="theme-color"]')).toHaveCount(1);
 
 		await page.goto('/fr/download');
 		await expect(html).toHaveAttribute('data-theme', 'light');
-		await page
-			.getByRole('group', { name: 'Thème' })
-			.getByRole('button', { name: 'Système' })
-			.click();
-		await expect(html).toHaveAttribute('data-theme', 'dark');
+		await chooseTheme(
+			page,
+			page.getByRole('group', { name: 'Thème' }).getByRole('button', { name: 'Système' }),
+			'dark'
+		);
 		await expect(page.locator('meta[name="theme-color"]')).toHaveCount(2);
 		await page.reload();
 		await expect(html).toHaveAttribute('data-theme', 'dark');

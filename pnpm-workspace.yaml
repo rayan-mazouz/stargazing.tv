@@ -22,14 +22,11 @@ allowBuilds:
 # Exceptions to the 7-day minimum release age (AGENTS.md, Daily maintenance), grouped under their
 # reason; Daily maintenance removes each once its version is 7 days old.
 minimumReleaseAgeExclude:
-  # Owner-announced horizon-design release (2026-12-07); 7 days old on 2026-12-14.
-  - horizon-design@3.3.0
+  # Owner-announced horizon-design release (2026-12-09); 7 days old on 2026-12-16.
+  - horizon-design@3.5.0
   # Owner-announced release of horizon-design's companion package (2026-12-06); 7 days old on
   # 2026-12-13.
   - horizon-layout@2.1.1
-  # Required by the owner-announced horizon-design 3.3.0 above (`tailwind-merge: ^3.7.3`, no older
-  # release matches); 7 days old on 2026-12-08.
-  - tailwind-merge@3.7.3
   # The version the tar override below moves tar to. It fixes the advisories pnpm audit reports
   # on tar 7, each fixed only in 8.0.0 or 8.0.2, none of them 7 days old: GHSA-25mm-r35j-6hgm,
   # GHSA-qv2w-fc3h-pm27, GHSA-9hmx-4f52-v64x, GHSA-ffhw-4r4q-5cwv, GHSA-wpwg-r92p-fjjh,
