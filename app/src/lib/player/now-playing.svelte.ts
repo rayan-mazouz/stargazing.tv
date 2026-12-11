@@ -95,6 +95,11 @@ export class NowPlaying {
 	#room: NowPlayingRoom | undefined;
 	/** Cinema mode: the player fills the app's window, everything else hidden. */
 	cinema = $state(false);
+	/**
+	 * The picture fills the screen, cropping what doesn't fit (a movie wider than the screen's
+	 * shape) instead of showing it whole with black bars around it.
+	 */
+	fill = $state(false);
 
 	constructor(
 		player: PlayerState,
@@ -190,6 +195,7 @@ export class NowPlaying {
 		this.#switch = undefined;
 		this.#following = undefined;
 		this.cinema = false;
+		this.fill = false;
 		void this.#player.exitPictureInPicture();
 		const page = this.#page;
 		if (!this.#onPlayerPage || page === undefined) return;
@@ -248,6 +254,7 @@ export class NowPlaying {
 			this.#item = undefined;
 			this.#switch = undefined;
 			this.cinema = false;
+			this.fill = false;
 			return;
 		}
 		if (this.#room === undefined && !watchItemBrowsable(watch, this.#rules())) {

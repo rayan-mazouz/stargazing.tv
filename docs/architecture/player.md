@@ -192,7 +192,11 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   out like cinema mode, never the player's element: `horizon-design`'s sheets, dialogs and
   tooltips are placed at the end of `<body>`, outside the player, and would stay hidden behind
   an element in fullscreen. A trailer's fullscreen (its frame's) isn't the player's. Leaving the
-  player's page leaves fullscreen. It is always in the dark theme (`data-theme="dark"`), so the
+  player's page leaves fullscreen. In fullscreen the controls offer a zoom that fills the screen,
+  cropping the sides of a picture wider than the screen (`NowPlaying.fill`, `object-fit: cover`)
+  instead of showing it whole with black bars; it goes back when the player closes. Until the
+  first frame, the `<video>` is invisible under the loading screen: a phone's WebView draws its
+  own placeholder picture (a play symbol) in a video that has none, which would show through. It is always in the dark theme (`data-theme="dark"`), so the
   picture's surroundings are dark in both themes. Inside that scope, arbitrary CSS uses the raw
   theme variables (`var(--sunken)`): Tailwind's `--color-*` aliases resolve at the root, in the
   page's theme.

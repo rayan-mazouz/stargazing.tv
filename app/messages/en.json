@@ -146,6 +146,8 @@
 	"player_unmute": "Unmute",
 	"player_volume": "Volume",
 	"player_fullscreen": "Fullscreen",
+	"player_fill_screen": "Zoom to fill the screen",
+	"player_fit_screen": "Fit the whole picture",
 	"player_exit_fullscreen": "Exit fullscreen",
 	"player_cinema": "Cinema mode",
 	"player_picture_in_picture": "Picture-in-picture",
