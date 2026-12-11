@@ -68,11 +68,11 @@ test('marks a movie watched, into the watched list', async ({ page }) => {
 
 test('adds a movie to the watchlist', async ({ page }) => {
 	await page.goto('/movie/129');
-	await page.getByRole('button', { name: 'Add to watchlist' }).click();
+	await page.getByRole('button', { name: 'Add to watch later' }).click();
 	await waitUntilStored(page, 'watchlist', 'movie:129', { title: { kind: 'movie', id: 129 } });
 	await page.goto('/library');
 	await expect(
-		page.getByRole('region', { name: 'Watchlist' }).getByRole('link', { name: /^Spirited Away/ })
+		page.getByRole('region', { name: 'Watch later' }).getByRole('link', { name: /^Spirited Away/ })
 	).toBeVisible();
 });
 
