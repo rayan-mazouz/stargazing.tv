@@ -73,9 +73,17 @@
 }
 
 /* Between pages (see `lib/shell/page-fade.ts`): the old page fades out, the new one fades in
-   rising into place; the header, outside the page, stays still. */
+   rising into place; the frame around it, outside the page, stays still. */
 :root[data-page-change] main {
 	view-transition-name: page;
+}
+
+/* The frame around the page (the header, the bottom navigation) is in the root snapshot, which
+   crossfades by default; switching it with no animation keeps the bars still while only the page
+   fades. */
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: 0s;
 }
 
 ::view-transition-old(page) {
