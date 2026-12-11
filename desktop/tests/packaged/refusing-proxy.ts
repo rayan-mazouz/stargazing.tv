@@ -27,7 +27,14 @@ export async function startRefusingProxy(): Promise<RefusingProxy> {
 	});
 	server.on('connect', (request, socket) => {
 		requestedHosts.push(request.url ?? '');
+		// Chromium drops refused tunnels as it likes, which resets the socket under it; the reset
+		// is the refusal working, not a failure of the test.
+		socket.on('error', () => undefined);
 		socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n');
+	});
+	// A connection that breaks before a request arrives reaches the server itself the same way.
+	server.on('clientError', (_error, socket) => {
+		socket.destroy();
 	});
 	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 	const address = server.address();

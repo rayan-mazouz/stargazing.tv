@@ -77,7 +77,7 @@ function machOArchitecture(header: Buffer): Architecture | undefined {
 
 /** The folder of the macOS app's executable, in the folder electron-builder unpacked it into. */
 function macExecutables(folder: string): string {
-	return join(folder, 'stargazing.tv.app', 'Contents', 'MacOS');
+	return join(folder, 'stargazing.app', 'Contents', 'MacOS');
 }
 
 const PLATFORMS: Readonly<Record<string, PlatformPackages>> = {
