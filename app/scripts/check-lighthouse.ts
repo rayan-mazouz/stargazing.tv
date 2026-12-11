@@ -119,6 +119,13 @@ function stopGroup(child: ChildProcess): void {
 
 /** Lists the audits that lost points in any run, so a failure says what to look at. */
 function reportFailingAudits(runs: readonly Result[]): void {
+	// Which category each audit scores in, so the failure names the budget it broke.
+	const categoryOf = new Map<string, string>();
+	for (const run of runs) {
+		for (const category of Object.values(run.categories)) {
+			for (const reference of category.auditRefs) categoryOf.set(reference.id, category.title);
+		}
+	}
 	const failing = new Map<string, string>();
 	for (const run of runs) {
 		for (const audit of Object.values(run.audits)) {
@@ -126,14 +133,32 @@ function reportFailingAudits(runs: readonly Result[]): void {
 				audit.scoreDisplayMode
 			);
 			if (audit.score !== null && audit.score < 1 && !informative) {
+				const nodes = auditElements(audit);
 				failing.set(
 					audit.id,
-					`${audit.title}${audit.displayValue ? `: ${audit.displayValue}` : ''}`
+					`${categoryOf.get(audit.id) ?? '?'} / ${audit.title}${nodes.length > 0 ? `: ${nodes.join(' | ')}` : audit.displayValue ? `: ${audit.displayValue}` : ''}`
 				);
 			}
 		}
 	}
-	for (const [id, title] of failing) process.stdout.write(`       ${id}: ${title}\n`);
+	for (const [id, what] of failing) process.stdout.write(`       ${id}: ${what}\n`);
+}
+
+/** The first page elements an audit's details name, when it flagged any. */
+function auditElements(audit: Result['audits'][string]): readonly string[] {
+	const details = audit.details;
+	if (details === undefined || typeof details !== 'object' || Array.isArray(details)) return [];
+	if (!('items' in details) || !Array.isArray(details.items)) return [];
+	const items: readonly unknown[] = details.items;
+	const selectors: string[] = [];
+	for (const item of items.slice(0, 5)) {
+		if (typeof item !== 'object' || item === null || !('node' in item)) continue;
+		const node: unknown = item.node;
+		if (typeof node !== 'object' || node === null || !('selector' in node)) continue;
+		const selector: unknown = node.selector;
+		if (typeof selector === 'string') selectors.push(selector);
+	}
+	return selectors;
 }
 
 /** Measures `path` of the site served at `origin`, and reports it; whether it met the budgets. */
