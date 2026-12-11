@@ -34,6 +34,10 @@ export function fadeBetweenPages(navigation: OnNavigate): Promise<void> | undefi
 			// A failed or cancelled navigation is SvelteKit's to report; the fade just ends.
 			await navigation.complete.catch(() => undefined);
 		});
+		// A navigation started while this one ran skips this transition and rejects `ready`; being
+		// skipped is normal (the newer navigation wins), so its rejection is silenced. `finished`
+		// resolves when a transition is skipped.
+		transition.ready.catch(() => undefined);
 		void transition.finished.finally(() => {
 			delete root.dataset['pageChange'];
 		});
