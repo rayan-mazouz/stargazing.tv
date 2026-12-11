@@ -44,14 +44,14 @@ async function launchInstall(name: string): Promise<Page> {
 /** Adds the title at `path` to the watchlist. */
 async function addToWatchlist(page: Page, path: string): Promise<void> {
 	await page.goto(`app://stargazing${path}`);
-	await page.getByRole('button', { name: 'Add to watchlist' }).click();
-	await expect(page.getByRole('button', { name: 'Remove from watchlist' })).toBeVisible();
+	await page.getByRole('button', { name: 'Add to watch later' }).click();
+	await expect(page.getByRole('button', { name: 'Remove from watch later' })).toBeVisible();
 }
 
 /** The names of the titles on the library's watchlist. */
 async function watchlist(page: Page): Promise<string[]> {
 	await page.getByRole('link', { name: 'Library' }).click();
-	const links = page.getByRole('region', { name: 'Watchlist' }).getByRole('link');
+	const links = page.getByRole('region', { name: 'Watch later' }).getByRole('link');
 	await expect(links.first()).toBeVisible();
 	return links.allInnerTexts();
 }
@@ -95,7 +95,7 @@ test('restores a backup merged with the library', async () => {
 	expect(titles.some((title) => title.includes('Cyberpunk: Edgerunners'))).toBe(true);
 	// Kept on the device: the library reads the same once the app starts again.
 	await page.reload();
-	await expect(page.getByRole('region', { name: 'Watchlist' }).getByRole('link')).toHaveCount(2);
+	await expect(page.getByRole('region', { name: 'Watch later' }).getByRole('link')).toHaveCount(2);
 });
 
 test('restores a backup in place of the library, backed up first', async () => {
@@ -112,9 +112,9 @@ test('restores a backup in place of the library, backed up first', async () => {
 	// Kept on the device: the library reads the same once the app starts again.
 	await page.reload();
 	await expect(
-		page.getByRole('region', { name: 'Watchlist' }).getByRole('link', { name: /^Spirited Away/ })
+		page.getByRole('region', { name: 'Watch later' }).getByRole('link', { name: /^Spirited Away/ })
 	).toBeVisible();
-	await expect(page.getByRole('region', { name: 'Watchlist' }).getByRole('link')).toHaveCount(1);
+	await expect(page.getByRole('region', { name: 'Watch later' }).getByRole('link')).toHaveCount(1);
 	// The second install's own library, backed up before it was replaced.
 	expect(readdirSync(backupFolder)).toHaveLength(2);
 });
