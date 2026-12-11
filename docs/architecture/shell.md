@@ -86,7 +86,9 @@ backed up.
 
 Between pages, the old page fades out and the new one fades in, rising into place, while the
 header stays still (`page-fade.ts`, through the View Transitions API, the page's `<main>` named
-`page` meanwhile), between any two addresses, two titles' pages included; not when only the
+`page` meanwhile, and the bottom navigation named too: the page's snapshot is the whole page's
+height, under the fixed bar, and would cover it while it fades), between any two addresses, two
+titles' pages included; not when only the
 query changes (a search as the user types, a filter). Sections (rows of titles and people,
 a title's crew and seasons, a person's credits, `reveal-on-scroll`) fade and rise into place as
 they scroll into view, with a scroll-driven animation (no script), where the WebView has them.

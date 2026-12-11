@@ -8,8 +8,9 @@ translucent surface over the page's artwork. It shows what its width has room fo
 rem, so the TV layout's larger rem counts: the navigation's links show their names only on a wide
 header (each has a tooltip while it shows its icon alone), and the wordmark only where it fits. The frame keeps within the screen border (the page scrolls under the header out
 of sight, the border above it included), and within the system bars' safe-area insets on a
-platform that draws edge to edge: the header, the page and the bottom navigation never sit under
-the status or navigation bar. The skip link, which Tab reaches, stays out of spatial
+platform that draws edge to edge: the header and the page never sit under the status or
+navigation bar, and the bottom navigation's surface reaches the screen's bottom edge (its own
+padding keeps its items above the navigation bar), but stays above the screen border. The skip link, which Tab reaches, stays out of spatial
 navigation; entering the navigation with the arrows focuses the current page's link, and Left
 stays on its first link. The frame also keeps the browser's `theme-color` in step with the theme
 in effect, from horizon-design's
@@ -269,7 +270,7 @@ the notice and the navigation are hidden.
 		label={m.navigation_label()}
 		class={immersive
 			? 'hidden'
-			: 'right-[calc(env(safe-area-inset-right)+var(--screen-border-right))] bottom-[calc(env(safe-area-inset-bottom)+var(--screen-border-bottom))] left-[calc(env(safe-area-inset-left)+var(--screen-border-left))] md:hidden'}
+			: 'right-[calc(env(safe-area-inset-right)+var(--screen-border-right))] bottom-(--screen-border-bottom) left-[calc(env(safe-area-inset-left)+var(--screen-border-left))] md:hidden'}
 		items={destinations.map((destination) => ({
 			label: destination.label,
 			href: destination.href,
