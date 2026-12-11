@@ -1,5 +1,5 @@
 /**
- * The website's build: SvelteKit prerendering every page in English and French
+ * The website's build: SvelteKit prerendering every page
  * (`adapter-static`), with `invite.html` as the client-rendered shell of the invite pages,
  * Tailwind, Paraglide's compiled messages, Mingcute icons, the content security policy (built
  * from the configuration's download origin), the browser targets, and the unit tests (Vitest, in
@@ -28,8 +28,8 @@ import {
  */
 const BROWSER_TARGET = ['chrome111', 'edge111', 'firefox128', 'safari16.4'];
 
-/** Every prerendered page, in each language: the French ones are under `/fr`. */
-const PRERENDERED_PAGES = ['/', '/download', '/404', '/fr', '/fr/download', '/fr/404'] as const;
+/** Every prerendered page. */
+const PRERENDERED_PAGES = ['/', '/download', '/404'] as const;
 
 /** The download origin of the build's environment (`PUBLIC_DOWNLOAD_ORIGIN`). */
 function downloadOrigin(mode: string): DownloadOrigin {

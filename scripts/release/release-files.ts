@@ -1,6 +1,6 @@
 /**
  * What a release holds: the fixed set of package files every release publishes, named from its
- * version, and the documents written from them (the release manifest, the Android feed and
+ * version (but the AppImages, whose names stay the same), and the documents written from them (the release manifest, the Android feed and
  * electron-updater's feeds). Pure, so the release recipe's documents are tested without a
  * build; `publish.ts` hashes the files and uploads them.
  *
@@ -38,6 +38,8 @@ export const RELEASE_FILE_ROLES = [
 	'linuxDebArm64',
 	'linuxRpmX64',
 	'linuxRpmArm64',
+	'linuxAppImageX64',
+	'linuxAppImageArm64',
 	'androidApk'
 ] as const;
 
@@ -58,6 +60,8 @@ export function byRole<Value>(
 		linuxDebArm64: value('linuxDebArm64'),
 		linuxRpmX64: value('linuxRpmX64'),
 		linuxRpmArm64: value('linuxRpmArm64'),
+		linuxAppImageX64: value('linuxAppImageX64'),
+		linuxAppImageArm64: value('linuxAppImageArm64'),
 		androidApk: value('androidApk')
 	};
 }
@@ -75,6 +79,9 @@ export function releaseFileNames(version: Version): Readonly<Record<ReleaseFileR
 		linuxDebArm64: `${name}-linux-arm64.deb`,
 		linuxRpmX64: `${name}-linux-x86_64.rpm`,
 		linuxRpmArm64: `${name}-linux-aarch64.rpm`,
+		// Without the version: the AppImage updater then replaces the file under the same name.
+		linuxAppImageX64: 'stargazing-linux-x86_64.AppImage',
+		linuxAppImageArm64: 'stargazing-linux-arm64.AppImage',
 		androidApk: `${name}.apk`
 	};
 }
@@ -99,8 +106,10 @@ const MANIFEST_BUILDS: readonly (readonly [
 	['macosDiskImageX64', { platform: 'macos', architecture: 'x64', kind: 'installer' }],
 	['linuxDebX64', { platform: 'linux', architecture: 'x64', kind: 'deb' }],
 	['linuxRpmX64', { platform: 'linux', architecture: 'x64', kind: 'rpm' }],
+	['linuxAppImageX64', { platform: 'linux', architecture: 'x64', kind: 'appimage' }],
 	['linuxDebArm64', { platform: 'linux', architecture: 'arm64', kind: 'deb' }],
 	['linuxRpmArm64', { platform: 'linux', architecture: 'arm64', kind: 'rpm' }],
+	['linuxAppImageArm64', { platform: 'linux', architecture: 'arm64', kind: 'appimage' }],
 	['androidApk', { platform: 'android', architecture: 'universal', kind: 'apk' }]
 ];
 
@@ -150,10 +159,15 @@ export function releaseDocuments(
 				arm64: desktopPackage(files.macosZipArm64)
 			},
 			linux: {
-				x64: { deb: desktopPackage(files.linuxDebX64), rpm: desktopPackage(files.linuxRpmX64) },
+				x64: {
+					deb: desktopPackage(files.linuxDebX64),
+					rpm: desktopPackage(files.linuxRpmX64),
+					appImage: desktopPackage(files.linuxAppImageX64)
+				},
 				arm64: {
 					deb: desktopPackage(files.linuxDebArm64),
-					rpm: desktopPackage(files.linuxRpmArm64)
+					rpm: desktopPackage(files.linuxRpmArm64),
+					appImage: desktopPackage(files.linuxAppImageArm64)
 				}
 			}
 		})

@@ -3,7 +3,8 @@
  * the desktop shell only writes it, where the user chose. The app asks the shell to choose a
  * place (the system's save dialog), which the shell remembers under an opaque target id; every
  * later message names that target, never a path, so the page can't write anywhere else. The
- * shell writes to `<name>.<extension>.partial` and gives it its name once whole.
+ * shell writes to `<name>.<extension>.partial` and gives it its name once whole; it then keeps
+ * that name under the target, so the app can ask whether the finished file is still there.
  * @module
  */
 
@@ -79,7 +80,7 @@ export type DownloadSubtitles = v.InferOutput<typeof downloadSubtitlesSchema>;
 
 /**
  * Preload to main, answered: the file of `target` is whole: give it its name (numbered when the
- * name is taken), save `subtitles` beside it, and forget the target.
+ * name is taken), save `subtitles` beside it, and keep that name under the target.
  */
 export const finishDownloadFileMessageSchema = v.strictObject({
 	type: v.literal('finishDownloadFile'),
@@ -88,7 +89,10 @@ export const finishDownloadFileMessageSchema = v.strictObject({
 	subtitles: v.optional(downloadSubtitlesSchema)
 });
 
-/** Preload to main, answered: delete the partial file of `target`, and forget the target. */
+/**
+ * Preload to main, answered: delete the partial file of `target`, if any, and forget the target
+ * (a finished file is never deleted).
+ */
 export const discardDownloadFileMessageSchema = v.strictObject({
 	type: v.literal('discardDownloadFile'),
 	version: bridgeVersionSchema,
@@ -96,7 +100,24 @@ export const discardDownloadFileMessageSchema = v.strictObject({
 });
 
 /**
- * Main to preload, the answer to each download message: done (with the target a choice made, or
+ * Preload to main, answered with a {@link DownloadCheckAnswer}: whether the finished file of
+ * `target` is still in its folder. Only looks: nothing is written or deleted.
+ */
+export const checkDownloadFileMessageSchema = v.strictObject({
+	type: v.literal('checkDownloadFile'),
+	version: bridgeVersionSchema,
+	target: downloadTargetSchema
+});
+
+/** The answer of a download message that failed. */
+const downloadFailedSchema = v.strictObject({
+	type: v.literal('downloadFailed'),
+	version: bridgeVersionSchema,
+	error: v.picklist(DOWNLOAD_FILE_ERRORS)
+});
+
+/**
+ * Main to preload, the answer to each download message but the check: done (with the target a choice made, or
  * the name a finished file took), cancelled (the user closed the save dialog), or failed.
  */
 export const downloadAnswerSchema = v.variant('type', [
@@ -106,11 +127,21 @@ export const downloadAnswerSchema = v.variant('type', [
 		value: v.optional(v.pipe(v.string(), v.maxLength(1024)))
 	}),
 	v.strictObject({ type: v.literal('downloadCancelled'), version: bridgeVersionSchema }),
+	downloadFailedSchema
+]);
+
+/**
+ * Main to preload, the answer to {@link checkDownloadFileMessageSchema}: whether the finished file
+ * exists, or why that couldn't be told (an unknown or unfinished target, a folder that can't be
+ * read).
+ */
+export const downloadCheckAnswerSchema = v.variant('type', [
 	v.strictObject({
-		type: v.literal('downloadFailed'),
+		type: v.literal('downloadChecked'),
 		version: bridgeVersionSchema,
-		error: v.picklist(DOWNLOAD_FILE_ERRORS)
-	})
+		exists: v.boolean()
+	}),
+	downloadFailedSchema
 ]);
 
 /** A validated {@link chooseDownloadTargetMessageSchema} message. */
@@ -123,5 +154,9 @@ export type WriteDownloadFileMessage = v.InferOutput<typeof writeDownloadFileMes
 export type FinishDownloadFileMessage = v.InferOutput<typeof finishDownloadFileMessageSchema>;
 /** A validated {@link discardDownloadFileMessageSchema} message. */
 export type DiscardDownloadFileMessage = v.InferOutput<typeof discardDownloadFileMessageSchema>;
+/** A validated {@link checkDownloadFileMessageSchema} message. */
+export type CheckDownloadFileMessage = v.InferOutput<typeof checkDownloadFileMessageSchema>;
 /** A validated {@link downloadAnswerSchema} answer. */
 export type DownloadAnswer = v.InferOutput<typeof downloadAnswerSchema>;
+/** A validated {@link downloadCheckAnswerSchema} answer. */
+export type DownloadCheckAnswer = v.InferOutput<typeof downloadCheckAnswerSchema>;

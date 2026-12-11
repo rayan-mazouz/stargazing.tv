@@ -9,7 +9,7 @@ import { fixedClock, type Clock } from '#lib/clock.ts';
 import { failure, success, type Result } from '#lib/result.ts';
 import { seconds } from '#lib/seconds.ts';
 import { episode, movie, progress, title } from './fixtures/entries.ts';
-import type { EntryChange, EntryStore, StorageError, StoredEntry } from './library-database.ts';
+import type { EntriesWrite, EntryStore, StorageError, StoredEntry } from './library-database.ts';
 import { LibraryState, type LibraryStore } from './library-state.svelte.ts';
 import { storedRecord } from './stored-record.ts';
 import {
@@ -23,23 +23,30 @@ const NOON = '2026-12-07T12:00:00.000Z';
 
 /**
  * A store holding entries, whose reads fail while `failReads` is set, writes while `failWrites`
- * is, and clearing while `failClear` is.
+ * is, and writes that clear while `failClear` is. While `holdWrites` is set, writes finish only
+ * when {@link FakeStore.finishWrite} is called.
  */
 class FakeStore implements LibraryStore {
 	failReads = false;
 	failWrites: StorageError | undefined;
 	failClear = false;
+	holdWrites = false;
 	readonly stores: Record<EntryStore, Map<string, unknown>> = {
 		progress: new Map(),
 		watchlist: new Map()
 	};
-	readonly changes: { store: EntryStore; change: EntryChange }[] = [];
-	cleared = 0;
+	readonly writes: EntriesWrite[] = [];
+	readonly #held: (() => void)[] = [];
 
 	constructor(progressEntries: readonly ProgressEntry[] = []) {
 		for (const entry of progressEntries) {
 			this.stores.progress.set(progressKey(entry.media), storedRecord(PROGRESS_FORMAT, entry));
 		}
+	}
+
+	/** How many writes emptied the stores first. */
+	get cleared(): number {
+		return this.writes.filter((write) => write.clear).length;
 	}
 
 	readEntries(store: EntryStore): Promise<Result<readonly StoredEntry[], StorageError>> {
@@ -48,30 +55,29 @@ class FakeStore implements LibraryStore {
 		return Promise.resolve(success(entries));
 	}
 
-	changeEntries(store: EntryStore, change: EntryChange): Promise<Result<undefined, StorageError>> {
-		this.changes.push({ store, change });
-		if (this.failWrites !== undefined) return Promise.resolve(failure(this.failWrites));
-		for (const entry of change.put) this.stores[store].set(entry.key, entry.record);
-		for (const key of change.delete) this.stores[store].delete(key);
-		return Promise.resolve(success(undefined));
+	writeEntries(write: EntriesWrite): Promise<Result<undefined, StorageError>> {
+		this.writes.push(write);
+		const outcome = (): Result<undefined, StorageError> => {
+			if (this.failWrites !== undefined) return failure(this.failWrites);
+			if (write.clear && this.failClear) return failure({ kind: 'failed' });
+			for (const store of ['progress', 'watchlist'] as const) {
+				if (write.clear) this.stores[store].clear();
+				for (const entry of write[store].put) this.stores[store].set(entry.key, entry.record);
+				for (const key of write[store].delete) this.stores[store].delete(key);
+			}
+			return success(undefined);
+		};
+		if (!this.holdWrites) return Promise.resolve(outcome());
+		return new Promise((resolve) => {
+			this.#held.push(() => {
+				resolve(outcome());
+			});
+		});
 	}
 
-	replaceEntries(
-		progress: readonly StoredEntry[],
-		watchlist: readonly StoredEntry[]
-	): Promise<Result<undefined, StorageError>> {
-		if (this.failWrites !== undefined) return Promise.resolve(failure(this.failWrites));
-		this.stores.progress = new Map(progress.map((entry) => [entry.key, entry.record]));
-		this.stores.watchlist = new Map(watchlist.map((entry) => [entry.key, entry.record]));
-		return Promise.resolve(success(undefined));
-	}
-
-	clearEntries(): Promise<Result<undefined, StorageError>> {
-		this.cleared += 1;
-		if (this.failClear) return Promise.resolve(failure({ kind: 'failed' }));
-		this.stores.progress.clear();
-		this.stores.watchlist.clear();
-		return Promise.resolve(success(undefined));
+	/** Finishes the oldest held write, as the store stands now. */
+	finishWrite(): void {
+		this.#held.shift()?.();
 	}
 }
 
@@ -79,7 +85,7 @@ async function openWith(store: FakeStore, clock: Clock = fixedClock(NOON)): Prom
 	return LibraryState.open(success(store), clock);
 }
 
-/** Lets the state's queued writes run. */
+/** Lets the state's writes finish. */
 async function settle(): Promise<void> {
 	await new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -133,7 +139,7 @@ describe('LibraryState', () => {
 		// An unwatched video without progress gets none.
 		expect(library.progressOf(episode(9, 1, 3))).toBeUndefined();
 		await settle();
-		expect(store.changes.map(({ change }) => change.put.map((entry) => entry.key))).toEqual([
+		expect(store.writes.map((write) => write.progress.put.map((entry) => entry.key))).toEqual([
 			['episode:9:1:1', 'episode:9:1:2'],
 			['episode:9:1:1']
 		]);
@@ -228,11 +234,43 @@ describe('LibraryState', () => {
 		await settle();
 		expect(library.progressOf(movie(1))).toBeUndefined();
 		expect(library.progressOf(movie(2))).toBeDefined();
-		expect(store.changes.at(-1)?.change).toMatchObject({
+		expect(store.writes.at(-1)?.progress).toMatchObject({
 			put: [{ key: 'episode:9:1:1' }],
 			delete: ['movie:1']
 		});
 		expect(store.stores.progress.size).toBe(MAXIMUM_PROGRESS_ENTRIES);
+	});
+
+	it('starts each write with its change, without waiting for the writes before it', async () => {
+		const store = new FakeStore();
+		store.holdWrites = true;
+		const library = await openWith(store);
+		library.setInWatchlist(title('movie', 1), true);
+		library.mark([movie(2)], true);
+		// Both are issued before anything else runs: a page loaded or closed now keeps them.
+		expect(store.writes.map((write) => [write.watchlist.put, write.progress.put])).toEqual([
+			[[expect.objectContaining({ key: 'movie:1' })], []],
+			[[], [expect.objectContaining({ key: 'movie:2' })]]
+		]);
+
+		// The first fails: what it carried is stored with the next write.
+		store.failWrites = { kind: 'full' };
+		store.finishWrite();
+		await settle();
+		expect(library.storage).toEqual({ kind: 'failing', error: { kind: 'full' } });
+		store.failWrites = undefined;
+		store.finishWrite();
+		await settle();
+		expect(library.storage).toEqual({ kind: 'saving' });
+		library.setInWatchlist(title('tv', 3), true);
+		expect(store.writes.at(-1)?.watchlist.put.map((entry) => entry.key)).toEqual([
+			'movie:1',
+			'tv:3'
+		]);
+		store.finishWrite();
+		await settle();
+		expect([...store.stores.watchlist.keys()]).toEqual(['movie:1', 'tv:3']);
+		expect([...store.stores.progress.keys()]).toEqual(['movie:2']);
 	});
 
 	it('shows that saving fails, and saves again once a write succeeds', async () => {
@@ -274,9 +312,10 @@ describe('LibraryState', () => {
 		// Once stored, an entry isn't written again.
 		library.setInWatchlist(title('tv', 4), true);
 		await settle();
-		expect(store.changes.at(-1)).toMatchObject({
-			store: 'watchlist',
-			change: { put: [{ key: 'tv:4' }], delete: [] }
+		expect(store.writes.at(-1)).toEqual({
+			clear: false,
+			progress: { put: [], delete: [] },
+			watchlist: { put: [expect.objectContaining({ key: 'tv:4' })], delete: [] }
 		});
 	});
 
@@ -328,7 +367,7 @@ describe('LibraryState', () => {
 		expect(library.storage).toEqual({ kind: 'unread' });
 		library.record(movie(2), { position: seconds(60), duration: undefined, watched: false });
 		await settle();
-		expect(store.changes).toEqual([]);
+		expect(store.writes).toEqual([]);
 
 		store.failReads = false;
 		await library.readAgain();
@@ -336,7 +375,7 @@ describe('LibraryState', () => {
 		expect(library.savedPosition(movie(1))).toBe(600);
 		library.record(movie(2), { position: seconds(60), duration: undefined, watched: false });
 		await settle();
-		expect(store.changes).toHaveLength(1);
+		expect(store.writes).toHaveLength(1);
 	});
 
 	it('writes nothing over entries of another version until the library is cleared', async () => {
@@ -349,7 +388,7 @@ describe('LibraryState', () => {
 		});
 		library.setInWatchlist(title('movie', 1), true);
 		await settle();
-		expect(store.changes).toEqual([]);
+		expect(store.writes).toEqual([]);
 
 		library.clear();
 		await settle();

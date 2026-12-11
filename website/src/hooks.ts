@@ -1,6 +1,6 @@
 /**
  * Hooks of both the prerendering and the browser: `reroute` strips the language prefix from a
- * page's address (`/fr/download` is the route `/download`), so each route serves every language.
+ * page's address, so each route would serve every language the website ships (English only today).
  * @module
  */
 

@@ -1,7 +1,7 @@
 /**
  * The rules of what the catalog shows (AGENTS.md, Data): the content filters the user sets
- * ("Show adult titles", "Show softcore titles", "Show specials") and the day the unaired rule
- * compares dates to. They apply to everything a user browses, searches and opens on their own;
+ * ("Show adult titles", "Show sexually suggestive titles", for TMDB's `softcore` flag, "Show
+ * specials") and the day the unaired rule compares dates to. They apply to everything a user browses, searches and opens on their own;
  * a watch-together room's title and episode bypass them all, since a participant chose them.
  * @module
  */

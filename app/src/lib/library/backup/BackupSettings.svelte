@@ -9,7 +9,7 @@ backup and any error; and restore. The status line under "Back up now" is a live
 made or failing, a restore, a deletion are announced. The section's id, `backups`, is where the failing-backups banner links.
 -->
 <script lang="ts">
-	import { Alert, Button, NativeSelect, SegmentGroup, Switch } from 'horizon-design';
+	import { Alert, Button, SegmentGroup, Select, Switch } from 'horizon-design';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getLibrary } from '../library-state.svelte.ts';
 	import { getSettings } from '../settings-state.svelte.ts';
@@ -50,6 +50,7 @@ made or failing, a restore, a deletion are announced. The section's id, `backups
 		{ length: MAXIMUM_KEPT_BACKUPS - MINIMUM_KEPT_BACKUPS + 1 },
 		(_, index) => MINIMUM_KEPT_BACKUPS + index
 	);
+	const keptItems = KEPT_COUNTS.map((count) => ({ value: String(count), label: String(count) }));
 
 	const current = $derived(backupSettings.current);
 	const canSwitchAutomatic = $derived(
@@ -225,10 +226,7 @@ made or failing, a restore, a deletion are announced. The section's id, `backups
 						}
 					}
 				>
-					<span class="flex flex-col gap-1">
-						<span class="text-md font-medium">{m.backups_automatic()}</span>
-						<span class="text-sm text-muted">{m.backups_automatic_hint()}</span>
-					</span>
+					<span class="text-md font-medium">{m.backups_automatic()}</span>
 				</Switch>
 				{#if current.automatic}
 					<div class="flex flex-wrap items-center justify-between gap-4">
@@ -247,31 +245,22 @@ made or failing, a restore, a deletion are announced. The section's id, `backups
 							}}
 						/>
 					</div>
-					<label class="flex flex-col gap-1">
-						<span class="text-md font-medium">{m.backups_keep()}</span>
-						<span class="text-sm text-muted">{m.backups_keep_hint()}</span>
-						<NativeSelect
-							size="lg"
-							class="mt-1 sm:max-w-xs"
-							value={String(current.keep)}
-							onchange={(event: Event & { currentTarget: HTMLSelectElement }) => {
-								const keep = KEPT_COUNTS.find(
-									(count) => String(count) === event.currentTarget.value
-								);
-								if (keep !== undefined) backupSettings.update({ keep });
-							}}
-						>
-							{#each KEPT_COUNTS as count (count)}
-								<option value={String(count)}>{count}</option>
-							{/each}
-						</NativeSelect>
-					</label>
+					<Select
+						class="sm:max-w-xs"
+						size="lg"
+						label={m.backups_keep()}
+						items={keptItems}
+						value={[String(current.keep)]}
+						onValueChange={(details) => {
+							const keep = KEPT_COUNTS.find((count) => String(count) === details.value[0]);
+							if (keep !== undefined) backupSettings.update({ keep });
+						}}
+					/>
 				{/if}
 			</div>
 
 			<div class="flex flex-col gap-3">
 				<h3 class="text-lg font-semibold">{m.backups_restore()}</h3>
-				<p class="text-sm text-muted">{m.backups_restore_hint()}</p>
 				<BackupRestore
 					{section}
 					{flow}

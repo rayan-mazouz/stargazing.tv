@@ -7,13 +7,13 @@
  */
 
 import * as v from 'valibot';
-import { genreIdSchema, type GenreId, type TitleKind } from '#lib/catalog/ids.ts';
-import type { DiscoverQuery, DiscoverSort } from '#lib/catalog/title-lists.ts';
+import { genreIdSchema, type GenreId } from '#lib/catalog/ids.ts';
+import type { DiscoverKind, DiscoverQuery, DiscoverSort } from '#lib/catalog/title-lists.ts';
 
-/** The browse pages: movies, series, and anime (movies or series). */
-export type BrowseCategory = 'movies' | 'series' | 'anime';
+/** The browse pages: all titles (movies and series), movies, series, and anime (movies or series). */
+export type BrowseCategory = 'all' | 'movies' | 'series' | 'anime';
 
-const CATEGORIES: readonly BrowseCategory[] = ['movies', 'series', 'anime'];
+const CATEGORIES: readonly BrowseCategory[] = ['all', 'movies', 'series', 'anime'];
 
 /** Whether `text` names a browse page. */
 export function isBrowseCategory(text: string): text is BrowseCategory {
@@ -31,8 +31,8 @@ export const FIRST_YEAR = 1900;
 
 /** A browse page's filters and sort. */
 export interface BrowseFilters {
-	/** Movies or series; only the Anime page offers both. */
-	readonly kind: TitleKind;
+	/** Movies, series, or both on the All page; only the Anime page offers a choice. */
+	readonly kind: DiscoverKind;
 	readonly genre?: GenreId | undefined;
 	readonly year?: number | undefined;
 	readonly minimumRating?: number | undefined;
@@ -40,8 +40,20 @@ export interface BrowseFilters {
 }
 
 /** The kind of titles a category lists by default. */
-function defaultKind(category: BrowseCategory): TitleKind {
-	return category === 'movies' ? 'movie' : 'tv';
+function defaultKind(category: BrowseCategory): DiscoverKind {
+	switch (category) {
+		case 'all':
+			return 'all';
+		case 'movies':
+			return 'movie';
+		case 'series':
+		case 'anime':
+			return 'tv';
+		default: {
+			const unknownCategory: never = category;
+			return unknownCategory;
+		}
+	}
 }
 
 function integerOf(text: string | null): number | undefined {

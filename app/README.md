@@ -7,38 +7,38 @@ network (the website at `stargazing.tv` is a separate project, `website/`).
 
 ## Layout
 
-| Path                                                                    | What it holds                                                                                                                      |
-| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `src/routes/`                                                           | SvelteKit routes, thin: they compose the modules below                                                                             |
-| `src/lib/configuration/`                                                | The public configuration's validation, and the content security policy built from it                                               |
-| `src/lib/catalog/`                                                      | The TMDB client and its rules ([docs](../docs/architecture/catalog.md))                                                            |
-| `src/lib/result.ts`                                                     | The `Result` type every module with expected failures returns                                                                      |
-| `src/lib/clock.ts`                                                      | The one source of the current time, injected so tests can fix it                                                                   |
-| `src/lib/shell/`                                                        | The frame, the error page, the services and per-navigation signal, the stylesheet, the screen border                               |
-| `src/lib/platform/`                                                     | The app's side of the shells: Android's Back, invite links, the trailer clean-up, downloads' files, the backup folder              |
-| `src/lib/library/`                                                      | On-device data in IndexedDB: settings, watch progress, the watchlist; `backup/`: backups ([docs](../docs/architecture/backups.md)) |
-| `src/lib/downloads/`                                                    | Downloads: the engine in its worker, the list and its queue ([docs](../docs/architecture/downloads.md))                            |
-| `src/lib/effects/`                                                      | Visual effects: full or reduced, and the frame-rate watch                                                                          |
-| `src/lib/input/`                                                        | Actions from every input, controllers, spatial navigation ([docs](../docs/architecture/input.md))                                  |
-| `src/lib/title/`                                                        | Title cards, rows, grids, previews, the title page, seasons and episodes                                                           |
-| `src/lib/home/`, `browse/`, `search/`, `person/`, `settings/`, `about/` | Each page's own parts                                                                                                              |
-| `src/lib/trailers/`                                                     | The trailer dialog and its YouTube player                                                                                          |
-| `src/lib/backend/`                                                      | The typed client of the backend's routes (creating rooms, socket addresses)                                                        |
-| `src/lib/together/`                                                     | Watch together: the room socket, the clock, playback sync, the room's interface ([docs](../docs/architecture/watch-together.md))   |
-| `src/lib/i18n/format.ts`                                                | Dates, runtimes and numbers formatted with `Intl`                                                                                  |
-| `src/params.ts`                                                         | The route parameter matchers                                                                                                       |
-| `src/lib/i18n/messages/`                                                | Paraglide's compiled messages (generated at build time, not committed)                                                             |
-| `src/env.ts`                                                            | The environment variables SvelteKit exposes through `$app/env/public`                                                              |
-| `src/app.html`                                                          | The page template                                                                                                                  |
-| `messages/en.json`                                                      | The message catalog: every string of the interface                                                                                 |
-| `project.inlang/`                                                       | Paraglide's project settings (its plugin is loaded from `node_modules`, never a CDN)                                               |
-| `static/`                                                               | Files served as they are: the pre-paint theme script                                                                               |
-| `scripts/`                                                              | The artwork generators, the messages' compiler, the budget checks, the TMDB recorder                                               |
-| `android/`                                                              | The Android app's native project (see `docs/architecture/android.md`)                                                              |
-| `capacitor.config.ts`                                                   | Capacitor's configuration of the Android app                                                                                       |
-| `tests/`                                                                | The end-to-end suite (Playwright)                                                                                                  |
-| `.env`, `.env.production`                                               | The public configuration of each environment                                                                                       |
-| `i18n.config.ts`                                                        | Paraglide's compiler options, shared by the build and `just generate`                                                              |
+| Path                                                          | What it holds                                                                                                                      |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `src/routes/`                                                 | SvelteKit routes, thin: they compose the modules below                                                                             |
+| `src/lib/configuration/`                                      | The public configuration's validation, and the content security policy built from it                                               |
+| `src/lib/catalog/`                                            | The TMDB client and its rules ([docs](../docs/architecture/catalog.md))                                                            |
+| `src/lib/result.ts`                                           | The `Result` type every module with expected failures returns                                                                      |
+| `src/lib/clock.ts`                                            | The one source of the current time, injected so tests can fix it                                                                   |
+| `src/lib/shell/`                                              | The frame, the error page, the services and per-navigation signal, the stylesheet, the screen border                               |
+| `src/lib/platform/`                                           | The app's side of the shells: Android's Back, invite links, the trailer clean-up, downloads' files, the backup folder              |
+| `src/lib/library/`                                            | On-device data in IndexedDB: settings, watch progress, the watchlist; `backup/`: backups ([docs](../docs/architecture/backups.md)) |
+| `src/lib/downloads/`                                          | Downloads: the engine in its worker, the list and its queue ([docs](../docs/architecture/downloads.md))                            |
+| `src/lib/effects/`                                            | Visual effects: full or reduced, and the frame-rate watch                                                                          |
+| `src/lib/input/`                                              | Actions from every input, controllers, spatial navigation ([docs](../docs/architecture/input.md))                                  |
+| `src/lib/title/`                                              | Title cards, rows, grids, previews, the title page, seasons and episodes                                                           |
+| `src/lib/home/`, `browse/`, `search/`, `person/`, `settings/` | Each page's own parts                                                                                                              |
+| `src/lib/trailers/`                                           | The trailer dialog and its YouTube player                                                                                          |
+| `src/lib/backend/`                                            | The typed client of the backend's routes (creating rooms, socket addresses)                                                        |
+| `src/lib/together/`                                           | Watch together: the room socket, the clock, playback sync, the room's interface ([docs](../docs/architecture/watch-together.md))   |
+| `src/lib/i18n/format.ts`                                      | Dates, runtimes and numbers formatted with `Intl`                                                                                  |
+| `src/params.ts`                                               | The route parameter matchers                                                                                                       |
+| `src/lib/i18n/messages/`                                      | Paraglide's compiled messages (generated at build time, not committed)                                                             |
+| `src/env.ts`                                                  | The environment variables SvelteKit exposes through `$app/env/public`                                                              |
+| `src/app.html`                                                | The page template                                                                                                                  |
+| `messages/en.json`                                            | The message catalog: every string of the interface                                                                                 |
+| `project.inlang/`                                             | Paraglide's project settings (its plugin is loaded from `node_modules`, never a CDN)                                               |
+| `static/`                                                     | Files served as they are: the pre-paint theme script                                                                               |
+| `scripts/`                                                    | The artwork generators, the messages' compiler, the budget checks, the TMDB recorder, the test media, the APK's smoke test         |
+| `android/`                                                    | The Android app's native project (see `docs/architecture/android.md`)                                                              |
+| `capacitor.config.ts`                                         | Capacitor's configuration of the Android app                                                                                       |
+| `tests/`                                                      | The end-to-end suite (Playwright) and its fakes of TMDB, telescope's services and the stream hosts                                 |
+| `.env`, `.env.production`                                     | The public configuration of each environment                                                                                       |
+| `i18n.config.ts`                                              | Paraglide's compiler options, shared by the build and `just generate`                                                              |
 
 Modules are imported through the `#lib/*` alias (`package.json`, `imports`).
 
@@ -46,7 +46,9 @@ Modules are imported through the `#lib/*` alias (`package.json`, `imports`).
 
 From the repository's root: `just dev` runs the app in the desktop shell on Vite's dev server
 (<http://localhost:5173>); `just test` runs the unit tests (`*.test.ts`, in Node); `just full`
-also builds for production and runs the end-to-end suite (`tests/*.e2e.ts`) and the budgets.
+also builds for production and for the end-to-end suite, runs it (`tests/*.e2e.ts`, against fakes
+of every outside service; see [Tooling](../docs/architecture/tooling.md#end-to-end-tests)) and
+the budgets.
 
 ## Writing text
 

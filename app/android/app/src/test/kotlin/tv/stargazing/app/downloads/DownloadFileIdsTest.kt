@@ -1,13 +1,16 @@
 /*
  * Unit tests of the ids of partial downloads (DownloadFileIds.kt): MediaStore row ids, partial
- * file names, and that no id resolves to anything but a file directly inside the downloads folder.
+ * file names, published file names, and that no id or name resolves to anything but a file
+ * directly inside the downloads folder.
  */
 package tv.stargazing.app.downloads
 
 import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -90,6 +93,28 @@ class DownloadFileIdsTest {
             assertEquals(name, folder.canonicalFile, file.canonicalFile.parentFile)
             assertEquals(name, name, file.name)
         }
+    }
+
+    @Test
+    fun readsPublishedFileNames() {
+        for (name in listOf("Inception (2010).mp4", "Show - S01E02.ts", "Up (2).ts", "Mr. Robot.mp4")) {
+            assertTrue(name, isDownloadFileName(name))
+        }
+        val names =
+            listOf("", ".mp4", "x.mkv", "x.MP4", "x.mp4.partial", "x.fr.srt", "../x.mp4", "a/b.mp4", "CON.mp4", ".hidden.mp4", " x.mp4", "x")
+        for (name in names) assertFalse(name, isDownloadFileName(name))
+    }
+
+    @Test
+    fun resolvesPublishedFilesOnlyDirectlyInsideTheFolder() {
+        val folder = temporary.newFolder("stargazing.tv")
+        val names = listOf("Up (2009).mp4", "Up (2009) (2).ts", "../x.mp4", "a/b.mp4", "${folder.path}/x.mp4", "x.mp4.partial", "..", "")
+        val accepted = names.mapNotNull { name -> resolveDownloadFile(folder, name)?.let { name to it } }
+        assertEquals(listOf("Up (2009).mp4", "Up (2009) (2).ts"), accepted.map { it.first })
+        for ((name, file) in accepted) assertEquals(name, folder.canonicalFile, file.canonicalFile.parentFile)
+        val outside = temporary.newFile("outside.mp4")
+        Files.createSymbolicLink(File(folder, "Escape.mp4").toPath(), outside.toPath())
+        assertNull(resolveDownloadFile(folder, "Escape.mp4"))
     }
 
     @Test

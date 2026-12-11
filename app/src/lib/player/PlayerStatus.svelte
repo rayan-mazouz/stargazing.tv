@@ -1,8 +1,9 @@
 <!--
 @component
 The player's state over the picture: loading the movie or episode a watch-together room switched
-it to (and why it can't, with "Try again" where trying again may help), looking for a stream (with
-each provider's answer as it arrives), loading while the video waits for data, why nothing plays
+it to (and why it can't, with "Try again" where trying again may help), looking for another
+stream or loading while the video waits for data once a frame has shown (before, the loading
+screen of `PlayerHost` says it), why nothing plays
 (with "Try again" where trying again may help, and the way back to the title), and the notice that
 another provider took over.
 -->
@@ -11,7 +12,6 @@ another provider took over.
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { catalogErrorMessage } from '#lib/shell/catalog-error-message.ts';
 	import { titleHref } from '#lib/title/title-links.ts';
-	import type { ProviderState } from '#lib/streams/stream-lookup.ts';
 	import { streamsErrorMessage, type PlayerScreen } from './player-screen.svelte.ts';
 
 	let { screen }: { screen: PlayerScreen } = $props();
@@ -23,29 +23,6 @@ another provider took over.
 	const retryable = $derived(
 		error !== undefined && !['notAired', 'notFound', 'unsupported'].includes(error.kind)
 	);
-	const answered = $derived(
-		player.providers.filter((provider) => provider.status !== 'pending').length
-	);
-
-	function providerLabel(provider: ProviderState): string {
-		switch (provider.status) {
-			case 'pending':
-				return m.player_provider_pending({ provider: provider.name });
-			case 'playable':
-				return m.player_provider_found({ provider: provider.name });
-			case 'undecodable':
-			case 'unreleased':
-			case 'notFound':
-			case 'failed':
-			case 'blocked':
-			case 'outdated':
-				return m.player_provider_none({ provider: provider.name });
-			default: {
-				const unhandled: never = provider;
-				return String(unhandled);
-			}
-		}
-	}
 </script>
 
 {#if switching?.error !== undefined}
@@ -78,24 +55,11 @@ another provider took over.
 		<Spinner size="xl" />
 		<span>{m.together_room_media_loading()}</span>
 	</div>
-{:else if player.status === 'loading'}
+{:else if player.status === 'loading' && player.pictureShown}
 	<div
-		class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center"
+		class="pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center"
 	>
-		<Spinner size="xl" label={m.player_looking()} class="text-lg text-on-art" />
-		{#if player.providers.length > 0}
-			<p class="text-sm text-fg-2">
-				{m.player_providers_answered({
-					count: String(answered),
-					total: String(player.providers.length)
-				})}
-			</p>
-			<ul class="sr-only">
-				{#each player.providers as provider (provider.name)}
-					<li>{providerLabel(provider)}</li>
-				{/each}
-			</ul>
-		{/if}
+		<Spinner size="xl" label={m.player_loading()} class="text-lg text-on-art" />
 	</div>
 {:else if player.status === 'failed' && error !== undefined}
 	<div
@@ -124,7 +88,7 @@ another provider took over.
 			{/if}
 		</div>
 	</div>
-{:else if player.status === 'playing' && player.buffering}
+{:else if player.status === 'playing' && player.buffering && player.pictureShown}
 	<div class="pointer-events-none absolute inset-0 flex items-center justify-center">
 		<Spinner size="xl" aria-label={m.player_buffering()} class="text-on-art" />
 	</div>

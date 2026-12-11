@@ -1,18 +1,19 @@
 <!--
 @component
 The app's frame around every page: a link that skips to the content, the header with the wordmark
-(plain branding, neither a link nor focusable), the main navigation (home, the browse pages, search
-and the Library page; a bar at the bottom on narrow screens) and the links to watch together and
-the Downloads and Settings pages, the storage notice, the failing-backups banner and the update
-banner, the page in
-`<main>`, and a footer linking to the About page. The header is a translucent surface over the
-page's artwork. The frame keeps within the screen border (the page scrolls under the header out
+(plain branding, neither a link nor focusable), the main navigation (home, the browse pages and
+the Library page; a bar at the bottom on narrow screens) and the links to watch together and the Downloads and Settings pages, the storage notice, the
+failing-backups banner and the update banner, and the page in `<main>`. The header is a
+translucent surface over the page's artwork. It shows what its width has room for, measured in
+rem, so the TV layout's larger rem counts: the navigation's links show their names only on a wide
+header (each has a tooltip while it shows its icon alone), and the wordmark only where it fits. The frame keeps within the screen border (the page scrolls under the header out
 of sight, the border above it included). The skip link, which Tab reaches, stays out of spatial
 navigation; entering the navigation with the arrows focuses the current page's link, and Left
 stays on its first link. The frame also keeps the browser's `theme-color` in step with the theme
 in effect, from horizon-design's
-token values. While the player is in cinema mode (`immersive`), only the page shows: the header,
-the notice, the footer and the navigation are hidden.
+token values. On the player's page (`filled`), the frame is the window's height and the player fills
+the page, which never scrolls. While the player is in cinema mode (`immersive`), only the page shows: the header,
+the notice and the navigation are hidden.
 -->
 <script lang="ts">
 	import {
@@ -25,12 +26,14 @@ the notice, the footer and the navigation are hidden.
 	} from 'horizon-design';
 	import { tokenValues } from 'horizon-design/tokens';
 	import type { Snippet } from 'svelte';
+	import type { HTMLAttributes } from 'svelte/elements';
+	import { MediaQuery } from 'svelte/reactivity';
+	import AllIcon from '~icons/mingcute/grid-line';
 	import AnimeIcon from '~icons/mingcute/planet-line';
 	import DownloadsIcon from '~icons/mingcute/download-2-line';
 	import HomeIcon from '~icons/mingcute/home-4-line';
 	import LibraryIcon from '~icons/mingcute/bookmarks-line';
 	import MoviesIcon from '~icons/mingcute/movie-line';
-	import SearchIcon from '~icons/mingcute/search-line';
 	import SeriesIcon from '~icons/mingcute/tv-2-line';
 	import SettingsIcon from '~icons/mingcute/settings-3-line';
 	import TogetherIcon from '~icons/mingcute/group-line';
@@ -44,7 +47,16 @@ the notice, the footer and the navigation are hidden.
 	import StorageNotice from './StorageNotice.svelte';
 	import Wordmark from './Wordmark.svelte';
 
-	let { immersive = false, children }: { immersive?: boolean; children: Snippet } = $props();
+	let {
+		immersive = false,
+		filled = false,
+		children
+	}: {
+		immersive?: boolean;
+		/** The player's page: the frame is the window's height, and the page fills what is left. */
+		filled?: boolean;
+		children: Snippet;
+	} = $props();
 
 	const themeColor = $derived(tokenValues[theme.resolved].background.hex);
 
@@ -59,6 +71,12 @@ the notice, the footer and the navigation are hidden.
 
 	const destinations: readonly Destination[] = [
 		{ id: 'home', label: m.navigation_home(), href: resolve('/'), icon: homeIcon },
+		{
+			id: 'all',
+			label: m.navigation_all(),
+			href: resolve('/[category=browse-category]', { category: 'all' }),
+			icon: allIcon
+		},
 		{
 			id: 'movies',
 			label: m.navigation_movies(),
@@ -77,7 +95,6 @@ the notice, the footer and the navigation are hidden.
 			href: resolve('/[category=browse-category]', { category: 'anime' }),
 			icon: animeIcon
 		},
-		{ id: 'search', label: m.navigation_search(), href: resolve('/search'), icon: searchIcon },
 		{
 			id: 'library',
 			label: m.navigation_library(),
@@ -85,6 +102,9 @@ the notice, the footer and the navigation are hidden.
 			icon: libraryIcon
 		}
 	];
+
+	/** The look of the current page's link. */
+	const CURRENT_PAGE = 'aria-[current=page]:bg-active aria-[current=page]:text-fg';
 
 	const settingsHref = resolve('/settings');
 	const downloadsHref = resolve('/downloads');
@@ -99,6 +119,37 @@ the notice, the footer and the navigation are hidden.
 	}
 
 	const current = $derived(destinations.find((destination) => isCurrent(destination.href)));
+
+	/** Where the navigation is in the header rather than at the bottom: `md`, as its classes say. */
+	const navigationInHeader = new MediaQuery('min-width: 48rem');
+
+	/**
+	 * The header widths, in rem without its padding, from which it has room for the navigation's
+	 * names (and the wordmark), or for the wordmark beside the navigation's icons or alone.
+	 */
+	const LABELS_WIDTH = 64;
+	const WORDMARK_WITH_NAVIGATION_WIDTH = 46;
+	const WORDMARK_ALONE_WIDTH = 22;
+
+	let headerWidth = $state(0);
+	const labelsShown = $derived(navigationInHeader.current && headerWidth >= LABELS_WIDTH);
+	const wordmarkShown = $derived(
+		headerWidth >=
+			(navigationInHeader.current ? WORDMARK_WITH_NAVIGATION_WIDTH : WORDMARK_ALONE_WIDTH)
+	);
+
+	/** Keeps {@link headerWidth} in step with the header's, in rem (the root font size's). */
+	function measureHeader(header: HTMLElement): () => void {
+		const observer = new ResizeObserver(([entry]) => {
+			if (entry === undefined) return;
+			const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+			headerWidth = entry.contentRect.width / rem;
+		});
+		observer.observe(header);
+		return () => {
+			observer.disconnect();
+		};
+	}
 </script>
 
 <svelte:head>
@@ -107,48 +158,49 @@ the notice, the footer and the navigation are hidden.
 
 <div
 	class={[
-		'flex min-h-dvh flex-col bg-background px-(--screen-border-x) pt-(--screen-border-y) text-fg',
+		'flex flex-col bg-background pt-(--screen-border-top) pr-(--screen-border-right) pl-(--screen-border-left) text-fg',
+		filled ? 'h-dvh' : 'min-h-dvh',
 		immersive
-			? 'pb-(--screen-border-y)'
-			: 'pb-[calc(var(--spacing)*16+var(--screen-border-y))] md:pb-(--screen-border-y)'
+			? 'pb-(--screen-border-bottom)'
+			: 'pb-[calc(var(--spacing)*16+var(--screen-border-bottom))] md:pb-(--screen-border-bottom)'
 	]}
 >
 	<SkipNav href="#content" class={NOT_NAVIGABLE}>{m.skip_to_content()}</SkipNav>
 	<header
 		hidden={immersive}
 		data-always-in-view
-		class="sticky top-(--screen-border-y) z-30 flex h-16 items-center gap-4 border-b border-border glass px-4 before:absolute before:inset-x-0 before:bottom-full before:h-(--screen-border-y) before:bg-background sm:px-8"
+		class="sticky top-(--screen-border-top) z-30 flex h-16 items-center gap-2 border-b border-border glass px-4 before:absolute before:inset-x-0 before:bottom-full before:h-(--screen-border-top) before:bg-background sm:gap-4 sm:px-8"
+		{@attach measureHeader}
 	>
-		<!-- Branding only: Home is in the navigation. Its text names the app once to assistive technology. -->
-		<span class="cursor-default px-2 select-none">
-			<Wordmark />
-		</span>
+		{#if wordmarkShown}
+			<!-- Branding only: Home is in the navigation. Its text names the app once to assistive technology. -->
+			<span class="shrink-0 cursor-default px-2 select-none">
+				<Wordmark />
+			</span>
+		{/if}
 		<nav
 			aria-label={m.navigation_label()}
-			class="hidden md:block"
+			class="hidden shrink-0 md:block"
 			data-focus={current === undefined ? undefined : linkId(current)}
 			data-block-exit="left"
 		>
 			<ul class="flex items-center gap-1">
 				{#each destinations as destination (destination.href)}
 					<li>
-						<a
-							id={linkId(destination)}
-							href={destination.href}
-							aria-current={isCurrent(destination.href) ? 'page' : undefined}
-							class={buttonVariants({
-								variant: 'ghost',
-								size: 'lg',
-								className: 'aria-[current=page]:bg-active aria-[current=page]:text-fg'
-							})}
-						>
-							{destination.label}
-						</a>
+						{#if labelsShown}
+							{@render navigationLink(destination, {})}
+						{:else}
+							<Tooltip content={destination.label} triggerId={linkId(destination)}>
+								{#snippet trigger(props)}
+									{@render navigationLink(destination, props)}
+								{/snippet}
+							</Tooltip>
+						{/if}
 					</li>
 				{/each}
 			</ul>
 		</nav>
-		<span class="ms-auto flex items-center gap-1">
+		<span class="ms-auto flex shrink-0 items-center gap-1">
 			<Tooltip content={m.navigation_together()}>
 				{#snippet trigger(props)}
 					<a
@@ -158,7 +210,7 @@ the notice, the footer and the navigation are hidden.
 						aria-current={page.url.pathname.startsWith(togetherHref) ? 'page' : undefined}
 						class={iconButtonVariants({
 							size: 'lg',
-							className: 'aria-[current=page]:bg-active aria-[current=page]:text-fg'
+							className: CURRENT_PAGE
 						})}
 					>
 						<TogetherIcon aria-hidden="true" />
@@ -174,7 +226,7 @@ the notice, the footer and the navigation are hidden.
 						aria-current={isCurrent(downloadsHref) ? 'page' : undefined}
 						class={iconButtonVariants({
 							size: 'lg',
-							className: 'aria-[current=page]:bg-active aria-[current=page]:text-fg'
+							className: CURRENT_PAGE
 						})}
 					>
 						<DownloadsIcon aria-hidden="true" />
@@ -190,7 +242,7 @@ the notice, the footer and the navigation are hidden.
 						aria-current={isCurrent(settingsHref) ? 'page' : undefined}
 						class={iconButtonVariants({
 							size: 'lg',
-							className: 'aria-[current=page]:bg-active aria-[current=page]:text-fg'
+							className: CURRENT_PAGE
 						})}
 					>
 						<SettingsIcon aria-hidden="true" />
@@ -204,22 +256,18 @@ the notice, the footer and the navigation are hidden.
 		<BackupFailingBanner />
 		<UpdateBanner />
 	{/if}
-	<main id="content" tabindex="-1" class="flex-1 focus-visible:outline-none">
+	<main
+		id="content"
+		tabindex="-1"
+		class={['flex-1 focus-visible:outline-none', filled && 'flex min-h-0 flex-col']}
+	>
 		{@render children()}
 	</main>
-	<footer
-		hidden={immersive}
-		class="flex flex-wrap items-center gap-4 border-t border-border px-4 py-6 sm:px-8"
-	>
-		<a href={resolve('/about')} class={buttonVariants({ variant: 'link', size: 'lg' })}>
-			{m.navigation_about()}
-		</a>
-	</footer>
 	<BottomNavigation
 		label={m.navigation_label()}
 		class={immersive
 			? 'hidden'
-			: 'inset-x-(--screen-border-x) bottom-(--screen-border-y) md:hidden'}
+			: 'right-(--screen-border-right) bottom-(--screen-border-bottom) left-(--screen-border-left) md:hidden'}
 		items={destinations.map((destination) => ({
 			label: destination.label,
 			href: destination.href,
@@ -229,9 +277,24 @@ the notice, the footer and the navigation are hidden.
 	/>
 </div>
 
-{#snippet homeIcon()}<HomeIcon />{/snippet}
-{#snippet moviesIcon()}<MoviesIcon />{/snippet}
-{#snippet seriesIcon()}<SeriesIcon />{/snippet}
-{#snippet animeIcon()}<AnimeIcon />{/snippet}
-{#snippet searchIcon()}<SearchIcon />{/snippet}
-{#snippet libraryIcon()}<LibraryIcon />{/snippet}
+{#snippet navigationLink(destination: Destination, props: HTMLAttributes<HTMLElement>)}
+	<a
+		{...props}
+		id={linkId(destination)}
+		href={destination.href}
+		aria-current={isCurrent(destination.href) ? 'page' : undefined}
+		class={labelsShown
+			? buttonVariants({ variant: 'ghost', size: 'lg', className: CURRENT_PAGE })
+			: iconButtonVariants({ size: 'lg', className: CURRENT_PAGE })}
+	>
+		{@render destination.icon()}
+		<span class={[!labelsShown && 'sr-only']}>{destination.label}</span>
+	</a>
+{/snippet}
+
+{#snippet homeIcon()}<HomeIcon aria-hidden="true" />{/snippet}
+{#snippet allIcon()}<AllIcon aria-hidden="true" />{/snippet}
+{#snippet moviesIcon()}<MoviesIcon aria-hidden="true" />{/snippet}
+{#snippet seriesIcon()}<SeriesIcon aria-hidden="true" />{/snippet}
+{#snippet animeIcon()}<AnimeIcon aria-hidden="true" />{/snippet}
+{#snippet libraryIcon()}<LibraryIcon aria-hidden="true" />{/snippet}

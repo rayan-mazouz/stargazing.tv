@@ -34,10 +34,10 @@ address lists the downloads:
   release.json                  the release manifest (the website's download page)
   latest.yml                    electron-updater: the Windows installer
   latest-mac.yml                electron-updater: both macOS zips
-  latest-linux.yml              electron-updater: the x64 .deb and .rpm
-  latest-linux-arm64.yml        electron-updater: the arm64 .deb and .rpm
+  latest-linux.yml              electron-updater: the x64 .deb, .rpm and AppImage
+  latest-linux-arm64.yml        electron-updater: the arm64 .deb, .rpm and AppImage
   android.json                  the Android feed
-  {version}/                    a release's ten packages, named from its version (this one's and the one it replaced)
+  {version}/                    a release's twelve packages, named from its version but the AppImages (this one's and the one it replaced)
 /invite/{SHA-256 of the normalized invite code}.json   the invite pointer: names the app path
 ```
 
@@ -78,7 +78,9 @@ dashes}.json`, holding `{ "format": "stargazing-invite", "version": 0, "appPath"
 - **electron-updater's feeds** (`packages/releases/src/desktop-feeds.ts`): written by the
   recipe, as JSON (which is YAML), each naming only the latest release with every file's SHA-512,
   at `{version}/{file}` relative to the feed. No block maps: differential downloads are off, since
-  the previous release's are never there.
+  the previous release's are never there. A Linux feed lists its architecture's `.deb`, `.rpm`
+  and AppImage: electron-updater takes the file whose extension matches the updater it runs
+  (below).
 
 ## The release recipe
 
@@ -91,6 +93,7 @@ maintenance (with the update test). Every step is a `just` recipe:
 | Linux and Windows | Linux          | `just release-version`, `just package-desktop --signed` (Windows signed with osslsigncode in Wine's image, the certificate from `signing/`)                       |
 | macOS             | macOS          | `just release-keychain` (a keychain of its own holding the certificate from `signing/`, trusted for code signing); `just package-desktop --signed`                |
 | Android           | Linux          | `just android-signed-apk`: release key from `signing/`, checked with `apksigner`                                                                                  |
+| Smoke tests       | Windows, Linux | Every release: `just windows-smoke` (the installer installed, its app started, uninstalled) and `just android-smoke` (the signed APK on an emulated phone and TV) |
 | Update test       | Linux, Windows | Automatic releases only (below)                                                                                                                                   |
 | Publish           | Linux          | `just release <version> <folder>`, then `just release-delete-older <version> <kept>`, one at a time (`release-publish`)                                           |
 | Tag               | Linux          | Tags the commit `v<version>` once `release.json` names it (git only, the one job with write access)                                                               |
@@ -231,8 +234,17 @@ The shells do each step, and every answer is validated where it enters the app
   (`autoInstallOnAppQuit`) or with "Restart now" (`quitAndInstall`, silent, then relaunched). The
   feed is judged before anything is downloaded: its version must be greater than the running one,
   and every file it names in that version's folder under the app path, or the whole feed is
-  refused. electron-updater checks the download's SHA-512. The `.deb` and `.rpm` updates install
-  through the system's administrator prompt. IPC: `packages/bridge/src/updates.ts`.
+  refused. electron-updater checks the download's SHA-512. On Linux it picks its updater from the
+  package the app runs from (`resources/package-type`, which only the `.deb` and `.rpm` hold): the
+  `.deb` and `.rpm` updates install through the system's administrator prompt; an AppImage
+  (`APPIMAGE` set by its runtime; without it, the updater stays inactive) is replaced in its
+  folder by the new release's under the same name, with no prompt, which needs that folder to be
+  writable. The AppImages' names have no version (`stargazing-linux-x86_64.AppImage`), so the
+  updater keeps the file's name and the user's shortcuts to it keep working (a name with a
+  version would be replaced by the new release's file name). "Restart now" starts the new AppImage once the
+  app has exited (`app.relaunch`), since electron-updater would start it while the app, which may
+  hold its close up to 10 s, still runs, and the new one would give way to it.
+  IPC: `packages/bridge/src/updates.ts`.
 - **Android** (`app/android/.../updates/`): the plugin reads `android.json` natively (no
   redirects, at most 64 KiB; a 404 means nothing is released), judges it (`AndroidFeed.kt`),
   downloads the APK into the app's cache through a partial file, keeping it only at exactly the
@@ -277,10 +289,13 @@ Before every automatic release, on fresh x64 runners (`scripts/release/update-te
 release is laid out as the bucket will hold it (`just release-stage`) and served over HTTPS from
 the runner itself, at `download.stargazing.tv` (pointed at the runner by its hosts file, with a
 certificate from a throwaway authority the runner trusts: NSS's database on Linux, the machine's
-Root store on Windows). The published build is downloaded from the real bucket and installed, then
-started: it checks at start, finds the new release, downloads and verifies it; the test quits it
-as a user does (SIGTERM, `taskkill`), which installs the update, and waits for the installed
-version (`dpkg-query`, the executable's product version) to be the new one. The release builds are
+Root store on Windows). The published builds are downloaded from the real bucket (on Linux, the
+`.deb` and the AppImage, tested one after the other; on Windows, the installer); each is
+installed (the AppImage: made executable in a folder of its own), then started: it checks at
+start, finds the new release, downloads and verifies it; the test quits it as a user does
+(SIGTERM, `taskkill`), which installs the update, and waits for the installed version
+(`dpkg-query`, the AppImage's bytes against the new release's, the executable's product version)
+to be the new one. The release builds are
 tested unchanged: nothing in them knows about the test.
 
 **Android's update isn't tested automatically** (the owner's decision): automatic releases test
@@ -292,7 +307,12 @@ running the previous release, start the app, let it update (accepting Android's 
 it asks), and check Settings shows the new version.
 
 The update test runs only for automatic releases: a release the owner starts skips it (the owner
-checks the apps by hand, M11's device testing).
+checks the apps by hand). A release the owner starts with a tag first checks that a CI run on
+`main` passed on that very commit (its push's, or the one maintenance dispatches after its own
+pushes), so it ships a tree that passed `just full`; until one has, the release stops, to be
+re-run once it has. Maintenance's release jobs grant it `actions: read` for that check. Every release, the owner's included, smoke-tests its own packages
+first ([Tooling](tooling.md#end-to-end-tests)): the x64 Linux build as it is packaged and as its
+AppImage, the Windows installer and the APK in jobs of their own; publishing waits for them.
 
 ## Not yet
 

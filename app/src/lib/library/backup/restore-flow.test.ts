@@ -1,7 +1,8 @@
 /**
  * Tests of a restore as the user goes through it: a replace with a backup folder set up backs up
  * the current library first, so a folder that can't be used makes it fail visibly, and the user
- * may replace anyway; a restore that throws ends in a failure the dialog shows.
+ * may replace anyway; what is restored, merged or in place, is stored on the device; a restore
+ * that throws ends in a failure the dialog shows.
  * @module
  */
 
@@ -44,7 +45,7 @@ async function flowWith(backUpNow: () => Promise<BackupOutcome>, hasFolder: bool
 		}
 	});
 	await flow.open(() => Promise.resolve(success(BACKUP)));
-	return { flow, library, restored };
+	return { flow, library, restored, database };
 }
 
 describe('RestoreFlow', () => {
@@ -69,6 +70,20 @@ describe('RestoreFlow', () => {
 		expect(flow.step).toEqual({ kind: 'closed' });
 		expect(restored).toEqual(['restored']);
 		expect(library.watchlist).toEqual([title('tv', 1396)]);
+	});
+
+	it('keeps what it restored on the device', async () => {
+		for (const mode of ['merge', 'replace'] as const) {
+			const { flow, library, database } = await flowWith(
+				() => Promise.resolve(failure('noFolder')),
+				false
+			);
+			await flow.restore(mode);
+			// The writes queued after the restore run on the following turns.
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect([...database.entries.watchlist.keys()]).toEqual(['tv:1396']);
+			expect(library.storage).toEqual({ kind: 'saving' });
+		}
 	});
 
 	it('replaces without a backup first when no folder is set up', async () => {

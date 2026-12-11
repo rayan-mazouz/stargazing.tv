@@ -6,10 +6,10 @@
 
 import type { ContentFlags } from './content-rules.ts';
 import type { CastCredit, CrewCredit } from './credits.ts';
-import type { ExternalLink } from './external-links.ts';
 import type { Genre } from './genres.ts';
 import type { TmdbId } from './ids.ts';
 import type { ImagePath } from './images.ts';
+import type { Logo } from './logo.ts';
 import type { MovieDetails } from './movie-details.ts';
 import type { Rating } from './rating.ts';
 import type { SeriesDetails } from './series-details.ts';
@@ -28,7 +28,7 @@ export interface TitleDetailsBase extends ContentFlags {
 	readonly posterPath?: ImagePath | undefined;
 	readonly backdropPath?: ImagePath | undefined;
 	/** The title's logo, in English or without text. */
-	readonly logoPath?: ImagePath | undefined;
+	readonly logo?: Logo | undefined;
 	readonly genres: readonly Genre[];
 	/** The content rating in the United States, the one the app shows to everyone. */
 	readonly contentRating?: string | undefined;
@@ -37,7 +37,6 @@ export interface TitleDetailsBase extends ContentFlags {
 	readonly crew: readonly CrewCredit[];
 	/** TMDB's recommendations, aired titles only. */
 	readonly recommendations: readonly TitleSummary[];
-	readonly imdbLink?: ExternalLink | undefined;
 	readonly trailer?: Trailer | undefined;
 	/** Whether the title is an anime (see `anime.ts`). */
 	readonly isAnime: boolean;

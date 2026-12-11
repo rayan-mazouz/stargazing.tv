@@ -46,7 +46,7 @@ describe('seriesDetails', () => {
 			name: 'Cyberpunk: Edgerunners',
 			originalName: undefined,
 			tagline: 'New legends. Same Night City.',
-			logoPath: '/sNhrCQwDbvu6hGm8yKNQAh3njKf.png',
+			logo: { path: '/sNhrCQwDbvu6hGm8yKNQAh3njKf.png', aspectRatio: 4.066 },
 			firstAirDate: '2022-09-13',
 			lastAirDate: '2026-10-20',
 			status: 'returning',
@@ -58,7 +58,6 @@ describe('seriesDetails', () => {
 				{ id: 3581626, name: 'Bartosz Sztybor', profilePath: '/dHgWQMl7DTe26VRXWO5FgZM4bP6.jpg' }
 			],
 			specials: undefined,
-			imdbLink: { site: 'imdb', url: 'https://www.imdb.com/title/tt12590266/' },
 			trailer: { youTubeId: 'JtqIas3bYhg', name: 'Official NSFW Trailer [Subtitled]' },
 			isAnime: true
 		});

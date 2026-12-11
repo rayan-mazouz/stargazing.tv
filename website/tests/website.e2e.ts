@@ -1,15 +1,14 @@
 /**
- * End-to-end tests of the website as Cloudflare Pages serves it: every page in English and
- * French, in both themes, renders with its heading, title and language and passes axe; the
- * language switcher; the theme switch; the download page's invite code, against a fake download
- * bucket serving the tests' release (`fixtures/release.json`); the invite page with valid and
- * invalid room codes, and in the browser's language; the not-found page and its status; the
- * short links; and the response headers.
+ * End-to-end tests of the website as Cloudflare Pages serves it: every page, in both themes,
+ * renders with its heading, title and language and passes axe; the canonical links; the theme
+ * switch; the download page's invite code, against a fake download bucket serving the tests'
+ * release (`fixtures/release.json`), failing or not; the invite page with valid and invalid room
+ * codes; the not-found page and its status; the short links; and the response headers.
  * @module
  */
 
 import AxeBuilder from '@axe-core/playwright';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import releaseFixture from './fixtures/release.json' with { type: 'json' };
 import { expect, test } from './page-health.ts';
 
@@ -25,22 +24,10 @@ const pages = [
 		title: 'stargazing.tv'
 	},
 	{
-		path: '/fr',
-		lang: 'fr',
-		heading: 'Films, séries et animes. Gratuit, sans compte.',
-		title: 'stargazing.tv'
-	},
-	{
 		path: '/download',
 		lang: 'en',
 		heading: 'Download stargazing.tv',
 		title: 'Download · stargazing.tv'
-	},
-	{
-		path: '/fr/download',
-		lang: 'fr',
-		heading: 'Télécharger stargazing.tv',
-		title: 'Télécharger · stargazing.tv'
 	},
 	{
 		path: `/together/${CODE}`,
@@ -49,22 +36,10 @@ const pages = [
 		title: 'Invitation · stargazing.tv'
 	},
 	{
-		path: `/fr/together/${CODE}`,
-		lang: 'fr',
-		heading: 'On vous invite à regarder ensemble',
-		title: 'Invitation · stargazing.tv'
-	},
-	{
 		path: '/no-such-page',
 		lang: 'en',
 		heading: 'Page not found',
 		title: 'Page not found · stargazing.tv'
-	},
-	{
-		path: '/fr/no-such-page',
-		lang: 'fr',
-		heading: 'Page introuvable',
-		title: 'Page introuvable · stargazing.tv'
 	}
 ] as const;
 
@@ -88,38 +63,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
 	});
 }
 
-test('every page links to its translation', async ({ page }) => {
+test('a page gives its canonical address', async ({ page }) => {
 	await page.goto('/download');
 	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
 		'href',
 		'https://stargazing.tv/download'
 	);
-	await expect(page.locator('link[hreflang="en"]')).toHaveAttribute(
-		'href',
-		'https://stargazing.tv/download'
-	);
-	await expect(page.locator('link[hreflang="fr"]')).toHaveAttribute(
-		'href',
-		'https://stargazing.tv/fr/download'
-	);
-	await expect(page.locator('link[hreflang="x-default"]')).toHaveAttribute(
-		'href',
-		'https://stargazing.tv/download'
-	);
-});
-
-test('the language switcher leads to the same page in the other language, and back', async ({
-	page
-}) => {
-	await page.goto('/download');
-	await page.getByRole('banner').getByRole('link', { name: 'Français' }).click();
-	await expect(page).toHaveURL('/fr/download');
-	await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Télécharger stargazing.tv');
-
-	await page.getByRole('banner').getByRole('link', { name: 'English' }).click();
-	await expect(page).toHaveURL('/download');
-	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });
 
 /**
@@ -128,11 +77,13 @@ test('the language switcher leads to the same page in the other language, and ba
  * the click is repeated until the page's theme is the one expected; choosing a theme twice is the
  * same as choosing it once.
  */
-async function chooseTheme(page: Page, button: Locator, theme: 'light' | 'dark'): Promise<void> {
+async function chooseTheme(page: Page, name: string, theme: 'light' | 'dark'): Promise<void> {
+	const button = page.getByRole('group', { name: 'Theme' }).getByRole('button', { name });
 	await expect(async () => {
 		await button.click();
 		await expect(page.locator('html')).toHaveAttribute('data-theme', theme, { timeout: 2000 });
 	}).toPass();
+	await expect(button).toHaveAttribute('aria-pressed', 'true');
 }
 
 test.describe('the theme switch', () => {
@@ -144,31 +95,25 @@ test.describe('the theme switch', () => {
 		const html = page.locator('html');
 		await page.goto('/');
 		await expect(html).toHaveAttribute('data-theme', 'dark');
-		const light = page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Light' });
-		await chooseTheme(page, light, 'light');
-		await expect(light).toHaveAttribute('aria-pressed', 'true');
+		await chooseTheme(page, 'Light', 'light');
 		await expect(page.locator('meta[name="theme-color"]')).toHaveCount(1);
 
-		await page.goto('/fr/download');
+		await page.goto('/download');
 		await expect(html).toHaveAttribute('data-theme', 'light');
-		await chooseTheme(
-			page,
-			page.getByRole('group', { name: 'Thème' }).getByRole('button', { name: 'Système' }),
-			'dark'
-		);
+		await chooseTheme(page, 'System', 'dark');
 		await expect(page.locator('meta[name="theme-color"]')).toHaveCount(2);
 		await page.reload();
 		await expect(html).toHaveAttribute('data-theme', 'dark');
 	});
 });
 
-test('the links between pages stay in the page language', async ({ page }) => {
-	await page.goto('/fr');
-	await page.getByRole('link', { name: "Télécharger l'app" }).first().click();
-	await expect(page).toHaveURL('/fr/download');
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Télécharger stargazing.tv');
+test('the header and the landing page lead to the downloads and back home', async ({ page }) => {
+	await page.goto('/');
+	await page.getByRole('link', { name: 'Download the app' }).first().click();
+	await expect(page).toHaveURL('/download');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Download stargazing.tv');
 	await page.getByRole('banner').getByRole('link', { name: 'stargazing.tv' }).click();
-	await expect(page).toHaveURL('/fr');
+	await expect(page).toHaveURL('/');
 });
 
 /** The fake bucket's app path, and the address of its release's builds. */
@@ -217,7 +162,7 @@ test.describe('the download page', () => {
 
 		await page.getByLabel('Invite code').fill(' stargazing-2026 ');
 		await page.getByRole('button', { name: 'Show the downloads' }).click();
-		await expect(page.getByRole('status')).toHaveText('Version 1.4.0: the downloads are below.');
+		await expect(page.getByRole('status')).toHaveText('Version 1.4.0');
 		await expect(allPlatforms.getByRole('link')).toHaveCount(releaseFixture.builds.length);
 		for (const build of releaseFixture.builds) {
 			await expect(allPlatforms.locator(`a[href="${BUILDS}/${build.file}"]`)).toHaveCount(1);
@@ -226,7 +171,7 @@ test.describe('the download page', () => {
 			page.getByRole('region', { name: 'Android' }).getByRole('link', { name: /^APK/ })
 		).toHaveAttribute('href', `${BUILDS}/stargazing-1.4.0.apk`);
 		await expect(page.getByText(/Privacy & Security, and select “Open Anyway”/)).toBeVisible();
-		await expect(page.getByText(/install a downloader app from the Play Store/)).toBeVisible();
+		await expect(page.getByText(/open stargazing.tv\/apk in a downloader app/)).toBeVisible();
 		await expect(page.getByLabel('Link to the downloads')).toHaveValue(
 			'https://stargazing.tv/download#code=STARGAZING2026'
 		);
@@ -242,19 +187,38 @@ test.describe('the download page', () => {
 		expect(results.violations).toEqual([]);
 	});
 
+	test('keeps a code typed before the page starts', async ({ page }) => {
+		await fakeBucket(page);
+		// The page's scripts wait until the code is typed into the prerendered field.
+		let typed: () => void = () => undefined;
+		const codeTyped = new Promise<void>((resolve) => {
+			typed = resolve;
+		});
+		await page.route('**/_app/**/*.js', async (route) => {
+			await codeTyped;
+			await route.continue();
+		});
+		// The page's module scripts hold `DOMContentLoaded` back: the field shows before it.
+		await page.goto('/download', { waitUntil: 'commit' });
+		await page.getByLabel('Invite code').fill('stargazing-2026');
+		typed();
+		// Started, the page has its scripts, its own form handling among them: a press before would
+		// submit the form natively, which the policy refuses.
+		await page.waitForLoadState('networkidle');
+		await expect(page.getByLabel('Invite code')).toHaveValue('stargazing-2026');
+		await page.getByRole('button', { name: 'Show the downloads' }).click();
+		await expect(page.getByRole('status')).toHaveText('Version 1.4.0');
+	});
+
 	test('refuses a wrong code, and an empty one', async ({ page }) => {
 		await fakeBucket(page);
 		await page.goto('/download');
 		const code = page.getByLabel('Invite code');
 		await page.getByRole('button', { name: 'Show the downloads' }).click();
-		await expect(page.getByRole('status')).toHaveText(
-			'An invite code is 8 to 64 letters and digits: check the one you typed.'
-		);
+		await expect(page.getByRole('status')).toHaveText("This isn't an invite code.");
 		await code.fill('not the code');
 		await code.press('Enter');
-		await expect(page.getByRole('status')).toHaveText(
-			"This invite code doesn't work. Check it, or ask the person who gave it to you."
-		);
+		await expect(page.getByRole('status')).toHaveText("This invite code doesn't work.");
 		await expect(code).toHaveAttribute('aria-invalid', 'true');
 		await expect(page.getByRole('link', { name: /^APK/ })).toHaveCount(0);
 	});
@@ -272,15 +236,56 @@ test.describe('the download page', () => {
 		page
 	}) => {
 		await fakeBucket(page);
-		await page.goto('/fr/download#code=stargazing-2026&platform=android');
-		await expect(page.getByLabel("Code d'invitation")).toHaveValue('stargazing-2026');
-		const suggested = page.getByRole('region', { name: 'Pour votre appareil' });
+		await page.goto('/download#code=stargazing-2026&platform=android');
+		await expect(page.getByLabel('Invite code')).toHaveValue('stargazing-2026');
+		const suggested = page.getByRole('region', { name: 'For your device' });
 		await expect(suggested.getByRole('link', { name: /^APK/ })).toHaveAttribute(
 			'href',
 			`${BUILDS}/stargazing-1.4.0.apk`
 		);
-		await expect(page.getByLabel('Lien vers les téléchargements')).toHaveValue(
-			'https://stargazing.tv/fr/download#code=STARGAZING2026'
+		await expect(page.getByLabel('Link to the downloads')).toHaveValue(
+			'https://stargazing.tv/download#code=STARGAZING2026'
+		);
+	});
+
+	test('says when the downloads are unreachable or unavailable, then shows them once they answer', async ({
+		page
+	}) => {
+		await fakeBucket(page);
+		let failure: 'network' | 'status' | 'invalid' | undefined = 'network';
+		// Registered last, so it answers first; it hands the bucket's requests on once healed.
+		await page.route('https://download.stargazing.tv/**', async (route) => {
+			const headers = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
+			if (failure === 'network') await route.abort('internetdisconnected');
+			else if (failure === 'status') await route.fulfill({ status: 503, headers, body: '' });
+			else if (failure === 'invalid') {
+				await route.fulfill({ status: 200, headers, body: '{"format":"something else"}' });
+			} else await route.fallback();
+		});
+		await page.goto('/download');
+		const code = page.getByLabel('Invite code');
+		const submit = page.getByRole('button', { name: 'Show the downloads' });
+		await code.fill('STARGAZING2026');
+
+		await submit.click();
+		await expect(page.getByRole('status')).toHaveText(
+			"Can't reach the downloads. Check your connection and try again."
+		);
+		await expect(code).not.toHaveAttribute('aria-invalid', 'true');
+		for (const unavailable of ['status', 'invalid'] as const) {
+			failure = unavailable;
+			await submit.click();
+			await expect(page.getByRole('status')).toHaveText(
+				'The downloads are unavailable right now. Try again later.'
+			);
+		}
+		await expect(page.getByRole('link', { name: /^APK/ })).toHaveCount(0);
+
+		failure = undefined;
+		await submit.click();
+		await expect(page.getByRole('status')).toHaveText('Version 1.4.0');
+		await expect(page.getByRole('region', { name: 'All platforms' }).getByRole('link')).toHaveCount(
+			releaseFixture.builds.length
 		);
 	});
 
@@ -290,7 +295,7 @@ test.describe('the download page', () => {
 		await page.evaluate(() => {
 			location.hash = 'code=STARGAZING2026';
 		});
-		await expect(page.getByRole('status')).toHaveText('Version 1.4.0: the downloads are below.');
+		await expect(page.getByRole('status')).toHaveText('Version 1.4.0');
 	});
 });
 
@@ -329,41 +334,19 @@ test.describe('the invite page', () => {
 		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(DISPLAYED_CODE);
 	});
 
-	test('links to the downloads in the page language', async ({ page }) => {
+	test('links to the downloads', async ({ page }) => {
 		await page.goto(`/together/${CODE}`);
 		await page.getByRole('link', { name: 'Go to the downloads' }).click();
 		await expect(page).toHaveURL('/download');
 	});
 });
 
-test.describe('an invite opened in a browser that prefers French', () => {
-	test.use({ locale: 'fr-FR' });
-
-	test('moves to the French invite', async ({ page }) => {
-		await page.goto(`/together/${CODE}`);
-		await expect(page).toHaveURL(`/fr/together/${CODE}`);
-		await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
-		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-			'On vous invite à regarder ensemble'
-		);
-	});
-
-	test('stays in English once the visitor picks English', async ({ page }) => {
-		await page.goto(`/together/${CODE}`);
-		await page.getByRole('banner').getByRole('link', { name: 'English' }).click();
-		await expect(page).toHaveURL(`/together/${CODE}`);
-		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-			"You're invited to watch together"
-		);
-	});
-});
-
 test('an unknown address gets the not-found page with the status 404', async ({ page }) => {
-	const response = await page.goto('/fr/nothing/here');
+	const response = await page.goto('/nothing/here');
 	expect(response?.status()).toBe(404);
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page introuvable');
-	await page.getByRole('link', { name: "Aller à l'accueil" }).click();
-	await expect(page).toHaveURL('/fr');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page not found');
+	await page.getByRole('link', { name: 'Go to the home page' }).click();
+	await expect(page).toHaveURL('/');
 });
 
 test('every page comes with the security headers', async ({ page }) => {

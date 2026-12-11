@@ -3,8 +3,9 @@
  * download bucket (`app-path.ts`), where electron-updater's generic provider reads them:
  * `latest.yml` (the Windows installer), `latest-mac.yml` (the macOS zips of both architectures,
  * which only the updater downloads), `latest-linux.yml` and `latest-linux-arm64.yml` (each
- * architecture's `.deb` and `.rpm`; the updater picks the kind it was installed from). Each names
- * only the latest release, so an app any number of versions behind updates straight to it.
+ * architecture's `.deb`, `.rpm` and AppImage; the updater picks the file by its extension, for
+ * the kind it was installed as). Each names only the latest release, so an app any number of
+ * versions behind updates straight to it.
  *
  * Every file's URL is relative to the feed, in the release's folder (`{version}/{file}`),
  * and carries the SHA-512 electron-updater checks before installing. The feeds are written as
@@ -21,13 +22,20 @@ export interface DesktopPackage {
 	readonly sha512: string;
 }
 
+/** One architecture's Linux packages, one of each kind. */
+export interface LinuxPackages {
+	readonly deb: DesktopPackage;
+	readonly rpm: DesktopPackage;
+	readonly appImage: DesktopPackage;
+}
+
 /** The packages each feed lists, by the platform and architecture it serves. */
 export interface DesktopPackages {
 	readonly windowsInstaller: DesktopPackage;
 	readonly macosZip: { readonly x64: DesktopPackage; readonly arm64: DesktopPackage };
 	readonly linux: {
-		readonly x64: { readonly deb: DesktopPackage; readonly rpm: DesktopPackage };
-		readonly arm64: { readonly deb: DesktopPackage; readonly rpm: DesktopPackage };
+		readonly x64: LinuxPackages;
+		readonly arm64: LinuxPackages;
 	};
 }
 
@@ -70,6 +78,10 @@ function feed(
 	return { version, files, path: `${version}/${first.file}`, sha512: first.sha512, releaseDate };
 }
 
+function linuxFiles(packages: LinuxPackages): readonly [DesktopPackage, ...DesktopPackage[]] {
+	return [packages.deb, packages.rpm, packages.appImage];
+}
+
 /** Every feed of release `version`, published at `releaseDate` (ISO 8601, UTC), by file name. */
 export function desktopFeeds(
 	version: Version,
@@ -80,8 +92,8 @@ export function desktopFeeds(
 	return {
 		'latest.yml': feed(version, releaseDate, [packages.windowsInstaller]),
 		'latest-mac.yml': feed(version, releaseDate, [packages.macosZip.arm64, packages.macosZip.x64]),
-		'latest-linux.yml': feed(version, releaseDate, [linux.x64.deb, linux.x64.rpm]),
-		'latest-linux-arm64.yml': feed(version, releaseDate, [linux.arm64.deb, linux.arm64.rpm])
+		'latest-linux.yml': feed(version, releaseDate, linuxFiles(linux.x64)),
+		'latest-linux-arm64.yml': feed(version, releaseDate, linuxFiles(linux.arm64))
 	};
 }
 

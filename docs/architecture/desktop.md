@@ -88,8 +88,9 @@ In `just dev`, the page comes from Vite's dev server (its hot reload needs its o
 the `app` scheme doesn't exist. So that the player still plays real streams there, the unpackaged
 shell intercepts the window's `http:` requests (`development-stream-proxy.ts`): `/stream` on the
 dev server's origin goes to the same `proxyStream`, with the same session and the same request
-filter, and every other request goes on to the network untouched (`net.fetch`, bypassing the
-handler). The page asks the same same-origin `/stream?url=…` as in a build. A packaged app never
+filter, and every other request goes on to the network (`net.fetch`, bypassing the handler).
+Chromium adds a request's `Origin` header past this interception, so a request leaving the dev
+server's origin gets the page's there, which the backend requires. The page asks the same same-origin `/stream?url=…` as in a build. A packaged app never
 has a dev server origin (`development.ts`), so none of this exists in a release.
 
 ## The trailer player
@@ -116,15 +117,15 @@ sandboxed frame (AGENTS.md, Trailers). `trailers.ts`:
   open. The app's own origin is never in the list, so the library is never touched.
 - The request filter above doesn't apply to the frame's own requests: it cancels only requests
   to the `app` scheme.
-- The trailer test (AGENTS.md, Privacy: nothing left once the dialog closes) comes with the
-  packaged app's end-to-end suite, in M11.
+- The trailer test (AGENTS.md, Privacy: nothing left once the dialog closes),
+  `desktop/tests/trailers.e2e.ts`: a fake player stores a cookie and a value; once the dialog
+  closes, the session holds no cookie, and the player opened again finds neither.
 
 ## The window and its security
 
 - `contextIsolation`, `sandbox` and `webSecurity` on; `nodeIntegration` (and in subframes),
-  `webviewTag` and insecure content off; no spell checker (it downloads dictionaries); DevTools
-  only unpackaged. `autoplayPolicy: 'no-user-gesture-required'`: a room plays once the user
-  pressed Join.
+  `webviewTag` and insecure content off; DevTools only unpackaged.
+  `autoplayPolicy: 'no-user-gesture-required'`: a room plays once the user pressed Join.
 - **Navigation** (`navigation.ts`): the main frame stays on the page's origin. An `https:` link
   without credentials opens in the system browser (`shell.openExternal`), whether followed or
   opened as a new window; anything else is refused. No window ever opens, redirects of the main
@@ -137,10 +138,33 @@ sandboxed frame (AGENTS.md, Trailers). `trailers.ts`:
   the main frame of our window, on our page's origin.
 - **Menu**: macOS gets its standard menus (its copy and paste shortcuts need them); Windows and
   Linux none, so no reload or DevTools shortcut.
+- **Spellchecker** (`spellchecker.ts`): off in every page, and with no language in every
+  session (the page's, the stream proxy's, electron-updater's). On Windows and Linux, Chromium
+  downloads its dictionaries from Google's servers (`redirector.gvt1.com`) soon after a session
+  is first used, whatever the pages' `spellcheck`; an empty language list, set as Electron
+  announces the session (`session-created`, in the same task as its creation, while the download
+  starts in a later one), leaves nothing to download. The packaged app's smoke test checks the
+  app asks for no host outside its services.
+- **Debugging switches** (`refuse-debugging.ts`, `debugging-switches.ts`): a packaged app started
+  with `--remote-debugging-port` or `--remote-debugging-pipe` (in any spelling Chromium accepts,
+  which `app.commandLine.hasSwitch` sees) writes its refusal to standard error and exits with
+  code 2. The check is the main script's first import, so it runs before any other module of the
+  shell, before any scheme, session or window. Chromium reads these switches only once Electron has run
+  the main script's first pass (an ES module's whole evaluation included; checked by removing the
+  switch there, which keeps the port closed), so exiting there means the port or pipe never opens:
+  no `DevToolsActivePort` file is written. What remains: Node's inspector switches are refused by
+  the fuses instead; Chromium switches that change how the app runs without opening a channel into
+  it (a proxy, `--ignore-certificate-errors`, `--no-sandbox`) still work, as they do for any
+  Chromium program. A program able to start the app with chosen switches runs as the user and can
+  read the user's files anyway; the refusal keeps it from driving the running app. The unpackaged
+  app (`just dev`, the desktop suite) keeps the switches, which Playwright needs.
 - **Fuses**, flipped in every package (`electron-builder.config.ts`): `runAsNode`,
   `NODE_OPTIONS` and the inspector arguments off; ASAR integrity validation and loading the app
-  only from the ASAR on; cookie encryption on; no `file://` privileges. With the inspector off,
-  Playwright can't drive a package: the smoke test launches the same build unpackaged (`dist/`).
+  only from the ASAR on; cookie encryption on; no `file://` privileges. With the inspector and
+  the debugging switches refused, Playwright can't drive a package: the end-to-end suite launches
+  the shell unpackaged (`dist-e2e/`, with the app's end-to-end build; see
+  [Tooling](tooling.md#end-to-end-tests)), and the packaged app's smoke test watches a package
+  from outside (`tests/packaged/`).
 - **Window state** (`window-state.ts`): size, position and maximized state in
   `window-state.json` (format `stargazing-window-state`, version 0), validated on reading, written
   atomically on close; kept only if the title bar is on a current display.
@@ -152,7 +176,10 @@ hands its arguments to the running instance (`requestSingleInstanceLock`), which
 front; on macOS links arrive through `open-url`. `deep-links.ts` reads only an argument that is
 exactly such a link (no user, port, query or fragment), its code through `parseRoomCode` of
 `@stargazing/room-protocol`. Windows registers the scheme at start, with `--` before the link so
-it can't pass for a Chromium switch; macOS and Linux get it from the package.
+it can't pass for a Chromium switch; macOS and Linux's `.deb` and `.rpm` get it from the package.
+An AppImage registers nothing: its desktop entry declares the scheme, which the system knows only
+once a tool such as AppImageLauncher adds the AppImage to its menu; otherwise the user types the
+invite page's code in the app.
 
 The main process holds the newest link until the page says it is ready, and the preload holds it
 until the app listens. The bridge (`window.stargazingDesktop`: its version, `listenToDeepLinks`,
@@ -177,7 +204,11 @@ name write apart) and, once whole, the first free `<name>.<extension>` and
 is taken with a hard link, which fails when the name exists, so a file appearing at that moment
 is never replaced either; on a drive without hard links (FAT, exFAT), the name is checked, then
 the file renamed. File system failures come back as `missing`, `shorter`, `full`,
-`denied` or `failed`.
+`denied` or `failed`. A finished target keeps the name its file took, so `downloads:check` can
+answer whether that file is still there (`downloadChecked`, `exists`): it only looks (`lstat`),
+for a target it gave and finished, the name a plain file name of its own record; a folder gone
+or unreadable (a drive unplugged looks the same) can't tell, and fails. `downloads:discard`
+forgets a finished target without touching its file.
 
 ## The backup folder and closing
 
@@ -194,10 +225,23 @@ format a sandboxed preload loads) with Vite, `electron` left external; `scripts/
 `app/build` in `dist/app/`, which electron-builder packages as the app, so no `node_modules` is
 packaged. `scripts/package.ts` makes the packages of `AGENTS.md`, Distribution: one NSIS
 installer per user holding x64 and arm64, and per architecture the macOS `.dmg` and `.zip` and
-the Linux `.deb` and `.rpm`. On Linux it runs in electron-builder's Docker image
+the Linux `.deb`, `.rpm` and AppImage. On Linux it runs in electron-builder's Docker image
 (`electronuserland/builder:wine`, pinned by digest) as the current user, whose home
 (`~/.cache/stargazing-packaging`) keeps Electron's downloads and Wine's prefix between runs.
 `just full` runs it; CI builds packages from M11.
+
+Each Linux package is made in an electron-builder build of its own: the `.deb` and `.rpm` targets
+write `package-type` (which tells electron-updater the kind to install) into the build folder the
+targets of one build share, so packages made together could carry another's, and the AppImage
+must carry none. The AppImage uses electron-builder's static runtime (`toolsets.appimage`), which
+mounts it with the system's FUSE 3 (`fusermount3`, installed on current distributions) rather
+than the `libfuse2` most no longer ship, and leaves Chromium's sandbox as it is: its launcher adds
+`--no-sandbox` only where the system refuses the unprivileged user namespaces the sandbox needs (a
+setuid `chrome-sandbox` can't work from an AppImage's mount). The owner's decision: the AppImage
+runs everywhere, without Chromium's OS sandbox on such systems; the `.deb` and `.rpm` always keep
+it (they install the setuid helper and an AppArmor profile). Its file name has no version
+(`stargazing-linux-x86_64.AppImage`), so its updates replace it under the same name
+([Releases and updates](releases.md#updates-in-the-apps)).
 
 ## Decisions
 

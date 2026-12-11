@@ -1,5 +1,6 @@
 /**
- * The lists of titles the home and browse pages show, as requests to TMDB.
+ * The lists of titles the home and browse pages show, as requests to TMDB, and the rank of each
+ * title in a discover list, by which the All page merges the movies' and the series' lists.
  *
  * - **Trending movies and series** come from TMDB's weekly trending lists. Those take no filters,
  *   so the rules (aired, the content filters) are applied to each page, and the cursor loads the next page
@@ -11,17 +12,23 @@
  * @module
  */
 
+import * as v from 'valibot';
 import { ANIMATION_GENRE_ID, ANIME_KEYWORD_ID } from './anime.ts';
 import type { CalendarDate } from './calendar-date.ts';
 import type { GenreId, TitleKind } from './ids.ts';
+import { movieItemEntries, seriesItemEntries, type TitleSummary } from './title-summary.ts';
+import { optionalCountField } from './tmdb-fields.ts';
 import type { TmdbRequest } from './tmdb-request.ts';
 
 /** How a discover list is sorted, best first. */
 export type DiscoverSort = 'popularity' | 'rating' | 'releaseDate';
 
+/** The titles a discover list holds: movies, series, or both (the All page). */
+export type DiscoverKind = TitleKind | 'all';
+
 /** A list of titles filtered and sorted by TMDB's discover. */
 export interface DiscoverQuery {
-	readonly kind: TitleKind;
+	readonly kind: DiscoverKind;
 	/** Only anime (see `anime.ts`). */
 	readonly anime?: boolean | undefined;
 	/** Only titles of this genre. */
@@ -31,6 +38,11 @@ export interface DiscoverQuery {
 	/** Only titles rated this or higher, from 0 to 10. */
 	readonly minimumRating?: number | undefined;
 	readonly sort: DiscoverSort;
+}
+
+/** A discover list of one kind of title, which one of TMDB's lists answers. */
+export interface KindDiscoverQuery extends DiscoverQuery {
+	readonly kind: TitleKind;
 }
 
 /** The content a discover request lets TMDB include. */
@@ -67,7 +79,7 @@ const SORT_PARAMETERS: Readonly<Record<TitleKind, Readonly<Record<DiscoverSort, 
 
 /** The request for page `page` of the discover list `query`, of titles out by `content.today`. */
 export function discoverRequest(
-	query: DiscoverQuery,
+	query: KindDiscoverQuery,
 	content: DiscoverContent,
 	page: number
 ): TmdbRequest {
@@ -99,4 +111,39 @@ export function discoverRequest(
 		parameters['vote_count.gte'] = String(MINIMUM_VOTES_FOR_RATING);
 	}
 	return { path: `/discover/${query.kind}`, parameters };
+}
+
+/** Validates a movie in TMDB's lists, with its popularity, by which lists rank it. */
+export const listedMovieSchema = v.object({ ...movieItemEntries, popularity: optionalCountField });
+
+/** Validates a series in TMDB's lists, with its popularity, by which lists rank it. */
+export const listedSeriesSchema = v.object({
+	...seriesItemEntries,
+	popularity: optionalCountField
+});
+
+/** What TMDB ranks a title by in its lists, as its validated list item gives it. */
+export interface RankFields {
+	readonly popularity?: number | undefined;
+	readonly vote_average?: number | undefined;
+}
+
+/**
+ * The value `sort` ranks `title` by, higher first, as TMDB's discover sorts it: its popularity,
+ * its average rating, or its release date (a movie's, a series' first air date) in milliseconds.
+ * A title missing the value ranks last.
+ */
+export function discoverRank(sort: DiscoverSort, fields: RankFields, title: TitleSummary): number {
+	switch (sort) {
+		case 'popularity':
+			return fields.popularity ?? 0;
+		case 'rating':
+			return fields.vote_average ?? 0;
+		case 'releaseDate':
+			return Date.parse(title.releaseDate);
+		default: {
+			const unknownSort: never = sort;
+			return unknownSort;
+		}
+	}
 }

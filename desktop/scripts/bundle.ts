@@ -22,6 +22,9 @@ const desktopFolder = fileURLToPath(new URL('..', import.meta.url));
 /** The folder the shell is bundled into. */
 export const distFolder = fileURLToPath(new URL('../dist/', import.meta.url));
 
+/** The folder of the end-to-end suite's build: the shell, with the app's end-to-end build. */
+export const endToEndDistFolder = fileURLToPath(new URL('../dist-e2e/', import.meta.url));
+
 /** The fields of `desktop/package.json` the built app's `package.json` carries. */
 const manifestSchema = v.object({
 	productName: v.string(),
@@ -42,8 +45,14 @@ const appManifestSchema = v.object({ version: versionSchema });
  */
 const NODE_TARGET = 'node22';
 
-/** The Vite configuration bundling the script `entry` into `dist/{folder}/{file}`. */
-function bundle(entry: string, folder: string, file: string, format: 'es' | 'cjs'): InlineConfig {
+/** The Vite configuration bundling the script `entry` into `{target}{folder}/{file}`. */
+function bundle(
+	target: string,
+	entry: string,
+	folder: string,
+	file: string,
+	format: 'es' | 'cjs'
+): InlineConfig {
 	return {
 		configFile: false,
 		root: desktopFolder,
@@ -51,7 +60,7 @@ function bundle(entry: string, folder: string, file: string, format: 'es' | 'cjs
 		ssr: { noExternal: true, target: 'node' },
 		build: {
 			ssr: entry,
-			outDir: `dist/${folder}`,
+			outDir: `${target}${folder}`,
 			emptyOutDir: true,
 			target: NODE_TARGET,
 			minify: false,
@@ -60,11 +69,14 @@ function bundle(entry: string, folder: string, file: string, format: 'es' | 'cjs
 	};
 }
 
-/** Empties `dist/` and bundles the main process, the preload and the `package.json` into it. */
-export async function bundleShell(): Promise<void> {
-	rmSync(distFolder, { recursive: true, force: true });
-	await build(bundle('src/main/index.ts', 'main', 'index.js', 'es'));
-	await build(bundle('src/preload/index.ts', 'preload', 'index.cjs', 'cjs'));
+/**
+ * Empties `target` (`dist/` by default) and bundles the main process, the preload and the
+ * `package.json` into it.
+ */
+export async function bundleShell(target = distFolder): Promise<void> {
+	rmSync(target, { recursive: true, force: true });
+	await build(bundle(target, 'src/main/index.ts', 'main', 'index.js', 'es'));
+	await build(bundle(target, 'src/preload/index.ts', 'preload', 'index.cjs', 'cjs'));
 	const manifest = v.parse(
 		manifestSchema,
 		JSON.parse(readFileSync(`${desktopFolder}package.json`, 'utf8'))
@@ -82,8 +94,8 @@ export async function bundleShell(): Promise<void> {
 		type: 'module',
 		main: 'main/index.js'
 	};
-	mkdirSync(distFolder, { recursive: true });
-	writeFileSync(`${distFolder}package.json`, `${JSON.stringify(packageJson, null, '\t')}\n`);
+	mkdirSync(target, { recursive: true });
+	writeFileSync(`${target}package.json`, `${JSON.stringify(packageJson, null, '\t')}\n`);
 	const appPath = process.env['DOWNLOAD_APP_PATH'];
 	if (appPath !== undefined && appPath !== '') {
 		// Never v.parse: its error would print the secret it refused.
@@ -91,6 +103,6 @@ export async function bundleShell(): Promise<void> {
 			throw new Error('DOWNLOAD_APP_PATH is not an app path (32 to 128 letters, digits, - or _)');
 		}
 		const download = { appPath };
-		writeFileSync(`${distFolder}download.json`, `${JSON.stringify(download)}\n`);
+		writeFileSync(`${target}download.json`, `${JSON.stringify(download)}\n`);
 	}
 }

@@ -14,16 +14,26 @@ functions run in the browser only.
 - A "Skip to content" link (`horizon-design`'s `SkipNav`), first in the tab order, that moves
   focus to `<main id="content">`.
 - The header, a translucent `glass` surface that stays at the top: the wordmark (branding only: not
-  a link, not focusable, not selectable), the main navigation (Home, Movies, Series, Anime, Search),
-  whose current entry carries `aria-current="page"`, and Settings. Below the `md` breakpoint the
-  navigation moves to `horizon-design`'s `BottomNavigation`. Links use `horizon-design`'s button
+  a link, not focusable, not selectable), the main navigation (Home, All, Movies, Series, Anime,
+  Library), whose current entry carries `aria-current="page"`, and Watch together, Downloads and
+  Settings. Below the `md` breakpoint
+  the navigation moves to `horizon-design`'s `BottomNavigation`. Links use `horizon-design`'s button
   styles, which carry its focus ring on `:focus-visible` only. Each target is at least 48 px tall.
+- The header shows what its width has room for, measured in rem (a `ResizeObserver`), not by
+  breakpoints: the TV layout raises the root font size, so a TV's header is always 48 rem wide
+  whatever its CSS width, which media queries can't see. The navigation's links show their names
+  only on a wide header (otherwise their icons, each with a tooltip), and the wordmark only where
+  it fits.
+- The search field (`SearchField.svelte`) sits at the top of the browse pages (All, Movies, Series,
+  Anime) and of the search page, rendered by the root layout so it stays the same field between
+  them. It searches as the user types: after a short pause it opens the search page (`/search?query=…`) as a new history entry, then replaces it as the query changes,
+  keeping the focus and the text in the field; Back returns to the page the search started from.
+  The field shows the search page's query, and is empty on a browse page.
 - The frame keeps within the screen border, and the TV layout scales it on a screen with no
   pointing device ([Input, focus and the TV layout](input.md)).
 - The storage notice (`StorageNotice.svelte`), in a live region, while settings aren't saved, and
   the failing-backups banner (`BackupFailingBanner.svelte`, see [Backups](backups.md)).
-- A footer linking to the About page, and `<meta name="theme-color">`, kept in step with the
-  theme in effect.
+- `<meta name="theme-color">`, kept in step with the theme in effect.
 
 Errors render `app/src/lib/shell/ErrorPage.svelte`: "Page not found" for a 404 (an unknown path,
 a parameter the matchers in `app/src/params.ts` refuse, or a title the catalog's rules hide), the
@@ -74,18 +84,30 @@ is missing), and `FrameDropDetector` switches to reduced once 3 of the last 5 wi
 quarter of their time in frames over 50 ms. The verdict is a device setting: it lasts, and is never
 backed up.
 
+Between pages, the old page fades out and the new one fades in, rising into place, while the
+header stays still (`page-fade.ts`, through the View Transitions API, the page's `<main>` named
+`page` meanwhile), between any two addresses, two titles' pages included; not when only the
+query changes (a search as the user types, a filter). Sections (rows of titles and people,
+a title's crew and seasons, a person's credits, `reveal-on-scroll`) fade and rise into place as
+they scroll into view, with a scroll-driven animation (no script), where the WebView has them.
+Both are off under reduced motion and reduced effects.
+
 ## Title previews
 
-Resting the pointer on a card (0.7 s), or keeping keyboard focus on it (1.2 s), opens its preview
-(`app/src/lib/title/title-preview.svelte.ts`): one at a time, drawn by `TitlePreviewLayer.svelte`
-in a fixed layer, so the rows' horizontal scrolling never clips it (`preview-placement.ts`): over
-the card for the pointer, which can move onto it and keep it open, and beside the card (or above
-or below it) for focus, never over the focused card; without room, a focus preview doesn't show.
-It loads the title's details (cached for its page). It is a convenience over what the title page
-shows, so it is hidden from assistive technology and out of the Tab order, and closes on Escape,
-scroll, resize, navigation and when the pointer or focus leaves. `horizon-design`'s `HoverCard`
-(and `HoverCardGroup`) isn't used: it places its card beside the trigger, where a pointer preview
-grows out of its card, and it doesn't drop a focus preview that has no room.
+Resting the mouse on a card (0.7 s) opens its preview (`app/src/lib/title/title-preview.svelte.ts`):
+one at a time, drawn by `TitlePreviewLayer.svelte` in a fixed layer, so the rows' horizontal
+scrolling never clips it (`preview-placement.ts`): beside the card (or above or below it), never
+over the card; without room, the preview doesn't show. It loads the title's details (cached for
+its page). It is a convenience over what the title page shows, so it is hidden from assistive
+technology and out of the Tab order, and closes on Escape, scroll, resize, navigation, and a
+moment after the pointer leaves (so it can reach the preview).
+
+A keyboard, remote or controller never opens it by resting: the arrows move on along a row without
+a preview in the way. Holding `select` on a card (0.5 s, the input module's held `select`,
+`HOLD_SELECT`) opens it as a modal dialog, its actions focused (Play first), the focus kept in it
+until Back, which returns it to the card; with no room beside the card, it shows in the middle. A
+short press opens the title page, as the press is let go. While a card has such focus, a hint under it ("Hold OK for more") says so, placed from the card's box as rows and the page scroll. `horizon-design`'s `HoverCard` (and `HoverCardGroup`)
+isn't used: it doesn't drop a preview that has no room beside the card, and has no held press.
 
 ## Themes
 

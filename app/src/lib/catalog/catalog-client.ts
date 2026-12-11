@@ -22,11 +22,14 @@ import type { Clock } from '#lib/clock.ts';
 import type { TmdbApiKey } from '#lib/configuration/public-configuration.ts';
 import { success } from '#lib/result.ts';
 import { today, type CalendarDate } from './calendar-date.ts';
+import { allGenres, matchingGenre } from './all-genres.ts';
 import type { CatalogResult } from './catalog-error.ts';
+import { collectionMovies, collectionRequest, collectionSchema } from './collection.ts';
 import type { CatalogRules, ContentFilters, TitleAudience } from './content-rules.ts';
 import { genreListSchema, type Genre } from './genres.ts';
 import type { SeasonNumber, TitleKind, TmdbId } from './ids.ts';
-import { firstPage, type Page, type PageSource } from './list-cursor.ts';
+import { firstPage, type ListItem, type Page, type PageSource } from './list-cursor.ts';
+import { mergedFirstPage, ranked, type Ranked } from './merged-list.ts';
 import {
 	movieDetails,
 	movieDetailsRequest,
@@ -42,23 +45,35 @@ import {
 	seriesDetailsSchema,
 	type SeriesDetails
 } from './series-details.ts';
-import { discoverRequest, trendingRequest, type DiscoverQuery } from './title-lists.ts';
 import {
-	movieItemSchema,
-	movieSummary,
-	seriesItemSchema,
-	seriesSummary,
-	type TitleSummary
-} from './title-summary.ts';
+	discoverRank,
+	discoverRequest,
+	listedMovieSchema,
+	listedSeriesSchema,
+	trendingRequest,
+	type DiscoverContent,
+	type DiscoverKind,
+	type DiscoverQuery,
+	type KindDiscoverQuery,
+	type RankFields
+} from './title-lists.ts';
+import { movieSummary, seriesSummary, type TitleSummary } from './title-summary.ts';
 import { TmdbEndpoint, type CachePolicy, type CatalogContext } from './tmdb-endpoint.ts';
 import { pageOf } from './tmdb-fields.ts';
 import type { TmdbRequest } from './tmdb-request.ts';
 
 const MINUTE_MS = 60_000;
 
-const movieListSchema = pageOf(movieItemSchema);
+const movieListSchema = pageOf(listedMovieSchema);
 
-const seriesListSchema = pageOf(seriesItemSchema);
+const seriesListSchema = pageOf(listedSeriesSchema);
+
+const TITLE_KINDS: readonly TitleKind[] = ['movie', 'tv'];
+
+/** A title of a list as the list shows it. */
+function asListed(title: TitleSummary): TitleSummary {
+	return title;
+}
 
 /**
  * How long each kind of response is cached, and how many are kept. Entries are small (schemas
@@ -69,9 +84,9 @@ const seriesListSchema = pageOf(seriesItemSchema);
  * - Lists (trending, discover) shift during the day: 15 minutes, enough for going back and forth
  *   between pages without reloading them, short enough that a session sees the lists move.
  * - Search results: 10 minutes, for editing a query back to an earlier one.
- * - Title, season and person pages: an hour. They seldom change, and the rules run on every call
- *   with the current date, so an episode airing within that hour still appears on time if TMDB
- *   listed it before.
+ * - Title, season, person and collection pages: an hour. They seldom change, and the rules run
+ *   on every call with the current date, so an episode airing within that hour still appears on
+ *   time if TMDB listed it before.
  */
 export const CACHE_POLICIES = {
 	genres: { maximumEntries: 2, timeToLiveMs: 24 * 60 * MINUTE_MS },
@@ -79,7 +94,8 @@ export const CACHE_POLICIES = {
 	search: { maximumEntries: 50, timeToLiveMs: 10 * MINUTE_MS },
 	titles: { maximumEntries: 30, timeToLiveMs: 60 * MINUTE_MS },
 	seasons: { maximumEntries: 30, timeToLiveMs: 60 * MINUTE_MS },
-	people: { maximumEntries: 30, timeToLiveMs: 60 * MINUTE_MS }
+	people: { maximumEntries: 30, timeToLiveMs: 60 * MINUTE_MS },
+	collections: { maximumEntries: 30, timeToLiveMs: 60 * MINUTE_MS }
 } as const satisfies Record<string, CachePolicy>;
 
 /** What the catalog client is created with. */
@@ -116,6 +132,7 @@ export class CatalogClient {
 	readonly #series: TmdbEndpoint<v.InferOutput<typeof seriesDetailsSchema>>;
 	readonly #seasons: TmdbEndpoint<v.InferOutput<typeof seasonSchema>>;
 	readonly #people: TmdbEndpoint<v.InferOutput<typeof personSchema>>;
+	readonly #collections: TmdbEndpoint<v.InferOutput<typeof collectionSchema>>;
 
 	constructor(options: CatalogOptions) {
 		this.#timeZone = options.timeZone;
@@ -130,10 +147,26 @@ export class CatalogClient {
 		this.#series = new TmdbEndpoint(connection, seriesDetailsSchema, CACHE_POLICIES.titles);
 		this.#seasons = new TmdbEndpoint(connection, seasonSchema, CACHE_POLICIES.seasons);
 		this.#people = new TmdbEndpoint(connection, personSchema, CACHE_POLICIES.people);
+		this.#collections = new TmdbEndpoint(connection, collectionSchema, CACHE_POLICIES.collections);
 	}
 
-	/** The genres of movies or of series, in TMDB's order (alphabetical). */
-	async genres(kind: TitleKind, context: CatalogContext): Promise<CatalogResult<readonly Genre[]>> {
+	/**
+	 * The genres of movies or of series, in TMDB's order (alphabetical), or of both (the All page,
+	 * see `all-genres`), by name.
+	 */
+	async genres(
+		kind: DiscoverKind,
+		context: CatalogContext
+	): Promise<CatalogResult<readonly Genre[]>> {
+		if (kind === 'all') {
+			const [movies, series] = await Promise.all([
+				this.genres('movie', context),
+				this.genres('tv', context)
+			]);
+			if (!movies.ok) return movies;
+			if (!series.ok) return series;
+			return success(allGenres(movies.value, series.value));
+		}
 		const result = await this.#genres.get({ path: `/genre/${kind}/list` }, context);
 		return result.ok ? success(result.value.genres) : result;
 	}
@@ -141,25 +174,39 @@ export class CatalogClient {
 	/** The first page of the week's trending movies or series. */
 	trending(kind: TitleKind, context: CatalogContext): Promise<CatalogResult<Page<TitleSummary>>> {
 		return firstPage(
-			this.#titlePages(kind, (page) => trendingRequest(kind, page)),
+			this.#titlePages(kind, (page) => trendingRequest(kind, page), asListed),
 			context
 		);
 	}
 
 	/**
 	 * The first page of a discover list: anime, a genre's row, or browse with its filters and
-	 * sort. The list keeps the date it started on for all its pages.
+	 * sort; for the All page, movies and series merged in the order of the sort (see
+	 * `merged-list`). The list keeps the date it started on for all its pages.
 	 */
-	discover(
+	async discover(
 		query: DiscoverQuery,
 		context: CatalogContext
 	): Promise<CatalogResult<Page<TitleSummary>>> {
 		const { today: startedOn, filters } = this.rules();
 		const content = { today: startedOn, includeAdult: filters.showAdult };
-		return firstPage(
-			this.#titlePages(query.kind, (page) => discoverRequest(query, content, page)),
-			context
+		const { kind } = query;
+		if (kind !== 'all') {
+			const kindQuery: KindDiscoverQuery = { ...query, kind };
+			return firstPage(
+				this.#titlePages(kind, (page) => discoverRequest(kindQuery, content, page), asListed),
+				context
+			);
+		}
+		const sources = await Promise.all(
+			TITLE_KINDS.map((titleKind) => this.#rankedSource(titleKind, query, content, context))
 		);
+		const lists: PageSource<Ranked<TitleSummary>>[] = [];
+		for (const source of sources) {
+			if (!source.ok) return source;
+			if (source.value !== undefined) lists.push(source.value);
+		}
+		return mergedFirstPage(lists, context);
 	}
 
 	/** The first page of the movies, series and people matching `query`; none for a blank one. */
@@ -225,6 +272,15 @@ export class CatalogClient {
 		return result.ok ? personDetails(result.value, this.rules()) : result;
 	}
 
+	/** A collection's released movies, oldest first, through the content filters. */
+	async collection(
+		id: TmdbId,
+		context: CatalogContext
+	): Promise<CatalogResult<readonly TitleSummary[]>> {
+		const result = await this.#collections.get(collectionRequest(id), context);
+		return result.ok ? success(collectionMovies(result.value, this.rules())) : result;
+	}
+
 	/** The user's "today": the day the rules judge what has aired by, in their time zone. */
 	today(): CalendarDate {
 		return today(this.#clock, this.#timeZone);
@@ -235,15 +291,52 @@ export class CatalogClient {
 		return { today: this.today(), filters: this.#contentFilters() };
 	}
 
-	/** The pages of a list of titles of `kind`, the rules applied with the day of each page. */
-	#titlePages(kind: TitleKind, request: (page: number) => TmdbRequest): PageSource<TitleSummary> {
+	/**
+	 * The All page's list of `kind` for `query`, each title ranked by its sort; `undefined` when
+	 * the genre chosen leaves that kind out (see `all-genres`).
+	 */
+	async #rankedSource(
+		kind: TitleKind,
+		query: DiscoverQuery,
+		content: DiscoverContent,
+		context: CatalogContext
+	): Promise<CatalogResult<PageSource<Ranked<TitleSummary>> | undefined>> {
+		let { genre } = query;
+		if (genre !== undefined) {
+			const genres = await this.genres(kind, context);
+			if (!genres.ok) return genres;
+			genre = matchingGenre(genre, genres.value);
+			if (genre === undefined) return success(undefined);
+		}
+		const kindQuery: KindDiscoverQuery = { ...query, kind, genre };
+		return success(
+			this.#titlePages(
+				kind,
+				(page) => discoverRequest(kindQuery, content, page),
+				(title, fields) => ranked(title, discoverRank(query.sort, fields, title))
+			)
+		);
+	}
+
+	/**
+	 * The pages of a list of titles of `kind`, the rules applied with the day of each page, each
+	 * title as `entry` makes it from its summary and the fields TMDB ranks it by.
+	 */
+	#titlePages<Item extends ListItem>(
+		kind: TitleKind,
+		request: (page: number) => TmdbRequest,
+		entry: (title: TitleSummary, fields: RankFields) => Item
+	): PageSource<Item> {
 		return async (page, context) => {
 			if (kind === 'movie') {
 				const result = await this.#movieLists.get(request(page), context);
 				if (!result.ok) return result;
 				const rules = this.rules();
 				return success({
-					items: summaries(result.value.results, (item) => movieSummary(item, rules)),
+					items: summaries(result.value.results, (item) => {
+						const title = movieSummary(item, rules);
+						return title === undefined ? undefined : entry(title, item);
+					}),
 					totalPages: result.value.total_pages
 				});
 			}
@@ -251,7 +344,10 @@ export class CatalogClient {
 			if (!result.ok) return result;
 			const rules = this.rules();
 			return success({
-				items: summaries(result.value.results, (item) => seriesSummary(item, rules)),
+				items: summaries(result.value.results, (item) => {
+					const title = seriesSummary(item, rules);
+					return title === undefined ? undefined : entry(title, item);
+				}),
 				totalPages: result.value.total_pages
 			});
 		};

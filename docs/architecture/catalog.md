@@ -22,17 +22,18 @@ if (!result.ok) return showError(result.error); // a CatalogError
 show(result.value); // a MovieDetails
 ```
 
-| Method                                    | Returns                   | TMDB request                                    |
-| ----------------------------------------- | ------------------------- | ----------------------------------------------- |
-| `genres(kind, context)`                   | `readonly Genre[]`        | `/genre/{movie,tv}/list`                        |
-| `trending(kind, context)`                 | `Page<TitleSummary>`      | `/trending/{movie,tv}/week`                     |
-| `discover(query, context)`                | `Page<TitleSummary>`      | `/discover/{movie,tv}` with the query's filters |
-| `search(query, context)`                  | `Page<SearchResult>`      | `/search/multi` (none for a blank query)        |
-| `movie(id, context, audience?)`           | `MovieDetails`            | `/movie/{id}` with everything appended          |
-| `series(id, context, audience?)`          | `SeriesDetails`           | `/tv/{id}` with everything appended             |
-| `season(seriesId, number, context, aud?)` | `Season`                  | `/tv/{id}/season/{number}`                      |
-| `person(id, context)`                     | `PersonDetails`           | `/person/{id}` with credits and external ids    |
-| `page.next.load(context)`                 | the next `Page` of a list | the next TMDB page of the same list             |
+| Method                                    | Returns                   | TMDB request                                 |
+| ----------------------------------------- | ------------------------- | -------------------------------------------- |
+| `genres(kind, context)`                   | `readonly Genre[]`        | `/genre/{movie,tv}/list` (both for `all`)    |
+| `trending(kind, context)`                 | `Page<TitleSummary>`      | `/trending/{movie,tv}/week`                  |
+| `discover(query, context)`                | `Page<TitleSummary>`      | `/discover/{movie,tv}` (both for `all`)      |
+| `search(query, context)`                  | `Page<SearchResult>`      | `/search/multi` (none for a blank query)     |
+| `movie(id, context, audience?)`           | `MovieDetails`            | `/movie/{id}` with everything appended       |
+| `series(id, context, audience?)`          | `SeriesDetails`           | `/tv/{id}` with everything appended          |
+| `season(seriesId, number, context, aud?)` | `Season`                  | `/tv/{id}/season/{number}`                   |
+| `person(id, context)`                     | `PersonDetails`           | `/person/{id}` with credits and external ids |
+| `collection(id, context)`                 | `readonly TitleSummary[]` | `/collection/{id}`                           |
+| `page.next.load(context)`                 | the next `Page` of a list | the next TMDB page of the same list          |
 
 `context` is `{ fetch, signal }`: SvelteKit's `fetch` and the navigation's `AbortSignal` in a
 `load` function (SvelteKit gives none, so the app makes one per navigation, see
@@ -108,6 +109,7 @@ CatalogClient.movie(id)
 | Movies and series          | 1 h          | 30 each | They seldom change; the rules run on every call with the current date |
 | Seasons                    | 1 h          | 30      | As above                                                              |
 | People                     | 1 h          | 30      | As above                                                              |
+| Collections                | 1 h          | 30      | As above                                                              |
 
 Because the rules run on every call, not when a response is cached, a response cached before
 midnight is judged by the new day's date.
@@ -159,8 +161,8 @@ for every user.
 
 ### Content filters
 
-`content-rules.ts`: "Show adult titles" (off by default) and "Show softcore titles" (on by
-default) apply to every list and to direct links, like the unaired rule: a title TMDB flags
+`content-rules.ts`: "Show adult titles" (off by default) and "Show sexually suggestive titles"
+(TMDB's `softcore` flag, on by default) apply to every list and to direct links, like the unaired rule: a title TMDB flags
 `adult` or `softcore` is dropped from lists, and its page is `notFound`, while the setting hides
 it. Discover and search also ask TMDB for adult results (`include_adult`) only while they are
 shown; trending takes no such parameter, so the client drops them. An adult performer's page and
@@ -202,11 +204,14 @@ TMDB's order. The YouTube id must match `^[A-Za-z0-9_-]{11}$`.
 - **Cast and crew**: the cast in billing order, at most 50. The crew keeps the key jobs only
   (directing, series composition, writing, music, photography, editing, producing), each person
   once with all their key jobs, sorted by their highest job, then by episodes worked on, at most 30. A movie's directors and a series' creators come apart.
-- **External links**: IMDb for titles and people, and a person's Instagram, X, Facebook and
-  TikTok. TMDB gives ids, not URLs: each id is checked against its site's pattern and the URL
-  is built on the site's fixed `https:` origin. YouTube channel ids aren't linked: TMDB's field
-  mixes forms that don't map to one URL.
+- **External links**: a person's Instagram, X, Facebook and TikTok; titles have none. TMDB
+  gives ids, not URLs: each id is checked against its site's pattern and the URL is built on the
+  site's fixed `https:` origin. YouTube channel ids aren't linked: TMDB's field mixes forms that
+  don't map to one URL.
 - **Recommendations**: the first page TMDB appends to a title, through the rules.
+- **Collection**: a movie's page names its collection; its movies (`/collection/{id}`,
+  `collection.ts`) load apart, as the row nears the screen, through the rules of every list,
+  oldest first. The page hides the row when it holds no other movie.
 
 ## Lists and cursors
 
@@ -226,6 +231,17 @@ rating, or a minimum rating, also requires 100 votes (`MINIMUM_VOTES_FOR_RATING`
 two people rated 10 doesn't top the list. A discover list keeps the date it started on for all
 its pages.
 
+The All page (`kind: 'all'`) merges the movies' and the series' discover lists into one
+(`merged-list.ts`), each title ranked by the value TMDB sorts by (`discoverRank`: popularity,
+average rating, or release date). A merged page takes the highest-ranked title of either list
+next, and stops when a list's loaded titles run out before its end, since its next title is
+unknown until its next page loads; its cursor loads that page first. TMDB's movie and series
+genres differ (`all-genres.ts`): the All page offers every movie genre and the series genres no
+movie genre stands for; a genre filters each list by its own id where the list has it, by its
+series pair otherwise (Action filters series by Action & Adventure; Science Fiction and Fantasy
+by Sci-Fi & Fantasy; War by War & Politics), and leaves out the list that has neither (Horror
+lists movies only, Reality series only).
+
 ## Tests and fixtures
 
 Tests never call TMDB. `app/scripts/record-tmdb-fixtures.ts` (`just record-fixtures`, a private
@@ -235,7 +251,7 @@ was recorded, which the tests use as "today". The recorded titles cover the main
 movie released in many countries (Spirited Away), an anime series with a recent second season
 (Cyberpunk: Edgerunners) and its first season, a director with credits in front of and behind
 the camera, unaired and undated titles (Denis Villeneuve), trending lists with unreleased titles,
-a search mixing movies, series and people. Edge cases (missing dates, unaired episodes,
+a search mixing movies, series and people, a collection whose latest movie isn't out (Dune). Edge cases (missing dates, unaired episodes,
 specials, missing images, adult titles, malformed ids and links) are hand-written in the tests.
 
 `fixtures/fake-fetch.ts` serves the fixtures by request and records every URL; timing (the time

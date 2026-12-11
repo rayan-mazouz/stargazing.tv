@@ -23,7 +23,6 @@ function source(origin: 'provider' | 'service', url: string): SubtitleSource {
 		origin,
 		url,
 		language: 'en',
-		name: 'file',
 		format: 'srt',
 		hearingImpaired: false
 	};

@@ -1,21 +1,24 @@
 <!--
 @component
-A title's page (AGENTS.md, What the interface shows): the hero with the trailer and the IMDb link,
-who directed or created it, the cast, the seasons and episodes of a series (`children`), the
-collection a movie belongs to, the key crew, and recommendations. Sections without data are left
-out. The library's actions come first (see `TitleLibraryActions`), then a movie's Download (a
-series' episodes each have theirs), the trailer, Watch together (outside a room: it starts one and
-opens the player; in a room, playing the title makes it the room's), and the IMDb link.
+A title's page (AGENTS.md, What the interface shows): the hero with the trailer, who directed or
+created it, the cast, the seasons and episodes of a series (`children`), the movies of the
+collection a movie belongs to (loaded as the row nears the screen, oldest first, this one marked),
+the key crew, and recommendations. Sections without data are left out, and so is a collection
+that holds no other movie the user can see. The library's actions come first (see
+`TitleLibraryActions`), then a movie's Download (a series' episodes each have theirs), the trailer,
+and Watch together (outside a room: it starts one and opens the player; in a room, playing the
+title makes it the room's).
 -->
 <script lang="ts">
-	import { buttonVariants } from 'horizon-design';
 	import type { Snippet } from 'svelte';
-	import ExternalIcon from '~icons/mingcute/external-link-line';
+	import type { CatalogClient } from '#lib/catalog/catalog-client.ts';
+	import type { TmdbId } from '#lib/catalog/ids.ts';
 	import type { TitleDetails } from '#lib/catalog/title-details.ts';
+	import type { TitleSummary } from '#lib/catalog/title-summary.ts';
 	import DownloadButton from '#lib/downloads/DownloadButton.svelte';
 	import type { DownloadItem } from '#lib/downloads/downloads-state.svelte.ts';
+	import { success } from '#lib/result.ts';
 	import { seconds } from '#lib/seconds.ts';
-	import TmdbImage from '#lib/catalog/TmdbImage.svelte';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import PersonRow from '#lib/person/PersonRow.svelte';
 	import type { LibraryCatalog } from '#lib/library/library-titles.ts';
@@ -34,7 +37,11 @@ opens the player; in a room, playing the title makes it the room's), and the IMD
 		details,
 		catalog,
 		children
-	}: { details: TitleDetails; catalog: LibraryCatalog; children?: Snippet } = $props();
+	}: {
+		details: TitleDetails;
+		catalog: LibraryCatalog & Pick<CatalogClient, 'collection'>;
+		children?: Snippet;
+	} = $props();
 
 	const makers = $derived(details.kind === 'movie' ? details.directors : details.creators);
 	const makersLabel = $derived(
@@ -49,6 +56,16 @@ opens the player; in a room, playing the title makes it the room's), and the IMD
 		}))
 	);
 	const recommendations = $derived(new PagedList({ items: details.recommendations }));
+	const collection = $derived(
+		details.kind === 'movie' && details.collection !== undefined
+			? { name: details.collection.name, list: collectionList(details.collection.id) }
+			: undefined
+	);
+	/** A collection whose movies are loaded holds another movie the user can see. */
+	const collectionShown = $derived(
+		collection !== undefined &&
+			(collection.list.status.kind !== 'complete' || collection.list.items.length > 1)
+	);
 	const download = $derived.by((): DownloadItem | undefined => {
 		if (details.kind !== 'movie') return undefined;
 		return {
@@ -61,6 +78,19 @@ opens the player; in a room, playing the title makes it the room's), and the IMD
 				details.runtimeMinutes === undefined ? undefined : seconds(details.runtimeMinutes * 60)
 		};
 	});
+
+	/** The collection's movies, in one page loaded as its row nears the screen. */
+	function collectionList(id: TmdbId): PagedList<TitleSummary> {
+		return new PagedList(async (context) => {
+			const result = await catalog.collection(id, context);
+			return result.ok ? success({ items: result.value }) : result;
+		});
+	}
+
+	/** Marks the page's own movie in its collection. */
+	function markCurrent(title: TitleSummary): string | undefined {
+		return title.id === details.id ? m.title_this_movie() : undefined;
+	}
 
 	const together = getTogether();
 	const watchChoices = getWatchChoices();
@@ -93,18 +123,6 @@ opens the player; in a room, playing the title makes it the room's), and the IMD
 			{#if together.room === undefined}
 				<StartRoomButton onStarted={openPlayer} />
 			{/if}
-			{#if details.imdbLink !== undefined}
-				<a
-					href={details.imdbLink.url}
-					target="_blank"
-					rel="external noopener noreferrer"
-					class={buttonVariants({ variant: 'art', size: 'lg' })}
-				>
-					{m.title_imdb()}
-					<ExternalIcon aria-hidden="true" />
-					<span class="sr-only">{m.opens_externally()}</span>
-				</a>
-			{/if}
 		{/snippet}
 	</TitleHero>
 
@@ -136,29 +154,15 @@ opens the player; in a room, playing the title makes it the room's), and the IMD
 
 	{@render children?.()}
 
-	{#if details.kind === 'movie' && details.collection !== undefined}
-		{@const collection = details.collection}
-		<section class="px-4 sm:px-8" aria-labelledby="collection-heading">
-			<div
-				class="relative isolate flex min-h-40 items-end overflow-hidden rounded-xl border border-border bg-surface p-6"
-			>
-				<TmdbImage
-					path={collection.backdropPath}
-					kind="backdrop"
-					alt=""
-					sizes="(min-width: 64rem) 60rem, 100vw"
-					class="absolute inset-0 -z-10 size-full object-cover opacity-40"
-				/>
-				<div>
-					<p class="text-md text-fg-2">{m.title_part_of()}</p>
-					<h2 id="collection-heading" class="text-2xl font-semibold">{collection.name}</h2>
-				</div>
-			</div>
-		</section>
+	{#if collection !== undefined && collectionShown}
+		<TitleRow heading={collection.name} list={collection.list} note={markCurrent} />
 	{/if}
 
 	{#if details.crew.length > 0}
-		<section class="flex flex-col gap-3 px-4 sm:px-8" aria-labelledby="crew-heading">
+		<section
+			class="reveal-on-scroll flex flex-col gap-3 px-4 sm:px-8"
+			aria-labelledby="crew-heading"
+		>
 			<h2 id="crew-heading" class="text-xl font-semibold">{m.title_crew()}</h2>
 			<ul class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-6 gap-y-1">
 				{#each details.crew as member (member.id)}

@@ -17,16 +17,8 @@ const pages = readdirSync(buildFolder, { recursive: true, encoding: 'utf8' }).fi
 	file.endsWith('.html')
 );
 
-test('the build holds every page in both languages, and the invite shell', () => {
-	expect(pages.toSorted()).toEqual([
-		'404.html',
-		'download.html',
-		'fr.html',
-		'fr/404.html',
-		'fr/download.html',
-		'index.html',
-		'invite.html'
-	]);
+test('the build holds every page, and the invite shell', () => {
+	expect(pages.toSorted()).toEqual(['404.html', 'download.html', 'index.html', 'invite.html']);
 });
 
 for (const file of pages) {

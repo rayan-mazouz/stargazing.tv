@@ -9,7 +9,7 @@ import { displayNameSchema } from '@stargazing/room-protocol';
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { failure, success, type Result } from '#lib/result.ts';
-import type { SettingsRecordKey, StorageError } from './library-database.ts';
+import type { SettingsRecord, SettingsRecordKey, StorageError } from './library-database.ts';
 import { SettingsState, type SettingsStore } from './settings-state.svelte.ts';
 
 const STORED_SETTINGS = {
@@ -32,7 +32,7 @@ const STORED_SETTINGS = {
 			backgroundOpacity: 1,
 			edge: 'outline',
 			weight: 'bold',
-			position: 30
+			position: 'top-2'
 		},
 		visualEffects: 'full',
 		installUpdatesAutomatically: false
@@ -44,7 +44,7 @@ const STORED_DEVICE = {
 	version: 0,
 	value: {
 		visualEffectsReducedByWatch: false,
-		screenBorder: 3,
+		screenBorder: { top: 3, bottom: 2, left: 1, right: 0 },
 		screenBorderChecked: true,
 		volume: 0.5,
 		muted: true
@@ -69,9 +69,11 @@ class FakeStore implements SettingsStore {
 		);
 	}
 
-	writeSettings(key: SettingsRecordKey, record: unknown): Promise<Result<undefined, StorageError>> {
-		this.writes.push(key);
-		this.records.set(key, record);
+	writeSettings(records: readonly SettingsRecord[]): Promise<Result<undefined, StorageError>> {
+		for (const { key, record } of records) {
+			this.writes.push(key);
+			this.records.set(key, record);
+		}
 		return Promise.resolve(success(undefined));
 	}
 }
@@ -80,7 +82,7 @@ async function openWith(store: FakeStore): Promise<SettingsState> {
 	return SettingsState.open(success(store));
 }
 
-/** Lets the state's queued writes run. */
+/** Lets the state's writes finish. */
 async function settle(): Promise<void> {
 	await new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -201,7 +203,7 @@ describe('SettingsState', () => {
 					backgroundOpacity: 0.5,
 					edge: 'shadow',
 					weight: 'regular',
-					position: 10
+					position: 'bottom-4'
 				},
 				visualEffects: 'automatic',
 				installUpdatesAutomatically: true
@@ -225,23 +227,26 @@ describe('SettingsState', () => {
 		expect(store.records.get('settings')).toEqual(otherVersion);
 	});
 
-	it('keeps the screen border on the device, in whole percents from 0 to 10', async () => {
+	it('keeps each edge’s screen border on the device, in whole percents from 0 to 10', async () => {
 		const store = new FakeStore({ settings: STORED_SETTINGS, device: STORED_DEVICE });
 		const settings = await openWith(store);
-		expect(settings.screenBorder).toBe(3);
+		expect(settings.screenBorder).toEqual({ top: 3, bottom: 2, left: 1, right: 0 });
 		expect(settings.screenBorderChecked).toBe(true);
 
-		settings.setScreenBorder(4.6);
-		expect(settings.screenBorder).toBe(5);
-		settings.setScreenBorder(12);
-		expect(settings.screenBorder).toBe(10);
-		settings.setScreenBorder(-1);
-		expect(settings.screenBorder).toBe(0);
-		settings.setScreenBorder(7);
+		settings.setScreenBorder('top', 4.6);
+		expect(settings.screenBorder).toEqual({ top: 5, bottom: 2, left: 1, right: 0 });
+		settings.setScreenBorder('right', 12);
+		expect(settings.screenBorder).toEqual({ top: 5, bottom: 2, left: 1, right: 10 });
+		settings.setScreenBorder('bottom', -1);
+		expect(settings.screenBorder).toEqual({ top: 5, bottom: 0, left: 1, right: 10 });
+		settings.setScreenBorder('left', 7);
 		await settle();
 		expect(store.records.get('device')).toEqual({
 			...STORED_DEVICE,
-			value: { ...STORED_DEVICE.value, screenBorder: 7 }
+			value: {
+				...STORED_DEVICE.value,
+				screenBorder: { top: 5, bottom: 0, left: 7, right: 10 }
+			}
 		});
 		expect(store.records.get('settings')).toEqual(STORED_SETTINGS);
 	});
@@ -260,7 +265,7 @@ describe('SettingsState', () => {
 			version: 0,
 			value: {
 				visualEffectsReducedByWatch: false,
-				screenBorder: 0,
+				screenBorder: { top: 0, right: 0, bottom: 0, left: 0 },
 				screenBorderChecked: true,
 				volume: 1,
 				muted: false

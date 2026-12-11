@@ -1,7 +1,8 @@
 <!--
 @component
 The player's controls (AGENTS.md, Player), over the picture while they show: at the top, the way
-back to the title with the movie's or episode's name; at the bottom, the seek bar, then play and
+back to the title with the movie's or episode's name, and "Start over" when it resumed saved
+progress; at the bottom, the seek bar, then play and
 pause, seeking back and forward by the seek step (on wider screens: a phone seeks with double
 taps), the volume (see `player.md`), the time (pressing it changes what it shows), and on the
 right the next episode, the episode list, subtitles, the playback settings (quality, audio,
@@ -11,7 +12,7 @@ Hidden, they can't take the focus: focus on one of them moves to the picture as 
 keyboard and remote never lose it.
 -->
 <script lang="ts">
-	import { IconButton, Slider, Tooltip, iconButtonVariants } from 'horizon-design';
+	import { Button, IconButton, Slider, Tooltip, iconButtonVariants } from 'horizon-design';
 	import type { Attachment } from 'svelte/attachments';
 	import BackIcon from '~icons/mingcute/arrow-left-line';
 	import CinemaIcon from '~icons/mingcute/rectangle-line';
@@ -21,6 +22,7 @@ keyboard and remote never lose it.
 	import PauseIcon from '~icons/mingcute/pause-fill';
 	import PictureInPictureIcon from '~icons/mingcute/expand-player-line';
 	import PlayIcon from '~icons/mingcute/play-fill';
+	import StartOverIcon from '~icons/mingcute/refresh-anticlockwise-1-line';
 	import Backward5Icon from '~icons/mingcute/rewind-backward-5-line';
 	import Backward10Icon from '~icons/mingcute/rewind-backward-10-line';
 	import Backward15Icon from '~icons/mingcute/rewind-backward-15-line';
@@ -32,7 +34,8 @@ keyboard and remote never lose it.
 	import VolumeIcon from '~icons/mingcute/volume-line';
 	import VolumeMutedIcon from '~icons/mingcute/volume-mute-line';
 	import { m } from '#lib/i18n/messages/messages.js';
-	import { FOCUS_GROUP, WHOLE_AREA } from '#lib/input/spatial-navigation.ts';
+	import { ADJUST_ON_SELECT } from '#lib/input/focused-control.ts';
+	import { FOCUS_GROUP, NAVIGATION_ROW, WHOLE_AREA } from '#lib/input/spatial-navigation.ts';
 	import { titleHref } from '#lib/title/title-links.ts';
 	import EpisodesPanel from './EpisodesPanel.svelte';
 	import type { PlayerScreen } from './player-screen.svelte.ts';
@@ -66,7 +69,10 @@ keyboard and remote never lose it.
 	const visible = $derived(screen.controls.visible);
 	const fullscreenAvailable = document.fullscreenEnabled;
 	const button = 'text-on-art hover:text-on-art [&_svg]:size-6';
-	/** How far an arrow moves the volume, in percent: the arrows are how a remote changes it. */
+	/**
+	 * How far an arrow moves the volume, in percent, once `select` started adjusting it: the arrows
+	 * are how a remote changes it.
+	 */
 	const VOLUME_STEP_PERCENT = 5;
 
 	/**
@@ -90,6 +96,7 @@ keyboard and remote never lose it.
 >
 	<div
 		class="pointer-events-auto flex items-center gap-2 bg-linear-to-b from-sunken/85 to-transparent px-2 pt-2 pb-2 sm:px-4 sm:pb-8"
+		{...NAVIGATION_ROW}
 	>
 		{#if item !== undefined}
 			<Tooltip content={m.player_back_to_title({ title: item.title.name })}>
@@ -98,6 +105,7 @@ keyboard and remote never lose it.
 						{...props}
 						href={titleHref(item.title.kind, item.title.id)}
 						aria-label={m.player_back_to_title({ title: item.title.name })}
+						data-player-back
 						class={iconButtonVariants({ variant: 'ghost', size: 'md', className: button })}
 					>
 						<BackIcon aria-hidden="true" />
@@ -111,13 +119,29 @@ keyboard and remote never lose it.
 				{/if}
 			</div>
 		{/if}
+		{#if screen.nowPlaying.startPosition !== undefined}
+			<Button
+				variant="ghost"
+				size="md"
+				class={['ms-auto shrink-0', button]}
+				data-player-start-over
+				onclick={() => {
+					player.seek(0);
+					player.play();
+				}}
+			>
+				<StartOverIcon aria-hidden="true" />
+				{m.player_start_over()}
+			</Button>
+		{/if}
 	</div>
 
 	<div
 		class="pointer-events-auto flex flex-col bg-linear-to-t from-sunken/90 to-transparent px-2 pt-2 pb-1 sm:px-4 sm:pt-10 sm:pb-2"
+		data-player-bottom-bar
 	>
 		<SeekBar {screen} />
-		<div class="flex flex-wrap items-center gap-0.5 sm:gap-1">
+		<div class="flex flex-wrap items-center gap-0.5 sm:gap-1" {...NAVIGATION_ROW}>
 			<IconButton
 				label={player.paused ? m.player_play() : m.player_pause()}
 				variant="ghost"
@@ -166,8 +190,9 @@ keyboard and remote never lose it.
 			<Slider
 				label={m.player_volume()}
 				hideLabel
-				class={`${FOCUS_GROUP} w-20 sm:w-24 max-md:pointer-coarse:hidden`}
+				class={`${FOCUS_GROUP} w-20 rounded-lg outline-offset-2 outline-primary data-adjusting:outline-2 sm:w-24 max-md:pointer-coarse:hidden`}
 				{...WHOLE_AREA}
+				{...ADJUST_ON_SELECT}
 				min={0}
 				max={100}
 				step={VOLUME_STEP_PERCENT}

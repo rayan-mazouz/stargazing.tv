@@ -1,6 +1,6 @@
 <!--
 @component
-The landing page, at `/` (and `/fr`).
+The landing page, at `/`.
 -->
 <script lang="ts">
 	import PageHead from '#lib/frame/PageHead.svelte';

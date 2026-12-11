@@ -12,11 +12,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/rObL4of4eFA8yWaN9pRFo9aOVNi.jpg",
-				"genre_ids": [
-					878,
-					28,
-					12
-				],
+				"genre_ids": [878, 28, 12],
 				"id": 1003596,
 				"title": "Avengers: Doomsday",
 				"original_language": "en",
@@ -34,11 +30,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/egKlexikp6Gty2xgd7TacPnS3oF.jpg",
-				"genre_ids": [
-					27,
-					53,
-					878
-				],
+				"genre_ids": [27, 53, 878],
 				"id": 1400940,
 				"title": "Clayface",
 				"original_language": "en",
@@ -56,12 +48,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/zSF3Rp1n4NRwI0tn91WXBJQxnXa.jpg",
-				"genre_ids": [
-					10751,
-					35,
-					28,
-					14
-				],
+				"genre_ids": [10751, 35, 28, 14],
 				"id": 1137888,
 				"title": "The Man with the Bag",
 				"original_language": "en",
@@ -79,10 +66,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/g9NhPUTF0rq3M7Ulr9bJNij34kg.jpg",
-				"genre_ids": [
-					878,
-					12
-				],
+				"genre_ids": [878, 12],
 				"id": 1170608,
 				"title": "Dune: Part Three",
 				"original_language": "en",
@@ -100,9 +84,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/uCA9Uz9Iq7PxCc21S5cRrjyEn2x.jpg",
-				"genre_ids": [
-					53
-				],
+				"genre_ids": [53],
 				"id": 1255833,
 				"title": "Whalefall",
 				"original_language": "en",
@@ -120,11 +102,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/r08LxMJCbf1SiJIWeyH9aJmdqwC.jpg",
-				"genre_ids": [
-					878,
-					28,
-					12
-				],
+				"genre_ids": [878, 28, 12],
 				"id": 969681,
 				"title": "Spider-Man: Brand New Day",
 				"original_language": "en",
@@ -142,11 +120,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/c7btGYblBnfAaw713WvFM0Kimc7.jpg",
-				"genre_ids": [
-					12,
-					28,
-					14
-				],
+				"genre_ids": [12, 28, 14],
 				"id": 1368337,
 				"title": "The Odyssey",
 				"original_language": "en",
@@ -164,10 +138,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/wGhCtIvzi9GSV6v2WymX7GQfxuT.jpg",
-				"genre_ids": [
-					35,
-					18
-				],
+				"genre_ids": [35, 18],
 				"id": 1379537,
 				"title": "The Gallerist",
 				"original_language": "en",
@@ -185,13 +156,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/wdjW11Tp4w9EfDBxbjyBJvDVHDA.jpg",
-				"genre_ids": [
-					16,
-					12,
-					14,
-					10751,
-					35
-				],
+				"genre_ids": [16, 12, 14, 10751, 35],
 				"id": 1538497,
 				"title": "Hexed",
 				"original_language": "en",
@@ -209,11 +174,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/aqFZcr2dxSZ2UwWSo1WC6C0rwDf.jpg",
-				"genre_ids": [
-					878,
-					28,
-					12
-				],
+				"genre_ids": [878, 28, 12],
 				"id": 1300968,
 				"title": "The Hunger Games: Sunrise on the Reaping",
 				"original_language": "en",
@@ -231,10 +192,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/1YOXsFT9UUZxs1R5j6RGjueI3G6.jpg",
-				"genre_ids": [
-					28,
-					35
-				],
+				"genre_ids": [28, 35],
 				"id": 1078446,
 				"title": "Violent Night 2",
 				"original_language": "en",
@@ -252,10 +210,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/3BBjkQmdGacKYZtpmK2vIfuDmON.jpg",
-				"genre_ids": [
-					28,
-					14
-				],
+				"genre_ids": [28, 14],
 				"id": 1153576,
 				"title": "Street Fighter",
 				"original_language": "en",
@@ -273,11 +228,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/bhypmjA9rx1diuvMPDpeISpYOZJ.jpg",
-				"genre_ids": [
-					10749,
-					35,
-					14
-				],
+				"genre_ids": [10749, 35, 14],
 				"id": 1588626,
 				"title": "In a Holidaze",
 				"original_language": "en",
@@ -295,9 +246,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/fnIcdPVaO4JAzfLhv8OVEqFK6a7.jpg",
-				"genre_ids": [
-					99
-				],
+				"genre_ids": [99],
 				"id": 1765072,
 				"title": "You Can See Everything",
 				"original_language": "en",
@@ -315,12 +264,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/uCWVDfnITA1vemQ3WlPAafg4F5n.jpg",
-				"genre_ids": [
-					35,
-					10749,
-					80,
-					28
-				],
+				"genre_ids": [35, 10749, 80, 28],
 				"id": 1402181,
 				"title": "Scene",
 				"original_language": "ta",
@@ -338,11 +282,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/qqHFLg90IUSoTmSMpKOOW5RyqN3.jpg",
-				"genre_ids": [
-					878,
-					9648,
-					28
-				],
+				"genre_ids": [878, 9648, 28],
 				"id": 1058424,
 				"title": "Hope",
 				"original_language": "ko",
@@ -360,11 +300,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/oqrYIDH4tvfEzPe1yqT4jzmAWHQ.jpg",
-				"genre_ids": [
-					878,
-					27,
-					28
-				],
+				"genre_ids": [878, 27, 28],
 				"id": 1381071,
 				"title": "Godzilla Minus Zero",
 				"original_language": "ja",
@@ -382,13 +318,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/g1bEboMx1a8JCg1jXeDCh24RtgW.jpg",
-				"genre_ids": [
-					16,
-					10751,
-					35,
-					12,
-					14
-				],
+				"genre_ids": [16, 10751, 35, 12, 14],
 				"id": 1595124,
 				"title": "Steps",
 				"original_language": "en",
@@ -406,9 +336,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/7bsFkCxWM2Dx3vv7ollsGDLdlWn.jpg",
-				"genre_ids": [
-					18
-				],
+				"genre_ids": [18],
 				"id": 1480665,
 				"title": "The Hunchback, Soul of Paris",
 				"original_language": "fr",
@@ -426,11 +354,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/vqNSvCFknXObgqn7nOFrJVEeGht.jpg",
-				"genre_ids": [
-					27,
-					878,
-					12
-				],
+				"genre_ids": [27, 878, 12],
 				"id": 1423191,
 				"title": "Resident Evil",
 				"original_language": "en",

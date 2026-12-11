@@ -1,8 +1,8 @@
 /**
- * Where the title preview goes on screen, from its card's box. A preview the pointer opened
- * grows out of its card, under the pointer, so moving onto it keeps it open. A preview focus
- * opened goes beside its card, or above or below it, and never over it: the focused card stays
- * in view (WCAG 2.4.11); when no side has room, the preview doesn't show.
+ * Where the title preview goes on screen, from its card's box, whatever opened it (the pointer
+ * or focus): beside its card, or above or below it, and never over it, so the card stays in
+ * view (WCAG 2.4.11); when no side has room, the preview doesn't show. The pointer crosses the
+ * gap to the preview within the moment the preview stays after it leaves the card.
  * @module
  */
 
@@ -31,11 +31,8 @@ export interface Placement {
 /** The margin the preview keeps from the window's edges. */
 export const EDGE_PX = 12;
 
-/** The space between a focused card and its preview. */
+/** The space between a card and its preview. */
 export const GAP_PX = 12;
-
-/** How far above its card a pointer's preview starts, so it grows out of the card. */
-const POINTER_RISE_PX = 24;
 
 function clamp(value: number, minimum: number, maximum: number): number {
 	return Math.min(Math.max(value, minimum), Math.max(maximum, minimum));
@@ -48,11 +45,10 @@ export function previewWidth(anchor: Box, viewport: Viewport): number {
 
 /**
  * The placement of a preview `height` pixels tall (0 before it is measured) for the card at
- * `anchor`, opened by `cause`; `undefined` when focus opened it and no side of the card has room.
+ * `anchor`; `undefined` when no side of the card has room.
  */
 export function previewPlacement(
 	anchor: Box,
-	cause: 'pointer' | 'focus',
 	height: number,
 	viewport: Viewport
 ): Placement | undefined {
@@ -63,9 +59,6 @@ export function previewPlacement(
 		EDGE_PX,
 		viewport.width - width - EDGE_PX
 	);
-	if (cause === 'pointer') {
-		return { width, left: centred, top: clamp(anchor.top - POINTER_RISE_PX, EDGE_PX, lowestTop) };
-	}
 	const besideTop = clamp(anchor.top, EDGE_PX, lowestTop);
 	const right = anchor.right + GAP_PX;
 	if (right + width <= viewport.width - EDGE_PX) return { width, left: right, top: besideTop };

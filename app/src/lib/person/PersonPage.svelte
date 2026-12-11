@@ -26,7 +26,6 @@ focused there (see `spatial-navigation`).
 	const CREDITS_STEP = 30;
 
 	const SITE_NAMES: Readonly<Record<ExternalSite, () => string>> = {
-		imdb: m.site_imdb,
 		instagram: m.site_instagram,
 		x: m.site_x,
 		facebook: m.site_facebook,
@@ -38,6 +37,23 @@ focused there (see `spatial-navigation`).
 
 	let shownCredits = $state(CREDITS_STEP);
 	let biographyOpen = $state(false);
+	/** Whether the closed biography is cut short, so "Read more" has something to show. */
+	let biographyCut = $state(false);
+
+	/**
+	 * Watches whether the biography overflows its six closed lines. Any change that could change
+	 * the answer (the width, another person's text) resizes the paragraph; while it is open, the
+	 * last answer stays.
+	 */
+	function measureBiography(element: HTMLElement): () => void {
+		const observer = new ResizeObserver(() => {
+			if (!biographyOpen) biographyCut = element.scrollHeight > element.clientHeight;
+		});
+		observer.observe(element);
+		return () => {
+			observer.disconnect();
+		};
+	}
 
 	const credits = $derived(person.credits.slice(0, shownCredits));
 	const age = $derived(
@@ -122,6 +138,7 @@ focused there (see `spatial-navigation`).
 				<div class="flex flex-col items-start gap-2">
 					<p
 						id="biography"
+						{@attach measureBiography}
 						class={[
 							'max-w-prose text-lg whitespace-pre-line text-fg-2 select-text',
 							!biographyOpen && 'line-clamp-6'
@@ -129,22 +146,24 @@ focused there (see `spatial-navigation`).
 					>
 						{person.biography}
 					</p>
-					<Button
-						variant="link"
-						size="md"
-						aria-controls="biography"
-						aria-expanded={biographyOpen}
-						onclick={() => (biographyOpen = !biographyOpen)}
-					>
-						{biographyOpen ? m.action_read_less() : m.action_read_more()}
-					</Button>
+					{#if biographyCut || biographyOpen}
+						<Button
+							variant="link"
+							size="md"
+							aria-controls="biography"
+							aria-expanded={biographyOpen}
+							onclick={() => (biographyOpen = !biographyOpen)}
+						>
+							{biographyOpen ? m.action_read_less() : m.action_read_more()}
+						</Button>
+					{/if}
 				</div>
 			{/if}
 		</div>
 	</div>
 
 	{#if person.credits.length > 0}
-		<section class="flex flex-col gap-4" aria-labelledby="credits-heading">
+		<section class="reveal-on-scroll flex flex-col gap-4" aria-labelledby="credits-heading">
 			<h2 id="credits-heading" class="text-xl font-semibold">{m.person_credits()}</h2>
 			<ul
 				class="grid grid-cols-[repeat(auto-fill,minmax(min(9rem,40vw),1fr))] gap-x-4 gap-y-6 lg:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] 2xl:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]"

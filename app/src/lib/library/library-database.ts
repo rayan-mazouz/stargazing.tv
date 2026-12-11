@@ -1,13 +1,14 @@
 /**
  * The library's IndexedDB database, through `idb`: opening it, reading and writing the settings'
  * records by key, and reading and changing the entries of the watch progress and the watchlist,
- * many at once in one transaction, so a change is stored whole or not at all. Every failure (no IndexedDB, a blocked or corrupted profile, a full disk) is returned
- * as a {@link StorageError}, never thrown, so the app stays usable without storage (AGENTS.md,
- * Library). Records are `unknown` here: each one's owner validates what it reads.
+ * many at once in one transaction, so a change is stored whole or not at all. A write is issued and
+ * committed at once, so a change is on the device as soon as the browser allows. Every failure (no
+ * IndexedDB, a blocked or corrupted profile, a full disk) is returned as a {@link StorageError},
+ * never thrown, so the app stays usable without storage (AGENTS.md, Library). Records are `unknown` here: each one's owner validates what it reads.
  * @module
  */
 
-import type { DBSchema, IDBPDatabase } from 'idb';
+import type { DBSchema, IDBPDatabase, IDBPTransaction, StoreNames } from 'idb';
 import { failure, success, type Result } from '#lib/result.ts';
 import { openDatabase } from './open-database.ts';
 
@@ -35,6 +36,12 @@ export type SettingsRecordKey = 'settings' | 'device' | 'backups';
 /** The stores holding one record per entry: watch progress, and the watchlist. */
 export type EntryStore = 'progress' | 'watchlist';
 
+/** A record of the `settings` store: its key, and its record, unvalidated. */
+export interface SettingsRecord {
+	readonly key: SettingsRecordKey;
+	readonly record: unknown;
+}
+
 /** A stored entry: its key in its store, and its record, unvalidated. */
 export interface StoredEntry {
 	readonly key: string;
@@ -45,6 +52,16 @@ export interface StoredEntry {
 export interface EntryChange {
 	readonly put: readonly StoredEntry[];
 	readonly delete: readonly string[];
+}
+
+/**
+ * A write to the watch progress and the watchlist: whether both are emptied first, then the change
+ * to each.
+ */
+export interface EntriesWrite {
+	readonly clear: boolean;
+	readonly progress: EntryChange;
+	readonly watchlist: EntryChange;
 }
 
 interface LibrarySchema extends DBSchema {
@@ -97,17 +114,12 @@ export class LibraryDatabase {
 		}
 	}
 
-	/** Writes `record` at `key` of the `settings` store. */
-	async writeSettings(
-		key: SettingsRecordKey,
-		record: unknown
-	): Promise<Result<undefined, StorageError>> {
-		try {
-			await this.#database.put('settings', record, key);
-			return success(undefined);
-		} catch (error) {
-			return failure(storageError(error));
-		}
+	/** Writes each of `records` in the `settings` store, in one transaction. */
+	writeSettings(records: readonly SettingsRecord[]): Promise<Result<undefined, StorageError>> {
+		return this.#write(['settings'], (transaction, requests) => {
+			const store = transaction.objectStore('settings');
+			for (const { key, record } of records) requests.push(store.put(record, key));
+		});
 	}
 
 	/** Every entry of `store`, in key order. */
@@ -125,61 +137,60 @@ export class LibraryDatabase {
 		}
 	}
 
-	/** Applies `change` to `store` in one transaction: all of it, or nothing. */
-	async changeEntries(
-		store: EntryStore,
-		change: EntryChange
-	): Promise<Result<undefined, StorageError>> {
-		try {
-			const transaction = this.#database.transaction(store, 'readwrite');
-			const writes = [
-				...change.put.map((entry) => transaction.store.put(entry.record, entry.key)),
-				...change.delete.map((key) => transaction.store.delete(key))
-			];
-			await Promise.all([...writes, transaction.done]);
-			return success(undefined);
-		} catch (error) {
-			return failure(storageError(error));
-		}
+	/**
+	 * Writes `write` to the watch progress and the watchlist in one transaction: all of it, or
+	 * nothing.
+	 */
+	writeEntries(write: EntriesWrite): Promise<Result<undefined, StorageError>> {
+		return this.#write(['progress', 'watchlist'], (transaction, requests) => {
+			for (const name of ['progress', 'watchlist'] as const) {
+				const store = transaction.objectStore(name);
+				const change = write[name];
+				if (write.clear) requests.push(store.clear());
+				for (const entry of change.put) requests.push(store.put(entry.record, entry.key));
+				for (const key of change.delete) requests.push(store.delete(key));
+			}
+		});
 	}
 
 	/**
-	 * Replaces every entry of the watch progress and the watchlist with `progress` and
-	 * `watchlist`, in one transaction: all of it, or nothing.
+	 * Runs `issue` in a new read-write transaction over `stores`, then commits it at once, before
+	 * anything else runs: a write starts in the same task as the change that asks for it and is
+	 * committed as soon as its requests are issued, so closing the app or loading another page right
+	 * after a change keeps it. A request that can't be issued (a record that can't be cloned) aborts
+	 * the whole transaction.
 	 */
-	async replaceEntries(
-		progress: readonly StoredEntry[],
-		watchlist: readonly StoredEntry[]
+	async #write<Names extends readonly StoreNames<LibrarySchema>[]>(
+		stores: Names,
+		issue: (
+			transaction: IDBPTransaction<LibrarySchema, Names, 'readwrite'>,
+			requests: Promise<unknown>[]
+		) => void
 	): Promise<Result<undefined, StorageError>> {
+		let transaction: IDBPTransaction<LibrarySchema, Names, 'readwrite'>;
 		try {
-			const transaction = this.#database.transaction(['progress', 'watchlist'], 'readwrite');
-			const progressStore = transaction.objectStore('progress');
-			const watchlistStore = transaction.objectStore('watchlist');
-			await Promise.all([
-				progressStore.clear(),
-				watchlistStore.clear(),
-				...progress.map((entry) => progressStore.put(entry.record, entry.key)),
-				...watchlist.map((entry) => watchlistStore.put(entry.record, entry.key)),
-				transaction.done
-			]);
-			return success(undefined);
+			transaction = this.#database.transaction(stores, 'readwrite');
 		} catch (error) {
 			return failure(storageError(error));
 		}
-	}
-
-	/** Deletes every entry of the watch progress and the watchlist, in one transaction. */
-	async clearEntries(): Promise<Result<undefined, StorageError>> {
+		const requests: Promise<unknown>[] = [transaction.done];
+		let issueFailure: StorageError | undefined;
 		try {
-			const transaction = this.#database.transaction(['progress', 'watchlist'], 'readwrite');
-			await Promise.all([
-				transaction.objectStore('progress').clear(),
-				transaction.objectStore('watchlist').clear(),
-				transaction.done
-			]);
-			return success(undefined);
+			issue(transaction, requests);
+			transaction.commit();
 		} catch (error) {
-			return failure(storageError(error));
+			issueFailure = storageError(error);
+			try {
+				transaction.abort();
+			} catch {
+				// `InvalidStateError`: the transaction has already finished, aborted.
+			}
 		}
+		try {
+			await Promise.all(requests);
+		} catch (error) {
+			return failure(issueFailure ?? storageError(error));
+		}
+		return issueFailure === undefined ? success(undefined) : failure(issueFailure);
 	}
 }

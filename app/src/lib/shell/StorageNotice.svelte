@@ -4,11 +4,11 @@ The notice that the library isn't being saved (AGENTS.md, Library): no storage o
 a Reload action once storage is ready after the app went on without it), or,
 for the settings and for the watch progress and watchlist apart, the last write failed or what was
 stored couldn't be read, with the actions that read it again (after a storage failure) or start
-afresh: reset the settings, or clear the library (after a confirmation). It sits under the header,
-in a live region, so it is announced when it appears.
+afresh: reset the settings, or clear the library (after a confirmation, loaded on demand). It sits
+under the header, in a live region, so it is announced when it appears.
 -->
 <script lang="ts">
-	import { Alert, AlertDialog, Button, buttonVariants } from 'horizon-design';
+	import { Alert, Button } from 'horizon-design';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getLibrary } from '#lib/library/library-state.svelte.ts';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
@@ -147,18 +147,9 @@ in a live region, so it is announced when it appears.
 							{m.action_retry()}
 						</Button>
 					{/if}
-					<AlertDialog
-						title={m.settings_clear_library_title()}
-						description={m.settings_clear_library_description()}
-						cancelLabel={m.action_cancel()}
-						actionLabel={m.settings_clear_library_action()}
-						triggerClass={buttonVariants({ variant: 'tint', size: 'md' })}
-						onAction={() => {
-							library.clear();
-						}}
-					>
-						{#snippet trigger()}{m.settings_clear_library()}{/snippet}
-					</AlertDialog>
+					{#await import('./StorageClearLibrary.svelte') then { default: StorageClearLibrary }}
+						<StorageClearLibrary />
+					{/await}
 				</div>
 			{/if}
 		</Alert>

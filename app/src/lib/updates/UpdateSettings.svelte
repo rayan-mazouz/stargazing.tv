@@ -46,10 +46,7 @@ doesn't update itself.
 					}
 				}
 			>
-				<span class="flex flex-col gap-1">
-					<span class="text-md font-medium">{m.settings_install_updates_automatically()}</span>
-					<span class="text-sm text-muted">{m.settings_install_updates_automatically_hint()}</span>
-				</span>
+				<span class="text-md font-medium">{m.settings_install_updates_automatically()}</span>
 			</Switch>
 		{/if}
 		<div class="flex flex-col gap-3 p-4">

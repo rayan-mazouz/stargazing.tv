@@ -2,11 +2,12 @@
  * The desktop shell's download writer, as the app uses it: each call goes through the bridge
  * (`@stargazing/bridge/downloads`), and each answer is validated again here. Chunks cross as bytes,
  * which Electron's IPC copies as they are. The target the main process gives a choice is also
- * the file to write: the main process keeps the path, the app only its id.
+ * the file to write, and once finished, the file to check: the main process keeps the path, the
+ * app only its id.
  * @module
  */
 
-import { downloadAnswerSchema } from '@stargazing/bridge/downloads';
+import { downloadAnswerSchema, downloadCheckAnswerSchema } from '@stargazing/bridge/downloads';
 import * as v from 'valibot';
 import { failure, success, type Result } from '#lib/result.ts';
 import type { DownloadFileError } from '#lib/downloads/download-error.ts';
@@ -43,7 +44,8 @@ export type DownloadBridge = Readonly<
 		| 'openDownloadFile'
 		| 'writeDownloadFile'
 		| 'finishDownloadFile'
-		| 'discardDownloadFile',
+		| 'discardDownloadFile'
+		| 'checkDownloadFile',
 		(...args: unknown[]) => unknown
 	>
 >;
@@ -70,6 +72,22 @@ function doneWithValue(answer: Answer): Result<string, DownloadFileError> {
 		: success(answer.value.value);
 }
 
+/** Whether the finished file of `target` is still there, as the bridge answers. */
+async function checked(
+	bridge: DownloadBridge,
+	target: string
+): Promise<Result<boolean, DownloadFileError>> {
+	try {
+		const answer = v.safeParse(downloadCheckAnswerSchema, await bridge.checkDownloadFile(target));
+		if (!answer.success) return failure({ kind: 'failed' });
+		return answer.output.type === 'downloadChecked'
+			? success(answer.output.exists)
+			: failure({ kind: answer.output.error });
+	} catch {
+		return failure({ kind: 'failed' });
+	}
+}
+
 /** The download writer of the desktop shell's `bridge`, validated already. */
 export function desktopDownloadFiles(bridge: DownloadBridge): DownloadFiles {
 	return {
@@ -93,9 +111,11 @@ export function desktopDownloadFiles(bridge: DownloadBridge): DownloadFiles {
 		async discard(file) {
 			return done(await ask(() => bridge.discardDownloadFile(file)));
 		},
-		// The file is the target: discarding a target without a file forgets it.
+		// The file is the target: discarding a target without a partial file forgets it.
 		async forget(target) {
 			return done(await ask(() => bridge.discardDownloadFile(target)));
-		}
+		},
+		// The main process keeps the finished file's folder and name under the target.
+		exists: ({ target }) => checked(bridge, target)
 	};
 }

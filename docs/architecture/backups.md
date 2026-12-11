@@ -48,7 +48,7 @@ After each backup that checked out (`backup-rotation.ts`): list the folder, keep
 newest backups up to the count to keep (1 to 100, default 10), the one just written always among
 them, and delete the others and this device's partial files. Only whole names matching the pattern
 with this device's id are ever deleted. Best-effort: a failed deletion or listing is reported
-("Older backups of this device couldn't be deleted") and retried after the next backup. A reinstall
+("Older backups couldn't be deleted") and retried after the next backup. A reinstall
 draws a new id, so an earlier install's backups are never rotated; the settings list every backup
 and delete one by hand after a confirmation.
 
@@ -77,7 +77,7 @@ first). The chosen backup is read and validated in full, then shown (date, devic
 - **Replace**: the library becomes the backup's. With a folder set up, the current library is
   backed up first; if that fails, the user may replace anyway.
 
-Both replace the entries in one IndexedDB transaction (`replaceEntries`) and save the settings
+Both replace the entries in one IndexedDB transaction (`writeEntries`, emptying both stores first) and save the settings
 through `SettingsState`; the device settings (screen border, volume and mute, the visual-effects
 watch) and the backup settings are never touched. Restoring needs the settings readable.
 

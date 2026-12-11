@@ -5,11 +5,11 @@ The trailer dialog (AGENTS.md, Trailers): YouTube's embedded player, from
 only while the dialog is open, so closing it stops the video and unloads the player. The shell
 clears what the player left (cookies, storage) when the dialog opens, before the frame loads (in
 case the closing player of an earlier trailer wrote more after its clearing), and once the frame
-is gone. Focus stays in our document for remotes and controllers: spatial navigation never enters
+is gone. A spinner shows until the frame has loaded. Focus stays in our document for remotes and controllers: spatial navigation never enters
 the frame, and Back closes the dialog. The dialog keeps within the screen border.
 -->
 <script lang="ts">
-	import { Dialog } from 'horizon-design';
+	import { Dialog, Spinner } from 'horizon-design';
 	import type { Trailer } from '#lib/catalog/trailer.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { clearTrailerPlayer } from '#lib/platform/trailer-player.ts';
@@ -33,6 +33,9 @@ the frame, and Back closes the dialog. The dialog keeps within the screen border
 	 */
 	const CLEAR_WAIT_MS = 3000;
 
+	/** Whether the frame has loaded YouTube's player: a spinner shows until then. */
+	let loaded = $state(false);
+
 	/** Clears the player's data before its frame loads, waiting at most {@link CLEAR_WAIT_MS}. */
 	async function clearBeforeLoading(): Promise<void> {
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -43,9 +46,13 @@ the frame, and Back closes the dialog. The dialog keeps within the screen border
 		clearTimeout(timer);
 	}
 
-	/** Clears the player's data when its frame is removed: the dialog closed, or the page changed. */
+	/**
+	 * Clears the player's data when its frame is removed (the dialog closed, or the page changed),
+	 * and shows the spinner again for the next opening.
+	 */
 	function clearOnRemoval(): () => void {
 		return () => {
+			loaded = false;
 			void clearTrailerPlayer();
 		};
 	}
@@ -55,11 +62,16 @@ the frame, and Back closes the dialog. The dialog keeps within the screen border
 	bind:open
 	title={m.trailer_dialog_title({ title: titleName })}
 	closeLabel={m.action_close()}
-	class="w-[min(64rem,calc(100vw-2rem-2*var(--screen-border-x)))] max-w-none"
+	class="w-[min(64rem,calc(100vw-2rem-var(--screen-border-left)-var(--screen-border-right)))] max-w-none"
 	lazyMount
 	unmountOnExit
 >
-	<div class="aspect-video w-full overflow-hidden rounded-lg bg-sunken">
+	<div class="relative aspect-video w-full overflow-hidden rounded-lg bg-sunken">
+		{#if !loaded}
+			<div class="absolute inset-0 grid place-items-center">
+				<Spinner size="xl" label={m.trailer_loading()} />
+			</div>
+		{/if}
 		{#if open}
 			{#await clearBeforeLoading() then}
 				<iframe
@@ -69,7 +81,8 @@ the frame, and Back closes the dialog. The dialog keeps within the screen border
 					allow="autoplay; fullscreen; picture-in-picture"
 					referrerpolicy="strict-origin-when-cross-origin"
 					allowfullscreen
-					class="size-full border-0"
+					class={['relative size-full border-0', !loaded && 'opacity-0']}
+					onload={() => (loaded = true)}
 					{@attach clearOnRemoval}
 				></iframe>
 			{/await}

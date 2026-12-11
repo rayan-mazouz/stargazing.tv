@@ -1,5 +1,5 @@
 /**
- * A browse page's data (Movies, Series, Anime): the genres its filter offers, the current year
+ * A browse page's data (All, Movies, Series, Anime): the genres its filter offers, the current year
  * (the user's, from the catalog's clock), up to which its year filter goes, and the first page of
  * titles for the filters and sort in the page's URL.
  * @module

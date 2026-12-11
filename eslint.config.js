@@ -45,6 +45,8 @@ export default defineConfig(
 		'**/node_modules/',
 		'**/build/',
 		'**/.svelte-kit/',
+		'app/build-e2e/',
+		'app/.svelte-kit-e2e/',
 		'**/.wrangler/',
 		'app/src/lib/i18n/messages/',
 		'app/project.inlang/',
@@ -53,6 +55,7 @@ export default defineConfig(
 		'app/android/app/src/main/assets/',
 		'app/android/capacitor-cordova-android-plugins/',
 		'desktop/dist/',
+		'desktop/dist-e2e/',
 		'desktop/release/',
 		'test-results/',
 		'playwright-report/',
@@ -96,6 +99,7 @@ export default defineConfig(
 			'website/*.config.{js,ts}',
 			'website/src/env.ts',
 			'packages/*/*.config.ts',
+			'app/tests/global-setup.ts',
 			'desktop/**'
 		],
 		languageOptions: { globals: globals.node }
@@ -157,6 +161,7 @@ export default defineConfig(
 			'app/*.config.{js,ts}',
 			'website/*.config.{js,ts}',
 			'packages/*/*.config.ts',
+			'app/tests/global-setup.ts',
 			'desktop/*.config.ts',
 			'backend/*.config.ts',
 			'backend/src/index.ts',

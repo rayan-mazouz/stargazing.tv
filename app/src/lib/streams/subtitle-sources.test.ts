@@ -9,7 +9,7 @@ import type { ProviderCaption } from './playable-stream.ts';
 import {
 	groupByLanguage,
 	listedSubtitlesOf,
-	preferredSource,
+	preferredSources,
 	subtitleSources,
 	type SubtitleSource
 } from './subtitle-sources.ts';
@@ -50,69 +50,85 @@ describe('listedSubtitlesOf', () => {
 					source: 'shegu'
 				}
 			])
-		).toEqual([
-			{
-				url: 'https://subs2.wing.st/file/1.srt',
-				language: 'fr',
-				name: 'Movie.2010.1080p.srt',
-				format: 'srt'
-			}
-		]);
+		).toEqual([{ url: 'https://subs2.wing.st/file/1.srt', language: 'fr', format: 'srt' }]);
 	});
 });
 
 describe('subtitleSources and groupByLanguage', () => {
-	it('lists the provider’s captions first, then groups by language in that order', () => {
+	it('lists the provider’s captions first, leaving out those in an unknown language, then groups by language, best first', () => {
 		const sources = subtitleSources(captions, [
-			{ url: 'https://subs2.wing.st/file/1.srt', language: 'fr', name: 'a.srt', format: 'srt' },
-			{ url: 'https://subs2.wing.st/file/2.srt', language: 'en', name: 'b.srt', format: 'srt' },
-			{ url: 'https://subs2.wing.st/file/2.srt', language: 'en', name: 'b.srt', format: 'srt' }
+			{ url: 'https://subs2.wing.st/file/1.srt', language: 'fr', format: 'srt' },
+			{ url: 'https://subs2.wing.st/file/2.srt', language: 'en', format: 'srt' },
+			{ url: 'https://subs2.wing.st/file/2.srt', language: 'en', format: 'srt' }
 		]);
 		expect(sources.map((source) => source.id)).toEqual([
 			'provider:https://light.example.com/subtitles/sub-en-sdh.vtt',
-			'provider:https://light.example.com/subtitles/sub-xx.vtt',
 			'service:https://subs2.wing.st/file/1.srt',
 			'service:https://subs2.wing.st/file/2.srt'
 		]);
+		// English: the provider's captions (for the hearing impaired) before the service's file.
 		expect(
 			groupByLanguage(sources).map(({ language, sources: grouped }) => [
 				language,
-				grouped.map((source) => source.name)
+				grouped.map((source) => source.id)
 			])
 		).toEqual([
-			['en', ['sub-en-sdh', 'b.srt']],
-			[undefined, ['sub-xx']],
-			['fr', ['a.srt']]
+			[
+				'en',
+				[
+					'provider:https://light.example.com/subtitles/sub-en-sdh.vtt',
+					'service:https://subs2.wing.st/file/2.srt'
+				]
+			],
+			['fr', ['service:https://subs2.wing.st/file/1.srt']]
 		]);
 	});
 });
 
-function source(id: string, language: string | undefined): SubtitleSource {
+describe('groupByLanguage', () => {
+	it('lists English first, then the other languages in the order they came', () => {
+		const sources = subtitleSources(
+			[],
+			['fr', 'de', 'en', 'fr'].map((language, index) => ({
+				url: `https://subs2.wing.st/file/${String(index)}.srt`,
+				language,
+				format: 'srt' as const
+			}))
+		);
+		expect(groupByLanguage(sources).map(({ language }) => language)).toEqual(['en', 'fr', 'de']);
+	});
+});
+
+function source(id: string, language: string, hearingImpaired = false): SubtitleSource {
 	return {
 		id,
 		origin: id.startsWith('provider') ? 'provider' : 'service',
 		url: `https://subs.example.com/${id}.srt`,
 		language,
-		name: id,
 		format: 'srt',
-		hearingImpaired: false
+		hearingImpaired
 	};
 }
 
-describe('preferredSource', () => {
+describe('preferredSources', () => {
 	const sources = [
-		source('provider-en', 'en'),
+		source('service-en', 'en'),
+		source('provider-en-sdh', 'en', true),
 		source('service-fr', 'fr'),
-		source('service-en', 'en')
+		source('provider-en', 'en')
 	];
 
-	it('takes the first file of the language, the provider’s first', () => {
-		expect(preferredSource(sources, 'en')?.id).toBe('provider-en');
-		expect(preferredSource(sources, 'fr')?.id).toBe('service-fr');
+	it('ranks the files of the language: the provider’s captions, then its others, then the service’s', () => {
+		expect(preferredSources(sources, 'en').map(({ id }) => id)).toEqual([
+			'provider-en',
+			'provider-en-sdh',
+			'service-en'
+		]);
+		expect(preferredSources(sources, 'fr').map(({ id }) => id)).toEqual(['service-fr']);
 	});
 
 	it('takes nothing without a preferred language, or without its files', () => {
-		expect(preferredSource(sources, undefined)).toBeUndefined();
-		expect(preferredSource(sources, 'de')).toBeUndefined();
+		expect(preferredSources(sources, undefined)).toEqual([]);
+		expect(preferredSources(sources, 'de')).toEqual([]);
 	});
 });

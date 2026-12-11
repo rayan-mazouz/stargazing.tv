@@ -17,6 +17,7 @@ it.
 	import RightIcon from '~icons/mingcute/right-line';
 	import type { TitleSummary } from '#lib/catalog/title-summary.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { NOT_NAVIGABLE } from '#lib/input/spatial-navigation.ts';
 	import ListStatus from './ListStatus.svelte';
 	import TitleCard from './TitleCard.svelte';
 	import type { PagedList } from './paged-list.svelte.ts';
@@ -74,7 +75,7 @@ it.
 
 <section
 	aria-labelledby={headingId}
-	class="flex flex-col gap-3"
+	class="reveal-on-scroll flex flex-col gap-1"
 	data-focus={firstCard === undefined ? undefined : cardId(firstCard)}
 	{@attach list.attach}
 >
@@ -83,7 +84,9 @@ it.
 			{heading}
 		</svelte:element>
 		{@render action?.()}
-		<div class="ms-auto hidden gap-1 pointer-fine:flex">
+		<!-- The arrows scroll a row a screen at a time; the cards' own left and right do the same
+		step by step, so with the keys or a remote the row is entered at its cards, never here. -->
+		<div class={`ms-auto hidden gap-1 pointer-fine:flex ${NOT_NAVIGABLE}`}>
 			<IconButton
 				label={m.row_previous()}
 				variant="ghost"
@@ -106,11 +109,13 @@ it.
 			</IconButton>
 		</div>
 	</div>
+	<!-- The row scrolls, so it clips what overflows it: its padding leaves room on every side for a
+	focused card's ring and its lift. -->
 	<ul
 		bind:this={scroller}
 		{@attach keepScroll(list)}
 		data-scroll-row
-		class="relative flex scroll-px-4 [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain px-4 pt-1 pb-3 sm:scroll-px-8 sm:gap-4 sm:px-8 pointer-coarse:snap-x"
+		class="relative flex scroll-px-4 [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain px-4 py-4 sm:scroll-px-8 sm:gap-4 sm:px-8 pointer-coarse:snap-x"
 	>
 		{#each list.items as title, index (`${title.kind}:${String(title.id)}`)}
 			<li class={ITEM_CLASS}>

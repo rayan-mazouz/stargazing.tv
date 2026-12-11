@@ -6,7 +6,8 @@ density (see `density`), connects the shell the app runs in (Android's Back butt
 links, the desktop app's invite links; each does nothing outside its shell), starts the update
 checks (an Android update installs only while no room is open, and no video either but a paused
 one in the background), provides the settings, the library, the downloads (and the live region
-announcing them), the backups, whether storage came back after the app went on without it, the updates, the
+announcing them, and dropping a finished one whose file was deleted while the app was away, as
+it comes back to the front), the backups, whether storage came back after the app went on without it, the updates, the
 visual effects, the input, the screen border, the title preview, the player and watch together to
 every page, saves the player's watch progress into the library (also as the page is hidden), runs
 automatic backups (one that is due runs as the page is hidden, or as the desktop app closes),
@@ -26,7 +27,7 @@ once.
 	import { tick, untrack, type Snippet } from 'svelte';
 	import * as v from 'valibot';
 	import { PUBLIC_BACKEND_ORIGIN, PUBLIC_WEBSITE_ORIGIN } from '$app/env/public';
-	import { afterNavigate, beforeNavigate, snapshot } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, onNavigate, snapshot } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { setVisualEffects, VisualEffects } from '#lib/effects/visual-effects.svelte.ts';
 	import { InputController, setInput } from '#lib/input/input-controller.ts';
@@ -50,9 +51,10 @@ once.
 	import RoomNotices from '#lib/together/RoomNotices.svelte';
 	import { setTogether, Together } from '#lib/together/together.svelte.ts';
 	import AppFrame from '#lib/shell/AppFrame.svelte';
+	import { fadeBetweenPages } from '#lib/shell/page-fade.ts';
+	import SearchField from '#lib/search/SearchField.svelte';
 	import { attachDensity } from '#lib/shell/density.ts';
 	import { ScreenBorder, setScreenBorder } from '#lib/shell/screen-border.svelte.ts';
-	import ScreenBorderSetup from '#lib/shell/ScreenBorderSetup.svelte';
 	import TitlePreviewLayer from '#lib/title/TitlePreviewLayer.svelte';
 	import { setTitlePreview, TitlePreview } from '#lib/title/title-preview.svelte.ts';
 	import { mayInstallUpdate } from '#lib/updates/install-gate.ts';
@@ -102,6 +104,11 @@ once.
 			});
 		}
 	});
+	/** The pages the search field shows above: the browse pages and the search page itself. */
+	const searchShown = $derived(
+		page.route.id === '/[category=browse-category]' || page.route.id === '/search'
+	);
+
 	const player = new PlayerState();
 	const nowPlaying = new NowPlaying(
 		player,
@@ -148,6 +155,8 @@ once.
 		input.navigationStarts();
 	});
 
+	onNavigate(fadeBetweenPages);
+
 	afterNavigate((navigation) => {
 		input.navigationEnded();
 		services.watchChoices.navigationEnded(navigation.type, navigation.to?.url);
@@ -170,7 +179,10 @@ once.
 
 <svelte:document
 	onvisibilitychange={() => {
-		if (document.visibilityState !== 'hidden') return;
+		if (document.visibilityState !== 'hidden') {
+			void services.downloads.checkFinished();
+			return;
+		}
 		recorder.save();
 		services.backups.pageHidden();
 	}}
@@ -187,17 +199,19 @@ once.
 	{@attach screenBorder.attach}
 	{@attach () => input.handle('back', screenBorder.closeSetup)}
 	{@attach () => input.handle('back', preview.dismiss)}
-	{@attach () => input.handle('menu', preview.openFocused)}
 	{@attach attachAndroidShell(input)}
 	{@attach services.backups.attach}
 	{@attach attachDesktopShell(() => services.backups.appClosing())}
 	{@attach services.updates.attach(updateMayInstall)}
 >
 	<div class="contents" inert={screenBorder.setupOpen}>
-		<AppFrame immersive={nowPlaying.immersive}>
+		<AppFrame immersive={nowPlaying.immersive} filled={nowPlaying.onPlayerPage}>
 			<RoomBanner />
 			<PlayerHost />
 			<div class={nowPlaying.immersive ? 'hidden' : 'contents'}>
+				{#if searchShown}
+					<SearchField class="max-w-xl px-4 pt-8 sm:px-8" />
+				{/if}
 				{@render children()}
 			</div>
 		</AppFrame>
@@ -212,6 +226,8 @@ once.
 		<RoomBackGuard />
 	</div>
 	{#if screenBorder.setupOpen}
-		<ScreenBorderSetup />
+		{#await import('#lib/shell/ScreenBorderSetup.svelte') then { default: ScreenBorderSetup }}
+			<ScreenBorderSetup />
+		{/await}
 	{/if}
 </div>

@@ -9,6 +9,7 @@ scroll position and the focus, so the list changes in place.
 -->
 <script lang="ts">
 	import { Button, buttonVariants, IconToggle, Progress } from 'horizon-design';
+	import { NAVIGATION_ROW } from '#lib/input/spatial-navigation.ts';
 	import CheckIcon from '~icons/mingcute/check-line';
 	import PlayIcon from '~icons/mingcute/play-fill';
 	import StarIcon from '~icons/mingcute/star-fill';
@@ -45,10 +46,16 @@ scroll position and the focus, so the list changes in place.
 	);
 </script>
 
-<section class="flex flex-col gap-4" aria-labelledby="seasons-heading">
+<section class="reveal-on-scroll flex flex-col gap-4" aria-labelledby="seasons-heading">
 	<h2 id="seasons-heading" class="px-4 text-xl font-semibold sm:px-8">{m.title_seasons()}</h2>
 	<nav aria-labelledby="seasons-heading">
-		<ul class="flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 pb-1 sm:px-8">
+		<!-- The list scrolls, so it clips what overflows it: its padding leaves room for a focused
+		season's ring. -->
+		<!-- A row of its own: left and right go along it and stop at its ends. -->
+		<ul
+			class="-my-1 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 py-2 sm:px-8"
+			{...NAVIGATION_ROW}
+		>
 			{#each seasons as entry (entry.seasonNumber)}
 				<li class="shrink-0">
 					<a

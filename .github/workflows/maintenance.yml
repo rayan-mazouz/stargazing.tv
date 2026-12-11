@@ -81,9 +81,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          browsers: 'true'
-          android: 'true'
-          desktop: 'true'
+          full: 'true'
       # Fails when the site's copy can't be downloaded, or when a provider serving the reference
       # titles with the bundled copy doesn't with the new one (the old copy is then kept).
       - name: Refresh crush.wasm, checked live
@@ -120,6 +118,9 @@ jobs:
           path: patches/
           if-no-files-found: error
           retention-days: 1
+      - name: Resources
+        if: always()
+        uses: ./.github/actions/report-resources
 
   push-crush-wasm:
     name: Push the crush.wasm refresh
@@ -156,9 +157,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          browsers: 'true'
-          android: 'true'
-          desktop: 'true'
+          full: 'true'
       - name: Update the dependencies to their latest versions
         id: latest
         run: node scripts/maintenance/update-dependencies.ts --latest
@@ -213,6 +212,9 @@ jobs:
           path: patches/
           if-no-files-found: error
           retention-days: 1
+      - name: Resources
+        if: always()
+        uses: ./.github/actions/report-resources
 
   push-dependencies:
     name: Push the dependency update
@@ -274,9 +276,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          browsers: 'true'
-          android: 'true'
-          desktop: 'true'
+          full: 'true'
       - name: The published release plus the refreshes
         id: commit
         env:
@@ -300,6 +300,9 @@ jobs:
           path: patches/
           if-no-files-found: error
           retention-days: 1
+      - name: Resources
+        if: always()
+        uses: ./.github/actions/report-resources
 
   push-hotfix:
     name: Push the hotfix branch
@@ -343,6 +346,8 @@ jobs:
     # Only release.yml's tag job, which runs git alone, writes.
     permissions:
       contents: write
+      # The release reads whether CI passed on what it releases.
+      actions: read
     uses: ./.github/workflows/release.yml
     with:
       ref: ${{ needs.push-hotfix.outputs.commit }}
@@ -407,12 +412,13 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          browsers: 'true'
-          android: 'true'
-          desktop: 'true'
+          full: 'true'
       - run: just full-without-audit
         env:
           CI: 'true'
+      - name: Resources
+        if: always()
+        uses: ./.github/actions/report-resources
 
   release-weekly:
     name: Release main
@@ -421,6 +427,8 @@ jobs:
     # Only release.yml's tag job, which runs git alone, writes.
     permissions:
       contents: write
+      # The release reads whether CI passed on what it releases.
+      actions: read
     uses: ./.github/workflows/release.yml
     with:
       ref: ${{ needs.plan-weekly.outputs.base }}

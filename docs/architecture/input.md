@@ -21,11 +21,18 @@ by `KeyboardEvent.key` only; a key pressed with a modifier is left to the browse
 
 The player takes the actions first while it shows (`PlayerScreen.action`): `playPause` and
 seeking wherever it plays (picture-in-picture included), and on its page, with the focus on the
-picture or nowhere, left and right seek without showing the controls, and up, down and `select`
+picture or nowhere, left and right seek and show the controls (the focus staying on the picture, so
+the next arrow seeks again), and up, down and `select`
 show them with the focus on play; on a control, the arrows move focus as anywhere else (the
-volume is a control: the arrows never change it from the picture). Its seek bar is a
-horizontal `slider`, so it keeps left and right, which move its preview; `select` seeks there
-and `back` cancels. The keys no action uses reach the player's own shortcuts
+volume is a control: the arrows never change it from the picture). The seek bar and the volume
+adjust on `select` (`ADJUST_ON_SELECT` in `focused-control.ts`): sitting among other controls,
+their own arrows would trap focus, so the arrows move focus past them until `select` starts
+adjusting one (marked `data-adjusting`, drawn with a thicker ring). The arrows then change it:
+the volume by 5 %, the seek bar's preview by the seek step. `select` ends it (the seek bar seeks
+there), `back` too (the seek bar cancels its preview), and so does focus leaving it. The control
+bar is a navigation row (`NAVIGATION_ROW`): left and right step through its controls in order even
+when a narrow window wraps it onto two rows, and the player's view is one navigation group, so up
+from the bar reaches the skip button and the bar above before the app's header. The keys no action uses reach the player's own shortcuts
 (`player-shortcuts.ts`): Space and K, F, M, C, N and `MediaTrackNext`, P, T, `<` and `>`.
 
 A key or button held down repeats only the directions and the seeks (`repeatsWhenHeld`). The
@@ -44,14 +51,20 @@ setup), then to its default:
   segmented control changes along its orientation (focus leaves across it), a menu or a list
   moves among its items. A select field (`horizon-design`'s `Select`) keeps no arrow (its value
   would change unseen): focus moves, and `select` opens its list. The app has no native
-  `<select>`: a controller couldn't open one (`showPicker` needs a user activation the Gamepad
-  API doesn't give, and arrives only with Chromium 121).
+  `<select>`: the spatial navigation library doesn't count one, so a remote couldn't reach it,
+  and a controller couldn't open one (`showPicker` needs a user activation the Gamepad API
+  doesn't give, and arrives only with Chromium 121).
 - **`select`** is left to the browser for keys (Enter activates links and buttons, and submits
   a search, and lists choose their highlighted item), except on switches and radio buttons,
   which only toggle on Space natively; a controller's A clicks the focused element, sends a list
   the Enter it chooses on, and gives a text field focus anew and a click, as a tap would, to
   open the on-screen keyboard (on Android, the key the controller also sends still reaches the
   field).
+- **A held `select`**: on an element marked `HOLD_SELECT` (a title card), `select` waits for its
+  release. Let go within `HOLD_SELECT_MS` (0.5 s), it clicks the element; held that long, it
+  dispatches `holdselect` on it instead (the card opens its preview), and the key's repeats, or the
+  controller's copy as a key on Android, do nothing until it is let go. Focus leaving the element
+  before then cancels it.
 - **`back`** closes the open `horizon-design` dialog, menu or list (Escape reaches it by itself;
   other Backs send it the Escape it closes on), then lets a handler close its layer, then goes
   back in history. Escape in a search field with text clears it instead. On Android, the system's
@@ -96,8 +109,18 @@ module that imports it. It moves real DOM focus, and components configure it wit
 - `NOT_NAVIGABLE` (`lrud-ignore`) takes an element out: the skip link, which Tab still reaches.
 - The library counts links, buttons, inputs and elements with a `tabindex`.
 
-A group of radio buttons is entered at its checked one. While a modal dialog is open, navigation
-stays in it; the trailer's frame is never entered, so focus stays in our document. The element
+From the page's content, a direction prefers the page's own elements (even scrolled away above,
+a banner's buttons), and from the header the header's own: only up and down cross between them,
+so going up a page reaches its top before the header, and right along the header stops at its
+end (Settings). An element scrolled out of sight in a list the focus isn't in is never a candidate: its place past
+the list's edge could be nearer than what shows (the button under the player's scrolled list of
+subtitle languages). Within its own list it is, and focusing it scrolls to it, as in a row of
+cards. A group of radio buttons is entered at its checked one. In a column of radio buttons (the
+player's quality, audio, provider and speed), the arrows only move focus, along the column and past
+it, and `select` checks one: checking each on the way would switch the stream at every step. A row
+(a segmented control) keeps its arrows, which change it. While a modal dialog is open, navigation
+stays in it, and while a select's or a menu's open list has focus, in that list (a select's list
+sits in a portal, outside the dialog it opened from). The trailer's frame is never entered, so focus stays in our document. The element
 focused scrolls into view by the least, keeping room around it: every focusable element has a
 `scroll-margin`, and the page's `scroll-padding` clears the sticky header, the bottom navigation
 and the screen border. Elements of the sticky header (`data-always-in-view`) never scroll the
@@ -134,13 +157,16 @@ system's and break with its languages and voice input, so there is none.
 
 ## Screen border
 
-TVs may crop the picture's edges. The "Screen border" setting (a device setting, 0 to 10 % of
-each edge, default 0) sets `--screen-border` on `<html>`; `app.css` derives `--screen-border-x`
-(percent of the width) and `--screen-border-y` (of the height), which the frame's padding, the
-sticky header, the bottom navigation, the dialogs and the page's scroll padding use.
+TVs may crop the picture's edges, not always as much on each side. The "Screen border" setting (a
+device setting) has one value per edge (top, bottom, left, right), each 0 to 10 % of the screen's
+size across it (its height for the top and bottom, its width for the sides), default 0. It sets
+`--screen-border-top`, `-bottom`, `-left` and `-right` on `<html>`, which the frame's padding,
+the sticky header, the bottom navigation, the dialogs and the page's scroll padding use.
 
-The setup (`ScreenBorderSetup.svelte`) draws a frame along the border, with a slider to widen it,
-and opens from Settings ("Set up screen border"). On the first start, the session's first input
+The setup (`ScreenBorderSetup.svelte`) draws a frame along the border, with a slider per edge
+(`ScreenBorderSliders.svelte`, also on the settings page) to widen it: up and down go from one
+slider to the next, left and right change the focused one. It opens from Settings ("Set up
+screen border"). On the first start, the session's first input
 decides (`screen-border-check.ts`): a direction or `select` from a controller, or from keys on a
 device with no pointing device, shows the setup before anything else, and that press (and its
 copy from the other source, on Android) does nothing more. Any first input ends the check for good (`screenBorderChecked`), but only when the

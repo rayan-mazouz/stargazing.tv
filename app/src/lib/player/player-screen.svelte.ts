@@ -18,6 +18,7 @@ import { fetchThroughStreamProxy } from '#lib/platform/stream-proxy.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
 import { fetchSeekThumbnails, type SeekThumbnails } from '#lib/streams/thumbnails.ts';
+import { ADJUST_END_EVENT } from '#lib/input/focused-control.ts';
 import type { InputAction } from '#lib/input/actions.ts';
 import { playerShortcut, type PlayerShortcut } from '#lib/input/player-shortcuts.ts';
 import { moveFocus } from '#lib/input/spatial-navigation.ts';
@@ -97,6 +98,44 @@ function isEditable(target: EventTarget | null): boolean {
 		target instanceof HTMLInputElement ||
 		target instanceof HTMLTextAreaElement ||
 		target instanceof HTMLSelectElement
+	);
+}
+
+/**
+ * Whether `action` acts as from the picture: the focus is on it (see {@link isPlayerFocus}), or,
+ * for left and right, on the skip button while it holds the focus it took as it showed, so the arrows keep seeking
+ * through the part it skips (`select` still presses the button).
+ */
+function fromPicture(action: InputAction, target: Element | null): boolean {
+	if (isPlayerFocus(target)) return true;
+	if (action !== 'left' && action !== 'right') return false;
+	return skipTookFocus(target);
+}
+
+/**
+ * Whether `target` is the skip button holding the focus it took as it showed (`SkipButton`), not
+ * one the user moved to: that one is a control like any other.
+ */
+function skipTookFocus(target: EventTarget | null): boolean {
+	return (
+		target instanceof Element && target.closest('[data-skip-button][data-focus-taken]') !== null
+	);
+}
+
+/** Whether `target` is the seek bar (not while it is adjusted, whose arrows are its own). */
+function isOnSeekBar(target: Element | null): boolean {
+	return target !== null && target.closest('[data-player-seek-bar]:not([data-adjusting])') !== null;
+}
+
+/**
+ * Whether `target` is among the buttons of the controls' bar below the picture: the row under the
+ * seek bar, whose down leads to the picture (the seek bar's leads to play).
+ */
+function isInBottomBar(target: Element | null): boolean {
+	return (
+		target !== null &&
+		target.closest('[data-player-bottom-bar]') !== null &&
+		target.closest('[data-player-seek-bar]') === null
 	);
 }
 
@@ -235,7 +274,13 @@ export class PlayerScreen {
 		});
 		this.#connectMediaSession();
 		if (this.player.stream !== undefined) this.#loadThumbnails();
+		// Ending a control's adjusting is input like any key: the controls stay to show the result.
+		const onAdjustEnd = (): void => {
+			this.input();
+		};
+		host.addEventListener(ADJUST_END_EVENT, onAdjustEnd);
 		return () => {
+			host.removeEventListener(ADJUST_END_EVENT, onAdjustEnd);
 			this.#host = undefined;
 			stopListening();
 			this.#disconnectMediaSession();
@@ -264,7 +309,9 @@ export class PlayerScreen {
 		if (event.defaultPrevented || this.panel !== undefined || isEditable(event.target)) return;
 		const match = playerShortcut(event);
 		if (match === undefined) return;
-		if (event.key === ' ' && !isPlayerFocus(event.target)) return;
+		// Space plays or pauses from the picture, and from the skip button while it holds the focus
+		// it took as it showed (the user never moved there); on any other control, Space presses it.
+		if (event.key === ' ' && !isPlayerFocus(event.target) && !skipTookFocus(event.target)) return;
 		event.preventDefault();
 		if (match.runs) this.run(match.shortcut);
 	}
@@ -273,8 +320,9 @@ export class PlayerScreen {
 	 * An action of any input (`#lib/input/actions.ts`), before its default; whether the player
 	 * took it. Play and pause and seeking act wherever the player plays (in picture-in-picture
 	 * too), without showing the controls. On the player's page, with the focus on the picture (or
-	 * nowhere), as on a TV's player: left and right seek, without showing the controls either; up,
-	 * down and `select` bring the controls, with the focus on play. On a control, they are the
+	 * nowhere), as on a TV's player: left and right seek and show the controls, so the bar shows
+	 * where the seek landed, the focus staying on the picture; up, down and `select` bring the
+	 * controls, with the focus on play. On a control, they are the
 	 * control's (the volume is a control the arrows reach). Back leaves fullscreen, then cinema
 	 * mode.
 	 */
@@ -292,6 +340,11 @@ export class PlayerScreen {
 				return true;
 			case 'back':
 				if (!this.nowPlaying.onPlayerPage) return false;
+				// On a control, Back first leaves the controls for the picture; the next one goes on.
+				if (this.#onControl()) {
+					this.toPicture();
+					return true;
+				}
 				if (this.nowPlaying.fullscreen) {
 					this.nowPlaying.toggleFullscreen();
 					return true;
@@ -307,7 +360,29 @@ export class PlayerScreen {
 			case 'down':
 			case 'select':
 				if (!this.nowPlaying.onPlayerPage) return false;
-				if (this.panel !== undefined || !isPlayerFocus(document.activeElement)) {
+				// Down from the buttons below the seek bar leaves the controls for the picture itself, and so
+				// does up from its seek bar, the controls still showing.
+				if (
+					action === 'down' &&
+					this.panel === undefined &&
+					isInBottomBar(document.activeElement)
+				) {
+					this.toPicture();
+					return true;
+				}
+				if (action === 'up' && this.panel === undefined && isOnSeekBar(document.activeElement)) {
+					this.focusPicture();
+					this.controls.show();
+					return true;
+				}
+				// Down from the seek bar goes to play, at the start of the row below, whatever lies
+				// nearest under the bar's middle.
+				if (action === 'down' && this.panel === undefined && isOnSeekBar(document.activeElement)) {
+					const play = this.#host?.querySelector('[data-player-play]');
+					if (play instanceof HTMLElement) moveFocus(play);
+					return true;
+				}
+				if (this.panel !== undefined || !fromPicture(action, document.activeElement)) {
 					this.controls.show();
 					return false;
 				}
@@ -320,30 +395,66 @@ export class PlayerScreen {
 		}
 	}
 
+	/** Shows the controls, then focuses the control the first of `selectors` finds. */
+	#showControlsAndFocus(...selectors: readonly string[]): void {
+		this.controls.show();
+		// Once the controls show (they can't take the focus while hidden).
+		void tick().then(() => {
+			const control = selectors
+				.map((selector) => this.#host?.querySelector(selector))
+				.find((found) => found instanceof HTMLElement);
+			if (control instanceof HTMLElement) moveFocus(control);
+		});
+	}
+
 	/** A direction or `select` from the picture. */
 	#onPicture(action: 'left' | 'right' | 'up' | 'down' | 'select'): void {
 		switch (action) {
 			case 'left':
 				this.player.seekBy(this.seekStep * -1);
+				// The bar shows where the seek landed; the focus stays on the picture, so the next
+				// arrow seeks again.
+				this.controls.show();
 				return;
 			case 'right':
 				this.player.seekBy(this.seekStep);
+				this.controls.show();
 				return;
 			case 'up':
+				// Up reaches the bar above the picture: Start over when it shows, else the way back.
+				this.#showControlsAndFocus('[data-player-start-over]', '[data-player-back]');
+				return;
 			case 'down':
 			case 'select':
-				this.controls.show();
-				// Once the controls show (they can't take the focus while hidden).
-				void tick().then(() => {
-					const play = this.#host?.querySelector('[data-player-play]');
-					if (play instanceof HTMLElement) moveFocus(play);
-				});
+				this.#showControlsAndFocus('[data-player-play]');
 				return;
 			default: {
 				const unhandled: never = action;
 				throw new Error(`Unhandled action: ${String(unhandled)}`);
 			}
 		}
+	}
+
+	/** The focus goes to the picture, and the controls hide: nothing of them is selected. */
+	toPicture(): void {
+		this.focusPicture();
+		this.controls.hide();
+	}
+
+	/** Whether one of the player's controls has the focus (not the picture, nor a panel's). */
+	#onControl(): boolean {
+		const active = document.activeElement;
+		return (
+			this.panel === undefined &&
+			!isPlayerFocus(active) &&
+			active !== null &&
+			this.#host?.contains(active) === true
+		);
+	}
+
+	/** Whether the focus is on the picture (or nowhere): no control of the player has it. */
+	focusOnPicture(): boolean {
+		return isPlayerFocus(document.activeElement);
 	}
 
 	/**
@@ -647,7 +758,7 @@ export class PlayerScreen {
 	}
 }
 
-/** The name of a subtitle file's language, or "Unknown language". */
-export function subtitleLanguageName(language: string | undefined): string {
-	return language === undefined ? m.player_subtitles_unknown_language() : formatLanguage(language);
+/** The name of a subtitle file's language. */
+export function subtitleLanguageName(language: string): string {
+	return formatLanguage(language);
 }

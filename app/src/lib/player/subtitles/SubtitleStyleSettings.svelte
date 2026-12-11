@@ -2,11 +2,12 @@
 @component
 The subtitle style (AGENTS.md, Player): size, text colour, background colour and opacity, edge,
 weight and vertical position, each from its fixed choices (colours from the token palette), with
-a sample in that style. Shared by the settings page and the player's subtitles panel; each change
-applies at once and is saved.
+a sample in that style, at that position, over a picture drawn from the theme's colours. Shared by the settings page and the player's subtitles panel; each change
+applies at once and is saved. Each is a `horizon-design` select, whose list every input (a remote
+and a controller included) opens and moves through.
 -->
 <script lang="ts">
-	import { NativeSelect } from 'horizon-design';
+	import { Select } from 'horizon-design';
 	import { formatPercent } from '#lib/i18n/format.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
@@ -16,6 +17,8 @@ applies at once and is saved.
 		SUBTITLE_COLOUR_TOKENS,
 		SUBTITLE_EDGES,
 		SUBTITLE_POSITIONS,
+		subtitleOffset,
+		subtitleSide,
 		SUBTITLE_SIZES,
 		SUBTITLE_TEXT_COLOURS,
 		SUBTITLE_SIZE_SCALES,
@@ -35,7 +38,7 @@ applies at once and is saved.
 	interface Field {
 		readonly key: keyof SubtitleStyle;
 		readonly label: string;
-		readonly options: readonly { readonly value: string; readonly name: string }[];
+		readonly items: { value: string; label: string }[];
 		readonly value: string;
 		readonly select: (value: string) => void;
 	}
@@ -50,7 +53,7 @@ applies at once and is saved.
 		return {
 			key,
 			label,
-			options: choices.map((choice) => ({ value: String(choice), name: name(choice) })),
+			items: choices.map((choice) => ({ value: String(choice), label: name(choice) })),
 			value: String(style[key]),
 			select: (value) => {
 				const choice = choices.find((each) => String(each) === value);
@@ -106,7 +109,9 @@ applies at once and is saved.
 		field('edge', m.subtitles_edge(), SUBTITLE_EDGES, (choice) => EDGE_NAMES[choice]()),
 		field('weight', m.subtitles_weight(), SUBTITLE_WEIGHTS, (choice) => WEIGHT_NAMES[choice]()),
 		field('position', m.subtitles_position(), SUBTITLE_POSITIONS, (choice) =>
-			m.subtitles_position_from_bottom({ percent: formatPercent(choice) })
+			subtitleSide(choice) === 'top'
+				? m.subtitles_position_from_top({ percent: formatPercent(subtitleOffset(choice)) })
+				: m.subtitles_position_from_bottom({ percent: formatPercent(subtitleOffset(choice)) })
 		)
 	]);
 </script>
@@ -115,11 +120,14 @@ applies at once and is saved.
 	<div
 		data-theme="dark"
 		aria-hidden="true"
-		class="flex min-h-24 items-end justify-center rounded-lg bg-sunken p-4"
+		class="sample-picture relative h-28 overflow-hidden rounded-lg bg-sunken"
 	>
 		<span
 			class={[
-				'rounded-[0.15em] bg-[color-mix(in_oklab,var(--subtitle-background)_calc(var(--subtitle-opacity)*1%),transparent)] px-[0.3em] text-[calc(var(--subtitle-scale)*1.25rem)] text-(color:--subtitle-colour)',
+				'absolute left-1/2 w-max max-w-[90%] -translate-x-1/2 rounded-[0.15em] bg-[color-mix(in_oklab,var(--subtitle-background)_calc(var(--subtitle-opacity)*1%),transparent)] px-[0.3em] text-center text-[calc(var(--subtitle-scale)*1.25rem)] text-(color:--subtitle-colour)',
+				subtitleSide(style.position) === 'top'
+					? 'top-(--subtitle-offset)'
+					: 'bottom-(--subtitle-offset)',
 				style.weight === 'bold' ? 'font-bold' : 'font-medium',
 				style.edge === 'shadow' &&
 					'[text-shadow:0_0.04em_0.08em_var(--sunken),0_0_0.2em_var(--sunken)]',
@@ -130,26 +138,50 @@ applies at once and is saved.
 			style:--subtitle-colour={SUBTITLE_COLOUR_TOKENS[style.textColour]}
 			style:--subtitle-background={SUBTITLE_COLOUR_TOKENS[style.backgroundColour]}
 			style:--subtitle-opacity={style.backgroundOpacity * 100}
+			style:--subtitle-offset="{subtitleOffset(style.position)}%"
 		>
 			{m.subtitles_sample()}
 		</span>
 	</div>
 	<div class="grid gap-3 sm:grid-cols-2">
 		{#each fields as field (field.key)}
-			<label class="flex flex-col gap-1 text-md font-medium">
-				{field.label}
-				<NativeSelect
-					size="lg"
-					value={field.value}
-					onchange={(event: Event & { currentTarget: HTMLSelectElement }) => {
-						field.select(event.currentTarget.value);
-					}}
-				>
-					{#each field.options as option (option.value)}
-						<option value={option.value}>{option.name}</option>
-					{/each}
-				</NativeSelect>
-			</label>
+			<Select
+				size="lg"
+				label={field.label}
+				items={field.items}
+				value={[field.value]}
+				onValueChange={(details) => {
+					const value = details.value[0];
+					if (value !== undefined) field.select(value);
+				}}
+			/>
 		{/each}
 	</div>
 </div>
+
+<style>
+	/* A picture to read the sample over: a night sky of the theme's colours, as a video's frame
+	   would be behind real subtitles. */
+	.sample-picture {
+		background-image:
+			radial-gradient(1px 1px at 12% 22%, var(--color-fg), transparent),
+			radial-gradient(1px 1px at 34% 12%, var(--color-fg), transparent),
+			radial-gradient(1.5px 1.5px at 61% 30%, var(--color-fg), transparent),
+			radial-gradient(1px 1px at 83% 18%, var(--color-fg), transparent),
+			radial-gradient(
+				ellipse 45% 70% at 25% 40%,
+				color-mix(in oklab, var(--color-primary) 45%, transparent),
+				transparent 70%
+			),
+			radial-gradient(
+				ellipse 40% 80% at 80% 35%,
+				color-mix(in oklab, var(--color-accent) 40%, transparent),
+				transparent 70%
+			),
+			linear-gradient(
+				to top,
+				color-mix(in oklab, var(--color-info) 30%, transparent),
+				transparent 60%
+			);
+	}
+</style>

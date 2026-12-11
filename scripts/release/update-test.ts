@@ -7,31 +7,39 @@
  * 1. Lays out the new release as the bucket will hold it (`release.ts stage`), and serves it over
  *    HTTPS at `https://download.stargazing.tv/{app path}/`, the name pointed at this runner by its
  *    hosts file, with a certificate from a throwaway authority the system trusts for the test.
- * 2. Downloads the published build of this platform from the real bucket (first) and installs it.
- * 3. Starts it: it checks at start, finds the new release and downloads it (updates install
- *    automatically by default). Once electron-updater has verified the download, quits it the
- *    way a user does, which installs the update.
- * 4. Waits until the installed version is the new one.
+ * 2. Downloads the published builds of this platform from the real bucket (first): the Windows
+ *    installer, or on Linux the `.deb` and the AppImage. Then, for each, one after the other:
+ * 3. Installs it (the AppImage: made executable in a folder of its own) and starts it: it checks at
+ *    start, finds the new release and downloads it (updates install automatically by default).
+ *    Once electron-updater has verified the download, quits it the way a user does, which
+ *    installs the update.
+ * 4. Waits until the installed version is the new one (the AppImage, whose name has no version:
+ *    the new release's file, byte for byte, in place of the old one, under the same name).
  *
- * Needs `DOWNLOAD_APP_PATH`, administrator rights (the runner's), `openssl`, and on Linux `Xvfb`
- * and NSS's `certutil`. Changes the runner's system: never run it anywhere else. Prints neither
+ * Needs `DOWNLOAD_APP_PATH`, administrator rights (the runner's), `openssl`, and on Linux `Xvfb`,
+ * NSS's `certutil` and FUSE's `fusermount3` (the AppImage mounts itself with it). Changes the runner's system: never run it anywhere else. Prints neither
  * the app path nor a URL holding it, even when it fails (`masked-errors.ts`).
  * @module
  */
 
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
 	appendFileSync,
+	chmodSync,
+	copyFileSync,
 	createReadStream,
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	rmSync,
 	statSync,
 	writeFileSync
 } from 'node:fs';
 import { createServer } from 'node:https';
 import { homedir, tmpdir, userInfo } from 'node:os';
-import { join, normalize, sep } from 'node:path';
+import { dirname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseAppPath, releaseBaseUrl } from '@stargazing/releases/app-path';
@@ -93,10 +101,78 @@ if (previous === undefined)
 	throw new Error('no release is published: there is nothing to update from');
 step(`Updating ${previous} to ${version} on ${process.platform}`);
 
-/** The package of `release` this platform installs. */
-function packageName(release: Version): string {
-	const names = releaseFileNames(release);
-	return windows ? names.windowsInstaller : names.linuxDebX64;
+/** One way the app is installed on this platform, as the test installs and checks it. */
+interface Installation {
+	/** What it is, for the log. */
+	readonly name: string;
+	/** Its package file of `release`. */
+	readonly packageName: (release: Version) => string;
+	/** Installs the package at `path`; returns the executable to start. */
+	readonly install: (path: string) => string;
+	/** The installed version, `undefined` when it can't be read. */
+	readonly installedVersion: () => string | undefined;
+}
+
+/** The SHA-256 of the file at `path`, in hex. */
+function sha256Of(path: string): string {
+	return createHash('sha256').update(readFileSync(path)).digest('hex');
+}
+
+/**
+ * Each installation tested here, updating from release `from` to release `to`, whose packages are
+ * in `newPackages`: the Windows installer, or on Linux the `.deb` and the AppImage.
+ */
+function installations(from: Version, to: Version, newPackages: string): readonly Installation[] {
+	if (windows) {
+		const localAppData = process.env['LOCALAPPDATA'] ?? join(homedir(), 'AppData', 'Local');
+		const executable = join(localAppData, 'Programs', 'stargazing.tv', 'stargazing.exe');
+		return [
+			{
+				name: 'the Windows installer',
+				packageName: (release) => releaseFileNames(release).windowsInstaller,
+				install: (path) => {
+					run(path, ['/S']);
+					return executable;
+				},
+				installedVersion: () =>
+					run('powershell', [
+						'-NoProfile',
+						'-Command',
+						`(Get-Item '${executable}').VersionInfo.ProductVersion`
+					]).trim()
+			}
+		];
+	}
+	// The AppImage updater replaces the file in its folder, under the same name.
+	const appImage = join(work, 'appimage', releaseFileNames(from).linuxAppImageX64);
+	let appImageHashes: ReadonlyMap<string, Version> | undefined;
+	return [
+		{
+			name: 'the .deb',
+			packageName: (release) => releaseFileNames(release).linuxDebX64,
+			install: (path) => {
+				run('sudo', ['apt-get', 'install', '--yes', path]);
+				return '/opt/stargazing.tv/stargazing';
+			},
+			installedVersion: () =>
+				run('dpkg-query', ['--show', '--showformat=${Version}', 'stargazing']).trim()
+		},
+		{
+			name: 'the AppImage',
+			packageName: (release) => releaseFileNames(release).linuxAppImageX64,
+			install: (path) => {
+				mkdirSync(dirname(appImage));
+				copyFileSync(path, appImage);
+				chmodSync(appImage, 0o755);
+				appImageHashes = new Map([
+					[sha256Of(path), from],
+					[sha256Of(join(newPackages, releaseFileNames(to).linuxAppImageX64)), to]
+				]);
+				return appImage;
+			},
+			installedVersion: () => appImageHashes?.get(sha256Of(appImage))
+		}
+	];
 }
 
 step('Laying out the new release');
@@ -110,17 +186,19 @@ run(process.execPath, [
 ]);
 
 // Before the hosts file points the bucket's name at this runner.
-step(`Downloading ${previous} from the bucket`);
-const installer = join(work, packageName(previous));
-const download = await fetch(
-	`${releaseBaseUrl(origin, appPath)}/${previous}/${packageName(previous)}`,
-	{
+const tested = installations(previous, version, packagesFolder);
+const downloaded: string[] = [];
+for (const installation of tested) {
+	const name = installation.packageName(previous);
+	step(`Downloading ${name} from the bucket`);
+	const download = await fetch(`${releaseBaseUrl(origin, appPath)}/${previous}/${name}`, {
 		signal: AbortSignal.timeout(10 * 60_000)
-	}
-);
-if (!download.ok)
-	throw new Error(`could not download ${previous}: HTTP ${String(download.status)}`);
-writeFileSync(installer, Buffer.from(await download.arrayBuffer()));
+	});
+	if (!download.ok) throw new Error(`could not download ${name}: HTTP ${String(download.status)}`);
+	const path = join(work, name);
+	writeFileSync(path, Buffer.from(await download.arrayBuffer()));
+	downloaded.push(path);
+}
 
 step('Making a throwaway authority and certificate');
 const msys = { ...process.env, MSYS_NO_PATHCONV: '1' };
@@ -243,56 +321,59 @@ const server = createServer(
 );
 await new Promise<void>((resolve) => server.listen(443, '127.0.0.1', resolve));
 
+/** Where electron-updater keeps a download it verified, until it installs it. */
+const updaterCache = windows
+	? join(process.env['LOCALAPPDATA'] ?? join(homedir(), 'AppData', 'Local'), UPDATER_CACHE_FOLDER)
+	: join(homedir(), '.cache', UPDATER_CACHE_FOLDER);
+const pending = join(updaterCache, 'pending', 'update-info.json');
+
+const environment = { ...process.env };
+if (!windows) {
+	spawn('Xvfb', [':99', '-screen', '0', '1280x800x24'], {
+		stdio: 'ignore',
+		detached: true
+	}).unref();
+	environment['DISPLAY'] = ':99';
+}
+
 let app: ChildProcess | undefined;
 try {
-	step(`Installing ${previous}`);
-	let executable: string;
-	let pending: string;
-	if (windows) {
-		run(installer, ['/S']);
-		const localAppData = process.env['LOCALAPPDATA'] ?? join(homedir(), 'AppData', 'Local');
-		executable = join(localAppData, 'Programs', 'stargazing.tv', 'stargazing.exe');
-		pending = join(localAppData, UPDATER_CACHE_FOLDER, 'pending', 'update-info.json');
-	} else {
-		run('sudo', ['apt-get', 'install', '--yes', installer]);
-		executable = '/opt/stargazing.tv/stargazing';
-		pending = join(homedir(), '.cache', UPDATER_CACHE_FOLDER, 'pending', 'update-info.json');
-	}
+	for (const [index, installation] of tested.entries()) {
+		const installer = downloaded[index];
+		if (installer === undefined) throw new Error(`${installation.name} was not downloaded`);
+		step(`Installing ${previous} from ${installation.name}`);
+		const executable = installation.install(installer);
+		// So the download waited for below is this installation's, not the one before's.
+		rmSync(updaterCache, { recursive: true, force: true });
 
-	step('Starting it: it finds, downloads and verifies the update');
-	const environment = { ...process.env };
-	if (!windows) {
-		spawn('Xvfb', [':99', '-screen', '0', '1280x800x24'], {
-			stdio: 'ignore',
-			detached: true
-		}).unref();
-		environment['DISPLAY'] = ':99';
-	}
-	app = spawn(executable, [], { stdio: 'ignore', env: environment });
-	await waitFor('the update to download', DOWNLOAD_TIMEOUT_MS, () => existsSync(pending));
+		step('Starting it: it finds, downloads and verifies the update');
+		app = spawn(executable, [], { stdio: 'ignore', env: environment });
+		await waitFor('the update to download', DOWNLOAD_TIMEOUT_MS, () => existsSync(pending));
 
-	step('Quitting it as a user does, which installs the update');
-	if (windows) run('taskkill', ['/PID', String(app.pid)]);
-	else app.kill('SIGTERM');
-	const installedVersion = (): string => {
-		try {
-			return windows
-				? run('powershell', [
-						'-NoProfile',
-						'-Command',
-						`(Get-Item '${executable}').VersionInfo.ProductVersion`
-					]).trim()
-				: run('dpkg-query', ['--show', '--showformat=${Version}', 'stargazing']).trim();
-		} catch {
-			return '';
-		}
-	};
-	await waitFor(
-		`${version} to be installed`,
-		INSTALL_TIMEOUT_MS,
-		() => installedVersion() === version
-	);
-	step(`${previous} updated itself to ${version}`);
+		step('Quitting it as a user does, which installs the update');
+		const running = app;
+		if (windows) run('taskkill', ['/PID', String(running.pid)]);
+		else running.kill('SIGTERM');
+		const installedVersion = (): string | undefined => {
+			try {
+				return installation.installedVersion();
+			} catch {
+				return undefined;
+			}
+		};
+		await waitFor(
+			`${version} to be installed`,
+			INSTALL_TIMEOUT_MS,
+			() => installedVersion() === version
+		);
+		// The next installation's app would otherwise hand itself to this one (one instance at a time).
+		await waitFor(
+			'it to exit',
+			INSTALL_TIMEOUT_MS,
+			() => running.exitCode !== null || running.signalCode !== null
+		);
+		step(`${installation.name}: ${previous} updated itself to ${version}`);
+	}
 } finally {
 	if (app?.exitCode === null) app.kill();
 	server.close();

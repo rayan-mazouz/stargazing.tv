@@ -1,7 +1,7 @@
 /**
  * A series' page: the schema of TMDB's `/tv/{id}` with everything the page needs appended
- * (content ratings, aggregate credits, videos, recommendations, external ids, keywords, logos),
- * and its mapping to {@link SeriesDetails}, which applies the rules for series and seasons: a
+ * (content ratings, aggregate credits, videos, recommendations, keywords, logos), and its mapping
+ * to {@link SeriesDetails}, which applies the rules for series and seasons: a
  * series is shown once its first episode has aired and if the content filters allow it, a season
  * once one of its episodes has; the specials (season 0) come apart from the numbered seasons,
  * only when the "Show specials" setting is on. A room's series is shown whole, whatever its
@@ -18,7 +18,6 @@ import type { CatalogResult } from './catalog-error.ts';
 import { shownWhileBrowsing, type CatalogRules, type TitleAudience } from './content-rules.ts';
 import { contentRatingsSchema, seriesContentRating } from './content-rating.ts';
 import { personReferenceSchema, seriesCreditsSchema, type PersonReference } from './credits.ts';
-import { externalIdsSchema, imdbLink } from './external-links.ts';
 import { genreSchema } from './genres.ts';
 import {
 	episodeNumberSchema,
@@ -96,7 +95,7 @@ export function seriesDetailsRequest(id: TmdbId): TmdbRequest {
 		path: `/tv/${String(id)}`,
 		parameters: {
 			append_to_response:
-				'content_ratings,aggregate_credits,videos,recommendations,external_ids,keywords,images',
+				'content_ratings,aggregate_credits,videos,recommendations,keywords,images',
 			include_image_language: 'en,null',
 			include_video_language: 'en,null'
 		}
@@ -154,7 +153,6 @@ export const seriesDetailsSchema = v.object({
 		v.optional(v.object({ results: listOf(seriesItemSchema) })),
 		undefined
 	),
-	external_ids: v.fallback(v.optional(externalIdsSchema), undefined),
 	keywords: v.fallback(v.optional(v.object({ results: listOf(keywordSchema) })), undefined),
 	images: v.fallback(v.optional(imagesSchema), undefined)
 });
@@ -252,7 +250,7 @@ export function seriesDetails(
 		overview: series.overview,
 		posterPath: series.poster_path,
 		backdropPath: series.backdrop_path,
-		logoPath: chooseLogo(series.images),
+		logo: chooseLogo(series.images),
 		firstAirDate: series.first_air_date,
 		lastAirDate: day === undefined ? series.last_air_date : airedDate(series.last_air_date, day),
 		status: series.status === undefined ? undefined : STATUSES.get(series.status),
@@ -269,7 +267,6 @@ export function seriesDetails(
 			const summary = seriesSummary(item, rules);
 			return summary === undefined ? [] : [summary];
 		}),
-		imdbLink: imdbLink(series.external_ids?.imdb_id, 'title'),
 		trailer: chooseTrailer(series.videos),
 		browsable,
 		adult: series.adult,

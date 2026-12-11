@@ -4,7 +4,9 @@
  * 1), which other apps don't see and whose file isn't under its final name, until it is whole;
  * MediaStore numbers its name if it is taken. Its id is the row id. An id the app hands back
  * counts only when its row is visible to us (an app sees its own items, pending ones included),
- * still pending, and in that folder; anything else is missing, and never touched.
+ * still pending, and in that folder; anything else is missing, and never touched. A published
+ * download is still there while its row is, published, in that folder, or, should MediaStore
+ * have numbered its rows anew, while an item of ours there has its name.
  */
 package tv.stargazing.app.downloads
 
@@ -72,6 +74,31 @@ class MediaStoreDownloadWriter(private val resolver: ContentResolver) : Download
         resolver.delete(item.uri, null, null)
     }
 
+    override fun exists(file: String, name: String): Boolean {
+        val rowId = mediaStoreRowId(file) ?: throw DownloadFileException(DownloadFileError.MISSING)
+        if (name.isEmpty() || name.length > MAXIMUM_DISPLAY_NAME_LENGTH || '/' in name) {
+            throw DownloadFileException(DownloadFileError.MISSING)
+        }
+        val row = query(ContentUris.withAppendedId(collection, rowId)) ?: throw DownloadFileException(DownloadFileError.FAILED)
+        val found = row.use { cursor -> if (cursor.moveToFirst()) cursor.getString(1) == DOWNLOADS_FOLDER && cursor.getInt(2) == 0 else null }
+        return when (found) {
+            true -> true
+            null -> publishedNamed(name)
+            // Moved out of the folder by the user, or pending: not a published download of ours to judge.
+            false -> throw DownloadFileException(DownloadFileError.MISSING)
+        }
+    }
+
+    /** Whether a published item of ours named [name] is in the downloads folder. */
+    private fun publishedNamed(name: String): Boolean {
+        val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
+        // Without asking for pending items, a query only matches published ones.
+        val cursor =
+            resolver.query(collection, arrayOf(MediaStore.MediaColumns._ID), selection, arrayOf(DOWNLOADS_FOLDER, name), null)
+                ?: throw DownloadFileException(DownloadFileError.FAILED)
+        return cursor.use { it.moveToFirst() }
+    }
+
     /** Inserts a pending item named [displayName] of [mimeType] in the downloads folder. */
     private fun insertPending(displayName: String, mimeType: String): Uri {
         val values =
@@ -131,6 +158,9 @@ class MediaStoreDownloadWriter(private val resolver: ContentResolver) : Download
     private fun queryIncludingPendingOnQ(uri: Uri): Cursor? = resolver.query(MediaStore.setIncludePending(uri), ITEM_COLUMNS, null, null, null)
 
     private companion object {
+        /** The longest name a check takes: shared storage's file systems take none longer. */
+        const val MAXIMUM_DISPLAY_NAME_LENGTH = 255
+
         /** The extension of [name], lower case, or "" without one. */
         fun extensionOf(name: String): String = name.substringAfterLast('.', "").lowercase()
     }

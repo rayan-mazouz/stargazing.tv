@@ -31,8 +31,6 @@ export class BackupSettingsState {
 
 	readonly #store: SettingsStore | undefined;
 	readonly #random: RandomBytes | undefined;
-	/** Writes run one after another, so the last change is always the one stored. */
-	#writes: Promise<void> = Promise.resolve();
 
 	private constructor(store: SettingsStore | undefined, random: RandomBytes | undefined) {
 		this.#store = store;
@@ -117,8 +115,9 @@ export class BackupSettingsState {
 		const store = this.#store;
 		if (store === undefined || !mayWrite(this.storage)) return;
 		const record = storedRecord(BACKUP_SETTINGS_FORMAT, this.current);
-		this.#writes = this.#writes.then(async () => {
-			const written = await store.writeSettings(KEY, record);
+		// Started at once, never queued: IndexedDB runs writes in the order they start, so the last
+		// change is the one stored, and its outcome arrives last.
+		void store.writeSettings([{ key: KEY, record }]).then((written) => {
 			if (!mayWrite(this.storage)) return;
 			this.storage = written.ok ? { kind: 'saving' } : { kind: 'failing', error: written.error };
 		});

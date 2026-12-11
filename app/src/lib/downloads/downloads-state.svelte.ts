@@ -4,8 +4,10 @@
  * each file. Adding a download asks the shell where to save it first (the desktop's save
  * dialog); each running one saves where it stands after every piece, so a download paused, or
  * cut by closing the app, resumes from there. Cancelling or removing an unfinished download
- * deletes its partial file; removing a finished one leaves the file. Storage failures never stop
- * downloads: the list then lasts until the app closes.
+ * deletes its partial file; removing a finished one leaves the file. A finished download whose file
+ * the user deleted outside the app leaves the list when it is checked (the Downloads page opening,
+ * the app coming back to the front). Storage failures never stop downloads: the list then lasts
+ * until the app closes.
  * @module
  */
 
@@ -101,6 +103,20 @@ export interface DownloadsServices {
 /** Whether the list is saved on the device. */
 export type DownloadsStorage = 'saving' | 'unavailable' | 'failing';
 
+/**
+ * Whether the file of the finished `download` is gone: `false` too when that can't be told (no
+ * file or name kept, or the shell unable to look), so such a download stays.
+ */
+async function isGone(download: Download, files: DownloadFiles): Promise<boolean> {
+	if (download.file === undefined || download.savedName === undefined) return false;
+	const exists = await files.exists({
+		target: download.target,
+		file: download.file,
+		name: download.savedName
+	});
+	return exists.ok && !exists.value;
+}
+
 /** The download stored as `download` (a running one is stored waiting, to resume next time). */
 function stored(download: Download): unknown {
 	const status = download.status === 'running' ? 'queued' : download.status;
@@ -134,6 +150,8 @@ export class DownloadsState {
 	readonly #active = new Set<string>();
 	/** Writes to the store, one after another, so the last change of a record is the one kept. */
 	#writes: Promise<unknown> = Promise.resolve();
+	/** The check of the finished downloads under way, which a check asked meanwhile shares. */
+	#checking: Promise<void> | undefined;
 
 	private constructor(services: DownloadsServices) {
 		this.#files = services.files;
@@ -261,6 +279,32 @@ export class DownloadsState {
 		this.#forget(download);
 	}
 
+	/**
+	 * Removes the finished downloads whose file is gone, deleted outside the app, from the list
+	 * and from storage; their subtitles, if any, are left as they are. Only finished downloads are
+	 * checked, and one whose file can't be checked stays.
+	 */
+	checkFinished(): Promise<void> {
+		this.#checking ??= this.#removeGone().finally(() => {
+			this.#checking = undefined;
+		});
+		return this.#checking;
+	}
+
+	async #removeGone(): Promise<void> {
+		const files = this.#files;
+		if (files === undefined) return;
+		const finished = this.#downloads.filter((download) => download.status === 'finished');
+		const gone = await Promise.all(
+			finished.map(async (download) => ((await isGone(download, files)) ? download : undefined))
+		);
+		for (const download of gone) {
+			// Unless it was removed by hand while the shell looked.
+			const current = download === undefined ? undefined : this.#find(download.id);
+			if (current !== undefined) this.#forget(current);
+		}
+	}
+
 	/** Deletes the stored downloads that couldn't be read. */
 	clearUnreadable(): void {
 		const keys = this.#unreadable;
@@ -373,7 +417,6 @@ export class DownloadsState {
 					status: 'finished',
 					fraction: 1,
 					resume: undefined,
-					file: undefined,
 					savedName: finished.value
 				});
 			} else {
@@ -396,15 +439,18 @@ export class DownloadsState {
 	}
 
 	/**
-	 * Removes `download` from the list. An unfinished one's partial file is deleted, or its target
-	 * forgotten when it never opened one, so the shell keeps nothing of it.
+	 * Removes `download` from the list, so the shell keeps nothing of it: an unfinished one's
+	 * partial file is deleted, or its target forgotten when it never opened one; a finished one's
+	 * target is forgotten, and its file stays.
 	 */
 	#forget(download: Download): void {
 		this.#downloads = this.#downloads.filter((each) => each.id !== download.id);
 		this.#write((store) => store.delete([download.id]));
-		if (download.status === 'finished') return;
-		if (download.file === undefined) void this.#files?.forget(download.target);
-		else void this.#files?.discard(download.file);
+		if (download.status === 'finished' || download.file === undefined) {
+			void this.#files?.forget(download.target);
+		} else {
+			void this.#files?.discard(download.file);
+		}
 	}
 
 	#find(id: string): Download | undefined {

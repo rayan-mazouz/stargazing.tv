@@ -4,10 +4,17 @@
  * visual-effects layer: `glass`, the translucent, blurred surface over artwork, and the
  * `effects-reduced:` variant, both following `data-effects` on `<html>` (see `lib/effects/`).
  * It also sets the screen border's insets, the room kept around a focused element, and the TV
- * layout (see `lib/input/`).
+ * layout (see `lib/input/`), the one colour outside the tokens (black behind the video), and the
+ * animations between pages and of sections scrolling into view.
  */
 @import 'tailwindcss';
 @import 'horizon-design/horizon-design.css';
+
+/* Black behind the video, as in any player, whatever the theme: the one colour that isn't one of
+   horizon-design's tokens, by the owner's decision (AGENTS.md, Styling and design). */
+@theme {
+	--color-video-backdrop: oklch(0 0 0);
+}
 
 @custom-variant effects-reduced (&:where([data-effects='reduced'], [data-effects='reduced'] *));
 
@@ -24,23 +31,24 @@
 }
 
 @layer base {
-	/* The screen border: how far the interface keeps from each edge of the screen, in percent of
-	   that edge's screen size. `--screen-border` comes from the settings (see `screen-border`);
-	   the frame, its sticky and fixed bars, and every screen over the app keep within it. */
+	/* The screen border: how far the interface keeps from each edge of the screen. Each edge's
+	   length comes from the settings (see `screen-border`); the frame, its sticky and fixed bars,
+	   and every screen over the app keep within it. */
 	:root {
-		--screen-border: 0;
-		--screen-border-x: calc(var(--screen-border) * 1vw);
-		--screen-border-y: calc(var(--screen-border) * 1vh);
+		--screen-border-top: 0px;
+		--screen-border-right: 0px;
+		--screen-border-bottom: 0px;
+		--screen-border-left: 0px;
 	}
 
 	/* Scrolling to an element keeps it clear of the screen border, the sticky header and, on
 	   narrow screens, the bottom navigation. */
 	html {
-		scroll-padding: calc(var(--spacing) * 16 + var(--screen-border-y)) var(--screen-border-x)
-			var(--screen-border-y);
+		scroll-padding: calc(var(--spacing) * 16 + var(--screen-border-top)) var(--screen-border-right)
+			var(--screen-border-bottom) var(--screen-border-left);
 
 		@media (width < 48rem) {
-			scroll-padding-bottom: calc(var(--spacing) * 16 + var(--screen-border-y));
+			scroll-padding-bottom: calc(var(--spacing) * 16 + var(--screen-border-bottom));
 		}
 	}
 
@@ -57,5 +65,52 @@
 		html {
 			font-size: max(100%, 100vw / 48);
 		}
+	}
+}
+
+/* Between pages (see `lib/shell/page-fade.ts`): the old page fades out, the new one fades in
+   rising into place; the header, outside the page, stays still. */
+:root[data-page-change] main {
+	view-transition-name: page;
+}
+
+::view-transition-old(page) {
+	animation: page-out 120ms var(--ease-standard) both;
+}
+
+::view-transition-new(page) {
+	animation: page-in 260ms var(--ease-standard) both;
+}
+
+@keyframes page-out {
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes page-in {
+	from {
+		opacity: 0;
+		transform: translateY(0.75rem);
+	}
+}
+
+/* A section rises into place as it scrolls into view, driven by the scroll itself (no script);
+   without scroll-driven animations (an older WebView), it just shows. Never under reduced motion
+   or reduced visual effects. It animates transform only: the section the initial fold cuts is
+   drawn half-faded at its rest state, and the colour-contrast audit reads that as unreadable. */
+@supports (animation-timeline: view()) {
+	@media (prefers-reduced-motion: no-preference) {
+		:root:not([data-effects='reduced']) .reveal-on-scroll {
+			animation: reveal-on-scroll linear both;
+			animation-timeline: view();
+			animation-range: entry 0% entry 70%;
+		}
+	}
+}
+
+@keyframes reveal-on-scroll {
+	from {
+		transform: translateY(1.5rem);
 	}
 }

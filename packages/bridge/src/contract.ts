@@ -41,6 +41,11 @@ export const CHANNELS = {
 	finishDownloadFile: 'downloads:finish',
 	/** Preload to main, answered: delete a partial download ({@link DiscardDownloadFileMessage}). */
 	discardDownloadFile: 'downloads:discard',
+	/**
+	 * Preload to main, answered: whether a finished download's file is still there
+	 * ({@link CheckDownloadFileMessage}).
+	 */
+	checkDownloadFile: 'downloads:check',
 	/** Preload to main, answered: an operation on the backup folder ({@link BackupMessage}). */
 	backups: 'backups:operation',
 	/** Main to preload: the app is closing (`AppClosingMessage`). */
@@ -78,6 +83,7 @@ export const desktopBridgeSchema = v.object({
 	writeDownloadFile: v.function(),
 	finishDownloadFile: v.function(),
 	discardDownloadFile: v.function(),
+	checkDownloadFile: v.function(),
 	backups: v.function(),
 	listenToAppClosing: v.function(),
 	checkForUpdate: v.function(),
@@ -130,6 +136,11 @@ export interface DesktopBridge {
 	) => Promise<unknown>;
 	/** Deletes the partial file of `target` ({@link DiscardDownloadFileMessage}). */
 	readonly discardDownloadFile: (target: string) => Promise<unknown>;
+	/**
+	 * Asks whether the finished file of `target` is still there ({@link CheckDownloadFileMessage}),
+	 * answering a `DownloadCheckAnswer`; never rejects.
+	 */
+	readonly checkDownloadFile: (target: string) => Promise<unknown>;
 	/**
 	 * Asks the shell to do `operation` on the backup folder. Settles with the main process's
 	 * answer, a `BackupReply` the app validates; never rejects (a failed call answers `failed`).

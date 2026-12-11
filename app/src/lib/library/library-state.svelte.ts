@@ -13,7 +13,7 @@
 import { createContext } from 'svelte';
 import type { TitleKey } from '#lib/catalog/ids.ts';
 import { systemClock, type Clock } from '#lib/clock.ts';
-import { success, type Result } from '#lib/result.ts';
+import type { Result } from '#lib/result.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import {
@@ -49,10 +49,7 @@ import {
 import { MAXIMUM_WATCHLIST_ENTRIES, WATCHLIST_FORMAT, type WatchlistEntry } from './watchlist.ts';
 
 /** The storage the library's entries are kept in: the library database, or a fake one in tests. */
-export type LibraryStore = Pick<
-	LibraryDatabase,
-	'readEntries' | 'changeEntries' | 'clearEntries' | 'replaceEntries'
->;
+export type LibraryStore = Pick<LibraryDatabase, 'readEntries' | 'writeEntries'>;
 
 /** Where playback of a movie or episode stands, as the player saves it. */
 export interface ProgressUpdate {
@@ -132,11 +129,9 @@ export class LibraryState {
 	readonly #store: LibraryStore | undefined;
 	readonly #clock: Clock;
 	#listeners: readonly (() => void)[] = [];
-	/** Writes run one after another, in the order of the changes. */
-	#writes: Promise<void> = Promise.resolve();
 	/**
 	 * The keys whose entry on the device may differ from the one in memory, by store, as failed
-	 * writes leave them: the next write stores them again. Only queued writes change them.
+	 * writes leave them: the next write stores them again.
 	 */
 	readonly #unsaved: Record<EntryStore, Set<string>> = {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping of writes, never shown
@@ -144,7 +139,7 @@ export class LibraryState {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping of writes, never shown
 		watchlist: new Set()
 	};
-	/** Clearing the stored entries hasn't succeeded yet: the next write clears them first. */
+	/** The stored entries must be emptied: the next write empties them first. */
 	#clearPending = false;
 
 	private constructor(store: LibraryStore | undefined, clock: Clock) {
@@ -317,21 +312,7 @@ export class LibraryState {
 			contents.watchlist,
 			WATCHLIST_RULES
 		).entries;
-		this.#changed();
-		const store = this.#store;
-		if (store === undefined) return;
-		if (!mayWrite(this.storage)) this.storage = { kind: 'saving' };
-		this.#writes = this.#writes.then(async () => {
-			const replaced = await store.replaceEntries(
-				changeOf(this.#progress, this.#progress.keys(), PROGRESS_FORMAT).put,
-				changeOf(this.#watchlist, this.#watchlist.keys(), WATCHLIST_FORMAT).put
-			);
-			// A failed replacement is stored again by the next write: clearing, then everything.
-			this.#clearPending = !replaced.ok;
-			this.#unsaved.progress.clear();
-			this.#unsaved.watchlist.clear();
-			this.#settle(replaced);
-		});
+		this.#replaceStored();
 	}
 
 	/**
@@ -341,16 +322,7 @@ export class LibraryState {
 	clear(): void {
 		this.#progress = noEntries();
 		this.#watchlist = noEntries();
-		this.#changed();
-		const store = this.#store;
-		if (store === undefined) return;
-		if (!mayWrite(this.storage)) this.storage = { kind: 'saving' };
-		this.#writes = this.#writes.then(async () => {
-			this.#clearPending = true;
-			this.#unsaved.progress.clear();
-			this.#unsaved.watchlist.clear();
-			this.#settle(await this.#flush(store));
-		});
+		this.#replaceStored();
 	}
 
 	/**
@@ -384,47 +356,56 @@ export class LibraryState {
 		this.#write('progress', keys);
 	}
 
-	/** Stores the entries at `keys` of `store` as they are in memory when the write runs. */
+	/** Stores the entries at `keys` of `store`, as they are in memory now. */
 	#write(store: EntryStore, keys: readonly string[]): void {
 		this.#changed();
 		const database = this.#store;
 		if (database === undefined || !mayWrite(this.storage)) return;
-		this.#writes = this.#writes.then(async () => {
-			for (const key of keys) this.#unsaved[store].add(key);
-			this.#settle(await this.#flush(database));
-		});
+		for (const key of keys) this.#unsaved[store].add(key);
+		this.#flush(database);
 	}
 
 	/**
-	 * Clears the stored entries when a clear is pending, then writes every unsaved entry from
-	 * memory; what succeeds is no longer unsaved, so a failed write is stored with the next one.
+	 * Replaces the stored entries with those in memory, including entries that couldn't be read
+	 * (the user cleared or restored the library).
 	 */
-	async #flush(database: LibraryStore): Promise<Result<undefined, StorageError>> {
-		if (this.#clearPending) {
-			const cleared = await database.clearEntries();
-			if (!cleared.ok) return cleared;
-			this.#clearPending = false;
-			// The device no longer holds anything: whatever memory holds is unsaved.
-			for (const key of this.#progress.keys()) this.#unsaved.progress.add(key);
-			for (const key of this.#watchlist.keys()) this.#unsaved.watchlist.add(key);
-		}
-		const stores = [
-			{
-				name: 'progress',
-				change: changeOf(this.#progress, this.#unsaved.progress, PROGRESS_FORMAT)
-			},
-			{
-				name: 'watchlist',
-				change: changeOf(this.#watchlist, this.#unsaved.watchlist, WATCHLIST_FORMAT)
-			}
-		] as const;
-		for (const { name, change } of stores) {
-			if (change.put.length === 0 && change.delete.length === 0) continue;
-			const written = await database.changeEntries(name, change);
-			if (!written.ok) return written;
-			this.#unsaved[name].clear();
-		}
-		return success(undefined);
+	#replaceStored(): void {
+		this.#changed();
+		const database = this.#store;
+		if (database === undefined) return;
+		if (!mayWrite(this.storage)) this.storage = { kind: 'saving' };
+		this.#clearPending = true;
+		this.#flush(database);
+	}
+
+	/**
+	 * Starts writing every unsaved entry from memory now, after emptying the stored entries when
+	 * that is pending (then every entry in memory is unsaved). A write that fails leaves what it
+	 * carried unsaved, for the next one to store. Writes are never queued behind one another:
+	 * IndexedDB runs them in the order they start, so their outcomes arrive in that order too, and
+	 * the last one's is the device's.
+	 */
+	#flush(database: LibraryStore): void {
+		const clear = this.#clearPending;
+		const progress = clear ? [...this.#progress.keys()] : [...this.#unsaved.progress];
+		const watchlist = clear ? [...this.#watchlist.keys()] : [...this.#unsaved.watchlist];
+		this.#clearPending = false;
+		this.#unsaved.progress.clear();
+		this.#unsaved.watchlist.clear();
+		void database
+			.writeEntries({
+				clear,
+				progress: changeOf(this.#progress, progress, PROGRESS_FORMAT),
+				watchlist: changeOf(this.#watchlist, watchlist, WATCHLIST_FORMAT)
+			})
+			.then((written) => {
+				if (!written.ok) {
+					if (clear) this.#clearPending = true;
+					for (const key of progress) this.#unsaved.progress.add(key);
+					for (const key of watchlist) this.#unsaved.watchlist.add(key);
+				}
+				this.#settle(written);
+			});
 	}
 
 	#changed(): void {

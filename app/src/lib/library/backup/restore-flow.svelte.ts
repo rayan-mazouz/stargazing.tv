@@ -38,7 +38,8 @@ export interface RestoreFlowContext extends RestoreContext {
 
 /** A restore, from reading the backup to applying it. */
 export class RestoreFlow {
-	step: RestoreStep = $state({ kind: 'closed' });
+	// Raw: the backup goes on to IndexedDB, which can't store the proxies of a deep state.
+	step: RestoreStep = $state.raw({ kind: 'closed' });
 
 	readonly #context: RestoreFlowContext;
 	/** Counts the restores started, so a read that ends after another one started is dropped. */

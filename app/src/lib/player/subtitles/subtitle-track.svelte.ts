@@ -2,13 +2,20 @@
  * The subtitles of the video playing: which file shows (off, one of the list, or a file the user
  * opened), its cues once read, and the timing offset, all for the current video only. The
  * preferred language from the settings is picked automatically once per video, unless the user
- * chose first; a file that can't be read leaves the subtitles off with its error, never touches
+ * chose first. A language shows its best file; when a file can't be read, the next files of the
+ * language are tried, and when none can, the subtitles stay off with the error, never touching
  * playback.
  * @module
  */
 
+import { failure } from '#lib/result.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
-import { preferredSource, type SubtitleSource } from '#lib/streams/subtitle-sources.ts';
+import {
+	groupByLanguage,
+	MAXIMUM_SUBTITLE_TRIES,
+	preferredSources,
+	type SubtitleSource
+} from '#lib/streams/subtitle-sources.ts';
 import type { SubtitleCue } from './subtitle-cues.ts';
 import {
 	fetchSubtitleFile,
@@ -18,10 +25,17 @@ import {
 } from './subtitle-file.ts';
 import { shiftSubtitleOffset, SubtitleTimeline } from './subtitle-timing.ts';
 
-/** What shows: nothing, a file of the list, or a file opened from the device (by its name). */
+/**
+ * What shows: nothing, a language of the list (`sources`, its files best first, the first that
+ * can be read showing), or a file opened from the device (by its name).
+ */
 export type SubtitleChoice =
 	| { readonly kind: 'off' }
-	| { readonly kind: 'source'; readonly source: SubtitleSource }
+	| {
+			readonly kind: 'language';
+			readonly language: string;
+			readonly sources: readonly SubtitleSource[];
+	  }
 	| { readonly kind: 'file'; readonly name: string };
 
 /** Where the chosen file stands. */
@@ -61,10 +75,10 @@ export class SubtitleTrack {
 		return this.#timeline?.cuesAt(position, this.#offset) ?? [];
 	}
 
-	/** Shows `source`, chosen by the user. */
-	select(source: SubtitleSource): void {
+	/** Shows the language whose files are `sources` (best first), chosen by the user. */
+	select(language: string, sources: readonly SubtitleSource[]): void {
 		this.#chosenByUser = true;
-		this.#show({ kind: 'source', source }, (signal) => fetchSubtitleFile(source, signal));
+		this.#showLanguage(language, sources);
 	}
 
 	/** Shows a file the user opened from the device. */
@@ -89,21 +103,26 @@ export class SubtitleTrack {
 			return;
 		}
 		const last = this.#lastChoice;
-		if (last.kind === 'source') {
-			this.select(last.source);
+		if (last.kind === 'language') {
+			this.select(last.language, last.sources);
 			return;
 		}
-		const source = preferredSource(sources, language) ?? sources[0];
-		if (source !== undefined) this.select(source);
+		const preferred = preferredSources(sources, language);
+		const [best] = preferred;
+		if (best !== undefined) {
+			this.select(best.language, preferred);
+			return;
+		}
+		const first = groupByLanguage(sources)[0];
+		if (first !== undefined) this.select(first.language, first.sources);
 	}
 
 	/** Picks the preferred language among `sources`, unless the user chose or one shows. */
 	autoPick(sources: readonly SubtitleSource[], language: string | undefined): void {
 		if (this.#chosenByUser || this.#choice.kind !== 'off') return;
-		const source = preferredSource(sources, language);
-		if (source !== undefined) {
-			this.#show({ kind: 'source', source }, (signal) => fetchSubtitleFile(source, signal));
-		}
+		const preferred = preferredSources(sources, language);
+		const [best] = preferred;
+		if (best !== undefined) this.#showLanguage(best.language, preferred);
 	}
 
 	/** Moves the timing by `steps` steps of 0.1 s (negative: earlier). */
@@ -126,6 +145,18 @@ export class SubtitleTrack {
 	/** Stops reading the file. */
 	dispose(): void {
 		this.#controller?.abort();
+	}
+
+	/** Shows the first of `sources` that can be read, {@link MAXIMUM_SUBTITLE_TRIES} tried at most. */
+	#showLanguage(language: string, sources: readonly SubtitleSource[]): void {
+		this.#show({ kind: 'language', language, sources }, async (signal) => {
+			let result: SubtitleFileResult = failure({ kind: 'invalid' });
+			for (const source of sources.slice(0, MAXIMUM_SUBTITLE_TRIES)) {
+				result = await fetchSubtitleFile(source, signal);
+				if (result.ok || signal.aborted) return result;
+			}
+			return result;
+		});
 	}
 
 	#show(choice: SubtitleChoice, read: (signal: AbortSignal) => Promise<SubtitleFileResult>): void {

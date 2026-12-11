@@ -25,8 +25,7 @@ describe('_redirects', () => {
 			'/windows 302',
 			'/mac 302',
 			'/linux 302',
-			'/together/* 200',
-			'/fr/together/* 200'
+			'/together/* 200'
 		]);
 	});
 
@@ -43,7 +42,7 @@ describe('_redirects', () => {
 		expect(parseDownloadFragment(url.hash)).toEqual({ code: undefined, platform });
 	});
 
-	it('serves the invite shell for every invite address', () => {
-		expect(rules.slice(5).map(([, target]) => target)).toEqual(['/invite', '/invite']);
+	it('serves the invite shell for the invite addresses', () => {
+		expect(rules.slice(5).map(([, target]) => target)).toEqual(['/invite']);
 	});
 });

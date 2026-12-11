@@ -1,6 +1,8 @@
 /**
  * A download as the list keeps it on the device (AGENTS.md, Formats): what it is of, where the
- * shell writes it, how far it got (the point it resumes from), and how it ended. Stored in the
+ * shell writes it (its target and file, kept once finished with the name it took, so the shell
+ * can tell whether the file is still there), how far it got (the point it resumes from), and how
+ * it ended. Stored in the
  * downloads database, never in backups: the file belongs to this device. Read back, every field
  * is validated.
  * @module

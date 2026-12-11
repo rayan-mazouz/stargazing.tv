@@ -1,18 +1,24 @@
 <!--
 @component
-The player's subtitles (AGENTS.md, Player): off, or one of the files offered, grouped by
-language, the provider's captions first in each (timed to its cut), each with its file name,
-which tells the release it matches; "Load a file…" opens an SRT or WebVTT file from the device.
+The player's subtitles (AGENTS.md, Player): off, or one choice per language offered (English,
+the preferred language and the one chosen; the others behind "More languages"), which shows
+that language's best file (the provider's captions first, timed to its cut; see
+`subtitle-sources`); "Load a file…" opens an SRT or WebVTT file from the device. In the list,
+right leaves it for what follows and left reaches the close button. The panel opens
+with the focus on the current choice (`data-autofocus`), not on the style's first field.
 Below: whether the file loads or why it can't be read, the timing offset for a file out of sync
 (steps of 0.1 s, for this video), and the subtitle style.
 -->
 <script lang="ts">
-	import { Badge, Button, iconButtonVariants, IconButton, Sheet } from 'horizon-design';
+	import { Button, iconButtonVariants, IconButton, Sheet } from 'horizon-design';
+	import { tick } from 'svelte';
 	import EarlierIcon from '~icons/mingcute/subtract-line';
 	import LaterIcon from '~icons/mingcute/add-line';
 	import SubtitlesIcon from '~icons/mingcute/subtitle-line';
 	import { m } from '#lib/i18n/messages/messages.js';
-	import { groupByLanguage, type SubtitleSource } from '#lib/streams/subtitle-sources.ts';
+	import { getInput } from '#lib/input/input-controller.ts';
+	import { focusables, moveFocus } from '#lib/input/spatial-navigation.ts';
+	import { FIRST_LANGUAGE, groupByLanguage } from '#lib/streams/subtitle-sources.ts';
 	import { subtitleLanguageName, type PlayerScreen } from '../player-screen.svelte.ts';
 	import type { SubtitleFileError } from './subtitle-file.ts';
 	import SubtitleStyleSettings from './SubtitleStyleSettings.svelte';
@@ -23,7 +29,74 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 	const groups = $derived(groupByLanguage(screen.player.subtitles));
 	const choice = $derived(track.choice);
 
+	/**
+	 * Whether every language shows, rather than the few most wanted ones: from "More languages",
+	 * until the panel closes; and from the start while a language other than English shows.
+	 */
+	let allLanguages = $state(false);
+	const preferred = $derived(screen.settings.subtitles.subtitleLanguage);
+	/** English, the preferred language and the one chosen, then the others behind "More". */
+	const shownGroups = $derived(
+		allLanguages
+			? groups
+			: groups.filter(
+					({ language }) =>
+						language === FIRST_LANGUAGE ||
+						language === preferred ||
+						(choice.kind === 'language' && choice.language === language)
+				)
+	);
+	const hiddenCount = $derived(groups.length - shownGroups.length);
+
+	/** Shows every language, the focus on the first one that was hidden. */
+	async function showAllLanguages(list: HTMLElement | null): Promise<void> {
+		const firstHidden = groups.find((group) => !shownGroups.includes(group));
+		allLanguages = true;
+		await tick();
+		const button = list?.querySelector(
+			`[data-language="${CSS.escape(firstHidden?.language ?? '')}"]`
+		);
+		if (button instanceof HTMLElement) button.focus({ focusVisible: true });
+	}
+
 	let fileInput: HTMLInputElement | undefined = $state();
+
+	const input = getInput();
+
+	/**
+	 * In the list of choices, right leaves it for what follows (loading a file, then the timing and
+	 * the style) and left reaches the panel's close button, so a remote never walks the whole list
+	 * to get past it.
+	 */
+	function listShortcuts(list: HTMLElement): () => void {
+		const panel = (): HTMLElement | null => list.closest('[role="dialog"]');
+		const leave = (target: HTMLElement | undefined): boolean => {
+			if (!list.contains(document.activeElement) || target === undefined) return false;
+			moveFocus(target);
+			return true;
+		};
+		const stopRight = input.handle('right', () => {
+			const scope = panel();
+			const after = scope === null ? [] : focusables(scope);
+			return leave(
+				after.find(
+					(element) =>
+						!list.contains(element) &&
+						(list.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+				)
+			);
+		});
+		const stopLeft = input.handle('left', () => {
+			const close = panel()?.querySelector(
+				'[data-part="close-trigger"], [data-slot="sheet-close"]'
+			);
+			return leave(close instanceof HTMLElement ? close : undefined);
+		});
+		return () => {
+			stopRight();
+			stopLeft();
+		};
+	}
 
 	function errorMessage(error: SubtitleFileError): string {
 		switch (error.kind) {
@@ -43,10 +116,6 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 		}
 	}
 
-	function selected(source: SubtitleSource): boolean {
-		return choice.kind === 'source' && choice.source.id === source.id;
-	}
-
 	const option =
 		'flex min-h-touch-target w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-md hover:bg-hover focus-visible:outline-2 focus-visible:outline-primary aria-pressed:bg-primary-subtle aria-pressed:text-primary';
 </script>
@@ -61,49 +130,64 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 	open={screen.panel === 'subtitles'}
 	onOpenChange={(details: { open: boolean }) => {
 		screen.panel = details.open ? 'subtitles' : undefined;
+		// Each opening starts on the few most wanted languages, unless another one shows.
+		if (details.open) {
+			allLanguages = choice.kind === 'language' && choice.language !== FIRST_LANGUAGE;
+		}
 	}}
 >
 	{#snippet triggerIcon()}<SubtitlesIcon />{/snippet}
 	<div class="flex flex-col gap-6">
 		<div class="flex flex-col gap-1">
-			<button
-				type="button"
-				class={option}
-				aria-pressed={choice.kind === 'off'}
-				onclick={() => {
-					track.off();
-				}}
+			<!-- The choices take half the panel at most, scrolling within it, so the style stays near. -->
+			<div
+				class="-m-1 flex max-h-[50dvh] flex-col gap-1 overflow-y-auto p-1"
+				{@attach listShortcuts}
 			>
-				{m.subtitles_off()}
-			</button>
-			{#each groups as group (group.language ?? '')}
-				<h3 class="mt-3 px-3 text-sm font-semibold text-muted">
-					{subtitleLanguageName(group.language)}
-				</h3>
-				{#each group.sources as source (source.id)}
+				<button
+					type="button"
+					class={option}
+					aria-pressed={choice.kind === 'off'}
+					data-autofocus={choice.kind === 'off' ? '' : undefined}
+					onclick={() => {
+						track.off();
+					}}
+				>
+					{m.subtitles_off()}
+				</button>
+				{#each shownGroups as group (group.language)}
 					<button
 						type="button"
 						class={option}
-						aria-pressed={selected(source)}
+						data-language={group.language}
+						aria-pressed={choice.kind === 'language' && choice.language === group.language}
+						data-autofocus={choice.kind === 'language' && choice.language === group.language
+							? ''
+							: undefined}
 						onclick={() => {
-							track.select(source);
+							track.select(group.language, group.sources);
 						}}
 					>
-						<span class="min-w-0 flex-1 break-words">{source.name}</span>
-						{#if source.origin === 'provider'}
-							<Badge>{m.subtitles_from_provider()}</Badge>
-						{/if}
-						{#if source.hearingImpaired}
-							<Badge>{m.subtitles_hearing_impaired()}</Badge>
-						{/if}
+						{subtitleLanguageName(group.language)}
 					</button>
 				{/each}
-			{/each}
-			{#if choice.kind === 'file'}
-				<button type="button" class={option} aria-pressed="true">
-					<span class="min-w-0 flex-1 break-words">{choice.name}</span>
-				</button>
-			{/if}
+				{#if hiddenCount > 0}
+					<button
+						type="button"
+						class={option}
+						onclick={(event) => {
+							void showAllLanguages(event.currentTarget.parentElement);
+						}}
+					>
+						{m.subtitles_more_languages({ count: String(hiddenCount) })}
+					</button>
+				{/if}
+				{#if choice.kind === 'file'}
+					<button type="button" class={option} aria-pressed="true" data-autofocus>
+						<span class="min-w-0 flex-1 break-words">{choice.name}</span>
+					</button>
+				{/if}
+			</div>
 			<input
 				bind:this={fileInput}
 				type="file"

@@ -7,8 +7,7 @@
  * launched with is taken by the app itself before a test can listen: the unit tests of
  * `deep-links.ts` cover it, and the room page it opens comes with watch together, M10.)
  *
- * It launches `dist/` unpackaged: the packages' fuses turn off the inspector Playwright drives
- * Electron's main process with, which is their purpose. Each launch gets its own data folder.
+ * It launches the suite's app as `electron-app.ts` describes.
  * @module
  */
 
@@ -17,27 +16,12 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { createServer, type Server } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { launchApp, launchArguments, launchEnvironment, watchHealth } from './electron-app.ts';
 
-const APP = fileURLToPath(new URL('../dist', import.meta.url));
 const INVITE = 'stargazing://together/7KQ2-M9XD';
 const LINK = { destination: 'together', code: '7KQ2M9XD' };
-
-/** Arguments that launch the app with `dataFolder` as its data folder. */
-function launchArguments(dataFolder: string, ...extra: string[]): string[] {
-	return [APP, `--user-data-dir=${dataFolder}`, ...extra];
-}
-
-/** The environment of a launch: the test's, without development mode. */
-function launchEnvironment(): Record<string, string> {
-	const environment: Record<string, string> = {};
-	for (const [name, value] of Object.entries(process.env)) {
-		if (value !== undefined && name !== 'STARGAZING_DEVELOPMENT_SERVER') environment[name] = value;
-	}
-	return environment;
-}
 
 let dataFolder: string;
 let application: ElectronApplication;
@@ -51,33 +35,11 @@ test.afterEach(async () => {
 	rmSync(dataFolder, { recursive: true, force: true });
 });
 
-/** Launches the app with `extra` arguments and returns its window, its page loaded. */
-async function launch(...extra: string[]): Promise<Page> {
-	application = await _electron.launch({
-		args: launchArguments(dataFolder, ...extra),
-		env: launchEnvironment()
-	});
-	const page = await application.firstWindow();
-	await page.waitForLoadState('load');
-	return page;
-}
-
-/** Problems the page reports from now on: policy violations, uncaught errors, console errors. */
-async function watchHealth(page: Page): Promise<string[]> {
-	const problems: string[] = [];
-	page.on('pageerror', (error) => problems.push(`uncaught: ${error.message}`));
-	page.on('console', (message) => {
-		if (message.type() === 'error') problems.push(`console: ${message.text()}`);
-	});
-	await page.addInitScript(() => {
-		document.addEventListener('securitypolicyviolation', (event) => {
-			// eslint-disable-next-line no-console -- reports the violation to the console listener above
-			console.error(`policy violation: ${event.violatedDirective} ${event.blockedURI}`);
-		});
-	});
-	// Reload, so the page runs again with the listeners in place from its very start.
-	await page.reload();
-	return problems;
+/** Launches the app and returns its window, its page loaded. */
+async function launch(): Promise<Page> {
+	const launched = await launchApp(dataFolder);
+	application = launched.application;
+	return launched.page;
 }
 
 test('shows the home page under the content security policy', async () => {
@@ -303,8 +265,9 @@ async function startStreamHost(folder: string): Promise<{
 test('the stream proxy follows redirects to a host that sends no CORS headers', async () => {
 	const host = await startStreamHost(dataFolder);
 	try {
-		// Both names resolve to the local host, which the proxy would refuse by address.
-		const page = await launch(`--host-resolver-rules=MAP *.stream.test 127.0.0.1`);
+		// Both names resolve to the local host (`electron-app.ts`), which the proxy would refuse by
+		// address.
+		const page = await launch();
 		await application.evaluate(({ session }) => {
 			// The proxy's session trusts the test's certificate, for the test's names only.
 			session.fromPartition('stream-proxy').setCertificateVerifyProc((request, callback) => {

@@ -1,15 +1,13 @@
 <!--
 @component
 A page's `<head>` entries: its title and description, and, for a page search engines should list,
-its canonical address and its address in each language (`hreflang`, English as the default), all
-absolute on the website's origin. A page that shouldn't be listed (an invite, which carries a
+its canonical address, absolute on the website's origin. A page that shouldn't be listed (an invite, which carries a
 private room code, or the not-found page) gets `noindex` instead.
 -->
 <script lang="ts">
 	import { PUBLIC_WEBSITE_ORIGIN } from '$app/env/public';
 	import { page } from '$app/state';
 	import { m } from '#lib/i18n/messages/messages.js';
-	import { baseLocale, getLocale, locales } from '#lib/i18n/messages/runtime.js';
 	import { absoluteUrl } from './links.ts';
 
 	let {
@@ -35,19 +33,7 @@ private room code, or the not-found page) gets `noindex` instead.
 		<meta name="description" content={description} />
 	{/if}
 	{#if indexed}
-		<link rel="canonical" href={absoluteUrl(PUBLIC_WEBSITE_ORIGIN, pathname, getLocale())} />
-		{#each locales as locale (locale)}
-			<link
-				rel="alternate"
-				hreflang={locale}
-				href={absoluteUrl(PUBLIC_WEBSITE_ORIGIN, pathname, locale)}
-			/>
-		{/each}
-		<link
-			rel="alternate"
-			hreflang="x-default"
-			href={absoluteUrl(PUBLIC_WEBSITE_ORIGIN, pathname, baseLocale)}
-		/>
+		<link rel="canonical" href={absoluteUrl(PUBLIC_WEBSITE_ORIGIN, pathname)} />
 	{:else}
 		<meta name="robots" content="noindex" />
 	{/if}

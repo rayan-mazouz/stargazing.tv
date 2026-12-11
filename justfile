@@ -77,7 +77,8 @@ generate:
 format:
     pnpm exec prettier --write --log-level warn .
 
-# Typed linting of the whole workspace needs more than Node's default heap (about 2 GiB on CI).
+# Typed linting of the whole workspace needs more than Node's default heap: about 4 GiB at its
+# peak (3 GiB runs out), which the CI runner's 8 GB hold, since nothing else runs meanwhile.
 [private]
 eslint:
     NODE_OPTIONS=--max-old-space-size=6144 pnpm exec eslint --max-warnings 0 .
@@ -98,8 +99,16 @@ build:
     pnpm --dir app exec vite build
     pnpm --dir website exec vite build
 
+# The app's end-to-end build, in app/build-e2e: a production build whose stream API exchange is
+# in the clear, for the suites' fake stream API (docs/architecture/tooling.md). SvelteKit's
+# post-build analysis reloads the Vite configuration in a worker of its own, in the mode
+# `MODE` names (production otherwise), so `MODE` repeats the mode.
 [private]
-e2e:
+build-e2e:
+    MODE=e2e pnpm --dir app exec vite build --mode e2e
+
+[private]
+e2e: build-e2e
     pnpm --dir app exec playwright test
     pnpm --dir website exec playwright test
 
@@ -108,18 +117,25 @@ e2e:
 build-desktop: build
     node desktop/scripts/build.ts
 
-# The desktop smoke test, on a virtual display when there is no real one
+# The desktop suite's app, in desktop/dist-e2e: the shell with the app's end-to-end build
 [private]
-e2e-desktop: build-desktop
+build-desktop-e2e: build-e2e
+    node desktop/scripts/build.ts --end-to-end
+
+# The desktop suite, on a virtual display when there is no real one
+[private]
+e2e-desktop: build-desktop-e2e
     if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then cd desktop && pnpm exec playwright test; else cd desktop && xvfb-run --auto-servernum pnpm exec playwright test; fi
 
-# The desktop packages this machine can make, in desktop/release; `--signed` (the release) signs
-# them with the self-signed certificates, and needs the app built with DOWNLOAD_APP_PATH (see
-# docs/architecture/releases.md). On Linux, the Linux
-# and Windows packages, in electron-builder's image (Wine for Windows, rpm), as the current user
-# with a home of its own (Wine refuses a prefix it doesn't own), which keeps Electron's downloads
-# and Wine's prefix between runs; XZ_OPT lets xz use every core. Signed, the Windows certificate
-# comes from signing/, which the mounted checkout holds.
+# The desktop packages this machine can make, in desktop/release, then their executables'
+# processors checked (scripts/check-packages.ts), and on Linux, the x64 Linux build started
+# (desktop/tests/packaged), unpacked then as its AppImage (which needs FUSE's fusermount3). `--signed` (the release) signs them with the self-signed
+# certificates, and needs the app built with DOWNLOAD_APP_PATH (see
+# docs/architecture/releases.md). On Linux, the Linux and Windows packages, in
+# electron-builder's image (Wine for Windows, rpm), as the current user with a home of its own
+# (Wine refuses a prefix it doesn't own), which keeps Electron's downloads and Wine's prefix
+# between runs; XZ_OPT lets xz use every core. Signed, the Windows certificate comes from
+# signing/, which the mounted checkout holds.
 [private]
 [linux]
 package-desktop *flags: build-desktop
@@ -130,6 +146,9 @@ package-desktop *flags: build-desktop
         --volume "$HOME/.cache/stargazing-packaging:/home/builder" \
         --volume "$PWD:$PWD" --workdir "$PWD" \
         {{ builder_image }} node desktop/scripts/package.ts {{flags}} linux windows
+    node desktop/scripts/check-packages.ts linux windows
+    if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then cd desktop && pnpm exec playwright test --config playwright.packaged.config.ts; else cd desktop && xvfb-run --auto-servernum pnpm exec playwright test --config playwright.packaged.config.ts; fi
+    appimage="$(ls "$PWD"/desktop/release/*-linux-x86_64.AppImage)"; if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then cd desktop && STARGAZING_EXECUTABLE="$appimage" pnpm exec playwright test --config playwright.packaged.config.ts; else cd desktop && STARGAZING_EXECUTABLE="$appimage" xvfb-run --auto-servernum pnpm exec playwright test --config playwright.packaged.config.ts; fi
 
 # The macOS release job's signing keychain, holding the certificate from signing/, trusted for
 # code signing, named to the job's next steps as CSC_KEYCHAIN
@@ -143,12 +162,28 @@ release-keychain:
 package-desktop *flags: build-desktop
     rm -rf desktop/release
     node desktop/scripts/package.ts {{flags}} mac
+    node desktop/scripts/check-packages.ts mac
 
 [private]
 [windows]
 package-desktop *flags: build-desktop
     rm -rf desktop/release
     node desktop/scripts/package.ts {{flags}} windows
+    node desktop/scripts/check-packages.ts windows
+
+# The Windows installer in desktop/release installed, its app started (`tests/packaged/`), then
+# uninstalled; CI runs it on a Windows runner on pushes to main
+[private]
+[windows]
+windows-smoke:
+    node desktop/scripts/windows-smoke.ts
+
+# An APK on an emulated phone and Android TV, each started from its launcher
+# (app/scripts/android-smoke.ts): the signed APK given, or the unsigned one of `just android-apk`
+# signed for the test; CI runs it on pushes to main and in every release
+[private]
+android-smoke *apk:
+    node app/scripts/android-smoke.ts {{apk}}
 
 [private]
 budgets:
@@ -229,7 +264,9 @@ android-device-test: build (android-gradle "sync" ":app:connectedDebugAndroidTes
 
 # Runs Gradle tasks in the Android project, after `cap update` (Capacitor's generated Gradle files)
 # or `cap sync` (those, and the web build copied into the project). Capacitor refuses to run
-# without a web build, so a checkout that has none builds the app first.
+# without a web build, so a checkout that has none builds the app first. In CI, without a Gradle
+# daemon: one left running would hold its memory through the rest of `just full`, which the
+# runner doesn't have to spare.
 [private]
 android-gradle capacitor *tasks:
     #!/usr/bin/env bash
@@ -237,7 +274,7 @@ android-gradle capacitor *tasks:
     if [[ ! -f app/build/index.html ]]; then pnpm --dir app exec vite build; fi
     mkdir -p app/android/app/src/main/assets
     pnpm --dir app exec cap {{capacitor}} android
-    cd app/android && ANDROID_HOME="{{android_home}}" ./gradlew --console=plain {{tasks}}
+    cd app/android && ANDROID_HOME="{{android_home}}" ./gradlew --console=plain ${CI:+--no-daemon} {{tasks}}
 
 [private]
 android-gradle-if-sdk capacitor *tasks:
@@ -250,6 +287,11 @@ android-gradle-if-sdk capacitor *tasks:
         exit 0
     fi
     just android-gradle {{capacitor}} {{tasks}}
+
+# Make the end-to-end suites' fake stream media with ffmpeg (the output is committed)
+[private]
+test-media:
+    node app/scripts/generate-test-media.ts
 
 # Record the catalog's test fixtures from TMDB's live API (the output is committed)
 [private]

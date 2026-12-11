@@ -1,7 +1,7 @@
 /**
  * The screen border (AGENTS.md, Input, focus and navigation): the setting insets the whole
- * interface from the screen's edges, which TVs may crop, through `--screen-border` on `<html>`
- * (see `app.css`); and its setup, a screen of its own shown on the first start when the first
+ * interface from each of the screen's edges, which TVs may crop, through `--screen-border-top`,
+ * `-right`, `-bottom` and `-left` on `<html>` (see `app.css`); and its setup, a screen of its own shown on the first start when the first
  * input looks like a TV's (see `screen-border-check`), and from Settings. The check runs once per
  * installation, and only when the settings are saved: otherwise it would come back at every
  * start.
@@ -12,6 +12,7 @@ import { createContext, tick } from 'svelte';
 import type { InputController } from '#lib/input/input-controller.ts';
 import { moveFocus, navigationScope, startElement } from '#lib/input/spatial-navigation.ts';
 import type { SettingsState } from '#lib/library/settings-state.svelte.ts';
+import { SCREEN_EDGES } from '#lib/library/settings.ts';
 import { TV_LAYOUT } from './density.ts';
 import { offersScreenBorderSetup } from './screen-border-check.ts';
 
@@ -36,12 +37,20 @@ export class ScreenBorder {
 		});
 	}
 
-	/** Keeps `--screen-border` on `<html>` in step with the setting: the root layout's attachment. */
+	/**
+	 * Keeps the screen border's properties on `<html>` in step with the setting: the root layout's
+	 * attachment.
+	 */
 	readonly attach = (): (() => void) => {
 		const root = document.documentElement;
-		root.style.setProperty('--screen-border', String(this.#settings.screenBorder));
+		const insets = this.#settings.screenBorder;
+		for (const edge of SCREEN_EDGES) {
+			// Each edge's percent is of the screen's size across it.
+			const unit = edge === 'top' || edge === 'bottom' ? 'vh' : 'vw';
+			root.style.setProperty(`--screen-border-${edge}`, `${String(insets[edge])}${unit}`);
+		}
 		return () => {
-			root.style.removeProperty('--screen-border');
+			for (const edge of SCREEN_EDGES) root.style.removeProperty(`--screen-border-${edge}`);
 		};
 	};
 

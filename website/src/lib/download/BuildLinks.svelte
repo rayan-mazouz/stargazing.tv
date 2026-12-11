@@ -1,8 +1,9 @@
 <!--
 @component
 The download links of one platform's builds: each names its kind and architecture, with its
-size, and points at the file in the download bucket, under the app path the invite code led to. As many columns as fit at 18 rem each,
-so a label is never cut short in a narrow card. With `emphasized`, the first (the
+size, and points at the file in the download bucket, under the app path the invite code led to. As
+many columns as fit at 18 rem each, and a label too long for its button wraps onto more lines,
+never cut short (its end, the architecture, tells two builds apart). With `emphasized`, the first (the
 platform's main build, its installer) is the page's primary action.
 -->
 <script lang="ts">
@@ -42,11 +43,13 @@ platform's main build, its installer) is the page's primary action.
 				class={buttonVariants({
 					variant: emphasized && index === 0 ? 'primary' : 'default',
 					size: 'lg',
-					className: 'flex-1 justify-start'
+					className:
+						'h-auto min-h-control-lg flex-1 justify-start py-2 text-start whitespace-normal'
 				})}
 			>
 				<DownloadIcon aria-hidden="true" />
-				<span class="truncate">{buildLabel(build)}</span>
+				<!-- Wrapped, never cut: the end of a label (the architecture) tells two builds apart. -->
+				<span class="min-w-0 break-words">{buildLabel(build)}</span>
 				<span class="ms-auto shrink-0 font-normal opacity-80">{formatSize(build.size)}</span>
 			</a>
 		</li>

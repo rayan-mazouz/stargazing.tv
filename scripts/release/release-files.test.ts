@@ -40,6 +40,8 @@ describe('releaseFileNames', () => {
 			'stargazing-1.4.2-linux-arm64.deb',
 			'stargazing-1.4.2-linux-x86_64.rpm',
 			'stargazing-1.4.2-linux-aarch64.rpm',
+			'stargazing-linux-x86_64.AppImage',
+			'stargazing-linux-arm64.AppImage',
 			'stargazing-1.4.2.apk'
 		]);
 	});
@@ -54,8 +56,10 @@ describe('releaseDocuments', () => {
 			'stargazing-1.4.2-macos-x64.dmg',
 			'stargazing-1.4.2-linux-amd64.deb',
 			'stargazing-1.4.2-linux-x86_64.rpm',
+			'stargazing-linux-x86_64.AppImage',
 			'stargazing-1.4.2-linux-arm64.deb',
 			'stargazing-1.4.2-linux-aarch64.rpm',
+			'stargazing-linux-arm64.AppImage',
 			'stargazing-1.4.2.apk'
 		]);
 		expect(documents.manifest.builds[0]).toEqual({
@@ -90,6 +94,15 @@ describe('releaseDocuments', () => {
 		]);
 		expect(
 			documents.desktopFeeds['latest-linux-arm64.yml'].files.map((file) => file.sha512)
-		).toEqual(['linuxDebArm64==', 'linuxRpmArm64==']);
+		).toEqual(['linuxDebArm64==', 'linuxRpmArm64==', 'linuxAppImageArm64==']);
+		expect(documents.desktopFeeds['latest-linux.yml'].files).toEqual([
+			{ url: '1.4.2/stargazing-1.4.2-linux-amd64.deb', sha512: 'linuxDebX64==', size: 32 },
+			{ url: '1.4.2/stargazing-1.4.2-linux-x86_64.rpm', sha512: 'linuxRpmX64==', size: 33 },
+			{
+				url: '1.4.2/stargazing-linux-x86_64.AppImage',
+				sha512: 'linuxAppImageX64==',
+				size: 32
+			}
+		]);
 	});
 });

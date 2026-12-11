@@ -11,7 +11,9 @@ region announces what changes without a press: an error, a skipped intro, the ne
 countdown, another provider taking over. In a watch-together room, the room's state shows over
 the picture (paused out of sync, with "Catch up"). While the app's whole window is in
 picture-in-picture (Android), only the picture, its subtitles and the state of the lookup show:
-the window has its own buttons, and the rest keeps its state for the way back.
+the window has its own buttons, and the rest keeps its state for the way back. The view is one
+navigation group, so the arrows prefer its own controls: up from the bar below reaches the
+skip button and the bar above before the app's header.
 -->
 <script lang="ts" module>
 	/** How far a touch may move and still be a tap, in pixels. */
@@ -26,6 +28,7 @@ the window has its own buttons, and the rest keeps its state for the way back.
 <script lang="ts">
 	import type { InputAction } from '#lib/input/actions.ts';
 	import { getInput } from '#lib/input/input-controller.ts';
+	import { FOCUS_GROUP } from '#lib/input/spatial-navigation.ts';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getNowPlaying } from './now-playing.svelte.ts';
@@ -88,6 +91,7 @@ the window has its own buttons, and the rest keeps its state for the way back.
 
 <div
 	class={[
+		FOCUS_GROUP,
 		'absolute inset-0',
 		!screen.controls.visible && player.status === 'playing' && 'cursor-none'
 	]}

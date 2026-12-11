@@ -39,7 +39,7 @@ class MainActivity : BridgeActivity() {
         // Until the page paints, the WebView shows the theme's background instead of white.
         bridge.webView.setBackgroundColor(getColor(R.color.background))
         bridge.setWebViewClient(AppWebViewClient(bridge))
-        // With one window, a `target="_blank"` link (IMDb, a person's profiles) navigates this
+        // With one window, a `target="_blank"` link (a person's profiles) navigates this
         // WebView, so the client's navigation rules send it to the system browser. With several,
         // it would ask for a new window, which nothing creates, and the link would do nothing.
         bridge.webView.settings.setSupportMultipleWindows(false)

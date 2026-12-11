@@ -18,8 +18,8 @@ nothing else: other paths of its host never reach it (see Environments and deplo
 | anything else                 | `404 notFound`; a known path with another method is `405`, with `Allow` |
 
 - **Origins.** Only the apps' origins are accepted: `app://stargazing` (desktop) and
-  `https://localhost` (Android), plus Vite's dev server (`http://localhost:5173`) in the local
-  environment. A request from any other origin, or without one, is refused with `403
+  `https://localhost` (Android), plus Vite's dev server (`http://localhost:5173`) and the
+  end-to-end suite's `vite preview` (`http://localhost:4173`) in the local environment only. A request from any other origin, or without one, is refused with `403
 originNotAllowed` and no CORS headers; WebSocket upgrades are checked the same way.
 - **Responses.** Every response carries `Cache-Control: no-store`, and for the apps' origins the
   CORS headers, errors included, so the app can read every refusal. Errors are

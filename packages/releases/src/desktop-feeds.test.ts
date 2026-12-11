@@ -23,11 +23,13 @@ const feeds = desktopFeeds(version, '2026-12-09T10:00:00.000Z', {
 	linux: {
 		x64: {
 			deb: desktopPackage('stargazing-1.4.2-linux-amd64.deb', 301),
-			rpm: desktopPackage('stargazing-1.4.2-linux-x86_64.rpm', 302)
+			rpm: desktopPackage('stargazing-1.4.2-linux-x86_64.rpm', 302),
+			appImage: desktopPackage('stargazing-linux-x86_64.AppImage', 303)
 		},
 		arm64: {
 			deb: desktopPackage('stargazing-1.4.2-linux-arm64.deb', 401),
-			rpm: desktopPackage('stargazing-1.4.2-linux-aarch64.rpm', 402)
+			rpm: desktopPackage('stargazing-1.4.2-linux-aarch64.rpm', 402),
+			appImage: desktopPackage('stargazing-linux-arm64.AppImage', 403)
 		}
 	}
 });
@@ -49,7 +51,7 @@ describe('desktopFeeds', () => {
 		});
 	});
 
-	it("lists both macOS zips, and each architecture's Linux packages in its own feed", () => {
+	it("lists both macOS zips, and each architecture's Linux packages of every kind in its own feed", () => {
 		const urls = (name: keyof typeof feeds): readonly string[] =>
 			feeds[name].files.map((file) => file.url);
 		expect(urls('latest-mac.yml')).toEqual([
@@ -58,11 +60,13 @@ describe('desktopFeeds', () => {
 		]);
 		expect(urls('latest-linux.yml')).toEqual([
 			'1.4.2/stargazing-1.4.2-linux-amd64.deb',
-			'1.4.2/stargazing-1.4.2-linux-x86_64.rpm'
+			'1.4.2/stargazing-1.4.2-linux-x86_64.rpm',
+			'1.4.2/stargazing-linux-x86_64.AppImage'
 		]);
 		expect(urls('latest-linux-arm64.yml')).toEqual([
 			'1.4.2/stargazing-1.4.2-linux-arm64.deb',
-			'1.4.2/stargazing-1.4.2-linux-aarch64.rpm'
+			'1.4.2/stargazing-1.4.2-linux-aarch64.rpm',
+			'1.4.2/stargazing-linux-arm64.AppImage'
 		]);
 	});
 });

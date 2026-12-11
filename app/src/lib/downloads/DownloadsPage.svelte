@@ -4,7 +4,8 @@ The Downloads page (AGENTS.md, Downloads): every download in the order it was ad
 title (a link to the title's page) and episode, where it stands, a progress bar while unfinished,
 and its actions: Pause while it runs or waits, Resume (or Try again, after a failure), Cancel an
 unfinished one (after a confirmation: its partial file is deleted), Remove a finished one from the
-list (its file stays). Notices say when the list isn't saved (with a Reload action once storage is
+list (its file stays). Opening the page drops the finished downloads whose file was deleted
+outside the app (the app coming back to the front does too, from the root layout). Notices say when the list isn't saved (with a Reload action once storage is
 ready after the app went on without it), or some of it couldn't be read.
 -->
 <script lang="ts">
@@ -24,6 +25,8 @@ ready after the app went on without it), or some of it couldn't be read.
 	const downloads = getDownloads();
 	const recovery = getStorageRecovery();
 	const recoverable = $derived(downloads.storage === 'unavailable' && recovery.recoverable);
+	// The user may have deleted a finished file in a file manager since the list was last shown.
+	void downloads.checkFinished();
 </script>
 
 <svelte:head>

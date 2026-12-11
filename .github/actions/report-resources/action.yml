@@ -1,0 +1,29 @@
+# Reports the runner's resources over a `just full` job, from the log `.github/actions/setup`
+# writes with `full`: the most memory and swap used and the least free disk, the kernel's
+# out-of-memory kills if any, and the whole log kept as the artifact `resources-<job>` for a week.
+# Run with `if: always()`, so a failing job leaves them too.
+name: Report resources
+description: Report the memory, swap and disk the job used
+runs:
+  using: composite
+  steps:
+    - run: |
+        log="$RUNNER_TEMP/resources.log"
+        awk 'BEGIN { used = 0; usedAt = "-"; swap = 0; swapAt = "-" } {
+          for (field = 2; field <= NF; field++) {
+            split($field, pair, "=")
+            if (pair[1] == "used" && pair[2] > used) { used = pair[2]; usedAt = $1 }
+            if (pair[1] == "swap" && pair[2] > swap) { swap = pair[2]; swapAt = $1 }
+            if (pair[1] == "disk" && (disk == "" || pair[2] < disk)) { disk = pair[2]; diskAt = $1 }
+          }
+        } END {
+          printf "Most memory used: %s MiB (%s), most swap used: %s MiB (%s), least free disk: %s MiB (%s)\n", used, usedAt, swap, swapAt, disk, diskAt
+        }' "$log"
+        sudo dmesg | grep -i -E 'out of memory|oom-kill|killed process' || echo 'No process was killed for memory.'
+        df -h /
+      shell: bash
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: resources-${{ github.job }}
+        path: ${{ runner.temp }}/resources.log
+        retention-days: 7

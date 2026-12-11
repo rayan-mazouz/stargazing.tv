@@ -1,11 +1,13 @@
 /*
  * Unit tests of the download writer of Android 9 and earlier (FolderDownloadWriter.kt), on a
  * temporary folder: partial files, resuming, publishing under a free name with the subtitles
- * beside, discarding, and that ids naming anything else are missing and touch nothing.
+ * beside, discarding, telling whether a published download is still there, and that ids and
+ * names naming anything else are missing and touch nothing.
  */
 package tv.stargazing.app.downloads
 
 import java.io.File
+import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -137,6 +139,32 @@ class FolderDownloadWriterTest {
         }
         assertEquals("keep", outside.readText())
         assertFalse(File(folder, "Missing.ts.partial").exists())
+    }
+
+    @Test
+    fun tellsWhetherAPublishedDownloadIsStillThere() {
+        val file = writer.open("Up", VideoFormat.MPEG_TS, null)
+        val name = writer.finish(file, DownloadSubtitles("fr", "text"))
+        assertTrue(writer.exists(file, name))
+        File(folder, name).delete()
+        assertFalse(writer.exists(file, name))
+        // Only looked: the subtitles stay, and nothing was written.
+        assertEquals(setOf("Up.fr.srt"), names())
+        folder.deleteRecursively()
+        assertFalse(writer.exists(file, name))
+        assertFalse(folder.exists())
+    }
+
+    @Test
+    fun refusesToCheckNamesThatAreNotOurs() {
+        folder.mkdirs()
+        val outside = temporary.newFile("outside.ts")
+        File(folder, "Up.fr.srt").writeText("subtitles")
+        Files.createSymbolicLink(File(folder, "Link.ts").toPath(), outside.toPath())
+        for (name in listOf("../outside.ts", outside.path, "Up.fr.srt", "Up.ts.partial", "Link.ts", "", "CON.ts", ".hidden.ts")) {
+            assertEquals(name, DownloadFileError.MISSING, failureOf { writer.exists("Up.ts.partial", name) })
+        }
+        assertTrue(outside.exists())
     }
 
     @Test

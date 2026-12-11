@@ -3,14 +3,16 @@
 # workflow for an automatic release (with the update test first). It refuses a version not greater
 # than every version the bucket names (release.json's and each feed's), builds every package with
 # the version stamped in (Linux and Windows on Linux, macOS on macOS, the APK on Linux), signed
-# with the project's keys (committed in signing/, by the owner's decision), then publishes: the new version's files, then the feeds and
-# release.json (all under the secret app path), then the edge cache purged; then, in the same job
-# so no other release runs meanwhile, deletes the files of every release but this one, the one it
-# replaced and any a feed named before it. The website needs no deploy: its download page reads the release in the visitor's
+# with the project's keys (committed in signing/, by the owner's decision), smoke-tests the
+# Windows installer and the APK (the x64 Linux build and its AppImage are started by their
+# packaging), then publishes: the new version's files, then the feeds and release.json (all under the secret app
+# path), then the edge cache purged; then, in the same job so no other release runs meanwhile,
+# deletes the files of every release but this one, the one it replaced and any a feed named
+# before it. The website needs no deploy: its download page reads the release in the visitor's
 # browser. A failure before release.json is uploaded leaves the published release as it was; once
 # it is, the release is tagged `v<version>` (if the owner's tag isn't already there) and the
 # workflow's `published` output names the version, even if a later step fails. The caller grants
-# `contents: write`, which only the tag job uses. Secrets reach only the steps that use them, and
+# `contents: write`, which only the tag job uses, and `actions: read`, for the check of CI. Secrets reach only the steps that use them, and
 # are never printed; neither are the signing passwords, masked before use. Values from inputs and other jobs reach scripts only through `env:`, and the
 # version is checked as major.minor.patch before any use.
 name: Release
@@ -50,6 +52,10 @@ jobs:
     name: Check the version
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # Reads whether CI passed on the commit a tag releases.
+      actions: read
     outputs:
       version: ${{ steps.release.outputs.version }}
       ref: ${{ steps.release.outputs.ref }}
@@ -93,6 +99,19 @@ jobs:
             echo "::error::$GITHUB_REF_NAME is not on main: only a commit of main is released by hand."
             exit 1
           fi
+      # A release the owner starts ships a tree that passed `just full`: a CI run on main for that
+      # very commit, from its push or, for maintenance's pushes (whose token starts no workflow),
+      # dispatched (an automatic release runs `just full` itself before calling this).
+      - name: CI passed on this commit
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&status=success" --jq '.total_count')
+          if [ "$passed" -lt 1 ]; then
+            echo "::error::CI hasn't passed on $GITHUB_SHA: once it has, re-run this release."
+            exit 1
+          fi
       - name: Every secret is set
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -127,6 +146,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           desktop: 'true'
+          free-disk: 'true'
       - run: just release-version "$VERSION"
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -141,6 +161,7 @@ jobs:
             desktop/release/*.exe
             desktop/release/*.deb
             desktop/release/*.rpm
+            desktop/release/*.AppImage
           if-no-files-found: error
           retention-days: 3
 
@@ -205,6 +226,67 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # The smoke tests of every release's own packages (docs/architecture/tooling.md): the Windows
+  # installer installed, started and uninstalled on Windows, and the signed APK started on an
+  # emulated phone and TV. The x64 Linux build and its AppImage are started by
+  # `just package-desktop` itself.
+  smoke-windows:
+    name: Windows installer smoke test
+    needs: [prepare, desktop-linux]
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      # The test starts the installed app, never the Electron of the dependencies.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-linux-windows
+          path: desktop/release
+      - run: just windows-smoke
+
+  smoke-android:
+    name: APK smoke test
+    needs: [prepare, android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          persist-credentials: false
+      # The system images and the emulated devices' data take more disk than the runner has left
+      # once its preinstalled toolchains are there (4 GB).
+      - uses: ./.github/actions/setup
+        with:
+          android: 'true'
+          free-disk: 'true'
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-android
+          path: packages
+      - run: just android-smoke "packages/stargazing-$VERSION.apk"
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+      - name: Keep the emulators' output
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-smoke-logs
+          path: app/android/build/smoke-logs/
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The update test (AGENTS.md, Daily maintenance): the published build installed, then updating
   # itself to this one, served from this runner as the bucket will serve it. Automatic releases
   # only; see docs/architecture/releases.md for how it works, and for Android, still done by hand.
@@ -259,12 +341,23 @@ jobs:
 
   publish:
     name: Publish
-    needs: [prepare, desktop-linux, desktop-mac, android, update-test-linux, update-test-windows]
+    needs:
+      [
+        prepare,
+        desktop-linux,
+        desktop-mac,
+        android,
+        smoke-windows,
+        smoke-android,
+        update-test-linux,
+        update-test-windows
+      ]
     # The update tests are skipped for a release the owner starts, and must pass otherwise.
     if: >-
       !cancelled() &&
       needs.desktop-linux.result == 'success' && needs.desktop-mac.result == 'success' &&
       needs.android.result == 'success' &&
+      needs.smoke-windows.result == 'success' && needs.smoke-android.result == 'success' &&
       (needs.update-test-linux.result == 'success' || (!inputs.update-test && needs.update-test-linux.result == 'skipped')) &&
       (needs.update-test-windows.result == 'success' || (!inputs.update-test && needs.update-test-windows.result == 'skipped'))
     runs-on: ubuntu-24.04

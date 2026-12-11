@@ -2,7 +2,8 @@
  * Our own Capacitor plugin, `Shell`: what the app asks of the Android shell
  * (`app/src/lib/platform/android-plugin.ts`). Clearing what the trailer player left, when its
  * dialog opens and closes; writing downloads into `Download/stargazing.tv/`, which the app's
- * download engine makes (downloads/DownloadWriter.kt); the backup folder (backups/):
+ * download engine makes, and telling whether a finished one is still there
+ * (downloads/DownloadWriter.kt); the backup folder (backups/):
  * describing it, letting the user pick it, asking for the access it needs, and listing, writing,
  * reading and deleting backups in it, by name only; and the app's updates (updates/AppUpdater.kt),
  * one step at a time on a background thread, with the update download's progress, a
@@ -83,6 +84,9 @@ private const val STORAGE = "storage"
 
 /** The folder downloads go to, inside the shared Downloads folder. */
 private const val DOWNLOADS_FOLDER_NAME = "stargazing.tv"
+
+/** The states of the shared storage in which a download's file can be looked for. */
+private val READABLE_STORAGE_STATES = setOf(Environment.MEDIA_MOUNTED, Environment.MEDIA_MOUNTED_READ_ONLY)
 
 /** The page's view of an update step's outcome (`app/src/lib/platform/android-updates.ts`). */
 private fun UpdateAnswer.toJson(): JSObject =
@@ -296,6 +300,21 @@ class ShellPlugin : Plugin() {
             downloads.discard(file)
             JSObject()
         }
+    }
+
+    /**
+     * `{ file, name }`: whether a published download is still in the downloads folder
+     * (DownloadWriter.exists). Answers `{ exists }`. Only looks, and never asks for the storage
+     * permission: without it (Android 9 and earlier), or with the shared storage unmounted, the
+     * check can't tell and fails, so the app keeps the download.
+     */
+    @PluginMethod
+    fun checkDownload(call: PluginCall) {
+        val file = stringArgument(call, "file") ?: return reject(call, DownloadFileError.FAILED)
+        val name = stringArgument(call, "name") ?: return reject(call, DownloadFileError.FAILED)
+        if (needsStoragePermission()) return reject(call, DownloadFileError.DENIED)
+        if (Environment.getExternalStorageState() !in READABLE_STORAGE_STATES) return reject(call, DownloadFileError.FAILED)
+        answer(call) { JSObject().put("exists", downloads.exists(file, name)) }
     }
 
     /**

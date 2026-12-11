@@ -134,6 +134,8 @@ export class PlayerState {
 	#duration = $state<Seconds | undefined>();
 	#paused = $state(true);
 	#buffering = $state(false);
+	/** Whether the open movie or episode has shown a frame yet (see {@link pictureShown}). */
+	#pictureShown = $state(false);
 	#ended = $state(false);
 	#pausedBySystem = $state(false);
 	#pictureInPicture = $state(false);
@@ -203,6 +205,26 @@ export class PlayerState {
 	}
 	get paused(): boolean {
 		return this.#paused;
+	}
+	/**
+	 * Whether the player plays, or is about to: before its first stream starts, `paused` is still
+	 * true, though that stream starts playing unless it opened paused (and nothing played it); once
+	 * a stream started, the element says, whose `paused` changes as it is played, before the `play`
+	 * event that changes `paused` here.
+	 */
+	get playingOrStarting(): boolean {
+		const session = this.#session;
+		if (session === undefined) return false;
+		if (session.engine === undefined) return !(session.startPaused && this.#paused);
+		return this.#video !== undefined && !this.#video.paused;
+	}
+	/**
+	 * Whether the open movie or episode has shown its first frame: until then, the player's page
+	 * shows that it loads rather than a black picture. A provider taking over before any frame
+	 * keeps it false; a quality switch, after one, keeps it true.
+	 */
+	get pictureShown(): boolean {
+		return this.#pictureShown;
 	}
 	/** Waiting for data: show that it loads. */
 	get buffering(): boolean {
@@ -323,7 +345,11 @@ export class PlayerState {
 			pause: () => {
 				this.#onPause(video);
 			},
+			loadeddata: () => {
+				if (this.#session !== undefined) this.#pictureShown = true;
+			},
 			playing: () => {
+				if (this.#session !== undefined) this.#pictureShown = true;
 				this.#buffering = false;
 				this.#setWaiting(false);
 				this.#replacingSource = false;
@@ -410,6 +436,7 @@ export class PlayerState {
 		this.#duration = undefined;
 		this.#paused = true;
 		this.#buffering = false;
+		this.#pictureShown = false;
 		this.#waiting = false;
 		this.#nudge = 1;
 		this.#ended = false;

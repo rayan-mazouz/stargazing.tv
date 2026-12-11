@@ -1,11 +1,10 @@
 /**
- * End-to-end tests of the app's shell on every page that exists so far, in both themes: the page
- * renders with its heading and title, the theme follows the OS before the app starts, and axe
- * finds no accessibility violation.
+ * End-to-end tests of the app's shell, in both themes: the home and not-found pages render with
+ * their heading and title, the theme follows the OS before the app starts, the skip link and the
+ * not-found page's way home work. axe checks every page in `accessibility.e2e.ts`.
  * @module
  */
 
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from './page-health.ts';
 
 const pages = [
@@ -18,15 +17,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
 		test.use({ colorScheme });
 
 		for (const { path, heading, title } of pages) {
-			test(`${path} renders and passes axe`, async ({ page }) => {
+			test(`${path} renders`, async ({ page }) => {
 				await page.goto(path);
 				await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
 				await expect(page.getByRole('banner').getByText('stargazing.tv')).toBeVisible();
 				await expect(page).toHaveTitle(title);
 				await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
-
-				const results = await new AxeBuilder({ page }).analyze();
-				expect(results.violations).toEqual([]);
 			});
 		}
 	});

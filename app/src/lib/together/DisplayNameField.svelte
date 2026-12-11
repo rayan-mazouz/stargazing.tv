@@ -23,11 +23,11 @@ complete (on Enter or leaving the field). `value` is the text typed, for the for
 
 <Field
 	label={m.together_display_name()}
-	helperText={m.together_display_name_help({ max: formatInteger(MAX_DISPLAY_NAME_LENGTH) })}
 	errorText={m.together_display_name_invalid({ max: formatInteger(MAX_DISPLAY_NAME_LENGTH) })}
 	{invalid}
 >
 	<Input
+		size="lg"
 		bind:value
 		autocomplete="nickname"
 		enterkeyhint="done"

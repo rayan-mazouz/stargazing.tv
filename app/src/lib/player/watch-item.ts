@@ -33,7 +33,6 @@ export interface WatchItem {
 	readonly episode?: Episode | undefined;
 	/** Its runtime on TMDB. */
 	readonly runtime: Seconds | undefined;
-	readonly overview?: string | undefined;
 	readonly backdropPath?: ImagePath | undefined;
 	readonly posterPath?: ImagePath | undefined;
 	/**
@@ -93,7 +92,6 @@ export function movieWatchItem(movie: MovieDetails): WatchItem {
 			softcore: movie.softcore
 		},
 		runtime: runtimeOf(movie.runtimeMinutes),
-		overview: movie.overview,
 		backdropPath: movie.backdropPath,
 		posterPath: movie.posterPath,
 		seasonEpisodes: []
@@ -154,7 +152,6 @@ export function episodeWatchItem(
 		},
 		episode,
 		runtime: runtimeOf(episode.runtimeMinutes ?? series.episodeRuntimeMinutes),
-		overview: episode.overview ?? series.overview,
 		backdropPath: series.backdropPath,
 		posterPath: series.posterPath,
 		seasonEpisodes: season.episodes.filter((each) => each === episode || each.aired),

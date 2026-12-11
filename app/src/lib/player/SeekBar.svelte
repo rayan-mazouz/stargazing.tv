@@ -3,14 +3,15 @@
 The seek bar (AGENTS.md, Player): what played, what is buffered, the intro, recap and credits
 marked on it, and a preview of a moment, with its thumbnail when the provider has sprites (the
 time alone otherwise). Hovering shows the moment under the pointer; dragging (a mouse or a finger)
-moves the preview and seeks where it is released; with the focus on the bar, the arrows move the
-preview by the seek step, `select` seeks there and `back` cancels, the same for a keyboard, a
-remote or a controller (the input module leaves a slider its arrows, and sends a controller's). horizon-design's slider has no room for the buffered range, the marks or the
+moves the preview and seeks where it is released. With a keyboard, a remote or a controller, the
+arrows only move focus past the bar until `select` starts adjusting it (the input module's
+`ADJUST_ON_SELECT`, so it never traps focus among the controls); the arrows then move the preview
+by the seek step, `select` seeks there and `back` cancels. horizon-design's slider has no room for the buffered range, the marks or the
 preview, so the bar is our own `slider`.
 -->
 <script lang="ts">
 	import { m } from '#lib/i18n/messages/messages.js';
-	import { getInput } from '#lib/input/input-controller.ts';
+	import { ADJUST_END_EVENT, ADJUST_ON_SELECT } from '#lib/input/focused-control.ts';
 	import { formatPlaybackTime } from '#lib/i18n/format.ts';
 	import type { Seconds } from '#lib/seconds.ts';
 	import type { SkipRange } from '#lib/streams/skip-times.ts';
@@ -24,8 +25,6 @@ preview, so the bar is our own `slider`.
 
 	let { screen }: { screen: PlayerScreen } = $props();
 
-	const input = getInput();
-
 	/** The preview's width, in pixels. */
 	const PREVIEW_WIDTH = 176;
 
@@ -38,6 +37,8 @@ preview, so the bar is our own `slider`.
 	let preview = $state<Seconds | undefined>();
 	/** Whether the preview follows a press (a drag or the arrows), which ends in a seek. */
 	let pressed = $state(false);
+	/** Whether the preview is the arrows' (adjusting the bar), which only `select` or `back` ends. */
+	let byArrows = false;
 
 	const thumbnail = $derived(preview === undefined ? undefined : screen.thumbnails?.at(preview));
 	const view = $derived(
@@ -84,6 +85,7 @@ preview, so the bar is our own `slider`.
 		if (seek && preview !== undefined) player.seek(preview);
 		preview = undefined;
 		pressed = false;
+		byArrows = false;
 		screen.previewing = false;
 	}
 
@@ -92,25 +94,27 @@ preview, so the bar is our own `slider`.
 		const steps = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
 		if (steps === 0) return;
 		event.preventDefault();
+		// The arrows start from the playing position, not from where a mouse resting on the bar is.
+		const from = byArrows ? (preview ?? player.position) : player.position;
 		pressed = true;
-		startPreview(movePreview(preview ?? player.position, steps, screen.seekStep, duration));
+		byArrows = true;
+		startPreview(movePreview(from, steps, screen.seekStep, duration));
 	}
 
-	/** While a preview of the arrows or a drag is under way, `select` seeks and `back` cancels. */
-	function handlePreviewActions(): () => void {
-		const stopSelect = input.handle('select', () => {
-			if (!pressed || preview === undefined) return false;
-			endPreview(true);
-			return true;
-		});
-		const stopBack = input.handle('back', () => {
-			if (!pressed || preview === undefined) return false;
-			endPreview(false);
-			return true;
-		});
+	/**
+	 * When the input module ends the bar's adjusting, `select` seeks to the arrows' preview and
+	 * `back` cancels it (`ADJUST_END_EVENT`).
+	 */
+	function endPreviewWithAdjusting(bar: HTMLElement): () => void {
+		const end = (event: Event): void => {
+			// The arrows' preview only: a mouse hovering the bar previews too, never to seek there.
+			if (event instanceof CustomEvent && byArrows && preview !== undefined) {
+				endPreview(event.detail === true);
+			}
+		};
+		bar.addEventListener(ADJUST_END_EVENT, end);
 		return () => {
-			stopSelect();
-			stopBack();
+			bar.removeEventListener(ADJUST_END_EVENT, end);
 		};
 	}
 
@@ -127,24 +131,30 @@ preview, so the bar is our own `slider`.
 	bind:clientWidth={barWidth}
 	role="slider"
 	tabindex="0"
+	{...ADJUST_ON_SELECT}
+	data-player-seek-bar
 	aria-label={m.player_seek()}
 	aria-valuemin={0}
 	aria-valuemax={Math.round(duration ?? 0)}
 	aria-valuenow={Math.round(pressed ? (preview ?? player.position) : player.position)}
 	aria-valuetext={valueText}
 	aria-disabled={duration === undefined}
-	class="group relative flex h-touch-target w-full cursor-pointer touch-none items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+	class="group relative flex h-touch-target w-full cursor-pointer touch-none items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-adjusting:outline-4"
 	onpointerdown={(event) => {
 		if (duration === undefined || event.button !== 0) return;
 		event.currentTarget.setPointerCapture(event.pointerId);
 		pressed = true;
+		byArrows = false;
 		startPreview(moment(event.clientX));
 	}}
 	onpointermove={(event) => {
+		// A preview the arrows own stays theirs: a mouse passing over the bar doesn't move it.
+		if (byArrows) return;
 		if (pressed || event.pointerType === 'mouse') startPreview(moment(event.clientX));
 	}}
 	onpointerup={() => {
-		if (pressed) endPreview(true);
+		// A drag's release seeks; the arrows' preview ends only with the adjusting (or blur).
+		if (pressed && !byArrows) endPreview(true);
 	}}
 	onpointercancel={() => {
 		endPreview(false);
@@ -153,7 +163,7 @@ preview, so the bar is our own `slider`.
 		if (!pressed) endPreview(false);
 	}}
 	onkeydown={onKeyDown}
-	{@attach handlePreviewActions}
+	{@attach endPreviewWithAdjusting}
 	onblur={() => {
 		endPreview(false);
 	}}

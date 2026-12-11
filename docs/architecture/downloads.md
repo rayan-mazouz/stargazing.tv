@@ -66,7 +66,8 @@ the offset (`shorter`) starts over too.
 
 `DownloadFiles` (`platform/download-files.ts`): `choose(baseName)`, `open(target, extension,
 file)`, `write(file, offset, chunk)` (cut at `offset`, then write), `finish(file, subtitles)`,
-`discard(file)`. The app builds the base name from the title (`file-names.ts`: "Inception (2010)",
+`discard(file)`, `forget(target)`, and `exists({ target, file, name })`, which only looks
+whether a finished file is still there. The app builds the base name from the title (`file-names.ts`: "Inception (2010)",
 "Breaking Bad - S01E02 - Cat's in the Bag"), within the rules both shells check again
 (`packages/bridge/src/download-names.ts`, `DownloadNames.kt`); the extension comes from the
 container, from a fixed list.
@@ -79,11 +80,14 @@ container, from a fixed list.
   resumes after a restart; the page only ever names the target. Chunks go to a partial file of
   the target's own (`<name>.<extension>.partial`, numbered when taken); finishing gives it the
   first free name of "Name", "Name (2)", … (never replacing a file), with the subtitles beside it
-  as `<name>.<language>.srt`. Chunks
-  cross IPC as bytes (Electron copies a `Uint8Array` as it is), 4 MiB at most.
+  as `<name>.<language>.srt`; the target then keeps that name until the app forgets the download,
+  and `downloads:check` looks for it there. Chunks cross IPC as bytes (Electron copies a
+  `Uint8Array` as it is), 4 MiB at most.
 - **Android** (`ShellPlugin.kt`, `downloads/`): see [The Android app](android.md). Into
   `Download/stargazing.tv/`, a pending `MediaStore` item on Android 10 and later, a `.partial` file
-  with the storage permission (asked when a download starts) on Android 9 and earlier. Chunks
+  with the storage permission (asked when a download starts) on Android 9 and earlier. A finished
+  one is found again by its row id (Android 10 and later) or its name (Android 9 and earlier),
+  with `checkDownload`. Chunks
   cross as base64 text, 1 MiB of bytes per call, encoded in the worker: a Capacitor plugin call
   carries JSON, with no binary path.
 
@@ -102,7 +106,16 @@ start. The worker starts with the first running download and ends with the last
 
 Cancelling (after a confirmation) or removing an unfinished download stops its run and deletes its
 partial file (or, when it never opened one, has the shell forget its target); removing a finished
-one leaves its file. A live region (`DownloadAnnouncer.svelte`,
+one has the shell forget its target and leaves its file.
+
+**Files deleted outside the app**: a finished download keeps its target, its `file` and the name
+it took (`savedName`). When the Downloads page opens, and when the app comes back to the front
+(`visibilitychange`, from the root layout), `checkFinished` asks the shell about each finished
+download (`exists`) and removes from the list and the database those whose file is gone, as if
+removed by hand: the subtitles beside it, if any, are left as they are. Downloads that aren't
+finished are never checked, and one the shell can't tell about (a failure of any kind: no
+permission, an unknown target, a folder that can't be read) stays. Two checks asked at once
+share one. A live region (`DownloadAnnouncer.svelte`,
 in the root layout) announces each download that finishes or fails, whatever the page.
 
 ## Testing
@@ -110,9 +123,12 @@ in the root layout) announces each download that finishes or fails, whatever the
 Unit tests: the segment lists (telescope), AES-128 on a NIST-based vector, the muxer on Nebula's
 real init segments and hand-built fragments, the order and resume rule, the engine's resume
 points, file names, SRT, the
-queue, media fetching (fake timers), the state class with a fake shell, runner and store, the
-bridge's schemas and the desktop writer over a temporary folder; the Android writer's rules in
-JVM tests. The end-to-end download suite against the fake stream host comes with M11.
+queue, media fetching (fake timers), the state class with a fake shell, runner and store (the
+check of finished downloads included), the bridge's schemas and the desktop writer over a
+temporary folder (its check included); the Android folder writer's rules and its check in JVM
+tests. The MediaStore writer, and its check, have no JVM tests (they need a device). End to end, the desktop suite downloads an episode of PNG-wrapped segments from the
+fake stream host and checks the file holds every segment unwrapped, in order
+(`desktop/tests/streams.e2e.ts`).
 
 ## Decisions
 

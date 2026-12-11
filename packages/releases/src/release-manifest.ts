@@ -42,7 +42,8 @@ export const BUILD_KINDS = {
 	},
 	linux: {
 		deb: { extension: '.deb', architectures: ['x64', 'arm64'] },
-		rpm: { extension: '.rpm', architectures: ['x64', 'arm64'] }
+		rpm: { extension: '.rpm', architectures: ['x64', 'arm64'] },
+		appimage: { extension: '.AppImage', architectures: ['x64', 'arm64'] }
 	},
 	android: {
 		apk: { extension: '.apk', architectures: ['universal'] }
@@ -110,7 +111,7 @@ const buildSchema = v.pipe(
 		}),
 		v.strictObject({
 			platform: v.literal('linux'),
-			kind: v.picklist(['deb', 'rpm']),
+			kind: v.picklist(['deb', 'rpm', 'appimage']),
 			...fileFields
 		}),
 		v.strictObject({ platform: v.literal('android'), kind: v.literal('apk'), ...fileFields })

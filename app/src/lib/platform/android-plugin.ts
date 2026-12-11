@@ -39,6 +39,14 @@ export interface AndroidShellPlugin {
 	}) => Promise<unknown>;
 	/** Deletes the partial download `file`. */
 	readonly discardDownload: (options: { readonly file: string }) => Promise<unknown>;
+	/**
+	 * Whether the finished download `file`, published as `name`, is still in
+	 * `Download/stargazing.tv/`; answers `{ exists }`. Only looks, and never asks for a permission.
+	 */
+	readonly checkDownload: (options: {
+		readonly file: string;
+		readonly name: string;
+	}) => Promise<unknown>;
 	readonly describeBackupFolder: () => Promise<unknown>;
 	readonly pickBackupFolder: () => Promise<unknown>;
 	readonly requestBackupFolderAccess: () => Promise<unknown>;

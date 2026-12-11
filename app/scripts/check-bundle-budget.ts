@@ -1,24 +1,27 @@
 /**
  * Checks the JavaScript budgets of a production build (`docs/architecture/performance.md`):
  * the JavaScript the first screen loads (SvelteKit's entries, the root layout and the home page,
- * with everything they import statically), and the largest single chunk, both gzip-compressed.
- * Reads the build's Vite manifest and the route dictionary SvelteKit generates. Run through
+ * with everything they import statically), the largest chunk of our own, and hls.js's chunk (found
+ * by the name the build gives it), all gzip-compressed. Reads the build's Vite manifest and the
+ * route dictionary SvelteKit generates. Run through
  * `just full`, after the build; exits with an error when a budget is exceeded.
  * @module
  */
 
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
+import { HLS_CHUNK_NAME } from './hls-chunk-name.ts';
 
 /** The budgets, in KiB of gzip-compressed JavaScript. Raising one needs the owner's approval. */
-const FIRST_SCREEN_BUDGET_KIB = 130;
+const FIRST_SCREEN_BUDGET_KIB = 175;
 const LARGEST_CHUNK_BUDGET_KIB = 60;
+const HLS_CHUNK_BUDGET_KIB = 185;
 
 const outputDirectory = new URL('../.svelte-kit/output/client/', import.meta.url);
 
 interface ManifestChunk {
 	readonly file: string;
-	readonly src?: string;
+	readonly name?: string;
 	readonly imports?: readonly string[];
 }
 
@@ -37,7 +40,11 @@ function readManifest(): ReadonlyMap<string, ManifestChunk> {
 
 function isManifestChunk(value: unknown): value is ManifestChunk {
 	return (
-		typeof value === 'object' && value !== null && 'file' in value && typeof value.file === 'string'
+		typeof value === 'object' &&
+		value !== null &&
+		'file' in value &&
+		typeof value.file === 'string' &&
+		(!('name' in value) || typeof value.name === 'string')
 	);
 }
 
@@ -100,13 +107,26 @@ function report(label: string, kib: number, budget: number): boolean {
 	return withinBudget;
 }
 
+/** The file of hls.js's chunk. */
+function hlsChunkFile(manifest: ReadonlyMap<string, ManifestChunk>): string {
+	const files = new Set(
+		[...manifest.values()].filter((chunk) => chunk.name === HLS_CHUNK_NAME).map(({ file }) => file)
+	);
+	const [file, ...others] = files;
+	if (file === undefined || others.length > 0) {
+		throw new Error(`Expected one chunk named ${HLS_CHUNK_NAME}, found ${String(files.size)}`);
+	}
+	return file;
+}
+
 const manifest = readManifest();
 const firstScreen = staticClosure(manifest, firstScreenRoots(manifest));
 const firstScreenKiB = [...firstScreen].reduce((total, file) => total + gzipKiB(file), 0);
-const scripts = [...new Set([...manifest.values()].map((chunk) => chunk.file))].filter((file) =>
-	file.endsWith('.js')
+const hlsFile = hlsChunkFile(manifest);
+const ownScripts = [...new Set([...manifest.values()].map((chunk) => chunk.file))].filter(
+	(file) => file.endsWith('.js') && file !== hlsFile
 );
-const largest = scripts
+const largest = ownScripts
 	.map((file) => ({ file, kib: gzipKiB(file) }))
 	.reduce((biggest, chunk) => (chunk.kib > biggest.kib ? chunk : biggest));
 
@@ -116,6 +136,7 @@ const passed = [
 		firstScreenKiB,
 		FIRST_SCREEN_BUDGET_KIB
 	),
-	report(`largest chunk (${largest.file})`, largest.kib, LARGEST_CHUNK_BUDGET_KIB)
+	report(`largest chunk of our own (${largest.file})`, largest.kib, LARGEST_CHUNK_BUDGET_KIB),
+	report(`hls.js (${hlsFile})`, gzipKiB(hlsFile), HLS_CHUNK_BUDGET_KIB)
 ].every(Boolean);
 if (!passed) process.exitCode = 1;

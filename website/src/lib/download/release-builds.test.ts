@@ -29,21 +29,23 @@ describe('buildsFor', () => {
 		]);
 		expect(buildsFor(fixture(), 'linux').map((build) => build.file)).toEqual([
 			'stargazing-1.4.0-linux-amd64.deb',
-			'stargazing-1.4.0-linux-aarch64.rpm'
+			'stargazing-1.4.0-linux-aarch64.rpm',
+			'stargazing-linux-x86_64.AppImage'
 		]);
 	});
 });
 
 describe('buildLabel', () => {
-	it('names the kind and the architecture as each platform calls them', () => {
-		expect(buildsFor(fixture(), 'windows').map(buildLabel)).toEqual(['Installer, x64 and ARM64']);
+	it('names the kind and the architecture as each platform calls them, the kind alone for a build of every device', () => {
+		expect(buildsFor(fixture(), 'windows').map(buildLabel)).toEqual(['Installer']);
 		expect(buildsFor(fixture(), 'macos').map(buildLabel)).toEqual([
 			'Disk image, Intel',
 			'Disk image, Apple silicon'
 		]);
 		expect(buildsFor(fixture(), 'linux').map(buildLabel)).toEqual([
 			'Debian and Ubuntu (.deb), x64',
-			'Fedora and openSUSE (.rpm), ARM64'
+			'Fedora and openSUSE (.rpm), ARM64',
+			'Any distribution (AppImage), x64'
 		]);
 		expect(buildsFor(fixture(), 'android').map(buildLabel)).toEqual(['APK']);
 	});

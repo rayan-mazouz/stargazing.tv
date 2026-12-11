@@ -6,8 +6,12 @@
  *
  * - a direction moves focus spatially, unless the focused control uses that arrow itself (a
  *   text field, a slider, a menu), or focuses the page's first element when nothing has focus;
+ *   a control that adjusts on `select` (the player's seek bar and volume) keeps no arrow until
+ *   `select` starts adjusting it, and `select`, `back` or focus leaving it ends that;
  * - `select` activates the focused element where the browser doesn't (a controller's button or
- *   text field, a switch, a list's highlighted item);
+ *   text field, a switch, a list's highlighted item); on an element that takes a held `select`
+ *   ({@link HOLD_SELECT}: a title card), a short press activates it as it is let go, and one held
+ *   {@link HOLD_SELECT_MS} dispatches {@link HOLD_SELECT_EVENT} on it instead;
  * - `back` closes the open dialog or menu (leaving Escape untouched to it), then lets a handler
  *   close what it has open (a title's preview), then goes back: in history, or as the shell
  *   decides (see `goBackWith`; `back-step`).
@@ -27,7 +31,14 @@ import {
 } from './actions.ts';
 import { backStep } from './back-step.ts';
 import { FocusKeeper, type FocusPlace } from './focus-keeper.ts';
-import { describeControl, keepsDirection, keepsEscape } from './focused-control.ts';
+import {
+	ADJUST_END_EVENT,
+	ADJUSTING,
+	adjustableOf,
+	describeControl,
+	keepsDirection,
+	keepsEscape
+} from './focused-control.ts';
 import type { GamepadListener } from './gamepad-loop.ts';
 import { PressDeduplication, type Press } from './press-deduplication.ts';
 import {
@@ -99,6 +110,26 @@ function focusedIn(scope: HTMLElement): HTMLElement | undefined {
 	return isNavigable(active) || describeControl(active).kind === 'list' ? active : undefined;
 }
 
+/** How long `select` is held on an element that takes a held `select` before it counts as held. */
+export const HOLD_SELECT_MS = 500;
+
+const HOLD_SELECT_ATTRIBUTE = 'data-hold-select';
+
+/** The attributes of an element that takes a held `select` (see the module). */
+export const HOLD_SELECT = { [HOLD_SELECT_ATTRIBUTE]: '' } as const;
+
+/** The event a held `select` dispatches on an element that takes it (see the module). */
+export const HOLD_SELECT_EVENT = 'holdselect';
+
+/** A `select` held on an element that takes it, until it is let go. */
+interface Hold {
+	readonly element: HTMLElement;
+	readonly source: InputSource;
+	readonly timer: ReturnType<typeof setTimeout>;
+	/** Whether it was held long enough, and dispatched its event. */
+	held: boolean;
+}
+
 /** The app's input. Create one in the root layout and share it by context. */
 export class InputController {
 	readonly #handlers = new Map<InputAction, ActionHandler[]>();
@@ -106,7 +137,18 @@ export class InputController {
 	readonly #focus = new FocusKeeper();
 	#firstInput: ((input: FirstInput) => boolean) | undefined;
 	#sawInput = false;
+	#lastInput: FirstInput['kind'] | undefined;
+	#hold: Hold | undefined;
 	#back: BackRules = HISTORY_BACK;
+
+	/**
+	 * What the user used last: a pointer (mouse, touch), keys (a keyboard or a remote) or a
+	 * controller; `undefined` before any input. What only a remote, keyboard or controller user
+	 * needs (the focus brought to a button that just showed) follows it.
+	 */
+	get lastInput(): FirstInput['kind'] | undefined {
+		return this.#lastInput;
+	}
 
 	/**
 	 * Lets `handler` take `action` before the default, until the returned function is called. The
@@ -200,35 +242,51 @@ export class InputController {
 		};
 		const stopKeeping = this.#focus.attach();
 		addEventListener('keydown', this.#onKeyDown, { capture: true });
+		addEventListener('keyup', this.#onKeyUp, { capture: true });
 		addEventListener('pointerdown', this.#onPointerDown, { capture: true });
+		addEventListener('focusout', this.#onFocusOut, { capture: true });
 		addEventListener('gamepadconnected', onGamepadConnected);
 		return () => {
 			detached = true;
 			stopKeeping();
 			stopGamepads?.();
 			removeEventListener('keydown', this.#onKeyDown, { capture: true });
+			removeEventListener('keyup', this.#onKeyUp, { capture: true });
 			removeEventListener('pointerdown', this.#onPointerDown, { capture: true });
+			this.#cancelHold();
+			removeEventListener('focusout', this.#onFocusOut, { capture: true });
 			removeEventListener('gamepadconnected', onGamepadConnected);
 		};
 	};
 
 	readonly #gamepadListener: GamepadListener = {
 		action: (action, time) => {
+			this.#lastInput = 'gamepad';
+			if (action === 'select' && this.#takesHold('gamepad')) return;
 			this.#press({ action, source: 'gamepad', time, repeat: false });
 		},
 		held: (actions) => {
+			if (!actions.has('select')) this.#letGo('gamepad');
 			this.#presses.setGamepadHeld(actions);
 		}
 	};
 
 	readonly #onPointerDown = (event: PointerEvent): void => {
-		if (event.isTrusted) this.#takeFirstInput({ kind: 'pointer' });
+		if (!event.isTrusted) return;
+		this.#lastInput = 'pointer';
+		this.#takeFirstInput({ kind: 'pointer' });
 	};
 
 	readonly #onKeyDown = (event: KeyboardEvent): void => {
 		// Keys the app sends to the controls itself (see `sendKey`) are theirs.
 		if (!event.isTrusted || event.isComposing) return;
+		this.#lastInput = 'keys';
 		const action = keyAction(event);
+		if (action === 'select' && this.#takesHold('keys')) {
+			event.preventDefault();
+			event.stopPropagation();
+			return;
+		}
 		if (action === undefined) {
 			this.#takeFirstInput({ kind: 'keys' });
 			return;
@@ -240,6 +298,47 @@ export class InputController {
 		event.preventDefault();
 		event.stopPropagation();
 	};
+
+	readonly #onKeyUp = (event: KeyboardEvent): void => {
+		if (event.isTrusted && keyAction(event) === 'select') this.#letGo('keys');
+	};
+
+	/**
+	 * Whether a `select` from `source` goes to a hold: a press on an element that takes a held
+	 * `select` starts one, and while one lasts, every `select` (a key's repeats, the copy a
+	 * controller sends as a key on Android) is its own.
+	 */
+	#takesHold(source: InputSource): boolean {
+		if (this.#hold !== undefined) return true;
+		const target = document.activeElement?.closest(`[${HOLD_SELECT_ATTRIBUTE}]`);
+		if (!(target instanceof HTMLElement)) return false;
+		const hold: Hold = {
+			element: target,
+			source,
+			held: false,
+			timer: setTimeout(() => {
+				hold.held = true;
+				target.dispatchEvent(new CustomEvent(HOLD_SELECT_EVENT, { bubbles: true }));
+			}, HOLD_SELECT_MS)
+		};
+		this.#hold = hold;
+		return true;
+	}
+
+	/** `source` let `select` go: a press too short to be held activates its element. */
+	#letGo(source: InputSource): void {
+		const hold = this.#hold;
+		if (hold?.source !== source) return;
+		this.#cancelHold();
+		if (!hold.held && hold.element.contains(document.activeElement)) hold.element.click();
+	}
+
+	/** Ends the hold under way, if any, without activating anything. */
+	#cancelHold(): void {
+		if (this.#hold === undefined) return;
+		clearTimeout(this.#hold.timer);
+		this.#hold = undefined;
+	}
 
 	/** Reports the session's first input; whether its listener took it. */
 	#takeFirstInput(input: FirstInput): boolean {
@@ -270,6 +369,10 @@ export class InputController {
 
 	/** Performs `action`; whether it did something, so the key it came from must do nothing else. */
 	#perform(action: InputAction, source: InputSource, key?: string): boolean {
+		if (action === 'select' || action === 'back') {
+			const adjusted = this.#adjust(action);
+			if (adjusted !== undefined) return adjusted;
+		}
 		if (action === 'back') {
 			const active = document.activeElement;
 			const step = backStep({
@@ -304,6 +407,41 @@ export class InputController {
 		}
 	}
 
+	/**
+	 * `select` on a control that adjusts on it starts adjusting it; `select` or `back` while it is
+	 * adjusted ends that with an event (`ADJUST_END_EVENT`: the seek bar seeks, or cancels its
+	 * preview; the player, an ancestor, counts it as input), and no page's action handler. `undefined` when the focused element isn't such a control, or `back` reaches one
+	 * not adjusted.
+	 */
+	#adjust(action: 'select' | 'back'): boolean | undefined {
+		const active = document.activeElement;
+		const adjustable = active === null ? undefined : adjustableOf(active);
+		if (adjustable === undefined) return undefined;
+		if (adjustable.hasAttribute(ADJUSTING)) {
+			// No page's action handler (the player's Back, a room's) runs: only the event tells of it.
+			adjustable.removeAttribute(ADJUSTING);
+			adjustable.dispatchEvent(
+				new CustomEvent<boolean>(ADJUST_END_EVENT, { detail: action === 'select', bubbles: true })
+			);
+			return true;
+		}
+		if (action === 'back') return undefined;
+		adjustable.setAttribute(ADJUSTING, '');
+		return true;
+	}
+
+	/** Focus leaving a control being adjusted ends that, and leaving a held element its hold. */
+	readonly #onFocusOut = (event: FocusEvent): void => {
+		if (!(event.target instanceof Element)) return;
+		if (this.#hold?.element.contains(event.target) === true && !this.#hold.held) {
+			this.#cancelHold();
+		}
+		const adjustable = adjustableOf(event.target);
+		if (adjustable === undefined) return;
+		if (event.relatedTarget instanceof Node && adjustable.contains(event.relatedTarget)) return;
+		adjustable.removeAttribute(ADJUSTING);
+	};
+
 	#move(direction: Direction, source: InputSource): boolean {
 		const scope = navigationScope();
 		const focused = focusedIn(scope);
@@ -325,8 +463,9 @@ export class InputController {
 		}
 		const next = nextFocus(focused, direction, scope);
 		if (next !== undefined) moveFocus(next);
-		// A select field's own arrows would change its value unseen.
-		return next !== undefined || control.kind === 'select';
+		// A select field's own arrows would change its value unseen, and those of a control that
+		// adjusts on `select` would change it before it is adjusted.
+		return next !== undefined || control.kind === 'select' || control.kind === 'adjustable';
 	}
 
 	/**

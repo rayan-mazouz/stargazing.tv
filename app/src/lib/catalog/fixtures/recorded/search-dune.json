@@ -14,10 +14,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/xS0g3s4blsiPmtpjjb7chFjI1ip.jpg",
-				"genre_ids": [
-					878,
-					12
-				],
+				"genre_ids": [878, 12],
 				"id": 438631,
 				"title": "Dune",
 				"original_language": "en",
@@ -35,10 +32,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/Ab0xvjvnZIbqKUItfX08jf1qH17.jpg",
-				"genre_ids": [
-					878,
-					12
-				],
+				"genre_ids": [878, 12],
 				"id": 1170608,
 				"title": "Dune: Part Three",
 				"original_language": "en",
@@ -56,11 +50,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/lBoHzOgft2QfpjkVVvZCqeM4ttT.jpg",
-				"genre_ids": [
-					10765,
-					18,
-					10759
-				],
+				"genre_ids": [10765, 18, 10759],
 				"id": 90228,
 				"name": "Dune: Prophecy",
 				"original_language": "en",
@@ -73,17 +63,12 @@
 				"vote_average": 7.22,
 				"vote_count": 702,
 				"media_type": "tv",
-				"origin_country": [
-					"US"
-				]
+				"origin_country": ["US"]
 			},
 			{
 				"adult": false,
 				"backdrop_path": "/eZ239CUp1d6OryZEBPnO2n87gMG.jpg",
-				"genre_ids": [
-					878,
-					12
-				],
+				"genre_ids": [878, 12],
 				"id": 693134,
 				"title": "Dune: Part Two",
 				"original_language": "en",
@@ -101,11 +86,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/5wJ2tckpvwcxGCAgZiccodwEJpf.jpg",
-				"genre_ids": [
-					28,
-					878,
-					12
-				],
+				"genre_ids": [28, 878, 12],
 				"id": 841,
 				"title": "Dune",
 				"original_language": "en",
@@ -123,11 +104,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/rAJmWCqmEeRwlV5CxzbeQ3lSN5N.jpg",
-				"genre_ids": [
-					10765,
-					10759,
-					18
-				],
+				"genre_ids": [10765, 10759, 18],
 				"id": 19566,
 				"name": "Frank Herbert's Dune",
 				"original_language": "en",
@@ -140,18 +117,12 @@
 				"vote_average": 6.8,
 				"vote_count": 402,
 				"media_type": "tv",
-				"origin_country": [
-					"US"
-				]
+				"origin_country": ["US"]
 			},
 			{
 				"adult": false,
 				"backdrop_path": "/lDVl2jf6VB8ODl1olZ6FLvOV1gX.jpg",
-				"genre_ids": [
-					53,
-					9648,
-					80
-				],
+				"genre_ids": [53, 9648, 80],
 				"id": 915935,
 				"title": "Anatomy of a Fall",
 				"original_language": "fr",
@@ -169,11 +140,7 @@
 			{
 				"adult": false,
 				"backdrop_path": null,
-				"genre_ids": [
-					16,
-					9648,
-					53
-				],
+				"genre_ids": [16, 9648, 53],
 				"id": 697620,
 				"title": "Dune",
 				"original_language": "hu",
@@ -191,9 +158,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/l6bFb6gurrDwja9w7wcyhZPBBpG.jpg",
-				"genre_ids": [
-					18
-				],
+				"genre_ids": [18],
 				"id": 86046,
 				"name": "Le temps d'une paix",
 				"original_language": "fr",
@@ -206,17 +171,12 @@
 				"vote_average": 9,
 				"vote_count": 1,
 				"media_type": "tv",
-				"origin_country": [
-					"CA"
-				]
+				"origin_country": ["CA"]
 			},
 			{
 				"adult": false,
 				"backdrop_path": null,
-				"genre_ids": [
-					18,
-					80
-				],
+				"genre_ids": [18, 80],
 				"id": 627150,
 				"title": "Dune",
 				"original_language": "ru",
@@ -234,11 +194,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/3BBwgGaZmM8KqEdCqovoTwLQHBY.jpg",
-				"genre_ids": [
-					878,
-					27,
-					12
-				],
+				"genre_ids": [878, 27, 12],
 				"id": 881460,
 				"title": "Planet Dune",
 				"original_language": "en",
@@ -256,10 +212,7 @@
 			{
 				"adult": false,
 				"backdrop_path": "/8tko4lM3VE6Rpye7IbilDpdHsWh.jpg",
-				"genre_ids": [
-					10765,
-					10759
-				],
+				"genre_ids": [10765, 10759],
 				"id": 9156,
 				"name": "Frank Herbert's Children of Dune",
 				"original_language": "en",
@@ -272,16 +225,12 @@
 				"vote_average": 6.9,
 				"vote_count": 261,
 				"media_type": "tv",
-				"origin_country": [
-					"US"
-				]
+				"origin_country": ["US"]
 			},
 			{
 				"adult": false,
 				"backdrop_path": "/3HpMbtAvtxn2CWlKHWi5lM8jVGC.jpg",
-				"genre_ids": [
-					18
-				],
+				"genre_ids": [18],
 				"id": 271683,
 				"title": "The Dune",
 				"original_language": "fr",
@@ -317,9 +266,7 @@
 						"poster_path": "/rnZ5w0rGf8qDS4XZepsBgDCl924.jpg",
 						"media_type": "movie",
 						"original_language": "en",
-						"genre_ids": [
-							99
-						],
+						"genre_ids": [99],
 						"popularity": 1.1141,
 						"release_date": "2021-05-08",
 						"softcore": false,
@@ -337,17 +284,13 @@
 						"poster_path": "/5uJqA1IwhY1z9MEyGWBOiMiKODp.jpg",
 						"media_type": "tv",
 						"original_language": "en",
-						"genre_ids": [
-							10764
-						],
+						"genre_ids": [10764],
 						"popularity": 110.2187,
 						"first_air_date": "2009-02-02",
 						"softcore": false,
 						"vote_average": 7.4,
 						"vote_count": 304,
-						"origin_country": [
-							"US"
-						]
+						"origin_country": ["US"]
 					},
 					{
 						"adult": false,
@@ -359,17 +302,13 @@
 						"poster_path": "/35b9oBymLiEOUL9e3WRrJF6aDUK.jpg",
 						"media_type": "tv",
 						"original_language": "en",
-						"genre_ids": [
-							10764
-						],
+						"genre_ids": [10764],
 						"popularity": 44.6742,
 						"first_air_date": "2010-02-01",
 						"softcore": false,
 						"vote_average": 5.9,
 						"vote_count": 52,
-						"origin_country": [
-							"US"
-						]
+						"origin_country": ["US"]
 					}
 				]
 			},
@@ -394,11 +333,7 @@
 						"poster_path": "/y4MBh0EjBlMuOzv9axM4qJlmhzz.jpg",
 						"media_type": "movie",
 						"original_language": "en",
-						"genre_ids": [
-							878,
-							12,
-							28
-						],
+						"genre_ids": [878, 12, 28],
 						"popularity": 23.0066,
 						"release_date": "2017-04-25",
 						"softcore": false,
@@ -416,11 +351,7 @@
 						"poster_path": "/ombsmhYUqR4qqOLOxAyr5V8hbyv.jpg",
 						"media_type": "movie",
 						"original_language": "en",
-						"genre_ids": [
-							878,
-							12,
-							28
-						],
+						"genre_ids": [878, 12, 28],
 						"popularity": 27.9807,
 						"release_date": "2025-07-09",
 						"softcore": false,
@@ -438,10 +369,7 @@
 						"poster_path": "/38C91I7Xft0gyY7BITm8i4yvuRb.jpg",
 						"media_type": "movie",
 						"original_language": "en",
-						"genre_ids": [
-							35,
-							14
-						],
+						"genre_ids": [35, 14],
 						"popularity": 13.6333,
 						"release_date": "2015-06-25",
 						"softcore": false,
@@ -472,10 +400,7 @@
 						"poster_path": "/m67gJbZrhhWh8mK6Z2WcbDoY78G.jpg",
 						"media_type": "movie",
 						"original_language": "en",
-						"genre_ids": [
-							28,
-							35
-						],
+						"genre_ids": [28, 35],
 						"popularity": 1.1251,
 						"release_date": "2010-11-01",
 						"softcore": false,
@@ -493,18 +418,13 @@
 						"poster_path": "/pDueLVvdrR2jSMrQ2pFXI9ff5zB.jpg",
 						"media_type": "tv",
 						"original_language": "en",
-						"genre_ids": [
-							35,
-							18
-						],
+						"genre_ids": [35, 18],
 						"popularity": 73.8776,
 						"first_air_date": "2004-07-18",
 						"softcore": false,
 						"vote_average": 7.372,
 						"vote_count": 706,
-						"origin_country": [
-							"US"
-						]
+						"origin_country": ["US"]
 					},
 					{
 						"adult": false,
@@ -516,19 +436,13 @@
 						"poster_path": "/AknZ6uDYvswlIrUKDm2Nte32xge.jpg",
 						"media_type": "tv",
 						"original_language": "en",
-						"genre_ids": [
-							18,
-							10759,
-							80
-						],
+						"genre_ids": [18, 10759, 80],
 						"popularity": 72.3952,
 						"first_air_date": "2003-09-22",
 						"softcore": false,
 						"vote_average": 7.004,
 						"vote_count": 278,
-						"origin_country": [
-							"US"
-						]
+						"origin_country": ["US"]
 					}
 				]
 			},
@@ -553,9 +467,7 @@
 						"poster_path": "/dOj9xbUbSBcmZOZJeIvHB7z5CoH.jpg",
 						"media_type": "movie",
 						"original_language": "en",
-						"genre_ids": [
-							18
-						],
+						"genre_ids": [18],
 						"popularity": 0.476,
 						"release_date": "2024-10-26",
 						"softcore": false,
@@ -604,9 +516,7 @@
 						"poster_path": "/n2cL4qmJeoxlNA0hKztyi31adp6.jpg",
 						"media_type": "movie",
 						"original_language": "fr",
-						"genre_ids": [
-							37
-						],
+						"genre_ids": [37],
 						"popularity": 0.3998,
 						"release_date": "2020-01-25",
 						"softcore": false,
@@ -637,11 +547,7 @@
 						"poster_path": "/aRAXm7ruFvKfxF90SmWIzfS8LOo.jpg",
 						"media_type": "movie",
 						"original_language": "en",
-						"genre_ids": [
-							27,
-							53,
-							18
-						],
+						"genre_ids": [27, 53, 18],
 						"popularity": 0.172,
 						"release_date": "",
 						"softcore": false,

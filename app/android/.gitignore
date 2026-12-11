@@ -1,7 +1,8 @@
 # The Android project's generated and local files.
 
-# Gradle and build output
+# Gradle and build output (Kotlin's compiler caches in .kotlin/)
 .gradle/
+.kotlin/
 build/
 app/build/
 *.apk

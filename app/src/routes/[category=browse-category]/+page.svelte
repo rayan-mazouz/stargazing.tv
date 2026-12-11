@@ -1,6 +1,6 @@
 <!--
 @component
-A browse page: Movies, Series or Anime, with its filters and sort, and the titles in a grid that
+A browse page: All (movies and series together), Movies, Series or Anime, with its filters and sort, and the titles in a grid that
 loads page by page. Going back to it shows every page the grid had loaded, scrolled where the user
 was (see `list-place`).
 -->
@@ -26,6 +26,7 @@ was (see `list-place`).
 	let { data }: { data: PageData } = $props();
 
 	const HEADINGS: Readonly<Record<BrowseCategory, () => string>> = {
+		all: m.navigation_all,
 		movies: m.navigation_movies,
 		series: m.navigation_series,
 		anime: m.navigation_anime

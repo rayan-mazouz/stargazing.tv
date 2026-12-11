@@ -181,8 +181,8 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   playing room, the room's movie or episode then opens paused, with "Catch up". The element
   says only that picture-in-picture ended, so "Back to tab" during a switch pauses the same way,
   as does expanding Android's window: one rule for both shells.
-- **Layout.** `PlayerHost` sits at the top of the page's `<main>` on the player's page (the
-  picture, then the page's text below), fills the window in cinema mode (`NowPlaying.cinema`,
+- **Layout.** `PlayerHost` fills the page's `<main>` on the player's page, under the header, and
+  the page never scrolls (the page itself holds only its hidden heading); it fills the window in cinema mode (`NowPlaying.cinema`,
   the app's frame hiding around it) and on a phone held sideways (a short landscape viewport), and
   is out of sight, alive, elsewhere. With the app's whole window in picture-in-picture (Android),
   it fills that window over everything, the app's frame hidden, and the view shows only the
@@ -207,27 +207,40 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
 - **Input.** The view registers a handler for every action of the input module while it shows
   (`PlayerScreen.action`; see [Input](input.md)): play and pause and seeking wherever the player
   plays, and on its page, from the picture (or nothing focused), as on a TV's player: left and
-  right seek by the seek step without showing the controls, up, down and `select` bring the
+  right seek by the seek step and show the controls, the focus staying on the picture, up, down and
+  `select` bring the
   controls with the focus on play. On a control, the arrows move focus; the volume is one of the
-  controls (a slider moving by 5 % per arrow), and the arrows never change it directly (`M`
-  mutes). The mute button and the slider show at every width, so keyboard, remote and controller
+  controls (a slider moving by 5 % per arrow once `select` starts adjusting it, as the seek bar;
+  see [Input](input.md)), and the arrows never change it directly (`M` mutes). The mute button and the slider show at every width, so keyboard, remote and controller
   always reach them, a narrow window wrapping the controls onto two rows. Only where the main
   pointer is touch (`pointer: coarse`) do they make room on narrow screens (mute below 640 px,
   the slider below 768 px): a phone or tablet has its own volume keys. The rule reads the
-  pointer, never the device. `back` leaves fullscreen, then cinema mode, then goes back (closing
-  the player). The keys no action uses reach the player's shortcuts
-  (`#lib/input/player-shortcuts.ts`); Space plays and pauses only from the picture, since on a
-  control it presses the control.
+  pointer, never the device. Up from the seek bar takes the focus to the picture (the controls still
+  showing), and up from the picture reaches the bar above it: Start over when it shows, else the way
+  back, left and right moving between them. `back` on a control first takes the focus to the picture (the controls
+  hiding), as down from the bar below does; then it leaves fullscreen, then cinema mode, then goes
+  back (closing the player). The keys no action uses reach the player's shortcuts
+  (`#lib/input/player-shortcuts.ts`); Space plays and pauses from the picture, since on a control
+  it presses the control. The one exception is the skip button while it holds the focus it took
+  by itself as it showed, for a remote, keyboard or controller user on the picture
+  (`data-focus-taken`, cleared as that focus goes): Space still plays and pauses, and left and
+  right still seek, as from the picture; `select` skips. A skip button the user moved to is a
+  control like any other. Ending a control's adjusting counts as input: the controls stay.
 - **Seek bar.** Our own `slider`: the buffered range, the intro, recap and credits, and a preview
   with the provider's sprite (or the time alone). Hovering previews; a drag or the arrows move the
   preview, releasing or `select` seeks, `back` cancels, so a remote previews before it seeks.
 - **Next episode** (`NextEpisodeCard`): from the credits (or 30 s before the end), a 10 s
   countdown when "Autoplay next episode" is on; any input stops it, the card stays.
-- **Subtitles** (`SubtitleTrack`): the preferred language is picked once per video, unless the
-  user chose; the timing offset is the video's only; the style is a setting, edited in the
+- **Subtitles** (`SubtitleTrack`): one choice per language, its files ranked best first
+  (`groupByLanguage`: the provider's captions, those for the hearing impaired after the others,
+  then the service's files in its order); a choice shows the first of its files that can be read,
+  three tried at most (`MAXIMUM_SUBTITLE_TRIES`, shared with downloads). The preferred language is
+  picked once per video, unless the user chose; the timing offset is the video's only; the style is a setting, edited in the
   settings page and in the player's panel (`SubtitleStyleSettings`).
 - **Audio tracks** are named by language, numbered within one: the providers' own names claim
-  channel layouts their streams don't have.
+  channel layouts their streams don't have. English plays by default when the stream has it
+  (telescope's `groupRendition`, which downloads use too; the engine starts hls.js on that track),
+  whatever the playlist marks as default.
 - **Media Session**: the title and episode, the poster, and handlers that call the player's
   commands; reconnected for each video, with the picture-in-picture window's buttons named again
   (Android's WebView has no Media Session of the system's).
@@ -236,8 +249,9 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
 
 - Files are read with a 4 MiB cap (`MAX_SUBTITLE_FILE_BYTES`), decoded as UTF-16 (by its mark),
   UTF-8 or else Windows-1252 (older SRT files), and parsed by our SRT and WebVTT readers into
-  cues of plain text: tags, ASS overrides and cue settings are dropped, entities decoded. A file
-  with no cue is `invalid`. A provider's captions are fetched through the proxy, the service's
+  cues of plain text: tags, ASS overrides and cue settings are dropped, entities decoded, and the
+  subtitle sites' advertising and credits removed (`subtitle-ads.ts`). A file with no cue left is
+  `invalid`. A provider's captions are fetched through the proxy, the service's
   directly, a local file through the same parser.
 - `SubtitleTimeline` finds the cues showing at a moment by binary search, bounded by the longest
   cue; the timing offset moves in steps of 0.1 s, rounded so repeated presses never drift.

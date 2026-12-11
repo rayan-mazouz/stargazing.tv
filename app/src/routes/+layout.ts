@@ -7,9 +7,13 @@
  */
 
 import { createAppServices } from '#lib/shell/app-services.ts';
+import { loadInterfaceFont } from '#lib/shell/interface-font.ts';
 import type { LayoutLoad } from './$types';
 
 export const ssr = false;
 export const prerender = false;
 
-export const load: LayoutLoad = async () => ({ services: await createAppServices() });
+export const load: LayoutLoad = async () => {
+	const [services] = await Promise.all([createAppServices(), loadInterfaceFont()]);
+	return { services };
+};

@@ -3,13 +3,16 @@
 Draws the open title preview above the page: the backdrop, the name, the facts line, the genres
 and the start of the synopsis, with its actions: Play (or Resume), Add to or Remove from the
 watchlist, and Details, the link to the title page. It is placed from the card's box (see
-`preview-placement`): over the card for the pointer, which can move onto it, and beside the card
-for focus, which it never hides. The preview repeats what the title page shows: it is hidden from
-assistive technology and out of the Tab order and of spatial navigation, and closes on Back (see
-`title-preview`), or when the page scrolls.
+`preview-placement`): beside the card, which it never hides. The mouse's preview repeats what the
+title page shows: it is hidden from assistive technology and out of the Tab order and of spatial
+navigation. One a held `select` opened is a modal dialog instead, its actions focused (Play
+first), the focus kept in it until Back (the arrows by spatial navigation, Tab here). Either closes when the page scrolls. While a card has
+the focus of a keyboard, remote or controller, a hint under it says a held `select` opens it.
 -->
 <script lang="ts">
 	import { Button, buttonVariants } from 'horizon-design';
+	import { focusables } from '#lib/input/spatial-navigation.ts';
+	import type { Attachment } from 'svelte/attachments';
 	import AddIcon from '~icons/mingcute/add-line';
 	import CheckIcon from '~icons/mingcute/check-line';
 	import PlayIcon from '~icons/mingcute/play-fill';
@@ -21,7 +24,7 @@ assistive technology and out of the Tab order and of spatial navigation, and clo
 	import { isStarted } from '#lib/library/watch-progress.ts';
 	import { movieWatchHref, seriesWatchHref } from '#lib/player/watch-links.ts';
 	import TitleFacts from './TitleFacts.svelte';
-	import { previewPlacement, previewWidth } from './preview-placement.ts';
+	import { EDGE_PX, previewPlacement, previewWidth } from './preview-placement.ts';
 	import { titleHref } from './title-links.ts';
 	import { getTitlePreview } from './title-preview.svelte.ts';
 
@@ -51,11 +54,90 @@ assistive technology and out of the Tab order and of spatial navigation, and clo
 	const width = $derived(
 		preview.current === undefined ? 0 : previewWidth(preview.current.anchor, viewport)
 	);
-	const placement = $derived(
-		preview.current === undefined
-			? undefined
-			: previewPlacement(preview.current.anchor, preview.current.cause, height, viewport)
-	);
+	const placement = $derived.by(() => {
+		const current = preview.current;
+		if (current === undefined) return undefined;
+		const beside = previewPlacement(current.anchor, height, viewport);
+		// A held preview always shows, the focus being in it: in the middle when no side has room.
+		if (beside !== undefined || current.cause !== 'held') return beside;
+		return {
+			width,
+			left: (viewport.width - width) / 2,
+			top: Math.max(EDGE_PX, (viewport.height - height) / 2)
+		};
+	});
+	const shown = $derived(placement !== undefined && height > 0);
+
+	/** The room the hint keeps from the window's edges. */
+	const HINT_EDGE_PX = 6;
+	/** The room between the card and the hint under it. */
+	const HINT_GAP_PX = 14;
+
+	/**
+	 * Keeps the hint centred under `card`, within the window, as the page or a row scrolls: its
+	 * place is set on the element, from the card's box.
+	 */
+	function placeUnder(card: HTMLElement): Attachment<HTMLElement> {
+		return (hint) => {
+			const place = (): void => {
+				const box = card.getBoundingClientRect();
+				const half = hint.offsetWidth / 2;
+				const centre = Math.min(
+					Math.max(box.left + box.width / 2, half + HINT_EDGE_PX),
+					innerWidth - half - HINT_EDGE_PX
+				);
+				hint.style.setProperty('--hint-left', `${String(centre - half)}px`);
+				hint.style.setProperty('--hint-top', `${String(box.bottom + HINT_GAP_PX)}px`);
+			};
+			place();
+			addEventListener('scroll', place, { capture: true, passive: true });
+			addEventListener('resize', place);
+			return () => {
+				removeEventListener('scroll', place, { capture: true });
+				removeEventListener('resize', place);
+			};
+		};
+	}
+
+	/** Keeps Tab and Shift+Tab among the held preview's actions, as a modal dialog does. */
+	function keepTabInside(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
+		if (event.key !== 'Tab') return;
+		const actions = focusables(event.currentTarget);
+		const first = actions[0];
+		const last = actions.at(-1);
+		if (first === undefined || last === undefined) return;
+		const leaving = event.shiftKey
+			? document.activeElement === first
+			: document.activeElement === last;
+		if (!leaving) return;
+		event.preventDefault();
+		(event.shiftKey ? last : first).focus({ focusVisible: true });
+	}
+
+	/**
+	 * Focuses the held preview's first action, without scrolling the page (which closes it). The
+	 * preview is drawn `invisible` until it is measured, and a `focus()` into an invisible element
+	 * does nothing, so the attempt is retried until the focus is in the preview (or a user of the
+	 * keys moved it there, which the retry must not undo).
+	 */
+	function focusFirstAction(dialog: HTMLElement): (() => void) | undefined {
+		const first = dialog.querySelector('[data-first-action]');
+		if (!(first instanceof HTMLElement)) return undefined;
+		let retries = 0;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const attempt = (): void => {
+			if (dialog.contains(document.activeElement)) return;
+			first.focus({ preventScroll: true, focusVisible: true });
+			retries += 1;
+			if (!dialog.contains(document.activeElement) && retries < 20) {
+				timer = setTimeout(attempt, 50);
+			}
+		};
+		attempt();
+		return () => {
+			clearTimeout(timer);
+		};
+	}
 
 	const genres = $derived(preview.details?.genres.map((genre) => genre.name).join(' · '));
 	const overview = $derived(preview.details?.overview ?? preview.current?.title.overview);
@@ -68,17 +150,23 @@ assistive technology and out of the Tab order and of spatial navigation, and clo
 />
 <svelte:document onscrollcapture={preview.close} />
 
-<!-- The preview stays invisible until it is measured, and without room beside a focused card: it is
+<!-- The preview stays invisible until it is measured, and without room beside its card: it is
 measured all the same, so its placement never flips back and forth. -->
 {#if preview.current !== undefined}
 	{@const title = preview.current.title}
 	{@const inWatchlist = library.isInWatchlist(title)}
+	{@const held = preview.current.cause === 'held'}
 	<div
-		aria-hidden="true"
+		aria-hidden={held ? undefined : 'true'}
+		role={held ? 'dialog' : undefined}
+		aria-modal={held ? 'true' : undefined}
+		aria-label={held ? title.name : undefined}
+		{@attach held && shown ? focusFirstAction : undefined}
+		onkeydown={held ? keepTabInside : undefined}
 		bind:clientHeight={height}
 		class={[
 			'fixed top-(--preview-top) left-(--preview-left) z-40 w-(--preview-width) animate-zoom-in overflow-hidden rounded-xl border border-border-strong glass shadow-lg inset-shadow-highlight effects-reduced:animate-none',
-			(placement === undefined || height === 0) && 'invisible'
+			!shown && 'invisible'
 		]}
 		style:--preview-left="{placement?.left ?? 0}px"
 		style:--preview-top="{placement?.top ?? 0}px"
@@ -113,7 +201,8 @@ measured all the same, so its placement never flips back and forth. -->
 			<div class="flex flex-wrap gap-2">
 				<a
 					href={title.kind === 'movie' ? movieWatchHref(title.id) : seriesWatchHref(title.id)}
-					tabindex="-1"
+					tabindex={held ? undefined : -1}
+					data-first-action
 					class={buttonVariants({ variant: 'primary', size: 'md' })}
 					onclick={preview.close}
 				>
@@ -123,7 +212,7 @@ measured all the same, so its placement never flips back and forth. -->
 				<Button
 					variant="tint"
 					size="md"
-					tabindex={-1}
+					tabindex={held ? undefined : -1}
 					onclick={() => {
 						library.setInWatchlist(title, !inWatchlist);
 					}}
@@ -138,7 +227,7 @@ measured all the same, so its placement never flips back and forth. -->
 				</Button>
 				<a
 					href={titleHref(title.kind, title.id)}
-					tabindex="-1"
+					tabindex={held ? undefined : -1}
 					class={buttonVariants({ variant: 'tint', size: 'md' })}
 					onclick={preview.close}
 				>
@@ -147,4 +236,14 @@ measured all the same, so its placement never flips back and forth. -->
 			</div>
 		</div>
 	</div>
+{/if}
+{#if preview.focusedCard !== undefined && preview.current === undefined}
+	<!-- A visual cue of what the keys can do: a screen reader moves through the page its own way. -->
+	<p
+		aria-hidden="true"
+		class="pointer-events-none fixed top-(--hint-top) left-(--hint-left) z-40 rounded-full border border-border-strong glass px-3 py-1 text-sm whitespace-nowrap text-fg shadow-lg"
+		{@attach placeUnder(preview.focusedCard)}
+	>
+		{m.preview_hold_hint()}
+	</p>
 {/if}

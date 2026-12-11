@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	compareVariants,
+	groupRendition,
 	isMasterPlaylist,
 	nominalHeight,
 	parseMasterPlaylist,
@@ -295,5 +296,35 @@ describe('nominalHeight and compareVariants', () => {
 			[1280, 720],
 			[undefined, undefined]
 		]);
+	});
+});
+
+describe('groupRendition', () => {
+	function rendition(name: string, language: string | undefined, isDefault: boolean) {
+		return {
+			url: `https://host.example/${name}.m3u8`,
+			name,
+			language,
+			group: 'audio',
+			isDefault,
+			channels: undefined,
+			codec: undefined
+		};
+	}
+
+	it('plays English by default, whatever the playlist marks as default', () => {
+		const korean = rendition('korean', 'kor', true);
+		const english = rendition('english', 'eng', false);
+		expect(groupRendition([korean, english], 'audio')).toBe(english);
+		const american = rendition('american', 'en-US', false);
+		expect(groupRendition([korean, american], 'audio')).toBe(american);
+	});
+
+	it('plays the default, else the first, without English', () => {
+		const korean = rendition('korean', 'kor', false);
+		const japanese = rendition('japanese', 'ja', true);
+		expect(groupRendition([korean, japanese], 'audio')).toBe(japanese);
+		expect(groupRendition([korean, rendition('none', undefined, false)], 'audio')).toBe(korean);
+		expect(groupRendition([korean], undefined)).toBeUndefined();
 	});
 });

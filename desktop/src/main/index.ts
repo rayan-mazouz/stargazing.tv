@@ -1,13 +1,17 @@
 /**
- * The main process's entry point. Before the app is ready: the privileged `app` scheme, the
- * single-instance lock and the deep link listeners. Once ready: the page's session locked down
- * (permissions, navigation), the trailer player's referrer and clean-up, the `app` scheme's
- * handler (the bundled app and the stream proxy), the downloads' writer, the backup folder, the
- * updater and the window. A second launch, or a `stargazing://` link, focuses the running window
- * and hands it the link.
+ * The main process's entry point. First of all, a packaged app started with a debugging switch
+ * ends (`refuse-debugging.ts`, imported first so that it runs first). Before the app is ready:
+ * the privileged `app` scheme, the spellchecker off in every session, the single-instance lock
+ * and the deep link listeners. Once ready: the page's session locked down (permissions,
+ * navigation), the trailer player's referrer and clean-up, the `app` scheme's handler (the
+ * bundled app and the stream proxy), the downloads' writer, the backup folder, the updater and
+ * the window. A second launch, or a `stargazing://` link, focuses the running window and hands it
+ * the link.
  * @module
  */
 
+// Imported first: its check runs before any other module of the shell.
+import './refuse-debugging.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AppClosingMessage } from '@stargazing/bridge/backups';
@@ -39,6 +43,7 @@ import { receivePageMessages } from './page-messages.ts';
 import { lockPermissions } from './permissions.ts';
 import { clearTrailerData, refuseResponseCookies, sendWebsiteReferrer } from './trailers.ts';
 import { proxyStream, type StreamFetch } from './stream-proxy.ts';
+import { turnOffSpellcheckers } from './spellchecker.ts';
 import { electronUpdaterEngine } from './updater-engine.ts';
 import { DesktopUpdates } from './updates.ts';
 
@@ -57,6 +62,7 @@ protocol.registerSchemesAsPrivileged([
 		}
 	}
 ]);
+turnOffSpellcheckers(app);
 
 const developmentOrigin = developmentServerOrigin(app.isPackaged, process.env);
 const pageOrigin = developmentOrigin ?? APP_ORIGIN;
@@ -209,6 +215,7 @@ function openMainWindow(downloads: DownloadFiles): void {
 		writeDownloadFile: (message) => downloads.write(message.target, message.offset, message.bytes),
 		finishDownloadFile: (message) => downloads.finish(message.target, message.subtitles),
 		discardDownloadFile: (message) => downloads.discard(message.target),
+		checkDownloadFile: (message) => downloads.check(message.target),
 		backups: createBackupFolderHandler({
 			dataFolder: app.getPath('userData'),
 			pickFolder: () => pickBackupFolder(window)

@@ -1,13 +1,13 @@
 /**
  * The home page's data: the week's trending movies, the featured title (the first of them with a
- * backdrop whose page opens, with its details for its logo, runtime and trailer), and the genre
- * lists that name the rows by genre. The other rows load their first page as they near the screen.
+ * backdrop whose page opens, with its details for its logo, runtime and trailer, which the page
+ * doesn't wait for), and the genre lists that name the rows by genre. The other rows load their first page as they near the screen.
  * @module
  */
 
-import type { MovieDetails } from '#lib/catalog/movie-details.ts';
 import type { TitleSummary } from '#lib/catalog/title-summary.ts';
 import type { CatalogContext } from '#lib/catalog/tmdb-endpoint.ts';
+import type { FeaturedCandidates, FeaturedTitle } from '#lib/home/featured-banner.svelte.ts';
 import { genreRows } from '#lib/home/home-rows.ts';
 import type { AppServices } from '#lib/shell/app-services.ts';
 import { loadContext } from '#lib/shell/load-context.ts';
@@ -21,15 +21,12 @@ import type { PageLoad } from './$types';
  */
 const FEATURED_CANDIDATES = 3;
 
-/** The featured title: the first of `titles` with a backdrop whose page opens. */
+/** The featured title among `candidates`: the first whose page opens. */
 async function featuredTitle(
 	services: AppServices,
-	titles: readonly TitleSummary[],
+	candidates: readonly TitleSummary[],
 	context: CatalogContext
-): Promise<{ title: TitleSummary; details: MovieDetails | undefined } | undefined> {
-	const candidates = titles
-		.filter((title) => title.kind === 'movie' && title.backdropPath !== undefined)
-		.slice(0, FEATURED_CANDIDATES);
+): Promise<FeaturedTitle | undefined> {
 	for (const title of candidates) {
 		const details = await services.catalog.movie(title.id, context);
 		if (details.ok) return { title, details: details.value };
@@ -48,9 +45,18 @@ export const load: PageLoad = async ({ parent, fetch }) => {
 		services.catalog.genres('tv', context)
 	]);
 	const trendingMovies = pageValue(trending);
+	const candidates = trendingMovies.items
+		.filter((title) => title.kind === 'movie' && title.backdropPath !== undefined)
+		.slice(0, FEATURED_CANDIDATES);
+	const [first] = candidates;
+	// The banner shows the first candidate's backdrop at once, without waiting for its details.
+	const featured: FeaturedCandidates | undefined =
+		first === undefined
+			? undefined
+			: { first, chosen: featuredTitle(services, candidates, context) };
 	return {
 		trendingMovies,
-		featured: await featuredTitle(services, trendingMovies.items, context),
+		featured,
 		genreRows:
 			movieGenres.ok && seriesGenres.ok ? genreRows(movieGenres.value, seriesGenres.value) : []
 	};

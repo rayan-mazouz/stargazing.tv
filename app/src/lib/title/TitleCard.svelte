@@ -2,12 +2,16 @@
 @component
 A title in a list: its poster, name, year and TMDB rating, linking to its page, with how far the
 user got when they started it (a movie, or a series' latest episode). Resting the pointer
-on it, or keeping keyboard focus on it, opens its preview after a moment (see `title-preview`).
-The poster grows a little under the pointer or focus, by `transform` only. Its element id, unique
+on it with the mouse opens its preview after a moment; with a keyboard, remote or controller,
+holding `select` on it does, with the focus in the preview (see `title-preview`), and a short
+press opens the title's page.
+The whole card grows a little under the pointer or focus, by `transform` only, its focus ring
+with it (the poster alone would cover the ring's top). Its element id, unique
 in the page, lets its row remember it as the card last focused (see `spatial-navigation`).
 -->
 <script lang="ts">
 	import { Progress } from 'horizon-design';
+	import { getInput, HOLD_SELECT, HOLD_SELECT_EVENT } from '#lib/input/input-controller.ts';
 	import StarIcon from '~icons/mingcute/star-fill';
 	import TmdbImage from '#lib/catalog/TmdbImage.svelte';
 	import type { TitleSummary } from '#lib/catalog/title-summary.ts';
@@ -38,30 +42,43 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 	const library = getLibrary();
 
 	const progress = $derived(library.progressFor(title));
+	const input = getInput();
+
+	/** A `select` held on the card opens its preview, with the focus in it. */
+	function openWhenHeld(card: HTMLElement): () => void {
+		const open = (): void => {
+			preview.openHeld(title, card);
+		};
+		card.addEventListener(HOLD_SELECT_EVENT, open);
+		return () => {
+			card.removeEventListener(HOLD_SELECT_EVENT, open);
+		};
+	}
 </script>
 
 <a
 	id={elementId}
 	href={titleHref(title.kind, title.id)}
-	class="group relative block rounded-lg focus-visible:outline-offset-4"
+	class="group relative block rounded-lg transition-transform duration-(--duration-base) ease-standard hover:scale-[1.04] focus-visible:scale-[1.04] focus-visible:outline-offset-4 effects-reduced:transition-none"
+	{...HOLD_SELECT}
+	{@attach openWhenHeld}
 	onpointerenter={(event) => {
-		if (event.pointerType === 'mouse') preview.schedule(title, event.currentTarget, 'pointer');
+		if (event.pointerType === 'mouse') preview.schedule(title, event.currentTarget);
 	}}
 	onpointerleave={() => {
 		preview.leave();
 	}}
 	onfocus={(event) => {
-		if (event.currentTarget.matches(':focus-visible')) {
-			preview.schedule(title, event.currentTarget, 'focus');
-		}
+		// Focus a script moved (back from a page, or from a held preview) counts as the keys'.
+		preview.focusedCard = input.lastInput === 'pointer' ? undefined : event.currentTarget;
 	}}
-	onblur={() => {
-		preview.leave();
+	onblur={(event) => {
+		if (preview.focusedCard === event.currentTarget) preview.focusedCard = undefined;
 	}}
 	onclick={preview.close}
 >
 	<span
-		class="relative block aspect-2/3 overflow-hidden rounded-lg bg-surface shadow-sm ring-1 ring-border transition-transform duration-(--duration-base) ease-standard group-hover:scale-[1.04] group-focus-visible:scale-[1.04] effects-reduced:transition-none"
+		class="relative block aspect-2/3 overflow-hidden rounded-lg bg-surface shadow-sm ring-1 ring-border"
 	>
 		<TmdbImage
 			path={title.posterPath}

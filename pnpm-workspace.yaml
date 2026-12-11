@@ -22,8 +22,8 @@ allowBuilds:
 # Exceptions to the 7-day minimum release age (AGENTS.md, Daily maintenance), grouped under their
 # reason; Daily maintenance removes each once its version is 7 days old.
 minimumReleaseAgeExclude:
-  # Owner-announced horizon-design release (2026-12-09); 7 days old on 2026-12-16.
-  - horizon-design@3.5.0
+  # Owner-announced horizon-design release (2026-12-10); 7 days old on 2026-12-17.
+  - horizon-design@3.5.3
   # Owner-announced release of horizon-design's companion package (2026-12-06); 7 days old on
   # 2026-12-13.
   - horizon-layout@2.1.1
@@ -35,9 +35,6 @@ minimumReleaseAgeExclude:
   # GHSA-98v3-7xjr-fg83, GHSA-72fp-85cc-g945, GHSA-6wwr-g865-f46r, GHSA-3wwj-8j6r-q339,
   # GHSA-jmj2-9c5q-vw73, GHSA-4pf9-5fpx-xmr6 and GHSA-9239-v992-p74f. 7 days old on 2026-12-13.
   - tar@8.1.4
-  # The version the minimatch override below moves minimatch to. It fixes GHSA-3924-r96c-gp9w,
-  # which pnpm audit reports on minimatch 11.0.6 to 11.0.9. 7 days old on 2026-12-07.
-  - minimatch@11.0.10
   # Capacitor 9.1.0 is the first release whose bridge honours `disabled: true` for its HTTP and
   # cookie plugins (capacitor.config.ts); 9.0.0, the only older 9.x, loads both whatever the
   # configuration. A security exception approved by the owner (2026-12-07). 7 days old on
@@ -45,9 +42,6 @@ minimumReleaseAgeExclude:
   - '@capacitor/android@9.1.0'
   - '@capacitor/cli@9.1.0'
   - '@capacitor/core@9.1.0'
-  # The Capacitor App plugin, temporarily excepted by the owner (2026-12-07) so M2 merges before
-  # it turns 7 days old at 2026-12-07 18:05 UTC.
-  - '@capacitor/app@9.0.2'
 
 # Security overrides of transitive dependencies (AGENTS.md, Dependencies), each with the advisories
 # it fixes and when to remove it.

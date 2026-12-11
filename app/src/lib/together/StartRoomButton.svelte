@@ -7,12 +7,10 @@ becomes the room's. An icon-only button (`icon`) in the player. While a room sta
 it is off and says so; what went wrong shows in the app's frame.
 -->
 <script lang="ts">
-	import { Button, Dialog, IconButton } from 'horizon-design';
+	import { Button, IconButton } from 'horizon-design';
 	import GroupIcon from '~icons/mingcute/group-line';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
-	import DisplayNameField from './DisplayNameField.svelte';
-	import { saveDisplayName } from './display-name-draft.ts';
 	import { getTogether } from './together.svelte.ts';
 
 	let {
@@ -24,9 +22,9 @@ it is off and says so; what went wrong shows in the app's frame.
 	const settings = getSettings();
 	const together = getTogether();
 
-	const formId = $props.id();
 	let asking = $state(false);
-	let name = $state('');
+	/** How many times it asked: each time, the dialog starts afresh, with no name typed. */
+	let asks = $state(0);
 
 	async function start(): Promise<void> {
 		if (await together.start()) onStarted?.();
@@ -43,17 +41,10 @@ it is off and says so; what went wrong shows in the app's frame.
 	function press(): void {
 		if (together.roomOpen) return;
 		if (settings.displayName === undefined) {
-			name = '';
 			asking = true;
+			asks++;
 			return;
 		}
-		void start();
-	}
-
-	function startWithName(event: SubmitEvent): void {
-		event.preventDefault();
-		if (together.roomOpen || !saveDisplayName(settings, name)) return;
-		asking = false;
 		void start();
 	}
 </script>
@@ -76,21 +67,15 @@ it is off and says so; what went wrong shows in the app's frame.
 	</Button>
 {/if}
 
-<Dialog
-	title={m.together_start()}
-	description={m.together_start_description()}
-	closeLabel={m.action_close()}
-	open={asking}
-	onOpenChange={(details: { open: boolean }) => {
-		asking = details.open;
-	}}
->
-	<form id={formId} class="flex flex-col gap-4" onsubmit={startWithName} novalidate>
-		<DisplayNameField bind:value={name} />
-	</form>
-	{#snippet footer()}
-		<Button type="submit" form={formId} variant="primary" size="lg">
-			{m.together_start_room()}
-		</Button>
-	{/snippet}
-</Dialog>
+{#if asks > 0}
+	{#await import('./StartRoomDialog.svelte') then { default: StartRoomDialog }}
+		{#key asks}
+			<StartRoomDialog
+				bind:open={asking}
+				onStart={() => {
+					void start();
+				}}
+			/>
+		{/key}
+	{/await}
+{/if}

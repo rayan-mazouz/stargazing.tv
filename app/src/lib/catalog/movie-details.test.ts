@@ -34,14 +34,13 @@ describe('movieDetails', () => {
 			tagline: 'Prepare to be spirited away.',
 			posterPath: '/jUo8cNmU400WtZiJss45HNXlQ2e.jpg',
 			backdropPath: '/mSDsSDwaP3E7dEfUPWy4J0djt4O.jpg',
-			logoPath: '/hkUi1Z15Ymj9GNamWQkzUhehLuy.png',
+			logo: { path: '/hkUi1Z15Ymj9GNamWQkzUhehLuy.png', aspectRatio: 3.187 },
 			releaseDate: '2001-07-20',
 			runtimeMinutes: 125,
 			contentRating: 'PG',
 			rating: { average: 8.537, voteCount: 19357 },
 			directors: [{ id: 608, name: 'Hayao Miyazaki' }],
 			collection: undefined,
-			imdbLink: { site: 'imdb', url: 'https://www.imdb.com/title/tt0245429/' },
 			trailer: { youTubeId: 'GAp2_0JJskk', name: 'Official Trailer [Subtitled]' },
 			adult: false,
 			softcore: false,
@@ -132,26 +131,19 @@ describe('movieDetails', () => {
 				images: undefined,
 				keywords: undefined,
 				recommendations: undefined,
-				external_ids: undefined,
 				runtime: 0
 			}),
 			rules,
 			'browsing'
 		);
 		expect(result.ok && result.value).toMatchObject({
-			collection: {
-				id: 10,
-				name: 'Star Wars Collection',
-				posterPath: '/r8Ph5MYXL04Qzu4QBbq2KjqwtkQ.jpg',
-				backdropPath: undefined
-			},
+			collection: { id: 10, name: 'Star Wars Collection' },
 			cast: [],
 			crew: [],
 			directors: [],
 			recommendations: [],
 			trailer: undefined,
-			logoPath: undefined,
-			imdbLink: undefined,
+			logo: undefined,
 			runtimeMinutes: undefined,
 			isAnime: false
 		});

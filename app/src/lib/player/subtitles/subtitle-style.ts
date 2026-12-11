@@ -32,9 +32,38 @@ export type SubtitleEdge = (typeof SUBTITLE_EDGES)[number];
 export const SUBTITLE_WEIGHTS = ['regular', 'bold'] as const;
 export type SubtitleWeight = (typeof SUBTITLE_WEIGHTS)[number];
 
-/** The vertical positions: how high the lowest line sits, in percent of the picture's height. */
-export const SUBTITLE_POSITIONS = [4, 10, 20, 30] as const;
+/** The sides of the picture subtitles keep to. */
+export type SubtitleSide = 'bottom' | 'top';
+
+/**
+ * Where subtitles sit: a side, and how far from it in percent of the picture's height, from 0 to
+ * 5 % (`bottom-4`: 4 % above the bottom edge); from the bottom first, then from the top.
+ */
+export const SUBTITLE_POSITIONS = [
+	'bottom-0',
+	'bottom-1',
+	'bottom-2',
+	'bottom-3',
+	'bottom-4',
+	'bottom-5',
+	'top-0',
+	'top-1',
+	'top-2',
+	'top-3',
+	'top-4',
+	'top-5'
+] as const;
 export type SubtitlePosition = (typeof SUBTITLE_POSITIONS)[number];
+
+/** The side of `position`. */
+export function subtitleSide(position: SubtitlePosition): SubtitleSide {
+	return position.startsWith('top') ? 'top' : 'bottom';
+}
+
+/** How far from its side `position` sits, in percent of the picture's height. */
+export function subtitleOffset(position: SubtitlePosition): number {
+	return Number(position.slice(position.indexOf('-') + 1));
+}
 
 /** How subtitles look. */
 export interface SubtitleStyle {
@@ -54,7 +83,7 @@ export interface SubtitleSettings {
 	readonly subtitleStyle: SubtitleStyle;
 }
 
-/** The style of a new installation: white on a half-opaque black, with a shadow. */
+/** The style of a new installation: white on a half-opaque black, with a shadow, near the bottom. */
 export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = {
 	size: 'medium',
 	textColour: 'white',
@@ -62,7 +91,7 @@ export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = {
 	backgroundOpacity: 0.5,
 	edge: 'shadow',
 	weight: 'regular',
-	position: 10
+	position: 'bottom-4'
 };
 
 /** The subtitle settings of a new installation: subtitles off. */

@@ -5,11 +5,16 @@
  * downgrades, no pre-releases, and no differential downloads (the bucket keeps only the latest
  * release, so the previous one's block maps are never there). Its log goes to the shell's own,
  * without its informational chatter and with the app path, a secret, masked.
+ *
+ * electron-updater picks its updater from the package the app runs from: the `.deb` and `.rpm`
+ * name their kind in `package-type`, and install through the system's administrator prompt; an
+ * AppImage has none, and its updater replaces the AppImage file in its folder under the same
+ * name (ours has no version), which needs no administrator.
  * @module
  */
 
 import type { App } from 'electron';
-import { autoUpdater, type ProgressInfo } from 'electron-updater';
+import { AppImageUpdater, autoUpdater, type ProgressInfo } from 'electron-updater';
 import { feedProviderAt, maskedText } from './feed-provider.ts';
 import { logError, logWarning } from './log.ts';
 import type { UpdaterEngine } from './updates.ts';
@@ -43,6 +48,36 @@ export async function masked<T>(operation: Promise<T>, feedBase: string): Promis
 }
 
 /**
+ * Replaces the running AppImage with the downloaded release, quits, and starts the new AppImage
+ * once this app has exited. electron-updater would start it at once, while this app is still
+ * running (its window may hold its close a while, `close-hold.ts`): the new one would find this
+ * one running, hand itself over and quit, leaving no app once this one has closed. Whether the
+ * new AppImage was installed, and will start.
+ */
+function quitAndInstallAppImage(app: App, updater: AppImageUpdater): boolean {
+	// Set by the listeners: where the new AppImage is, and whether installing it failed.
+	const outcome = { installed: process.env['APPIMAGE'], failed: false };
+	const onRenamed = (path: string): void => {
+		outcome.installed = path;
+	};
+	const onError = (): void => {
+		outcome.failed = true;
+	};
+	// Both are emitted while the installation runs, before `quitAndInstall` returns.
+	updater.on('appimage-filename-updated', onRenamed);
+	updater.on('error', onError);
+	try {
+		updater.quitAndInstall(true, false);
+	} finally {
+		updater.off('appimage-filename-updated', onRenamed);
+		updater.off('error', onError);
+	}
+	if (outcome.failed || outcome.installed === undefined) return false;
+	app.relaunch({ execPath: outcome.installed, args: [] });
+	return true;
+}
+
+/**
  * The updater of a packaged app reading its feeds at `feedBase` (the app path's folder);
  * `undefined` in a development build, which has no updates.
  */
@@ -67,6 +102,7 @@ export function electronUpdaterEngine(app: App, feedBase: string): UpdaterEngine
 	// Every failure also rejects the call that caused it, which `updates.ts` handles; without a
 	// listener, the event itself would throw.
 	updater.on('error', () => undefined);
+	let appImageRelaunching = false;
 	return {
 		async check() {
 			const result = await masked(updater.checkForUpdates(), feedBase);
@@ -77,7 +113,12 @@ export function electronUpdaterEngine(app: App, feedBase: string): UpdaterEngine
 			await masked(updater.downloadUpdate(), feedBase);
 		},
 		quitAndInstall() {
-			updater.quitAndInstall(true, true);
+			if (!(updater instanceof AppImageUpdater)) {
+				updater.quitAndInstall(true, true);
+				return;
+			}
+			// Once installed, the app is quitting: a second request would start the new one twice.
+			if (!appImageRelaunching) appImageRelaunching = quitAndInstallAppImage(app, updater);
 		},
 		onProgress(listener) {
 			const onProgress = (progress: ProgressInfo): void => {

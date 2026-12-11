@@ -46,7 +46,13 @@ export type PageSource<Item> = (
 ) => Promise<CatalogResult<SourcePage<Item>>>;
 
 /** An opaque position in a list: where its next page starts. */
-export class ListCursor<Item extends ListItem> {
+export interface ListCursor<Item extends ListItem> {
+	/** Loads the page this cursor points to. Loading the same cursor again loads the same page. */
+	load(context: CatalogContext): Promise<CatalogResult<Page<Item>>>;
+}
+
+/** A position in a list of TMDB pages: the page its next page starts at, and the items seen. */
+class TmdbPageCursor<Item extends ListItem> implements ListCursor<Item> {
 	readonly #source: PageSource<Item>;
 	readonly #page: number;
 	readonly #seen: ReadonlySet<string>;
@@ -57,7 +63,6 @@ export class ListCursor<Item extends ListItem> {
 		this.#seen = seen;
 	}
 
-	/** Loads the page this cursor points to. Loading the same cursor again loads the same page. */
 	load(context: CatalogContext): Promise<CatalogResult<Page<Item>>> {
 		return loadPage(this.#source, this.#page, this.#seen, context);
 	}
@@ -96,7 +101,7 @@ async function loadPage<Item extends ListItem>(
 		if (items.length > 0 || !hasMore || extraLoads === MAXIMUM_EXTRA_PAGE_LOADS) {
 			return success({
 				items,
-				next: hasMore ? new ListCursor(source, page + 1, seen) : undefined
+				next: hasMore ? new TmdbPageCursor(source, page + 1, seen) : undefined
 			});
 		}
 		page += 1;

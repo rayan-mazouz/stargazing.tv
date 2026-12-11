@@ -6,6 +6,7 @@
  * @module
  */
 
+import { withoutAds } from './subtitle-ads.ts';
 import { fetchThroughStreamProxy } from '#lib/platform/stream-proxy.ts';
 import { failure, success, type Result } from '#lib/result.ts';
 import type { SubtitleSource } from '#lib/streams/subtitle-sources.ts';
@@ -55,11 +56,14 @@ export function decodeSubtitleText(bytes: Uint8Array): string {
 	}
 }
 
-/** The cues of a subtitle file's bytes, WebVTT or SRT as its content says. */
+/**
+ * The cues of a subtitle file's bytes, WebVTT or SRT as its content says, without the subtitle
+ * sites' advertising and credits.
+ */
 export function parseSubtitleFile(bytes: Uint8Array): SubtitleFileResult {
 	if (bytes.byteLength > MAX_SUBTITLE_FILE_BYTES) return failure({ kind: 'tooLarge' });
 	const text = decodeSubtitleText(bytes);
-	const cues = isWebVtt(text) ? parseWebVtt(text) : parseSrt(text);
+	const cues = withoutAds(isWebVtt(text) ? parseWebVtt(text) : parseSrt(text));
 	return cues.length > 0 ? success(cues) : failure({ kind: 'invalid' });
 }
 

@@ -9,7 +9,6 @@
 /mac /download#platform=macos 302
 /linux /download#platform=linux 302
 
-# Invite pages: every /together/{code} address, in each language, is served the shell
-# invite.html (the build's fallback page) with the status 200; its script reads the code.
+# Invite pages: every /together/{code} address is served the shell invite.html (the build's
+# fallback page) with the status 200; its script reads the code.
 /together/* /invite 200
-/fr/together/* /invite 200
