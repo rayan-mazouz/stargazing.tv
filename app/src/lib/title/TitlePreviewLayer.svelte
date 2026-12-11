@@ -114,10 +114,29 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 		(event.shiftKey ? last : first).focus({ focusVisible: true });
 	}
 
-	/** Focuses the held preview's first action, without scrolling the page (which closes it). */
-	function focusFirstAction(dialog: HTMLElement): void {
+	/**
+	 * Focuses the held preview's first action, without scrolling the page (which closes it). The
+	 * preview is drawn `invisible` until it is measured, and a `focus()` into an invisible element
+	 * does nothing, so the attempt is retried until the focus is in the preview (or a user of the
+	 * keys moved it there, which the retry must not undo).
+	 */
+	function focusFirstAction(dialog: HTMLElement): (() => void) | undefined {
 		const first = dialog.querySelector('[data-first-action]');
-		if (first instanceof HTMLElement) first.focus({ preventScroll: true, focusVisible: true });
+		if (!(first instanceof HTMLElement)) return undefined;
+		let retries = 0;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const attempt = (): void => {
+			if (dialog.contains(document.activeElement)) return;
+			first.focus({ preventScroll: true, focusVisible: true });
+			retries += 1;
+			if (!dialog.contains(document.activeElement) && retries < 20) {
+				timer = setTimeout(attempt, 50);
+			}
+		};
+		attempt();
+		return () => {
+			clearTimeout(timer);
+		};
 	}
 
 	const genres = $derived(preview.details?.genres.map((genre) => genre.name).join(' · '));

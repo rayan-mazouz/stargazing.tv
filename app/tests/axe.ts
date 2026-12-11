@@ -24,6 +24,9 @@ function animationsEnded(page: Page): Promise<boolean> {
  * as drawn, and while a dialog fades in, what is behind it shows through its text.
  */
 export async function expectNoAxeViolations(page: Page): Promise<void> {
+	// Sections revealed by scrolling are drawn translucent until scrolled into view, so axe
+	// would measure their contrast mid-reveal; reduced motion shows them as they end up.
+	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await expect.poll(() => animationsEnded(page)).toBe(true);
 	const results = await new AxeBuilder({ page }).analyze();
 	expect(

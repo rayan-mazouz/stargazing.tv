@@ -17,6 +17,7 @@ it.
 	import RightIcon from '~icons/mingcute/right-line';
 	import type { TitleSummary } from '#lib/catalog/title-summary.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { NOT_NAVIGABLE } from '#lib/input/spatial-navigation.ts';
 	import ListStatus from './ListStatus.svelte';
 	import TitleCard from './TitleCard.svelte';
 	import type { PagedList } from './paged-list.svelte.ts';
@@ -83,7 +84,9 @@ it.
 			{heading}
 		</svelte:element>
 		{@render action?.()}
-		<div class="ms-auto hidden gap-1 pointer-fine:flex">
+		<!-- The arrows scroll a row a screen at a time; the cards' own left and right do the same
+		step by step, so with the keys or a remote the row is entered at its cards, never here. -->
+		<div class={`ms-auto hidden gap-1 pointer-fine:flex ${NOT_NAVIGABLE}`}>
 			<IconButton
 				label={m.row_previous()}
 				variant="ghost"
