@@ -38,6 +38,11 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 		loading?: 'lazy' | 'eager';
 	} = $props();
 
+	/** How long a touch rests on the card before its preview opens. */
+	const TOUCH_LONG_PRESS_MS = 500;
+	/** How far a finger moves, in pixels, before the touch is a scroll rather than a press. */
+	const TOUCH_MOVE_TOLERANCE_PX = 10;
+
 	const preview = getTitlePreview();
 	const library = getLibrary();
 
@@ -53,6 +58,81 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 		return () => {
 			card.removeEventListener(HOLD_SELECT_EVENT, open);
 		};
+	}
+
+	let pressTimer: ReturnType<typeof setTimeout> | undefined;
+	/** The card a touch presses, and where it went down (how far a scroll is judged from). */
+	let press: { readonly card: HTMLElement; readonly x: number; readonly y: number } | undefined;
+	/**
+	 * Set when a long press opened the preview: the click that follows the finger lifting would
+	 * open the title's page, so it is swallowed. A cancelled press produces no click, and the
+	 * next press starts clean.
+	 */
+	let swallowClick = false;
+
+	/** A touch starts on the card: its preview opens if the finger stays long enough, still. */
+	function beginPress(event: PointerEvent & { currentTarget: HTMLElement }): void {
+		if (event.pointerType !== 'touch') return;
+		press = { card: event.currentTarget, x: event.clientX, y: event.clientY };
+		swallowClick = false;
+		clearTimeout(pressTimer);
+		pressTimer = setTimeout(openPress, TOUCH_LONG_PRESS_MS);
+	}
+
+	/**
+	 * Opens the pressed card's preview, once: the timer and the browser's long-press moment both
+	 * come here, so which of them the device answers first doesn't matter.
+	 */
+	function openPress(): void {
+		clearTimeout(pressTimer);
+		pressTimer = undefined;
+		const touch = press;
+		if (touch === undefined) return;
+		if (preview.current?.cause === 'touch' && preview.current.title === title) return;
+		swallowClick = true;
+		preview.openPressed(title, touch.card);
+	}
+
+	/**
+	 * The browser's long-press moment: the preview opens here, and the browser's own menu of the
+	 * link under the finger is refused. Android's WebView fires this and then cancels the pointer
+	 * (its take-over of the gesture), and some devices do it the other way round; the press's
+	 * state survives the cancel, so both orders open.
+	 */
+	function pressContextMenu(event: MouseEvent): void {
+		if (press === undefined) return;
+		event.preventDefault();
+		openPress();
+	}
+
+	/** The touch lifted, or moved as a scroll: no long press. A cancelled pointer keeps its state:
+	 * the cancel is the long-press's own take-over (see `pressContextMenu`). */
+	function endPress(): void {
+		clearTimeout(pressTimer);
+		pressTimer = undefined;
+		press = undefined;
+	}
+
+	/** The touch moved: a scroll, well before the long press. */
+	function movePress(event: PointerEvent): void {
+		const origin = press;
+		if (origin === undefined) return;
+		if (
+			Math.abs(event.clientX - origin.x) > TOUCH_MOVE_TOLERANCE_PX ||
+			Math.abs(event.clientY - origin.y) > TOUCH_MOVE_TOLERANCE_PX
+		) {
+			endPress();
+		}
+	}
+
+	/** The card's click: a long press's preview stays open; any other click closes a mouse's. */
+	function click(event: MouseEvent): void {
+		if (swallowClick) {
+			event.preventDefault();
+			swallowClick = false;
+			return;
+		}
+		preview.close();
 	}
 </script>
 
@@ -75,7 +155,11 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 	onblur={(event) => {
 		if (preview.focusedCard === event.currentTarget) preview.focusedCard = undefined;
 	}}
-	onclick={preview.close}
+	onpointerdown={beginPress}
+	onpointermove={movePress}
+	onpointerup={endPress}
+	oncontextmenu={pressContextMenu}
+	onclick={click}
 >
 	<span
 		class="relative block aspect-2/3 overflow-hidden rounded-lg bg-surface shadow-sm ring-1 ring-border"

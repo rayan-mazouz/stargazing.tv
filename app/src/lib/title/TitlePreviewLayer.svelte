@@ -2,12 +2,13 @@
 @component
 Draws the open title preview above the page: the backdrop, the name, the facts line, the genres
 and the start of the synopsis, with its actions: Play (or Resume), Add to or Remove from the
-watchlist, and Details, the link to the title page. It is placed from the card's box (see
+watch later, and Details, the link to the title page. It is placed from the card's box (see
 `preview-placement`): beside the card, which it never hides. The mouse's preview repeats what the
 title page shows: it is hidden from assistive technology and out of the Tab order and of spatial
-navigation. One a held `select` opened is a modal dialog instead, its actions focused (Play
-first), the focus kept in it until Back (the arrows by spatial navigation, Tab here). Either closes when the page scrolls. While a card has
-the focus of a keyboard, remote or controller, a hint under it says a held `select` opens it.
+navigation. One a held `select` or a long touch opened is a modal dialog instead, its actions
+focused (Play first), the focus kept in it until Back (the arrows by spatial navigation, Tab
+here) or, on touch, a tap outside. Either closes when the page scrolls. While a card has the
+focus of a keyboard, remote or controller, a hint under it says a held `select` opens it.
 -->
 <script lang="ts">
 	import { Button, buttonVariants } from 'horizon-design';
@@ -58,8 +59,9 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 		const current = preview.current;
 		if (current === undefined) return undefined;
 		const beside = previewPlacement(current.anchor, height, viewport);
-		// A held preview always shows, the focus being in it: in the middle when no side has room.
-		if (beside !== undefined || current.cause !== 'held') return beside;
+		// A held or long-touched preview always shows, the focus being in it: in the middle when
+		// no side has room.
+		if (beside !== undefined || current.cause === 'pointer') return beside;
 		return {
 			width,
 			left: (viewport.width - width) / 2,
@@ -139,6 +141,14 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 		};
 	}
 
+	/** A tap anywhere but on `title`'s preview closes it: the touch's Back. */
+	function closeIfOutside(event: PointerEvent): void {
+		if (preview.current?.cause !== 'touch') return;
+		const target = event.target;
+		if (target instanceof Element && target.closest('[data-title-preview]') !== null) return;
+		preview.close();
+	}
+
 	const genres = $derived(preview.details?.genres.map((genre) => genre.name).join(' · '));
 	const overview = $derived(preview.details?.overview ?? preview.current?.title.overview);
 </script>
@@ -147,6 +157,7 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 	bind:innerWidth={viewportWidth}
 	bind:innerHeight={viewportHeight}
 	onresize={preview.close}
+	onpointerdowncapture={closeIfOutside}
 />
 <svelte:document onscrollcapture={preview.close} />
 
@@ -155,14 +166,15 @@ measured all the same, so its placement never flips back and forth. -->
 {#if preview.current !== undefined}
 	{@const title = preview.current.title}
 	{@const inWatchlist = library.isInWatchlist(title)}
-	{@const held = preview.current.cause === 'held'}
+	{@const modal = preview.current.cause !== 'pointer'}
 	<div
-		aria-hidden={held ? undefined : 'true'}
-		role={held ? 'dialog' : undefined}
-		aria-modal={held ? 'true' : undefined}
-		aria-label={held ? title.name : undefined}
-		{@attach held && shown ? focusFirstAction : undefined}
-		onkeydown={held ? keepTabInside : undefined}
+		aria-hidden={modal ? undefined : 'true'}
+		role={modal ? 'dialog' : undefined}
+		aria-modal={modal ? 'true' : undefined}
+		aria-label={modal ? title.name : undefined}
+		data-title-preview
+		{@attach modal && shown ? focusFirstAction : undefined}
+		onkeydown={modal ? keepTabInside : undefined}
 		bind:clientHeight={height}
 		class={[
 			'fixed top-(--preview-top) left-(--preview-left) z-40 w-(--preview-width) animate-zoom-in overflow-hidden rounded-xl border border-border-strong glass shadow-lg inset-shadow-highlight effects-reduced:animate-none',
@@ -201,7 +213,7 @@ measured all the same, so its placement never flips back and forth. -->
 			<div class="flex flex-wrap gap-2">
 				<a
 					href={title.kind === 'movie' ? movieWatchHref(title.id) : seriesWatchHref(title.id)}
-					tabindex={held ? undefined : -1}
+					tabindex={modal ? undefined : -1}
 					data-first-action
 					class={buttonVariants({ variant: 'primary', size: 'md' })}
 					onclick={preview.close}
@@ -212,7 +224,7 @@ measured all the same, so its placement never flips back and forth. -->
 				<Button
 					variant="tint"
 					size="md"
-					tabindex={held ? undefined : -1}
+					tabindex={modal ? undefined : -1}
 					onclick={() => {
 						library.setInWatchlist(title, !inWatchlist);
 					}}
@@ -227,7 +239,7 @@ measured all the same, so its placement never flips back and forth. -->
 				</Button>
 				<a
 					href={titleHref(title.kind, title.id)}
-					tabindex={held ? undefined : -1}
+					tabindex={modal ? undefined : -1}
 					class={buttonVariants({ variant: 'tint', size: 'md' })}
 					onclick={preview.close}
 				>

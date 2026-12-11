@@ -24,6 +24,30 @@ test('the home page features a title and lists the trending ones, each leading t
 	await expect(page.getByRole('link', { name: 'Play', exact: true })).toBeVisible();
 });
 
+test('a finger held on a card opens its preview, and a tap elsewhere closes it', async ({
+	page
+}) => {
+	await page.goto('/');
+	const card = page
+		.getByRole('region', { name: 'Trending movies' })
+		.getByRole('link')
+		.filter({ hasText: 'The Man with the Bag' });
+	await card.scrollIntoViewIfNeeded();
+	const box = await card.boundingBox();
+	if (box === null) throw new Error('the card has no box');
+	await card.dispatchEvent('pointerdown', {
+		pointerType: 'touch',
+		clientX: box.x + box.width / 2,
+		clientY: box.y + box.height / 2
+	});
+
+	const preview = page.getByRole('dialog', { name: 'The Man with the Bag' });
+	await expect(preview).toBeVisible();
+	await page.locator('h1').dispatchEvent('pointerdown', { pointerType: 'touch' });
+	await expect(preview).toBeHidden();
+	await expect(page).toHaveURL('/');
+});
+
 test('the movies page lists movies', async ({ page }) => {
 	await page.goto('/movies');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Movies');

@@ -3,7 +3,8 @@
  * its card is, and the title's details, loaded when the preview opens (and cached by the catalog
  * for its page). One preview shows at a time, drawn by `TitlePreviewLayer` above everything, so
  * the rows' scrolling never clips it. The mouse opens it by resting on a card, and closes it a
- * moment after leaving the card and the preview, so the pointer can reach it. A keyboard, remote
+ * moment after leaving the card and the preview, so the pointer can reach it. A touch holds a
+ * card (the card's own long press) to open it, and a tap outside closes it. A keyboard, remote
  * or controller opens it only by holding `select` on a card (the input module's held `select`),
  * with the focus in it until Back, which gives the focus back to the card; while a card has such
  * focus, a hint under it says so. It is a convenience: everything it shows is on the title page.
@@ -31,7 +32,7 @@ export interface OpenPreview {
 }
 
 /** What opens a preview. */
-export type PreviewCause = 'pointer' | 'held';
+export type PreviewCause = 'pointer' | 'held' | 'touch';
 
 /** The app's one title preview. */
 export class TitlePreview {
@@ -55,7 +56,7 @@ export class TitlePreview {
 
 	/** The pointer rests on `card`: opens its preview after a moment, unless it leaves before. */
 	schedule(title: TitleSummary, card: HTMLElement): void {
-		if (this.current?.cause === 'held') return;
+		if (this.current !== undefined && this.current.cause !== 'pointer') return;
 		this.#clearTimer();
 		if (this.current?.title === title) return;
 		this.#timer = setTimeout(() => {
@@ -65,7 +66,7 @@ export class TitlePreview {
 
 	/** The pointer left the card or the preview: closes a preview it opened, after a moment. */
 	leave(): void {
-		if (this.current?.cause === 'held') return;
+		if (this.current !== undefined && this.current.cause !== 'pointer') return;
 		this.#clearTimer();
 		if (this.current === undefined) return;
 		this.#timer = setTimeout(() => {
@@ -83,6 +84,12 @@ export class TitlePreview {
 		this.#clearTimer();
 		this.#open(title, card, 'held');
 		this.#heldCard = card;
+	}
+
+	/** A touch held on `card`: opens its preview, a modal dialog like a held `select`'s. */
+	openPressed(title: TitleSummary, card: HTMLElement): void {
+		this.#clearTimer();
+		this.#open(title, card, 'touch');
 	}
 
 	/** The Back action: closes the preview, the focus back on its card; whether it was open. */
