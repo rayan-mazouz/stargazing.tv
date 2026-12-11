@@ -106,7 +106,7 @@ A keyboard, remote or controller never opens it by resting: the arrows move on a
 a preview in the way. Holding `select` on a card (0.5 s, the input module's held `select`,
 `HOLD_SELECT`) opens it as a modal dialog, its actions focused (Play first), the focus kept in it
 until Back, which returns it to the card; with no room beside the card, it shows in the middle. A
-short press opens the title page, as the press is let go. While a card has such focus, a hint under it ("Hold OK for more") says so, placed from the card's box as rows and the page scroll. `horizon-design`'s `HoverCard` (and `HoverCardGroup`)
+short press opens the title page, as the press is let go. While a card has such focus, a hint under it ("Hold OK for more") says so, placed from the card's box as rows and the page scroll. On a touch, holding a card (0.5 s, as still as the held `select` is) opens the same modal, its focus on Play; a tap outside closes it, and the click that would follow the lifted finger is swallowed so the title page doesn't open too. `horizon-design`'s `HoverCard` (and `HoverCardGroup`)
 isn't used: it doesn't drop a preview that has no room beside the card, and has no held press.
 
 ## Themes
