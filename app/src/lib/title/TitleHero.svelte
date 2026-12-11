@@ -41,7 +41,9 @@ takes.
 	const genres = $derived(details?.genres.map((genre) => genre.name).join(' · '));
 </script>
 
-<div class="relative isolate flex min-h-[min(80dvh,48rem)] flex-col justify-end overflow-hidden">
+<div
+	class="relative isolate flex min-h-[min(56dvh,30rem)] flex-col justify-end overflow-hidden sm:min-h-[min(70dvh,40rem)] lg:min-h-[min(80dvh,48rem)]"
+>
 	<div class="absolute inset-0 -z-10 bg-sunken">
 		<TmdbImage
 			path={backdropPath}
@@ -60,7 +62,7 @@ takes.
 		></div>
 	</div>
 	{#if !loading}
-		<div class="flex max-w-3xl flex-col gap-4 px-4 pt-32 pb-8 sm:px-8 lg:pb-12">
+		<div class="flex max-w-3xl flex-col gap-4 px-4 pt-24 pb-6 sm:px-8 sm:pt-32 sm:pb-8 lg:pb-12">
 			<svelte:element
 				this={`h${String(headingLevel)}`}
 				class="text-4xl leading-tight font-bold text-balance sm:text-display"
