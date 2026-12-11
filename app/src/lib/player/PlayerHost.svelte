@@ -84,8 +84,18 @@ picture-in-picture (Android's activity), it fills that window, over everything e
 				: 'pointer-events-none fixed top-0 left-0 size-px opacity-0'
 	]}
 >
-	<!-- Our own overlay draws the subtitles: the element has no text tracks. -->
-	<video {@attach attachVideo} class="size-full object-contain" playsinline></video>
+	<!-- Our own overlay draws the subtitles: the element has no text tracks. Hidden until its
+	first frame, so the browser's own placeholder picture (a play symbol on a phone) never shows
+	through the loading screen. -->
+	<video
+		{@attach attachVideo}
+		class={[
+			'size-full',
+			nowPlaying.fill ? 'object-cover' : 'object-contain',
+			!player.pictureShown && 'invisible'
+		]}
+		playsinline
+	></video>
 	{#if loading}
 		<PlayerLoading item={nowPlaying.item} />
 	{/if}

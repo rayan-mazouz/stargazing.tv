@@ -7,7 +7,8 @@ pause, seeking back and forward by the seek step (on wider screens: a phone seek
 taps), the volume (see `player.md`), the time (pressing it changes what it shows), and on the
 right the next episode, the episode list, subtitles, the playback settings (quality, audio,
 provider, speed, shortcuts), watch together (start a room, or the room's panel),
-picture-in-picture, cinema mode (on large screens) and fullscreen.
+picture-in-picture, cinema mode (on large screens) and fullscreen, and in fullscreen the choice
+between the whole picture and one zoomed to fill the screen.
 Hidden, they can't take the focus: focus on one of them moves to the picture as they hide, so
 keyboard and remote never lose it.
 -->
@@ -20,6 +21,8 @@ keyboard and remote never lose it.
 	import FullscreenIcon from '~icons/mingcute/fullscreen-line';
 	import NextIcon from '~icons/mingcute/skip-forward-fill';
 	import PauseIcon from '~icons/mingcute/pause-fill';
+	import ZoomInIcon from '~icons/mingcute/zoom-in-line';
+	import ZoomOutIcon from '~icons/mingcute/zoom-out-line';
 	import PictureInPictureIcon from '~icons/mingcute/expand-player-line';
 	import PlayIcon from '~icons/mingcute/play-fill';
 	import StartOverIcon from '~icons/mingcute/refresh-anticlockwise-1-line';
@@ -258,6 +261,20 @@ keyboard and remote never lose it.
 					<CinemaIcon />
 				</IconButton>
 				{#if fullscreenAvailable}
+					{#if screen.nowPlaying.fullscreen}
+						<IconButton
+							label={screen.nowPlaying.fill ? m.player_fit_screen() : m.player_fill_screen()}
+							variant="ghost"
+							size="md"
+							class={button}
+							aria-pressed={screen.nowPlaying.fill}
+							onclick={() => {
+								screen.nowPlaying.fill = !screen.nowPlaying.fill;
+							}}
+						>
+							{#if screen.nowPlaying.fill}<ZoomOutIcon />{:else}<ZoomInIcon />{/if}
+						</IconButton>
+					{/if}
 					<IconButton
 						label={screen.nowPlaying.fullscreen
 							? m.player_exit_fullscreen()
