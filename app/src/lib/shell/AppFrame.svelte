@@ -7,7 +7,9 @@ failing-backups banner and the update banner, and the page in `<main>`. The head
 translucent surface over the page's artwork. It shows what its width has room for, measured in
 rem, so the TV layout's larger rem counts: the navigation's links show their names only on a wide
 header (each has a tooltip while it shows its icon alone), and the wordmark only where it fits. The frame keeps within the screen border (the page scrolls under the header out
-of sight, the border above it included). The skip link, which Tab reaches, stays out of spatial
+of sight, the border above it included), and within the system bars' safe-area insets on a
+platform that draws edge to edge: the header, the page and the bottom navigation never sit under
+the status or navigation bar. The skip link, which Tab reaches, stays out of spatial
 navigation; entering the navigation with the arrows focuses the current page's link, and Left
 stays on its first link. The frame also keeps the browser's `theme-color` in step with the theme
 in effect, from horizon-design's
@@ -158,18 +160,18 @@ the notice and the navigation are hidden.
 
 <div
 	class={[
-		'flex flex-col bg-background pt-(--screen-border-top) pr-(--screen-border-right) pl-(--screen-border-left) text-fg',
+		'flex flex-col bg-background pt-[calc(env(safe-area-inset-top)+var(--screen-border-top))] pr-[calc(env(safe-area-inset-right)+var(--screen-border-right))] pl-[calc(env(safe-area-inset-left)+var(--screen-border-left))] text-fg',
 		filled ? 'h-dvh' : 'min-h-dvh',
 		immersive
 			? 'pb-(--screen-border-bottom)'
-			: 'pb-[calc(var(--spacing)*16+var(--screen-border-bottom))] md:pb-(--screen-border-bottom)'
+			: 'pb-[calc(var(--spacing)*16+var(--screen-border-bottom)+env(safe-area-inset-bottom))] md:pb-[calc(var(--screen-border-bottom)+env(safe-area-inset-bottom))]'
 	]}
 >
 	<SkipNav href="#content" class={NOT_NAVIGABLE}>{m.skip_to_content()}</SkipNav>
 	<header
 		hidden={immersive}
 		data-always-in-view
-		class="sticky top-(--screen-border-top) z-30 flex h-16 items-center gap-2 border-b border-border glass px-4 before:absolute before:inset-x-0 before:bottom-full before:h-(--screen-border-top) before:bg-background sm:gap-4 sm:px-8"
+		class="sticky top-[calc(env(safe-area-inset-top)+var(--screen-border-top))] z-30 flex h-16 items-center gap-2 border-b border-border glass px-4 before:absolute before:inset-x-0 before:bottom-full before:h-(--screen-border-top) before:bg-background sm:gap-4 sm:px-8"
 		{@attach measureHeader}
 	>
 		{#if wordmarkShown}
@@ -267,7 +269,7 @@ the notice and the navigation are hidden.
 		label={m.navigation_label()}
 		class={immersive
 			? 'hidden'
-			: 'right-(--screen-border-right) bottom-(--screen-border-bottom) left-(--screen-border-left) md:hidden'}
+			: 'right-[calc(env(safe-area-inset-right)+var(--screen-border-right))] bottom-[calc(env(safe-area-inset-bottom)+var(--screen-border-bottom))] left-[calc(env(safe-area-inset-left)+var(--screen-border-left))] md:hidden'}
 		items={destinations.map((destination) => ({
 			label: destination.label,
 			href: destination.href,

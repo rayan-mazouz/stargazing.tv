@@ -439,8 +439,9 @@ Since the minimum is Android 8.0, which has adaptive icons, there are no legacy 
   until the CLI updates (see `pnpm-workspace.yaml`).
 - **Capacitor's HTTP and cookie plugins disabled** (`disabled: true` in `capacitor.config.ts`, not
   only their `enabled` patches): loaded, `CapacitorHttp.request` would let the page send any
-  request past the content security policy and the proxy's rules. `SystemBars` stays loaded: it
-  keeps the WebView inside the system bars, edge to edge being enforced from Android 15.
+  request past the content security policy and the proxy's rules. The WebView draws edge to edge
+  (enforced from Android 15); the app's frame keeps its content clear of the system bars with the
+  safe-area insets, so no native plugin handles them.
 - **Capacitor's `WebView` plugin replaced** (`webview/LockedWebViewPlugin.kt`): Capacitor always
   registers it, and no setting turns it off. Its methods let the page serve the app from any
   folder on the device and keep that folder across launches, so a script running in the page

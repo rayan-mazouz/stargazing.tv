@@ -44,11 +44,15 @@
 	/* Scrolling to an element keeps it clear of the screen border, the sticky header and, on
 	   narrow screens, the bottom navigation. */
 	html {
-		scroll-padding: calc(var(--spacing) * 16 + var(--screen-border-top)) var(--screen-border-right)
-			var(--screen-border-bottom) var(--screen-border-left);
+		scroll-padding: calc(var(--spacing) * 16 + var(--screen-border-top) + env(safe-area-inset-top))
+			calc(var(--screen-border-right) + env(safe-area-inset-right))
+			calc(var(--screen-border-bottom) + env(safe-area-inset-bottom))
+			calc(var(--screen-border-left) + env(safe-area-inset-left));
 
 		@media (width < 48rem) {
-			scroll-padding-bottom: calc(var(--spacing) * 16 + var(--screen-border-bottom));
+			scroll-padding-bottom: calc(
+				var(--spacing) * 16 + var(--screen-border-bottom) + env(safe-area-inset-bottom)
+			);
 		}
 	}
 

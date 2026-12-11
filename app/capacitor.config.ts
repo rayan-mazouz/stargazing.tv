@@ -12,10 +12,10 @@
  * Capacitor's HTTP and cookie plugins are disabled, so they never load: the page could otherwise
  * call `CapacitorHttp.request` for any URL, method and headers, past the content security policy
  * and the stream proxy's rules, and the cookie plugin would install a process-wide
- * `CookieHandler` that sends the WebView's cookies with every native connection. `SystemBars`
- * stays: it fits the WebView inside the system bars (edge to edge is enforced from Android 15)
- * and gives the bars' icons the theme's contrast, and its methods only show, hide or restyle the
- * app's own bars.
+ * `CookieHandler` that sends the WebView's cookies with every native connection. The WebView
+ * draws edge to edge (enforced from Android 15): the app's frame keeps its content clear of the
+ * system bars with the safe-area insets (`viewport-fit=cover` in `app.html`, the frame's padding
+ * in `lib/shell/AppFrame.svelte`), so no native plugin touches them.
  * @module
  */
 
