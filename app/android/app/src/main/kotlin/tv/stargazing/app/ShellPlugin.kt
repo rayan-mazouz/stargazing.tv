@@ -3,7 +3,8 @@
  * (`app/src/lib/platform/android-plugin.ts`). Clearing what the trailer player left, when its
  * dialog opens and closes; writing downloads into `Download/stargazing.tv/`, which the app's
  * download engine makes, and telling whether a finished one is still there
- * (downloads/DownloadWriter.kt); the backup folder (backups/):
+ * (downloads/DownloadWriter.kt); the system's bars hidden while the player covers the app's whole
+ * window (systembars/SystemBars.kt); the backup folder (backups/):
  * describing it, letting the user pick it, asking for the access it needs, and listing, writing,
  * reading and deleting backups in it, by name only; and the app's updates (updates/AppUpdater.kt),
  * one step at a time on a background thread, with the update download's progress, a
@@ -73,6 +74,7 @@ import tv.stargazing.app.downloads.isDownloadBaseName
 import tv.stargazing.app.json.parseJson
 import tv.stargazing.app.pictureinpicture.PictureInPictureWindow
 import tv.stargazing.app.pictureinpicture.readWindowPlayback
+import tv.stargazing.app.systembars.SystemBars
 import tv.stargazing.app.trailers.clearTrailerData as clearTrailerPlayerData
 import tv.stargazing.app.updates.AppUpdater
 import tv.stargazing.app.updates.InstallConfirmations
@@ -119,6 +121,9 @@ class ShellPlugin : Plugin() {
     private val updateSteps: ExecutorService = Executors.newSingleThreadExecutor()
 
     private lateinit var pictureInPicture: PictureInPictureWindow
+
+    /** The system's bars, hidden while the player covers the app's whole window. */
+    private val systemBars = SystemBars()
 
     override fun load() {
         pictureInPicture =
@@ -212,6 +217,19 @@ class ShellPlugin : Plugin() {
     @PluginMethod
     fun describePictureInPicture(call: PluginCall) {
         call.resolve(JSObject().put("supported", pictureInPicture.supported))
+    }
+
+    /**
+     * Hides the system's bars while the player covers the app's whole window (`on`), and shows
+     * them otherwise; hidden, they come back with a swipe from the screen's edge.
+     */
+    @PluginMethod
+    fun setImmersive(call: PluginCall) {
+        val on = call.getBoolean("on") ?: false
+        bridge.executeOnMainThread {
+            if (on) systemBars.hide(activity) else systemBars.show(activity)
+            call.resolve()
+        }
     }
 
     /**

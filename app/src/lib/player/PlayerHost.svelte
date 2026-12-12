@@ -13,6 +13,7 @@ picture-in-picture (Android's activity), it fills that window, over everything e
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
+	import { setSystemBarsHidden } from '#lib/platform/system-bars.ts';
 	import { getNowPlaying } from './now-playing.svelte.ts';
 	import PlayerLoading from './PlayerLoading.svelte';
 	import { getPlayer } from './player-state.svelte.ts';
@@ -63,6 +64,12 @@ picture-in-picture (Android's activity), it fills that window, over everything e
 			detach();
 		};
 	}
+
+	// The system's bars hide while the player covers the app's whole window, and come back when it
+	// doesn't (see `now-playing`). Outside the Android app this does nothing.
+	$effect(() => {
+		void setSystemBarsHidden(nowPlaying.hidesSystemBars);
+	});
 </script>
 
 <svelte:document

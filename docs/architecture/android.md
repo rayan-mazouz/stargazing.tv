@@ -14,10 +14,11 @@ app/
       kotlin/tv/stargazing/app/
         MainActivity.kt         Capacitor's activity, the WebView check, our WebView client
         ShellPlugin.kt          our plugin, `Shell`: the trailer player's data, downloads,
-                                backups, updates, picture-in-picture
+                                backups, updates, picture-in-picture, the system's bars
         downloads/              download names and ids, the MediaStore and folder writers
         pictureinpicture/       the activity's picture-in-picture window and what the app says
                                 of its video
+        systembars/             the system's bars hidden while the player covers the window
         json/                   org.json values as plain Kotlin values, for the readers' tests
         streams/                the stream proxy: request rules, host rules, fetching
         trailers/               the trailer player's requests and data
@@ -107,6 +108,12 @@ To run the instrumented tests or try the app on an emulator, create one with the
   (`website/static/.well-known/`), which names the package and the release key's SHA-256
   fingerprint: only an app signed with that key opens the links. A debug build isn't, so Android
   shows it the usual chooser.
+- **The system's bars.** While the player covers the app's window (a phone held sideways, cinema
+  mode, fullscreen; see [the player](player.md)), the app hides them (`Shell.setImmersive`,
+  `systembars/SystemBars.kt`): they come back with a swipe from the screen's edge, and are shown
+  again when the player no longer covers the window. The WebView draws edge to edge all the same,
+  and the app's frame keeps its content clear of the bars with the safe-area insets, so no other
+  behaviour changes.
 
 ## The stream proxy
 

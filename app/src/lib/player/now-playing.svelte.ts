@@ -8,7 +8,10 @@
  * replaces the one open wherever the player shows (`switchTo`): in place, in the same `<video>`
  * element, so picture-in-picture stays open. Cinema mode (the player filling the
  * window, everything else hidden) and fullscreen are kept here, so the app's frame can hide
- * around the player. Fullscreen is the whole document's, laid out like cinema mode: the player's
+ * around the player. So is where the player's view covers the app's whole window (fullscreen,
+ * cinema mode, picture-in-picture, or a phone held sideways): the zoom control belongs there,
+ * and on Android the system's bars hide there. Fullscreen is the whole document's, laid out like
+ * cinema mode: the player's
  * menus and dialogs, which horizon-design places at the end of `<body>`, then show in fullscreen
  * too. Light, and in the root layout: the controls and the rest of the player load on demand. In
  * a watch-together room, the room decides where and how each movie or episode opens (see
@@ -20,6 +23,7 @@
  */
 
 import { createContext } from 'svelte';
+import { MediaQuery } from 'svelte/reactivity';
 import { resolve } from '$app/paths';
 import type { CatalogError, CatalogResult } from '#lib/catalog/catalog-error.ts';
 import type { CatalogRules } from '#lib/catalog/content-rules.ts';
@@ -92,6 +96,14 @@ export class NowPlaying {
 	#onPlayerPage = $state(false);
 	#startPosition = $state<Seconds | undefined>();
 	#fullscreen = $state(false);
+	/** Whether fullscreen works in this window: marked at the first refusal (the Android WebView). */
+	#fullscreenUsable = $state(true);
+	/**
+	 * A phone held sideways on the player's page: the player covers the app's whole window there,
+	 * by the same rule `PlayerHost`'s classes draw it by. Nothing reacts to the device; this is
+	 * the viewport's shape alone.
+	 */
+	readonly #sideways = new MediaQuery('(orientation: landscape) and (max-height: 30rem)');
 	#room: NowPlayingRoom | undefined;
 	/** Cinema mode: the player fills the app's window, everything else hidden. */
 	cinema = $state(false);
@@ -146,6 +158,39 @@ export class NowPlaying {
 	/** Whether the app fills the screen, for the player. */
 	get fullscreen(): boolean {
 		return this.#fullscreen;
+	}
+
+	/**
+	 * Whether fullscreen works in this window. A window that refuses it (the Android WebView,
+	 * which has no fullscreen) is marked at the first refusal, so its control stops offering
+	 * what can't work; on a phone held sideways the player covers the window without it.
+	 */
+	get fullscreenUsable(): boolean {
+		return this.#fullscreenUsable;
+	}
+
+	/**
+	 * Whether the player's view covers the app's whole window: fullscreen, cinema mode, the app's
+	 * whole window in picture-in-picture, or a phone held sideways on the player's page. The zoom
+	 * control belongs wherever the picture is drawn against the window's edges.
+	 */
+	get coversWindow(): boolean {
+		return (
+			this.#fullscreen ||
+			this.cinema ||
+			this.#player.appInPictureInPicture ||
+			(this.#onPlayerPage && this.#sideways.current)
+		);
+	}
+
+	/**
+	 * Whether the system's bars hide while the player shows: the player's view covers the app's
+	 * window and the window isn't the picture-in-picture one (which has no bars of ours, and
+	 * where the user browses the app with the video in its corner). Fullscreen and cinema are the
+	 * same view; on Android they are the sideways player.
+	 */
+	get hidesSystemBars(): boolean {
+		return this.#fullscreen || this.cinema || (this.#onPlayerPage && this.#sideways.current);
 	}
 	/**
 	 * Whether the app's frame hides around the player: in cinema mode, fullscreen, or with the
@@ -214,7 +259,9 @@ export class NowPlaying {
 			return;
 		}
 		document.documentElement.requestFullscreen().catch(() => {
-			// Refused (no fullscreen in this window): the player stays as it is.
+			// Refused (no fullscreen in this window): the player stays as it is, and the control
+			// stops offering what can't work here.
+			this.#fullscreenUsable = false;
 		});
 	}
 
