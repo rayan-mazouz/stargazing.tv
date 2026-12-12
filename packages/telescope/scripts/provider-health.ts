@@ -12,9 +12,10 @@ import { VERIFIED_PROVIDERS } from '../src/verified-providers.ts';
 /**
  * Providers the site lists that are known not to be verified, so their presence alone isn't
  * news. Sirius has failed every request (HTTP 500 or no answer) since December 2026 and has
- * never served a stream.
+ * never served a stream; Altair was listed in December 2026 and answers every lookup with
+ * HTTP 500.
  */
-export const KNOWN_UNVERIFIED_PROVIDERS: readonly string[] = Object.freeze(['Sirius']);
+export const KNOWN_UNVERIFIED_PROVIDERS: readonly string[] = Object.freeze(['Sirius', 'Altair']);
 
 /** What the check concludes about the providers: errors fail the run, warnings don't. */
 export interface ProviderVerdict {

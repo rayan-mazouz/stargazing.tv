@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { FailureStatus, ProviderReport, Stream } from '../src/index.ts';
 import { judgeProviders } from '../scripts/provider-health.ts';
 
-const LISTED = ['Light', 'Nebula', 'Sirius', 'Polaris'];
+const LISTED = ['Light', 'Nebula', 'Sirius', 'Polaris', 'Altair'];
 
 /** An `available` report; the stream's details don't matter to the verdict. */
 function available(provider: string): ProviderReport {
@@ -36,12 +36,13 @@ function failed(provider: string, status: FailureStatus, reason = 'reason'): Pro
 	return { provider, status, reason };
 }
 
-/** Today's usual answers: the verified providers serve, Sirius fails. */
+/** Today's usual answers: the verified providers serve, Sirius and Altair fail. */
 const HEALTHY: readonly ProviderReport[] = [
 	available('Light'),
 	available('Nebula'),
 	available('Polaris'),
-	failed('Sirius', 'failed', 'stream API: HTTP 500')
+	failed('Sirius', 'failed', 'stream API: HTTP 500'),
+	failed('Altair', 'failed', 'stream API: HTTP 500')
 ];
 
 describe('judgeProviders', () => {
@@ -82,7 +83,7 @@ describe('judgeProviders', () => {
 
 	it('fails when a verified provider is no longer listed', () => {
 		const reports = HEALTHY.filter((report) => report.provider !== 'Nebula');
-		expect(judgeProviders(['Light', 'Sirius', 'Polaris'], reports)).toStrictEqual({
+		expect(judgeProviders(['Light', 'Sirius', 'Polaris', 'Altair'], reports)).toStrictEqual({
 			errors: ['Nebula is no longer listed by the site'],
 			warnings: []
 		});
@@ -106,7 +107,7 @@ describe('judgeProviders', () => {
 		]);
 	});
 
-	it('only warns when an unverified provider turns outdated or blocked, or Sirius leaves the list', () => {
+	it('only warns when an unverified provider turns outdated or blocked, or a known one leaves the list', () => {
 		const changed = judgeProviders(LISTED, [
 			...HEALTHY,
 			failed('Sirius', 'outdated', 'unknown reply')
@@ -116,7 +117,7 @@ describe('judgeProviders', () => {
 			warnings: ['Sirius (not verified) is outdated: unknown reply']
 		});
 		const gone = judgeProviders(
-			['Light', 'Nebula', 'Polaris'],
+			['Light', 'Nebula', 'Polaris', 'Altair'],
 			HEALTHY.filter((report) => report.provider !== 'Sirius')
 		);
 		expect(gone).toStrictEqual({
