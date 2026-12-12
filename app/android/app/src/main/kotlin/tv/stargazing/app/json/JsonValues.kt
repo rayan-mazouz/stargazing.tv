@@ -3,6 +3,10 @@
  * booleans and nulls), the shape the plugin's readers take (judgeAndroidFeed, readWindowPlayback),
  * so the JVM tests hold them to plain values. Integers are always longs, as the JVM tests' parser
  * gives them, so the readers see the same values on both.
+ *
+ * The end of the document is found with `nextClean`, not `more`: Android's `more` answers that
+ * anything follows the value, the newline every file we read ends with included, so a document
+ * that is exactly one value would be refused.
  */
 package tv.stargazing.app.json
 
@@ -19,7 +23,7 @@ import org.json.JSONTokener
 fun parseJson(text: String): Any? {
     val tokener = JSONTokener(text)
     val value = tokener.nextValue()
-    if (tokener.more()) throw JSONException("unexpected text after the JSON value")
+    if (tokener.nextClean().code != 0) throw JSONException("unexpected text after the JSON value")
     return plain(value)
 }
 
