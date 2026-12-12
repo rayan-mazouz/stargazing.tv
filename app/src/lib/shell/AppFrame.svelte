@@ -45,6 +45,7 @@ the notice and the navigation are hidden.
 	import { page } from '$app/state';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { NOT_NAVIGABLE } from '#lib/input/spatial-navigation.ts';
+	import { DESTINATION_HREFS } from './destinations.ts';
 	import UpdateBanner from '#lib/updates/UpdateBanner.svelte';
 	import BackupFailingBanner from './BackupFailingBanner.svelte';
 	import StorageNotice from './StorageNotice.svelte';
@@ -73,35 +74,35 @@ the notice and the navigation are hidden.
 	}
 
 	const destinations: readonly Destination[] = [
-		{ id: 'home', label: m.navigation_home(), href: resolve('/'), icon: homeIcon },
+		{ id: 'home', label: m.navigation_home(), href: DESTINATION_HREFS.home, icon: homeIcon },
 		{
 			id: 'all',
 			label: m.navigation_all(),
-			href: resolve('/[category=browse-category]', { category: 'all' }),
+			href: DESTINATION_HREFS.all,
 			icon: allIcon
 		},
 		{
 			id: 'movies',
 			label: m.navigation_movies(),
-			href: resolve('/[category=browse-category]', { category: 'movies' }),
+			href: DESTINATION_HREFS.movies,
 			icon: moviesIcon
 		},
 		{
 			id: 'series',
 			label: m.navigation_series(),
-			href: resolve('/[category=browse-category]', { category: 'series' }),
+			href: DESTINATION_HREFS.series,
 			icon: seriesIcon
 		},
 		{
 			id: 'anime',
 			label: m.navigation_anime(),
-			href: resolve('/[category=browse-category]', { category: 'anime' }),
+			href: DESTINATION_HREFS.anime,
 			icon: animeIcon
 		},
 		{
 			id: 'library',
 			label: m.navigation_library(),
-			href: resolve('/library'),
+			href: DESTINATION_HREFS.library,
 			icon: libraryIcon
 		}
 	];
