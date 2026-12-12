@@ -4,14 +4,20 @@
  * enough (WebViewRequirement.kt) and shows a plain native page asking to update it otherwise.
  * Once the bridge exists, it installs the app's WebView client (the stream proxy, the trailer
  * player's referrer and the navigation rules), keeps the WebView to one window and third-party
- * cookies off, and clears what the trailer player may have left. Capacitor's `WebView` plugin is
- * replaced by one without methods (LockedWebViewPlugin.kt); ours is ShellPlugin.kt.
+ * cookies off, clears what the trailer player may have left, and keeps the status bar hidden:
+ * the app is fullscreen, the bar coming back with a swipe from the screen's top edge. The
+ * navigation bar is the player's to hide (ShellPlugin.setImmersive, systembars/SystemBars.kt).
+ * Capacitor's `WebView` plugin is replaced by one without methods (LockedWebViewPlugin.kt); ours
+ * is ShellPlugin.kt.
  */
 package tv.stargazing.app
 
 import android.os.Bundle
 import android.webkit.CookieManager
 import android.widget.TextView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewCompat
 import com.getcapacitor.BridgeActivity
 import tv.stargazing.app.trailers.clearTrailerData
@@ -27,6 +33,21 @@ class MainActivity : BridgeActivity() {
         registerPlugin(LockedWebViewPlugin::class.java)
         registerPlugin(ShellPlugin::class.java)
         super.onCreate(savedInstanceState)
+        hideStatusBar()
+    }
+
+    /** The status bar hides again whenever the window takes the focus back (a dialog, PiP). */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideStatusBar()
+    }
+
+    /** Hides the status bar: the app is fullscreen, the bar transient on a swipe from the top. */
+    private fun hideStatusBar() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.hide(WindowInsetsCompat.Type.statusBars())
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     }
 
     override fun load() {

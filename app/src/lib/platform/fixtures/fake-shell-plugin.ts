@@ -43,6 +43,7 @@ export function fakeShellPlugin(
 		downloadUpdate: nothing,
 		installUpdate: nothing,
 		describePictureInPicture: nothing,
+		setImmersive: nothing,
 		setPictureInPicture: nothing,
 		enterPictureInPicture: nothing,
 		leavePictureInPicture: nothing,

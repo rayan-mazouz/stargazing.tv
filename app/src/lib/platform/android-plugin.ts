@@ -62,6 +62,12 @@ export interface AndroidShellPlugin {
 	readonly installUpdate: () => Promise<unknown>;
 	/** Whether the device has picture-in-picture: `{ supported }`. */
 	readonly describePictureInPicture: () => Promise<unknown>;
+	/**
+	 * Hides the navigation bar while the player covers the app's whole window (`on`), and shows
+	 * it otherwise; hidden, it comes back with a swipe from the screen's edge. The status bar is
+	 * the activity's to hide, always.
+	 */
+	readonly setImmersive: (options: { readonly on: boolean }) => Promise<unknown>;
 	/** Tells the picture-in-picture window how the video plays (`android-picture-in-picture.ts`). */
 	readonly setPictureInPicture: (playback: AndroidWindowPlayback) => Promise<unknown>;
 	/** Puts the activity into the picture-in-picture window: `{ entered }`. */

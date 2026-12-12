@@ -192,7 +192,9 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   out like cinema mode, never the player's element: `horizon-design`'s sheets, dialogs and
   tooltips are placed at the end of `<body>`, outside the player, and would stay hidden behind
   an element in fullscreen. A trailer's fullscreen (its frame's) isn't the player's. Leaving the
-  player's page leaves fullscreen. In fullscreen the controls offer a zoom that fills the screen,
+  player's page leaves fullscreen. Wherever the player's view covers the app's whole window
+  (fullscreen, cinema mode, a phone held sideways; `NowPlaying.coversWindow`) the controls offer
+  a zoom that fills the screen,
   cropping the sides of a picture wider than the screen (`NowPlaying.fill`, `object-fit: cover`)
   instead of showing it whole with black bars; it goes back when the player closes. Until the
   first frame, the `<video>` is invisible under the loading screen: a phone's WebView draws its
@@ -200,6 +202,16 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   picture's surroundings are dark in both themes. Inside that scope, arbitrary CSS uses the raw
   theme variables (`var(--sunken)`): Tailwind's `--color-*` aliases resolve at the root, in the
   page's theme.
+- **The navigation bar** hides while the player's view covers the app's window and the window
+  isn't the picture-in-picture one (`NowPlaying.hidesSystemBars`, an effect of `PlayerHost`):
+  Android's immersive mode through our plugin (`Shell.setImmersive`,
+  `systembars/SystemBars.kt`), the bar coming back with a swipe from the screen's edge; outside
+  the Android app the call does nothing. The status bar never shows anywhere (the app is
+  fullscreen; the activity hides it). A window that refuses fullscreen is marked at the first
+  refusal
+  (`NowPlaying.fullscreenUsable`), and its fullscreen control stops offering it — the Android
+  WebView's fullscreen doesn't exist, and on a phone held sideways the player covers the window
+  without it.
 - **Attachments run once.** Detaching the `<video>` closes the player, and tearing down the view's
   attachment stops its timers and requests, so both attachments read nothing reactive
   (`untrack`): a setting saved while playing must never run them again.
