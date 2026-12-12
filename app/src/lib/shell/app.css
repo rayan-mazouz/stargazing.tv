@@ -78,11 +78,22 @@
 	view-transition-name: page;
 }
 
+/* The fixed bottom navigation paints above the page in the live document, but unnamed content is
+   captured into the root snapshot, which always paints below the page's group — and the page's
+   snapshot is the whole page's height, the bar's place included, so the page's snapshots would
+   cover the bar while they fade. Naming it gives it a snapshot of its own, painted above the
+   page's, so it stays still while only the page fades. */
+:root[data-page-change] [data-slot='bottom-navigation'] {
+	view-transition-name: bottom-navigation;
+}
+
 /* The frame around the page (the header, the bottom navigation) is in the root snapshot, which
    crossfades by default; switching it with no animation keeps the bars still while only the page
    fades. */
 ::view-transition-old(root),
-::view-transition-new(root) {
+::view-transition-new(root),
+::view-transition-old(bottom-navigation),
+::view-transition-new(bottom-navigation) {
 	animation-duration: 0s;
 }
 
