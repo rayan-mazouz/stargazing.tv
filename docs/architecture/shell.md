@@ -94,6 +94,15 @@ a title's crew and seasons, a person's credits, `reveal-on-scroll`) fade and ris
 they scroll into view, with a scroll-driven animation (no script), where the WebView has them.
 Both are off under reduced motion and reduced effects.
 
+While the app is idle, the main navigation's destinations are prefetched
+(`destination-prefetch.ts`, SvelteKit's `preloadData`): their code and their first page load in
+the background shortly after the app starts, and again when it returns to the front after the
+prefetched lists can have expired (they live 15 minutes; the prefetch leaves a margin below
+that). Touch has no hover, so SvelteKit's own prefetching never covers a phone's taps, and a
+destination's load would otherwise run with nothing showing the tap's effect — the better part
+of a second on a phone's network. A failed prefetch (the network is down) is the navigation's
+ordinary load.
+
 ## Title previews
 
 Resting the mouse on a card (0.7 s) opens its preview (`app/src/lib/title/title-preview.svelte.ts`):

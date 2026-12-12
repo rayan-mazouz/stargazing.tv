@@ -52,6 +52,7 @@ once.
 	import { setTogether, Together } from '#lib/together/together.svelte.ts';
 	import AppFrame from '#lib/shell/AppFrame.svelte';
 	import { fadeBetweenPages } from '#lib/shell/page-fade.ts';
+	import { startDestinationPrefetch } from '#lib/shell/destination-prefetch.ts';
 	import SearchField from '#lib/search/SearchField.svelte';
 	import { attachDensity } from '#lib/shell/density.ts';
 	import { ScreenBorder, setScreenBorder } from '#lib/shell/screen-border.svelte.ts';
@@ -134,6 +135,7 @@ once.
 	setNowPlaying(nowPlaying);
 	setWatchChoices(services.watchChoices);
 	setTogether(together);
+	startDestinationPrefetch();
 
 	/** Whether installing an Android update now interrupts nothing (`install-gate.ts`). */
 	function updateMayInstall(): boolean {
