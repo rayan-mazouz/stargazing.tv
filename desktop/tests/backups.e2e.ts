@@ -74,7 +74,7 @@ async function openOtherBackup(page: Page): Promise<Locator> {
 	await page.goto('app://stargazing/settings');
 	const backups = page.locator('#backups');
 	await expect(
-		backups.getByText(/^Device [0-9a-z]{8} · Progress: 0 · Watchlist: 1$/)
+		backups.getByText(/^Device [0-9a-z]{8} · Progress: 0 · Watch later: 1$/)
 	).toBeVisible();
 	await backups.getByRole('button', { name: 'Restore…' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Restore this backup?' });
