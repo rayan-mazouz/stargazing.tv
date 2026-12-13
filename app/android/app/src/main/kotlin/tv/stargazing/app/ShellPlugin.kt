@@ -4,7 +4,8 @@
  * dialog opens and closes; writing downloads into `Download/stargazing.tv/`, which the app's
  * download engine makes, and telling whether a finished one is still there
  * (downloads/DownloadWriter.kt); the system's bars hidden while the player covers the app's whole
- * window (systembars/SystemBars.kt); the backup folder (backups/):
+ * window (systembars/SystemBars.kt); the screen turned by the player's fullscreen control on a
+ * phone (orientation/ScreenTurn.kt); the backup folder (backups/):
  * describing it, letting the user pick it, asking for the access it needs, and listing, writing,
  * reading and deleting backups in it, by name only; and the app's updates (updates/AppUpdater.kt),
  * one step at a time on a background thread, with the update download's progress, a
@@ -72,6 +73,7 @@ import tv.stargazing.app.downloads.downloadOffset
 import tv.stargazing.app.downloads.downloadSubtitles
 import tv.stargazing.app.downloads.isDownloadBaseName
 import tv.stargazing.app.json.parseJson
+import tv.stargazing.app.orientation.ScreenTurn
 import tv.stargazing.app.pictureinpicture.PictureInPictureWindow
 import tv.stargazing.app.pictureinpicture.readWindowPlayback
 import tv.stargazing.app.systembars.SystemBars
@@ -124,6 +126,9 @@ class ShellPlugin : Plugin() {
 
     /** The system's bars, hidden while the player covers the app's whole window. */
     private val systemBars = SystemBars()
+
+    /** The screen, turned by the player's fullscreen control on a phone. */
+    private val screenTurn by lazy { ScreenTurn(activity) }
 
     override fun load() {
         pictureInPicture =
@@ -228,6 +233,21 @@ class ShellPlugin : Plugin() {
         val on = call.getBoolean("on") ?: false
         bridge.executeOnMainThread {
             if (on) systemBars.hide(activity) else systemBars.show(activity)
+            call.resolve()
+        }
+    }
+
+    /**
+     * `{ to }`: turns the screen `sideways` or `upright` for the player's fullscreen control, until
+     * the phone is held that way (orientation/ScreenTurn.kt), or gives it back to the sensor
+     * (`free`). Answers `{}`.
+     */
+    @PluginMethod
+    fun turnScreen(call: PluginCall) {
+        val to = call.getString("to")
+        if (to != "sideways" && to != "upright" && to != "free") return call.reject("invalid turn")
+        bridge.executeOnMainThread {
+            if (to == "free") screenTurn.free() else screenTurn.turn(sideways = to == "sideways")
             call.resolve()
         }
     }

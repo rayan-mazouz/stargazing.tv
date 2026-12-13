@@ -114,6 +114,12 @@ To run the instrumented tests or try the app on an emulator, create one with the
   again when the player no longer covers the window. The WebView draws edge to edge all the same,
   and the app's frame keeps its content clear of the bars with the safe-area insets, so no other
   behaviour changes.
+- **Turning the screen.** The WebView has no fullscreen, so on a phone the player's fullscreen
+  control turns the screen (`Shell.turnScreen`, `orientation/ScreenTurn.kt`): it locks the
+  activity sideways (or upright), then gives the screen back to the sensor
+  (`SCREEN_ORIENTATION_UNSPECIFIED`) once an `OrientationEventListener` reads the phone held that
+  way, so the manifest's orientation stays free. With auto-rotate off, a sideways lock holds until
+  the control or leaving the player's page frees it.
 
 ## The stream proxy
 

@@ -207,10 +207,15 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   the picture-in-picture one (`NowPlaying.hidesSystemBars`, an effect of `PlayerHost`): Android's
   immersive mode through our plugin (`Shell.setImmersive`, `systembars/SystemBars.kt`), the bars
   coming back with a swipe from the screen's edge; outside the Android app the call does
-  nothing. A window that refuses fullscreen is marked at the first refusal
-  (`NowPlaying.fullscreenUsable`), and its fullscreen control stops offering it — the Android
-  WebView's fullscreen doesn't exist, and on a phone held sideways the player covers the window
-  without it.
+  nothing. The Android WebView has no fullscreen, and on a phone held sideways the player covers
+  the window without it, so in the Android app a phone-sized screen's fullscreen control (and
+  `F`) turns the screen instead (`NowPlaying.turnsScreen`, `Shell.turnScreen`,
+  `orientation/ScreenTurn.kt`): sideways when upright, upright when sideways. The screen is locked
+  that way until the phone is held so, then given back to the sensor, so turning the phone works
+  as before; with auto-rotate off, a sideways screen stays locked until the control is pressed
+  again, and leaving the player's page gives it back. Elsewhere, a window that refuses
+  fullscreen is marked at the first refusal (`NowPlaying.fullscreenUsable`), and its fullscreen
+  control stops offering it.
 - **Attachments run once.** Detaching the `<video>` closes the player, and tearing down the view's
   attachment stops its timers and requests, so both attachments read nothing reactive
   (`untrack`): a setting saved while playing must never run them again.

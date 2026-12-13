@@ -9,8 +9,9 @@ right the next episode, the episode list, subtitles, the playback settings (qual
 provider, speed, shortcuts), watch together (start a room, or the room's panel),
 picture-in-picture, cinema mode (on large screens) and fullscreen, and wherever the player
 covers the window (a phone held sideways included) the choice between the whole picture and one
-zoomed to fill the screen. A window that refuses fullscreen (the Android WebView) is marked at
-the first refusal, and its control stops offering it.
+zoomed to fill the screen. In the Android app, whose WebView has no fullscreen, a phone's
+fullscreen control turns the screen sideways (or upright again) instead. Elsewhere, a window that
+refuses fullscreen is marked at the first refusal, and its control stops offering it.
 Hidden, they can't take the focus: focus on one of them moves to the picture as they hide, so
 keyboard and remote never lose it.
 -->
@@ -276,7 +277,19 @@ keyboard and remote never lose it.
 						{#if screen.nowPlaying.fill}<ZoomOutIcon />{:else}<ZoomInIcon />{/if}
 					</IconButton>
 				{/if}
-				{#if fullscreenAvailable && screen.nowPlaying.fullscreenUsable}
+				{#if screen.nowPlaying.turnsScreen}
+					<IconButton
+						label={screen.nowPlaying.sideways ? m.player_exit_fullscreen() : m.player_fullscreen()}
+						variant="ghost"
+						size="md"
+						class={button}
+						onclick={() => {
+							screen.nowPlaying.turnScreen();
+						}}
+					>
+						{#if screen.nowPlaying.sideways}<FullscreenExitIcon />{:else}<FullscreenIcon />{/if}
+					</IconButton>
+				{:else if fullscreenAvailable && screen.nowPlaying.fullscreenUsable}
 					<IconButton
 						label={screen.nowPlaying.fullscreen
 							? m.player_exit_fullscreen()

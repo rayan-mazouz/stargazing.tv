@@ -28,6 +28,7 @@ import { resolve } from '$app/paths';
 import type { CatalogError, CatalogResult } from '#lib/catalog/catalog-error.ts';
 import type { CatalogRules } from '#lib/catalog/content-rules.ts';
 import type { Episode } from '#lib/catalog/season.ts';
+import { screenTurns, turnScreen } from '#lib/platform/screen-turn.ts';
 import type { Seconds } from '#lib/seconds.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import { titleHref } from '#lib/title/title-links.ts';
@@ -104,6 +105,12 @@ export class NowPlaying {
 	 * the viewport's shape alone.
 	 */
 	readonly #sideways = new MediaQuery('(orientation: landscape) and (max-height: 30rem)');
+	/** A phone held upright: the same screen as {@link #sideways}, turned. */
+	readonly #upright = new MediaQuery('(orientation: portrait) and (max-width: 30rem)');
+	/** Whether the shell turns its screen for the fullscreen control (the Android app). */
+	#screenTurns = $state(false);
+	/** Whether the fullscreen control turned the screen, which is given back on leaving. */
+	#turned = false;
 	#room: NowPlayingRoom | undefined;
 	/** Cinema mode: the player fills the app's window, everything else hidden. */
 	cinema = $state(false);
@@ -127,6 +134,9 @@ export class NowPlaying {
 		choices.onCancelled(() => {
 			this.#navigationCancelled();
 		});
+		void screenTurns().then((turns) => {
+			this.#screenTurns = turns;
+		});
 	}
 
 	/**
@@ -139,6 +149,33 @@ export class NowPlaying {
 	}
 	set fill(fill: boolean) {
 		this.#fill = fill;
+	}
+
+	/**
+	 * Whether the fullscreen control turns the screen: in the Android app (whose WebView has no
+	 * fullscreen), on a phone-sized screen, upright or sideways. Sideways, the player already
+	 * covers the screen, and the control turns it upright again.
+	 */
+	get turnsScreen(): boolean {
+		return this.#screenTurns && (this.#upright.current || this.#sideways.current);
+	}
+
+	/** Whether the screen is a phone's, held sideways: the fullscreen control then leaves. */
+	get sideways(): boolean {
+		return this.#sideways.current;
+	}
+
+	/** The fullscreen control on a phone: turns the screen sideways, or upright again. */
+	turnScreen(): void {
+		this.#turned = true;
+		void turnScreen(this.#sideways.current ? 'upright' : 'sideways');
+	}
+
+	/** Gives the screen back to the sensor, if the fullscreen control turned it. */
+	#freeScreen(): void {
+		if (!this.#turned) return;
+		this.#turned = false;
+		void turnScreen('free');
 	}
 
 	/** The movie or episode open (`undefined` while the player switches, and once it closed). */
@@ -250,6 +287,7 @@ export class NowPlaying {
 		this.#following = undefined;
 		this.cinema = false;
 		this.fill = false;
+		this.#freeScreen();
 		void this.#player.exitPictureInPicture();
 		const page = this.#page;
 		if (!this.#onPlayerPage || page === undefined) return;
@@ -304,6 +342,7 @@ export class NowPlaying {
 		this.#page = watch;
 		if (watch === undefined) {
 			if (this.#fullscreen) exitFullscreen();
+			this.#freeScreen();
 			if (this.#player.pictureInPicture) return;
 			this.#cancelLoading();
 			this.#player.close();

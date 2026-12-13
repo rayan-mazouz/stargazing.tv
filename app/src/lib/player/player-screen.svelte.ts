@@ -473,7 +473,8 @@ export class PlayerScreen {
 				this.togglePlay();
 				return;
 			case 'fullscreen':
-				this.nowPlaying.toggleFullscreen();
+				if (this.nowPlaying.turnsScreen) this.nowPlaying.turnScreen();
+				else this.nowPlaying.toggleFullscreen();
 				return;
 			case 'mute':
 				this.toggleMute();

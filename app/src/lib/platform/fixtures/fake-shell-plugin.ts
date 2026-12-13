@@ -44,6 +44,7 @@ export function fakeShellPlugin(
 		installUpdate: nothing,
 		describePictureInPicture: nothing,
 		setImmersive: nothing,
+		turnScreen: nothing,
 		setPictureInPicture: nothing,
 		enterPictureInPicture: nothing,
 		leavePictureInPicture: nothing,

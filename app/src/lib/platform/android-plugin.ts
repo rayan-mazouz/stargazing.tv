@@ -67,6 +67,13 @@ export interface AndroidShellPlugin {
 	 * them otherwise; hidden, they come back with a swipe from the screen's edge.
 	 */
 	readonly setImmersive: (options: { readonly on: boolean }) => Promise<unknown>;
+	/**
+	 * Turns the screen `sideways` or `upright` for the player's fullscreen control, until the
+	 * phone is held that way, or gives it back to the sensor (`free`).
+	 */
+	readonly turnScreen: (options: {
+		readonly to: 'sideways' | 'upright' | 'free';
+	}) => Promise<unknown>;
 	/** Tells the picture-in-picture window how the video plays (`android-picture-in-picture.ts`). */
 	readonly setPictureInPicture: (playback: AndroidWindowPlayback) => Promise<unknown>;
 	/** Puts the activity into the picture-in-picture window: `{ entered }`. */
