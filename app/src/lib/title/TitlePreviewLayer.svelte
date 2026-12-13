@@ -2,8 +2,10 @@
 @component
 Draws the open title preview above the page: the backdrop, the name, the facts line, the genres
 and the start of the synopsis, with its actions: Play (or Resume), Add to or Remove from the
-watch later, and Details, the link to the title page. It is placed from the card's box (see
-`preview-placement`): beside the card, which it never hides. The mouse's preview repeats what the
+watch later, and Details, the link to the title page; the last two close the preview as they act.
+It is placed from the card's box (see
+`preview-placement`): beside the card, which it never hides, at the size it first measured (the
+details arriving grow the box, they don't move it). The mouse's preview repeats what the
 title page shows: it is hidden from assistive technology and out of the Tab order and of spatial
 navigation. One a held `select` opened is a modal dialog, its first action focused (Play), the
 focus kept in it until Back (the arrows by spatial navigation, Tab here). One a long touch opened
@@ -51,6 +53,12 @@ keyboard, remote or controller, a hint under it says a held `select` opens it.
 	let height = $state(0);
 	let viewportWidth = $state(0);
 	let viewportHeight = $state(0);
+	/**
+	 * The height the preview was placed with, captured at its first measure and kept until it
+	 * closes: the details arriving grow the box, and they don't move it (a re-centred preview
+	 * would jump under the finger as it loads).
+	 */
+	let placedHeight = 0;
 
 	const viewport = $derived({ width: viewportWidth, height: viewportHeight });
 	const width = $derived(
@@ -58,17 +66,25 @@ keyboard, remote or controller, a hint under it says a held `select` opens it.
 	);
 	const placement = $derived.by(() => {
 		const current = preview.current;
-		if (current === undefined) return undefined;
-		const beside = previewPlacement(current.anchor, height, viewport);
+		if (current === undefined) {
+			placedHeight = 0;
+			return undefined;
+		}
+		const beside = previewPlacement(current.anchor, placedHeight || height, viewport);
 		// A held or long-touched preview always shows, the focus being in it: in the middle when
 		// no side has room.
 		if (beside !== undefined || current.cause === 'pointer') return beside;
 		return {
 			width,
 			left: (viewport.width - width) / 2,
-			top: Math.max(EDGE_PX, (viewport.height - height) / 2)
+			top: Math.max(EDGE_PX, (viewport.height - (placedHeight || height)) / 2)
 		};
 	});
+
+	/** Captures the height the preview was placed with, once, at its first measure. */
+	function placeOnce(dialog: HTMLElement): void {
+		if (placedHeight === 0 && dialog.clientHeight > 0) placedHeight = dialog.clientHeight;
+	}
 	const shown = $derived(placement !== undefined && height > 0);
 
 	/** The room the hint keeps from the window's edges. */
@@ -207,6 +223,7 @@ measured all the same, so its placement never flips back and forth. -->
 		data-title-preview
 		{@attach keys && shown ? focusFirstAction : undefined}
 		{@attach touch && shown ? focusDialog : undefined}
+		{@attach placeOnce}
 		onkeydown={keys ? keepTabInside : undefined}
 		bind:clientHeight={height}
 		class={[
@@ -260,6 +277,7 @@ measured all the same, so its placement never flips back and forth. -->
 					tabindex={modal ? undefined : -1}
 					onclick={() => {
 						library.setInWatchlist(title, !inWatchlist);
+						preview.close();
 					}}
 				>
 					{#if inWatchlist}

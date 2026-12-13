@@ -103,6 +103,27 @@ test('only the card a long press rests on shows its preview', async ({ page }) =
 	await expect(page).toHaveURL(second.href);
 });
 
+test('watch later closes the preview', async ({ page }) => {
+	await page.goto('/');
+	const card = page
+		.getByRole('region', { name: 'Trending movies' })
+		.locator('[data-title-card]')
+		.filter({ hasText: 'The Man with the Bag' });
+	await card.scrollIntoViewIfNeeded();
+	const box = await card.boundingBox();
+	if (box === null) throw new Error('the card has no box');
+	await card.dispatchEvent('pointerdown', {
+		pointerType: 'touch',
+		clientX: box.x + box.width / 2,
+		clientY: box.y + box.height / 2
+	});
+	const preview = page.getByRole('dialog', { name: 'The Man with the Bag' });
+	await expect(preview).toBeVisible();
+	await preview.getByRole('button', { name: 'Add to watch later' }).click();
+	await expect(preview).toBeHidden();
+	await expect(page).toHaveURL('/');
+});
+
 test('a press anywhere cancels a hover the pointer has started', async ({ page }) => {
 	await page.goto('/');
 	const card = page
