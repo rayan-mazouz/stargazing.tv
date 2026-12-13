@@ -60,6 +60,15 @@ class MainActivity : BridgeActivity() {
         // Until the page paints, the WebView shows the theme's background instead of white.
         bridge.webView.setBackgroundColor(getColor(R.color.background))
         bridge.setWebViewClient(AppWebViewClient(bridge))
+        // The app is fullscreen with the status bar hidden, so the page keeps no top inset: the
+        // system's own top insets (the camera hole's included) would otherwise still report one,
+        // and the interface would start below a strip it can't see. The hole is centred, over the
+        // header's empty middle.
+        bridge.webView.setOnApplyWindowInsetsListener { view, insets ->
+            val compat = WindowInsetsCompat.toWindowInsetsCompat(insets)
+            val top = compat.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()).top
+            view.onApplyWindowInsets(compat.inset(0, top, 0, 0).toWindowInsets())
+        }
         // With one window, a `target="_blank"` link (a person's profiles) navigates this
         // WebView, so the client's navigation rules send it to the system browser. With several,
         // it would ask for a new window, which nothing creates, and the link would do nothing.
