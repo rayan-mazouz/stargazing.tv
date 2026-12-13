@@ -159,7 +159,12 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 		const open = preview.current?.cause === 'touch';
 		if (!pending && !open) return;
 		const under = document.elementFromPoint(event.clientX, event.clientY);
-		const card = under?.closest('[data-title-card]');
+		// The finger is over the preview it holds: the press keeps it, wherever it drifted.
+		if (under instanceof Element && under.closest('[data-title-preview]') !== null) {
+			clearSettle();
+			return;
+		}
+		const card = under instanceof Element ? under.closest('[data-title-card]') : null;
 		const jumped =
 			Math.abs(event.clientX - lastPointer.x) > TOUCH_MOVE_TOLERANCE_PX ||
 			Math.abs(event.clientY - lastPointer.y) > TOUCH_MOVE_TOLERANCE_PX;
