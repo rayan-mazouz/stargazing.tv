@@ -181,39 +181,36 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   playing room, the room's movie or episode then opens paused, with "Catch up". The element
   says only that picture-in-picture ended, so "Back to tab" during a switch pauses the same way,
   as does expanding Android's window: one rule for both shells.
-- **Layout.** `PlayerHost` fills the page's `<main>` on the player's page, under the header, and
-  the page never scrolls (the page itself holds only its hidden heading); it fills the window in cinema mode (`NowPlaying.cinema`,
-  the app's frame hiding around it) and on a phone held sideways (a short landscape viewport), and
-  is out of sight, alive, elsewhere. With the app's whole window in picture-in-picture (Android),
-  it fills that window over everything, the app's frame hidden, and the view shows only the
+- **Layout.** The player's page is a fullscreen one: `PlayerHost` covers the app's whole window
+  there (`NowPlaying.coversWindow`), the app's frame hiding around it (`NowPlaying.immersive`),
+  and is out of sight, alive, elsewhere. There is no cinema mode. On Android the screen is held
+  sideways while the player's page shows (`Shell.setOrientation`, `screenorientation/`), which is
+  how a phone fills its screen — the Android WebView has no Fullscreen API, so the player's
+  fullscreen control exists nowhere there. Where the platform has a fullscreen of its own (the
+  document's, desktop), the control and `F` take the document fullscreen, laid out like the
+  player's page: `horizon-design`'s sheets, dialogs and tooltips are placed at the end of
+  `<body>`, outside the player, and then show in fullscreen too. A trailer's fullscreen (its
+  frame's) isn't the player's. With the app's whole window in picture-in-picture (Android), it
+  fills that
+  window over everything, the app's frame hidden, and the view shows only the
   picture, its subtitles (never raised for the controls) and the state of the lookup: the
   window has its own buttons, and the rest (controls, skip button, next-episode card) stays
-  mounted, hidden, with its state. Fullscreen is the whole document's (`documentElement`), laid
-  out like cinema mode, never the player's element: `horizon-design`'s sheets, dialogs and
-  tooltips are placed at the end of `<body>`, outside the player, and would stay hidden behind
-  an element in fullscreen. A trailer's fullscreen (its frame's) isn't the player's. Leaving the
-  player's page leaves fullscreen. Wherever the player's view covers the app's whole window
-  (fullscreen, cinema mode, a phone held sideways; `NowPlaying.coversWindow`) the controls offer
-  a zoom that fills the screen,
-  cropping the sides of a picture wider than the screen (`NowPlaying.fill`, `object-fit: cover`)
-  instead of showing it whole with black bars; it goes back when the player closes, and leaving
-  the window that was filled (a phone turned back upright) shows the whole picture again. Until the
+  mounted, hidden, with its state. Wherever the player covers the window, the controls offer
+  a zoom that fills the window,
+  cropping the sides of a picture wider than it (`NowPlaying.fill`, `object-fit: cover`)
+  instead of showing it whole with black bars; the choice stays until the user changes it or the
+  player closes. Until the
   first frame, the `<video>` is invisible under the loading screen: a phone's WebView draws its
   own placeholder picture (a play symbol) in a video that has none, which would show through. It is always in the dark theme (`data-theme="dark"`), so the
   picture's surroundings are dark in both themes. Inside that scope, arbitrary CSS uses the raw
   theme variables (`var(--sunken)`): Tailwind's `--color-*` aliases resolve at the root, in the
   page's theme.
-- **The navigation bar** hides while the player's view covers the app's window and the window
-  isn't the picture-in-picture one (`NowPlaying.hidesSystemBars`, an effect of `PlayerHost`):
+- **The navigation bar** hides while the player shows and the window isn't the picture-in-picture
+  one (`NowPlaying.hidesSystemBars`, an effect of `PlayerHost`):
   Android's immersive mode through our plugin (`Shell.setImmersive`,
   `systembars/SystemBars.kt`), the bar coming back with a swipe from the screen's edge; outside
   the Android app the call does nothing. The status bar never shows anywhere (the app is
-  fullscreen; the activity hides it). A window that refuses fullscreen is marked at the first
-  refusal (`NowPlaying.fullscreenUsable`), and its fullscreen control fills the screen the one way
-  left to it: on Android, holding the screen sideways (`Shell.setOrientation`,
-  `screenorientation/`), the layout following the viewport as for a phone turned by hand, which
-  is also how a phone's fullscreen works in the first place — the Android WebView has no
-  Fullscreen API.
+  fullscreen; the activity hides it).
 - **Attachments run once.** Detaching the `<video>` closes the player, and tearing down the view's
   attachment stops its timers and requests, so both attachments read nothing reactive
   (`untrack`): a setting saved while playing must never run them again.
@@ -236,7 +233,8 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   pointer, never the device. Up from the seek bar takes the focus to the picture (the controls still
   showing), and up from the picture reaches the bar above it: Start over when it shows, else the way
   back, left and right moving between them. `back` on a control first takes the focus to the picture (the controls
-  hiding), as down from the bar below does; then it leaves fullscreen, then cinema mode, then goes
+  hiding), as down from the bar below does; then it leaves the document's fullscreen (where the
+  platform has one), then goes
   back (closing the player). The keys no action uses reach the player's shortcuts
   (`#lib/input/player-shortcuts.ts`); Space plays and pauses from the picture, since on a control
   it presses the control. The one exception is the skip button while it holds the focus it took

@@ -1,9 +1,8 @@
 /**
- * Hides the navigation bar while the player covers the app's whole window (a phone held
- * sideways, cinema mode, fullscreen), transient on a swipe from an edge, shown again when the
- * player no longer covers the window. The status bar is the activity's to hide, always (the app
- * is fullscreen everywhere). Outside the Android app this does nothing: a browser's fullscreen
- * hides its own bars, and the desktop window has none of ours.
+ * Hides the navigation bar while the player shows (its page is a fullscreen one, and the
+ * picture-in-picture window has no bars of ours), transient on a swipe from an edge, shown again
+ * when the player no longer shows. The status bar is the activity's to hide, always (the app is
+ * fullscreen everywhere). Outside the Android app this does nothing.
  * @module
  */
 import { androidShellPlugin } from './android-plugin.ts';

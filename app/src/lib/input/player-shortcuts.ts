@@ -1,10 +1,11 @@
 /**
  * The player's keyboard shortcuts (AGENTS.md, Player) beyond the actions every input has
  * (`actions.ts`: the arrows, Enter, Escape and the media keys, which the player takes as actions):
- * Space and K play or pause, F fullscreen, M mute, C subtitles, N and the next-track media key the
- * next episode, P picture-in-picture, T cinema mode, `<` and `>` the playback speed. Matched by
- * `KeyboardEvent.key`, letters in either case; a press with Ctrl, Alt or Meta is the system's. A
- * key held down runs its shortcut once: the system's repeats are the player's, and do nothing.
+ * Space and K play or pause, F the document's fullscreen where the platform has one, M mute,
+ * C subtitles, N and the next-track media key the next episode, P picture-in-picture, `<` and `>`
+ * the playback speed. Matched by `KeyboardEvent.key`, letters in either case; a press with Ctrl,
+ * Alt or Meta is the system's. A key held down runs its shortcut once: the system's repeats are
+ * the player's, and do nothing.
  * @module
  */
 
@@ -26,7 +27,6 @@ export type PlayerShortcut =
 	| 'subtitles'
 	| 'nextEpisode'
 	| 'pictureInPicture'
-	| 'cinema'
 	| 'slower'
 	| 'faster';
 
@@ -39,7 +39,6 @@ const SHORTCUTS: ReadonlyMap<string, PlayerShortcut> = new Map([
 	['n', 'nextEpisode'],
 	['MediaTrackNext', 'nextEpisode'],
 	['p', 'pictureInPicture'],
-	['t', 'cinema'],
 	// Typed with Shift on most layouts: the shift is part of the key.
 	['<', 'slower'],
 	['>', 'faster']

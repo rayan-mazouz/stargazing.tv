@@ -23,12 +23,12 @@ describe('playerShortcut', () => {
 		[' ', 'togglePlay'],
 		['k', 'togglePlay'],
 		['K', 'togglePlay'],
+		['f', 'fullscreen'],
 		['F', 'fullscreen'],
 		['m', 'mute'],
 		['c', 'subtitles'],
 		['MediaTrackNext', 'nextEpisode'],
-		['p', 'pictureInPicture'],
-		['t', 'cinema']
+		['p', 'pictureInPicture']
 	])('%j: %s', (key, shortcut) => {
 		expect(playerShortcut(press(key))).toEqual({ shortcut, runs: true });
 	});
@@ -57,7 +57,7 @@ describe('playerShortcut', () => {
 	});
 
 	it('leaves presses with Ctrl, other keys, and the actions’ keys alone', () => {
-		expect(playerShortcut(press('f', { ctrlKey: true }))).toBeUndefined();
+		expect(playerShortcut(press('m', { ctrlKey: true }))).toBeUndefined();
 		expect(playerShortcut(press('x'))).toBeUndefined();
 		expect(playerShortcut(press('Enter'))).toBeUndefined();
 		expect(playerShortcut(press('ArrowLeft'))).toBeUndefined();

@@ -13,12 +13,11 @@ on a control they move between the controls (the volume among them).
 		{ keys: [m.key_space(), 'K'], label: m.player_play_pause },
 		{ keys: ['←', '→'], label: m.player_shortcut_seek },
 		{ keys: ['↑', '↓', m.key_enter()], label: m.player_shortcut_controls },
-		{ keys: ['M'], label: m.player_mute },
 		{ keys: ['F'], label: m.player_fullscreen },
+		{ keys: ['M'], label: m.player_mute },
 		{ keys: ['C'], label: m.player_subtitles },
 		{ keys: ['N'], label: m.player_next_episode },
 		{ keys: ['P'], label: m.player_picture_in_picture },
-		{ keys: ['T'], label: m.player_cinema },
 		{ keys: ['<', '>'], label: m.player_shortcut_speed }
 	];
 </script>

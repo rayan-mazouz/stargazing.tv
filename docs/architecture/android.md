@@ -19,7 +19,8 @@ app/
         downloads/              download names and ids, the MediaStore and folder writers
         pictureinpicture/       the activity's picture-in-picture window and what the app says
                                 of its video
-        screenorientation/      the screen held sideways for the player (a phone's fullscreen)
+        screenorientation/      the screen held sideways on the player's page (a phone's
+                                fullscreen)
         systembars/             the system's bars hidden while the player covers the window
         json/                   org.json values as plain Kotlin values, for the readers' tests
         streams/                the stream proxy: request rules, host rules, fetching
@@ -111,15 +112,16 @@ To run the instrumented tests or try the app on an emulator, create one with the
   fingerprint: only an app signed with that key opens the links. A debug build isn't, so Android
   shows it the usual chooser.
 - **The screen's orientation.** The WebView has no Fullscreen API, so a phone's fullscreen is the
-  screen held sideways: the player's fullscreen control asks the shell for `landscape`
+  screen held sideways: while the player's page shows, the app holds the screen sideways
   (`Shell.setOrientation`, `screenorientation/ScreenOrientation.kt`), the activity's requested
   orientation, and the layout follows the viewport as it does for a phone turned by hand; leaving
-  fullscreen asks for `unspecified`, and the screen follows how the phone is held again. The
+  the player's page asks for `unspecified`, and the screen follows how the phone is held again. The
   activity handles the change itself (`configChanges`), so the app isn't recreated and the video
-  plays on.
+  plays on. The player's fullscreen control exists nowhere here: the app marks the document's
+  fullscreen unavailable once the shell answers.
 - **The system's bars.** The app is fullscreen: the status bar never shows
   (`MainActivity.hideStatusBar`), transient on a swipe from the screen's top edge. While the
-  player covers the app's window (a phone held sideways, cinema mode, fullscreen; see
+  player covers the app's window (its page; see
   [the player](player.md)), the navigation bar hides too (`Shell.setImmersive`,
   `systembars/SystemBars.kt`), transient on a swipe from an edge, and is shown again when the
   player no longer covers the window. The WebView draws edge to edge all the same, and the app's

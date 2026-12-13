@@ -4,7 +4,8 @@ Watch together in the app's frame: what went wrong last (over the player on its 
 `RoomPlayerStatus`), and, while the user is in a room away from its player and from the
 watch-together page (which shows it all), a bar with the room's code, who is in it, whether the
 player in picture-in-picture couldn't load or play what the room plays (announced as it
-happens), the way back to the player and to the room's page. Hidden with the rest of the frame in cinema mode.
+happens), the way back to the player and to the room's page. Hidden with the rest of the frame
+on the player's page.
 -->
 <script lang="ts">
 	import { buttonVariants } from 'horizon-design';

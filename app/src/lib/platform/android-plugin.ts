@@ -69,8 +69,8 @@ export interface AndroidShellPlugin {
 	 */
 	readonly setImmersive: (options: { readonly on: boolean }) => Promise<unknown>;
 	/**
-	 * Holds the screen sideways (`landscape`) for the player, or lets it follow how the phone is
-	 * held (`unspecified`): a phone's fullscreen, the WebView having none.
+	 * Holds the screen sideways (`landscape`) while the player's page shows — a phone's fullscreen,
+	 * the WebView having none — or lets it follow how the phone is held (`unspecified`).
 	 */
 	readonly setOrientation: (options: {
 		readonly orientation: 'landscape' | 'unspecified';

@@ -4,8 +4,8 @@ The room's state over the player (AGENTS.md, Pauses the player didn't command): 
 with the room, with "Catch up"; the connection lost and coming back; or this participant playing
 another provider than the room's, which failed here, so sync may be off. Once out of a room, what
 went wrong (the room ended, refused this participant, or couldn't be created), with Dismiss: on
-the player's page it shows here rather than in the app's frame, which fullscreen, cinema mode and
-a phone in landscape hide. Announced through a live region as it appears.
+the player's page it shows here rather than in the app's frame, which the player's page covers.
+Announced through a live region as it appears.
 -->
 <script lang="ts">
 	import { Button } from 'horizon-design';

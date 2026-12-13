@@ -2,8 +2,8 @@
 @component
 The player's place in the root layout (AGENTS.md, Player): its `<video>` element, attached to the
 player state class once for the app's life, so picture-in-picture outlives the player's page.
-On the player's page it fills the page, which never scrolls (the window in cinema mode and
-fullscreen, and on a phone held sideways), with the player's view over it: subtitles and controls, loaded on demand.
+On the player's page it covers the app's whole window (a fullscreen page, the frame around it
+hidden), with the player's view over it: subtitles and controls, loaded on demand.
 Elsewhere, while picture-in-picture plays, it stays in the page, out of sight; leaving
 picture-in-picture from another page leads back to the player's page (of the movie or episode a
 watch-together room switches it to, while it loads). Until the video's first frame, the loading
@@ -84,11 +84,9 @@ picture-in-picture (Android's activity), it fills that window, over everything e
 	inert={!nowPlaying.onPlayerPage}
 	class={[
 		'isolate overflow-hidden bg-video-backdrop text-fg',
-		player.appInPictureInPicture
+		nowPlaying.onPlayerPage || player.appInPictureInPicture
 			? 'fixed inset-0 z-50 size-full'
-			: nowPlaying.onPlayerPage
-				? 'relative min-h-0 w-full flex-1 [@media(orientation:landscape)_and_(max-height:30rem)]:fixed [@media(orientation:landscape)_and_(max-height:30rem)]:inset-0 [@media(orientation:landscape)_and_(max-height:30rem)]:z-50 [@media(orientation:landscape)_and_(max-height:30rem)]:h-dvh'
-				: 'pointer-events-none fixed top-0 left-0 size-px opacity-0'
+			: 'pointer-events-none fixed top-0 left-0 size-px opacity-0'
 	]}
 >
 	<!-- Our own overlay draws the subtitles: the element has no text tracks. Hidden until its

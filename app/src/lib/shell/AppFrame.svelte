@@ -14,8 +14,7 @@ padding keeps its items above the navigation bar), but stays above the screen bo
 navigation; entering the navigation with the arrows focuses the current page's link, and Left
 stays on its first link. The frame also keeps the browser's `theme-color` in step with the theme
 in effect, from horizon-design's
-token values. On the player's page (`filled`), the frame is the window's height and the player fills
-the page, which never scrolls. While the player is in cinema mode (`immersive`), only the page shows: the header,
+token values. On the player's page (`immersive`), the player covers the window: the header,
 the notice and the navigation are hidden.
 -->
 <script lang="ts">
@@ -53,12 +52,9 @@ the notice and the navigation are hidden.
 
 	let {
 		immersive = false,
-		filled = false,
 		children
 	}: {
 		immersive?: boolean;
-		/** The player's page: the frame is the window's height, and the page fills what is left. */
-		filled?: boolean;
 		children: Snippet;
 	} = $props();
 
@@ -163,7 +159,7 @@ the notice and the navigation are hidden.
 <div
 	class={[
 		'flex flex-col bg-background pt-[calc(env(safe-area-inset-top)+var(--screen-border-top))] pr-[calc(env(safe-area-inset-right)+var(--screen-border-right))] pl-[calc(env(safe-area-inset-left)+var(--screen-border-left))] text-fg',
-		filled ? 'h-dvh' : 'min-h-dvh',
+		'min-h-dvh',
 		immersive
 			? 'pb-(--screen-border-bottom)'
 			: 'pb-[calc(var(--spacing)*16+var(--screen-border-bottom)+env(safe-area-inset-bottom))] md:pb-[calc(var(--screen-border-bottom)+env(safe-area-inset-bottom))]'
@@ -260,11 +256,7 @@ the notice and the navigation are hidden.
 		<BackupFailingBanner />
 		<UpdateBanner />
 	{/if}
-	<main
-		id="content"
-		tabindex="-1"
-		class={['flex-1 focus-visible:outline-none', filled && 'flex min-h-0 flex-col']}
-	>
+	<main id="content" tabindex="-1" class="flex-1 focus-visible:outline-none">
 		{@render children()}
 	</main>
 	<BottomNavigation

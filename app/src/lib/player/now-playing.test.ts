@@ -351,7 +351,6 @@ describe('NowPlaying', () => {
 			const { player, nowPlaying, loads } = await playingEpisodeOne();
 			const room = { opening: vi.fn() };
 			let leave = nowPlaying.joinRoom(room);
-			nowPlaying.cinema = true;
 			nowPlaying.switchTo(second);
 			leave();
 			expect([nowPlaying.switching, nowPlaying.media, nowPlaying.item]).toEqual([
@@ -359,7 +358,6 @@ describe('NowPlaying', () => {
 				undefined,
 				undefined
 			]);
-			expect(nowPlaying.cinema).toBe(false);
 			// The series' page takes the place of the player's page of episode 1.
 			expect(goto).toHaveBeenCalledExactlyOnceWith('/series/1396', { replace: true });
 			await loads[0]?.finish(success(watchItem(episode(2))));
@@ -398,7 +396,6 @@ describe('NowPlaying', () => {
 				opening: vi.fn(() => ({ position: seconds(0), paused: false }))
 			};
 			const leave = nowPlaying.joinRoom(room);
-			nowPlaying.cinema = true;
 			nowPlaying.switchTo(second);
 			await loads[0]?.finish(success(watchItem(episode(2))));
 			expect(player.media).toEqual(second);
@@ -411,7 +408,6 @@ describe('NowPlaying', () => {
 				undefined,
 				undefined
 			]);
-			expect(nowPlaying.cinema).toBe(false);
 			expect(fake.pictureInPicture.exits).toBe(0);
 			// The series' page takes the place of the player's page of episode 1, and of the
 			// navigation to episode 2's, which would load it as the user browses.
@@ -519,14 +515,9 @@ describe('NowPlaying', () => {
 				today,
 				{ opening: vi.fn() }
 			);
-			nowPlaying.cinema = true;
 			leave();
 			await settle();
-			expect([player.media, nowPlaying.media, nowPlaying.cinema]).toEqual([
-				undefined,
-				undefined,
-				false
-			]);
+			expect([player.media, nowPlaying.media]).toEqual([undefined, undefined]);
 			expect(fake.pictureInPicture.exits).toBe(0);
 			expect(goto).toHaveBeenCalledExactlyOnceWith('/series/1396', { replace: true });
 		});

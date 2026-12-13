@@ -126,7 +126,11 @@ skip button and the bar above before the app's header.
 			if (!isTouchClick(event)) screen.togglePlay();
 		}}
 		ondblclick={(event) => {
-			if (!isTouchClick(event)) nowPlaying.toggleFullscreen();
+			// Taps are handled on `pointerup`; a mouse's double click goes fullscreen where the
+			// platform has one, the common player's gesture.
+			if (!isTouchClick(event) && screen.nowPlaying.fullscreenAvailable) {
+				screen.nowPlaying.toggleFullscreen();
+			}
 		}}
 	></button>
 

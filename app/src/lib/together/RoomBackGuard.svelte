@@ -3,8 +3,7 @@
 Leaving a room by going back (AGENTS.md, Android): in a room, the Back that would leave the
 player's page or the app (Android's Back button or gesture, a remote's Back, Escape, a
 controller's B; see `room-back.ts`) asks first (`RoomLeaveDialog`, whose code loads the first
-time it asks). Dialogs and menus over the player, fullscreen and cinema mode take Back before
-it.
+time it asks). Dialogs and menus over the player take Back before it.
 -->
 <script lang="ts">
 	import { getInput } from '#lib/input/input-controller.ts';

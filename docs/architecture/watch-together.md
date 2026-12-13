@@ -224,7 +224,7 @@ estimate.
 - Over the player: loading the room's movie or episode, or why it can't, with "Try again";
   paused out of sync with "Catch up", reconnecting, sync may be off, and once
   out of the room, what went wrong (the room ended, refused the participant, or couldn't be
-  created), which fullscreen, cinema mode and a phone in landscape would otherwise hide. In the
+  created), which the player's page (covering the window) would otherwise hide. In the
   app's frame away from the player: a bar back to the room (saying, through its live region,
   when the player in picture-in-picture can't load or play what the room plays), and what went
   wrong.

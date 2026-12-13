@@ -40,6 +40,7 @@ once.
 	import { setSettings } from '#lib/library/settings-state.svelte.ts';
 	import { setStorageRecovery } from '#lib/library/storage-recovery.svelte.ts';
 	import { attachAndroidShell } from '#lib/platform/android-shell.ts';
+	import { androidShellPlugin } from '#lib/platform/android-plugin.ts';
 	import { attachDesktopShell } from '#lib/platform/desktop-shell.ts';
 	import { loadWatchItem } from '#lib/player/load-watch-item.ts';
 	import { NowPlaying, setNowPlaying } from '#lib/player/now-playing.svelte.ts';
@@ -119,6 +120,14 @@ once.
 		() => services.catalog.rules()
 	);
 	const recorder = new ProgressRecorder(player, services.library, systemClock);
+	// The document's fullscreen is offered where the platform has one: the Android WebView's
+	// refuses (there, the screen held sideways on the player's page is the phone's fullscreen).
+	const markFullscreenSupport = (): (() => void) => {
+		void androidShellPlugin().then((plugin) => {
+			nowPlaying.fullscreenAvailable = plugin === undefined && document.fullscreenEnabled;
+		});
+		return () => undefined;
+	};
 	const together = new Together({
 		settings: services.settings,
 		player,
@@ -199,6 +208,7 @@ once.
 	{@attach () => input.handle('back', screenBorder.closeSetup)}
 	{@attach () => input.handle('back', preview.dismiss)}
 	{@attach attachAndroidShell(input)}
+	{@attach markFullscreenSupport}
 	{@attach services.backups.attach}
 	{@attach attachDesktopShell(() => services.backups.appClosing())}
 	{@attach services.updates.attach(updateMayInstall)}

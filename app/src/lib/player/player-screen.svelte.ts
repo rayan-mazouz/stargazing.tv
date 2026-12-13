@@ -323,8 +323,7 @@ export class PlayerScreen {
 	 * nowhere), as on a TV's player: left and right seek and show the controls, so the bar shows
 	 * where the seek landed, the focus staying on the picture; up, down and `select` bring the
 	 * controls, with the focus on play. On a control, they are the
-	 * control's (the volume is a control the arrows reach). Back leaves fullscreen, then cinema
-	 * mode.
+	 * control's (the volume is a control the arrows reach). Back goes to the previous page.
 	 */
 	action(action: InputAction): boolean {
 		this.nextCard.cancelCountdown();
@@ -345,13 +344,13 @@ export class PlayerScreen {
 					this.toPicture();
 					return true;
 				}
-				if (this.nowPlaying.fullscreenShown) {
+				// The document's fullscreen (where the platform has one) takes Back first: Escape
+				// leaves it natively, the Back key and actions here.
+				if (this.nowPlaying.fullscreen) {
 					this.nowPlaying.toggleFullscreen();
 					return true;
 				}
-				if (!this.nowPlaying.cinema) return false;
-				this.nowPlaying.cinema = false;
-				return true;
+				return false;
 			case 'menu':
 				return false;
 			case 'left':
@@ -486,9 +485,6 @@ export class PlayerScreen {
 				return;
 			case 'pictureInPicture':
 				this.player.togglePictureInPicture();
-				return;
-			case 'cinema':
-				this.nowPlaying.cinema = !this.nowPlaying.cinema;
 				return;
 			case 'slower':
 				this.player.setSpeed(slowerSpeed(this.player.speed));
