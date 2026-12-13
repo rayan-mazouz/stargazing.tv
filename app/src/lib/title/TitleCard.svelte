@@ -61,8 +61,13 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 	}
 
 	let pressTimer: ReturnType<typeof setTimeout> | undefined;
-	/** The card a touch presses, and where it went down (how far a scroll is judged from). */
-	let press: { readonly card: HTMLElement; readonly x: number; readonly y: number } | undefined;
+	/**
+	 * The card a touch presses, where it went down (how far a scroll is judged from), and when
+	 * (the browser's long-press moment counts only for a press that went down just before).
+	 */
+	let press:
+		| { readonly card: HTMLElement; readonly x: number; readonly y: number; readonly at: number }
+		| undefined;
 	/**
 	 * Set when a long press opened the preview: the click that follows the finger lifting would
 	 * open the title's page, so it is swallowed. A cancelled press produces no click, and the
@@ -74,7 +79,7 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 	function beginPress(event: PointerEvent & { currentTarget: HTMLElement }): void {
 		if (event.pointerType !== 'touch') return;
 		const card = event.currentTarget;
-		press = { card, x: event.clientX, y: event.clientY };
+		press = { card, x: event.clientX, y: event.clientY, at: event.timeStamp };
 		swallowClick = false;
 		clearTimeout(pressTimer);
 		pressTimer = setTimeout(() => {
@@ -86,26 +91,35 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 
 	/**
 	 * The browser's long-press moment: the preview opens here, and the browser's own menu of the
-	 * link under the finger is refused. Android's WebView fires this and then cancels the
-	 * pointer (its take-over of the gesture), so the timer alone is not enough to open the
-	 * preview there; where the timer won the race, only the menu is refused.
+	 * link under the finger is refused. Android's WebView cancels the pointer around this moment
+	 * (its take-over of the gesture), before or after it, so the timer alone is not enough to open
+	 * the preview there; where the timer won the race, only the menu is refused.
 	 */
 	function pressContextMenu(event: MouseEvent): void {
 		const touch = press;
-		if (touch === undefined) return;
+		if (touch === undefined || event.timeStamp - touch.at > TOUCH_LONG_PRESS_MS * 2) return;
 		event.preventDefault();
-		if (pressTimer === undefined) return;
 		clearTimeout(pressTimer);
 		pressTimer = undefined;
+		if (swallowClick) return;
 		swallowClick = true;
 		preview.openPressed(title, touch.card);
 	}
 
-	/** The touch lifted, was cancelled, or moved as a scroll: no long press. */
+	/** The touch lifted, or moved as a scroll: no long press. */
 	function endPress(): void {
 		clearTimeout(pressTimer);
 		pressTimer = undefined;
 		press = undefined;
+	}
+
+	/**
+	 * The browser cancelled the touch: a scroll it took over, or its own long press, whose moment
+	 * (`contextmenu`) may still follow and opens the preview then, so the press is kept for it.
+	 */
+	function cancelPress(): void {
+		clearTimeout(pressTimer);
+		pressTimer = undefined;
 	}
 
 	/** The touch moved: a scroll, well before the long press. */
@@ -134,7 +148,7 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 <a
 	id={elementId}
 	href={titleHref(title.kind, title.id)}
-	class="group relative block rounded-lg transition-transform duration-(--duration-base) ease-standard hover:scale-[1.04] focus-visible:scale-[1.04] focus-visible:outline-offset-4 effects-reduced:transition-none"
+	class="group relative block rounded-lg transition-transform duration-(--duration-base) ease-standard select-none hover:scale-[1.04] focus-visible:scale-[1.04] focus-visible:outline-offset-4 effects-reduced:transition-none"
 	{...HOLD_SELECT}
 	{@attach openWhenHeld}
 	onpointerenter={(event) => {
@@ -153,7 +167,11 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 	onpointerdown={beginPress}
 	onpointermove={movePress}
 	onpointerup={endPress}
-	onpointercancel={endPress}
+	onpointercancel={cancelPress}
+	ondragstart={(event) => {
+		// A long touch would drag the card's link or poster, which ends the press.
+		event.preventDefault();
+	}}
 	oncontextmenu={pressContextMenu}
 	onclick={click}
 >

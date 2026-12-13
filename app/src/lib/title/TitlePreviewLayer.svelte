@@ -6,7 +6,7 @@ watch later, and Details, the link to the title page. It is placed from the card
 `preview-placement`): beside the card, which it never hides. The mouse's preview repeats what the
 title page shows: it is hidden from assistive technology and out of the Tab order and of spatial
 navigation. One a held `select` or a long touch opened is a modal dialog instead, its actions
-focused (Play first), the focus kept in it until Back (the arrows by spatial navigation, Tab
+focused (Play first, with the focus style only for the keys), the focus kept in it until Back (the arrows by spatial navigation, Tab
 here) or, on touch, a tap outside. Either closes when the page scrolls. While a card has the
 focus of a keyboard, remote or controller, a hint under it says a held `select` opens it.
 -->
@@ -117,19 +117,21 @@ focus of a keyboard, remote or controller, a hint under it says a held `select` 
 	}
 
 	/**
-	 * Focuses the held preview's first action, without scrolling the page (which closes it). The
-	 * preview is drawn `invisible` until it is measured, and a `focus()` into an invisible element
+	 * Focuses the modal preview's first action, without scrolling the page (which closes it): with
+	 * the focus style for the keys that held `select`, without it after a long touch, which chose
+	 * no action. The preview is drawn `invisible` until it is measured, and a `focus()` into an invisible element
 	 * does nothing, so the attempt is retried until the focus is in the preview (or a user of the
 	 * keys moved it there, which the retry must not undo).
 	 */
 	function focusFirstAction(dialog: HTMLElement): (() => void) | undefined {
 		const first = dialog.querySelector('[data-first-action]');
 		if (!(first instanceof HTMLElement)) return undefined;
+		const focusVisible = preview.current?.cause !== 'touch';
 		let retries = 0;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const attempt = (): void => {
 			if (dialog.contains(document.activeElement)) return;
-			first.focus({ preventScroll: true, focusVisible: true });
+			first.focus({ preventScroll: true, focusVisible });
 			retries += 1;
 			if (!dialog.contains(document.activeElement) && retries < 20) {
 				timer = setTimeout(attempt, 50);
