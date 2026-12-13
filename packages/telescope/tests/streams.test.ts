@@ -422,7 +422,7 @@ describe('stream lookup', () => {
 		expect((await next).value).toStrictEqual({
 			provider: 'Slow',
 			status: 'failed',
-			reason: 'no answer within 8 s'
+			reason: 'no answer within 15 s'
 		});
 	});
 

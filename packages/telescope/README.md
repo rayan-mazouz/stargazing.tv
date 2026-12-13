@@ -74,7 +74,7 @@ type Result<Value> = { ok: true; value: Value } | { ok: false; error: TelescopeE
 | `available`  | Has the title; `stream` describes it                                                                         |
 | `notFound`   | Doesn't have it                                                                                              |
 | `unreleased` | Answered with a "not out until …" placeholder video instead of the title (see [Placeholders](#placeholders)) |
-| `failed`     | The provider or its host failed, or didn't answer within 8 s (`PROVIDER_TIMEOUT_MS`); usually temporary      |
+| `failed`     | The provider or its host failed, or didn't answer within 15 s (`PROVIDER_TIMEOUT_MS`); usually temporary      |
 | `blocked`    | The host refused the playlist or a segment: the playback headers didn't reach it                             |
 | `outdated`   | The site changed something this library doesn't understand yet                                               |
 

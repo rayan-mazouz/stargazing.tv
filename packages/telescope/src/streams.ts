@@ -48,10 +48,12 @@ import { verifiedProviders } from './verified-providers.ts';
  * How long one provider gets for all its requests (the stream API, the
  * playlists and the start of a segment). Measured in December 2026: every
  * successful answer took under 1.2 s one title at a time, and under 6.7 s
- * with 80 lookups at once, while Sirius took up to 30 s to fail. 8 s keeps
- * slow connections working without waiting long on a provider that is down.
+ * with 80 lookups at once, while Sirius took up to 30 s to fail. Some
+ * networks reach the stream API in 7-11 s a request (measured on a French
+ * home connection that evening), so 15 s keeps them working without waiting
+ * long on a provider that is down.
  */
-export const PROVIDER_TIMEOUT_MS = 8_000;
+export const PROVIDER_TIMEOUT_MS = 15_000;
 
 /**
  * Longest placeholder, in seconds, when the title's runtime is known. Some providers answer a
