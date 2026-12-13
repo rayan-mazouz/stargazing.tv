@@ -118,22 +118,3 @@
 	}
 }
 
-/* A section rises into place as it scrolls into view, driven by the scroll itself (no script);
-   without scroll-driven animations (an older WebView), it just shows. Never under reduced motion
-   or reduced visual effects. It animates transform only: the section the initial fold cuts is
-   drawn half-faded at its rest state, and the colour-contrast audit reads that as unreadable. */
-@supports (animation-timeline: view()) {
-	@media (prefers-reduced-motion: no-preference) {
-		:root:not([data-effects='reduced']) .reveal-on-scroll {
-			animation: reveal-on-scroll linear both;
-			animation-timeline: view();
-			animation-range: entry 0% entry 70%;
-		}
-	}
-}
-
-@keyframes reveal-on-scroll {
-	from {
-		transform: translateY(1.5rem);
-	}
-}

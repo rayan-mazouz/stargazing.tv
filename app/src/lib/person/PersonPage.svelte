@@ -163,7 +163,7 @@ focused there (see `spatial-navigation`).
 	</div>
 
 	{#if person.credits.length > 0}
-		<section class="reveal-on-scroll flex flex-col gap-4" aria-labelledby="credits-heading">
+		<section class="flex flex-col gap-4" aria-labelledby="credits-heading">
 			<h2 id="credits-heading" class="text-xl font-semibold">{m.person_credits()}</h2>
 			<ul
 				class="grid grid-cols-[repeat(auto-fill,minmax(min(9rem,40vw),1fr))] gap-x-4 gap-y-6 lg:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] 2xl:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]"

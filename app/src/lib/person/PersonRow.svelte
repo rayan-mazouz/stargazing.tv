@@ -25,7 +25,7 @@ person last focused in it (see `spatial-navigation`).
 	const headingId = $props.id();
 </script>
 
-<section aria-labelledby={headingId} class="reveal-on-scroll flex flex-col gap-1">
+<section aria-labelledby={headingId} class="flex flex-col gap-1">
 	<h2 id={headingId} class="px-4 text-xl font-semibold sm:px-8">{heading}</h2>
 	<!-- The row scrolls, so it clips what overflows it: its padding leaves room on every side for a
 	focused card's ring and its lift. -->

@@ -75,7 +75,7 @@ it.
 
 <section
 	aria-labelledby={headingId}
-	class="reveal-on-scroll flex flex-col gap-1"
+	class="flex flex-col gap-1"
 	data-focus={firstCard === undefined ? undefined : cardId(firstCard)}
 	{@attach list.attach}
 >

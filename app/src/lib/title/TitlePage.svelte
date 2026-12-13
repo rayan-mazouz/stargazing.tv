@@ -160,7 +160,7 @@ title makes it the room's).
 
 	{#if details.crew.length > 0}
 		<section
-			class="reveal-on-scroll flex flex-col gap-3 px-4 sm:px-8"
+			class="flex flex-col gap-3 px-4 sm:px-8"
 			aria-labelledby="crew-heading"
 		>
 			<h2 id="crew-heading" class="text-xl font-semibold">{m.title_crew()}</h2>
