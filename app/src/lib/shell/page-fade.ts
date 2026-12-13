@@ -11,6 +11,9 @@
 import type { OnNavigate } from '$app/navigation';
 import { prefersReducedMotion } from 'horizon-design';
 
+/** How long a transition waits for its navigation before it ends anyway (see `fadeBetweenPages`). */
+const TRANSITION_BOUND_MS = 3_000;
+
 /** Whether to crossfade into the page `navigation` leads to. */
 function fades(navigation: OnNavigate): boolean {
 	if (navigation.to === null) return false;
@@ -31,8 +34,14 @@ export function fadeBetweenPages(navigation: OnNavigate): Promise<void> | undefi
 	return new Promise((resolve) => {
 		const transition = document.startViewTransition(async () => {
 			resolve();
-			// A failed or cancelled navigation is SvelteKit's to report; the fade just ends.
-			await navigation.complete.catch(() => undefined);
+			// A failed or cancelled navigation is SvelteKit's to report; the fade just ends. A
+			// navigation that can't settle (the network went away) must not hold the interface in
+			// a transition: the fade ends anyway, and the page changes without it when the
+			// navigation does settle.
+			await Promise.race([
+				navigation.complete.catch(() => undefined),
+				new Promise<void>((settle) => setTimeout(settle, TRANSITION_BOUND_MS))
+			]);
 		});
 		// A navigation started while this one ran skips this transition and rejects `ready`; being
 		// skipped is normal (the newer navigation wins), so its rejection is silenced. `finished`
