@@ -56,6 +56,74 @@ test('a finger held on a card opens its preview, and a tap elsewhere closes it',
 	expect(await page.evaluate(() => scrollY)).toBe(scroll);
 });
 
+test('only the card a long press rests on shows its preview', async ({ page }) => {
+	await page.goto('/');
+	const first = page
+		.getByRole('region', { name: 'Trending movies' })
+		.locator('[data-title-card]')
+		.first();
+	await first.scrollIntoViewIfNeeded();
+	const from = await first.boundingBox();
+	if (from === null) throw new Error('the card has no box');
+	// The card beside it in the same row: the finger slides straight to its centre and rests.
+	const start = { x: from.x + from.width / 2, y: from.y + from.height / 2 };
+	const second = await page.evaluate(
+		(origin) => {
+			for (let x = origin.x + origin.width / 2 + 4; x < origin.x + origin.width * 2.5; x += 4) {
+				const card = document.elementFromPoint(x, origin.y)?.closest('[data-title-card]');
+				if (!(card instanceof HTMLElement)) continue;
+				const box = card.getBoundingClientRect();
+				return {
+					href: card.getAttribute('href') ?? '',
+					x: box.x + box.width / 2,
+					y: box.y + box.height / 2
+				};
+			}
+			throw new Error('no card beside the first');
+		},
+		{ x: from.x, y: start.y, width: from.width }
+	);
+	const end = { x: second.x, y: second.y };
+	await first.dispatchEvent('pointerdown', {
+		pointerType: 'touch',
+		clientX: start.x,
+		clientY: start.y
+	});
+	// The finger slides, slowly, onto the second card, and rests there: the press follows it.
+	for (let step = 1; step <= 10; step += 1) {
+		await first.dispatchEvent('pointermove', {
+			pointerType: 'touch',
+			clientX: start.x + ((end.x - start.x) * step) / 10,
+			clientY: start.y + ((end.y - start.y) * step) / 10
+		});
+	}
+	await page.waitForTimeout(1500);
+	await expect(page.getByRole('dialog')).toBeVisible();
+	await page.getByRole('dialog').getByRole('link', { name: 'Details' }).click();
+	await expect(page).toHaveURL(second.href);
+});
+
+test('a press anywhere cancels a hover the pointer has started', async ({ page }) => {
+	await page.goto('/');
+	const card = page
+		.getByRole('region', { name: 'Trending movies' })
+		.getByRole('link')
+		.filter({ hasText: 'The Man with the Bag' });
+	await card.scrollIntoViewIfNeeded();
+	const box = await card.boundingBox();
+	if (box === null) throw new Error('the card has no box');
+	await card.dispatchEvent('pointerenter', {
+		pointerType: 'mouse',
+		clientX: box.x + box.width / 2,
+		clientY: box.y + box.height / 2
+	});
+	await page.locator('h1').dispatchEvent('pointerdown', { pointerType: 'mouse' });
+	// Past the hover's delay: the press cancelled it, so nothing opens.
+	await page.waitForTimeout(1000);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(page).toHaveURL('/');
+});
+
 test('the movies page lists movies', async ({ page }) => {
 	await page.goto('/movies');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Movies');

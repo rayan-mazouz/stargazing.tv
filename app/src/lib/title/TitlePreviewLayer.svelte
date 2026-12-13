@@ -151,12 +151,13 @@ keyboard, remote or controller, a hint under it says a held `select` opens it.
 	}
 
 	/**
-	 * A tap anywhere but on the preview closes it, and only closes it: the click that tap would
-	 * land (a card, a link) is swallowed, so closing never opens what was under the finger. The
-	 * swallow lasts a moment, for the click of the same press; a press that produced no click
-	 * never eats a later one.
+	 * A press anywhere cancels a hover the pointer has started, and a tap outside a preview that
+	 * is open closes it, and only it: the click of that press is swallowed, so closing never
+	 * opens what was under the finger. The swallow lasts a moment, for the click of the same
+	 * press; a press that produced no click never eats a later one.
 	 */
 	function closeIfOutside(event: PointerEvent): void {
+		preview.cancelScheduled();
 		const target = event.target;
 		if (target instanceof Element && target.closest('[data-title-preview]') !== null) return;
 		if (preview.current === undefined) return;

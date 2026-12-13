@@ -110,9 +110,13 @@ A keyboard, remote or controller never opens it by resting: the arrows move on a
 a preview in the way. Holding `select` on a card (0.5 s, the input module's held `select`,
 `HOLD_SELECT`) opens it as a modal dialog, its actions focused (Play first), the focus kept in it
 until Back, which returns it to the card; with no room beside the card, it shows in the middle. A
-short press opens the title page, as the press is let go. While a card has such focus, a hint under it ("Hold OK for more") says so, placed from the card's box as rows and the page scroll. On a touch, holding a card (0.5 s, still within a finger's wander) opens the same modal, which
-takes the focus itself rather than one of its actions; a tap anywhere outside closes it, and the
-click that would follow the lifted finger is swallowed so the title page doesn't open too. The
+short press opens the title page, as the press is let go. While a card has such focus, a hint under it ("Hold OK for more") says so, placed from the card's box as rows and the page scroll. On a touch, the press is owned by `title-preview` and belongs to the card the finger rests on: held still 0.5 s, a card opens the same modal, which
+takes the focus itself rather than one of its actions; a press that slides hands itself to the
+card the finger settles on, and a preview already open follows the finger at once; the gesture a
+row scroll takes over (`pointercancel`) no longer opens one, so a drag along a row shows nothing.
+A tap anywhere outside closes the preview, and only it: the click of that press is swallowed so
+nothing under the finger opens either. The click that would follow the lifted finger is swallowed
+the same way, so the title page doesn't open too. The
 card keeps the browser's own long press out of the way (`data-title-card`: no selection, no
 drag of the poster, no menu of the link), since on Android the gesture it takes over can outlive
 the finger and leave the page taking no taps. `horizon-design`'s `HoverCard` (and `HoverCardGroup`)

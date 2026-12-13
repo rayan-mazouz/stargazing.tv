@@ -3,8 +3,9 @@
  * its card is, and the title's details, loaded when the preview opens (and cached by the catalog
  * for its page). One preview shows at a time, drawn by `TitlePreviewLayer` above everything, so
  * the rows' scrolling never clips it. The mouse opens it by resting on a card, and closes it a
- * moment after leaving the card and the preview, so the pointer can reach it. A touch holds a
- * card (the card's own long press) to open it, and a tap outside closes it. A keyboard, remote
+ * moment after leaving the card and the preview, so the pointer can reach it; a press anywhere
+ * cancels one it has started. A touch holds a card (the card's own long press, owned here so a
+ * press that slides re-targets) to open it, and a tap outside closes it. A keyboard, remote
  * or controller opens it only by holding `select` on a card (the input module's held `select`),
  * with the focus in it until Back, which gives the focus back to the card; while a card has such
  * focus, a hint under it says so. It is a convenience: everything it shows is on the title page.
@@ -21,6 +22,24 @@ export const POINTER_DELAY_MS = 700;
 
 /** How long the preview stays after the pointer leaves, so it can move onto the preview. */
 export const CLOSE_DELAY_MS = 200;
+
+/** How long a touch rests on a card before its preview opens. */
+export const TOUCH_LONG_PRESS_MS = 500;
+
+/**
+ * How long after the finger lifts its press still opens the preview: devices send the browser's
+ * long-press `contextmenu` on either side of the pointer's end.
+ */
+export const PRESS_AFTER_LIFT_MS = 300;
+
+/** How long the click of a press that opened the preview is swallowed. */
+const SWALLOW_CLICK_MS = 600;
+
+/** A touch press moved onto a card (see `TitleCard`): the press re-targets to it. */
+export const TITLE_PRESS_MOVE = 'titlepressmove';
+
+/** A touch press moved onto a card with its preview open: the preview follows it at once. */
+export const TITLE_PRESS_FOLLOW = 'titlepressfollow';
 
 /** The preview on screen. */
 export interface OpenPreview {
@@ -49,6 +68,16 @@ export class TitlePreview {
 	#loading: AbortController | undefined;
 	/** The card a held `select` opened the preview of, which the focus returns to. */
 	#heldCard: HTMLElement | undefined;
+	/**
+	 * The touch press under way, and its timer: the press belongs to the card the finger rests on,
+	 * so a press that slides re-targets (see `pressTouch` and `movePressTouch`), and the card whose
+	 * pointer the WebView captured can end it for whichever card holds it now.
+	 */
+	#touchPress: { readonly title: TitleSummary; readonly card: HTMLElement } | undefined;
+	#touchTimer: ReturnType<typeof setTimeout> | undefined;
+	#touchLiftTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Until when the click of a press that opened the preview is swallowed. */
+	#swallowUntil = 0;
 
 	constructor(catalog: CatalogClient) {
 		this.#catalog = catalog;
@@ -88,8 +117,99 @@ export class TitlePreview {
 
 	/** A touch held on `card`: opens its preview, a modal dialog like a held `select`'s. */
 	openPressed(title: TitleSummary, card: HTMLElement): void {
-		this.#clearTimer();
+		this.#clearTouchTimer();
+		if (this.current?.cause === 'touch' && this.current.title === title) return;
+		this.#swallowUntil = performance.now() + SWALLOW_CLICK_MS;
 		this.#open(title, card, 'touch');
+	}
+
+	/**
+	 * A touch starts on `card`: its preview opens if the finger rests. A press that slides ends
+	 * here and re-targets (`movePressTouch`), so this always starts the rest from scratch.
+	 */
+	pressTouch(title: TitleSummary, card: HTMLElement): void {
+		this.#cancelTouchPress();
+		this.#touchPress = { title, card };
+		this.#touchTimer = setTimeout(() => {
+			this.#touchTimer = undefined;
+			this.openPressed(title, card);
+		}, TOUCH_LONG_PRESS_MS);
+	}
+
+	/**
+	 * The press moved onto `card` and settled there: the press follows the finger, and a preview
+	 * already open follows it at once (it belongs to the card the finger rests on).
+	 */
+	movePressTouch(title: TitleSummary, card: HTMLElement): void {
+		if (this.current?.cause === 'touch') {
+			this.#touchPress = { title, card };
+			this.openPressed(title, card);
+			return;
+		}
+		this.pressTouch(title, card);
+	}
+
+	/** Whether a touch press is waiting to open its preview. */
+	get touchPressPending(): boolean {
+		return this.#touchTimer !== undefined;
+	}
+
+	/** Whether a touch press is under way, waiting or holding its preview open. */
+	get touchPressActive(): boolean {
+		return this.#touchPress !== undefined;
+	}
+
+	/** Opens the preview of the press under way: the browser's long-press moment. */
+	openPressedNow(): void {
+		const press = this.#touchPress;
+		if (press === undefined) return;
+		this.openPressed(press.title, press.card);
+	}
+
+	/**
+	 * The pointer is gone from the press (the finger lifted, or a scroll took the gesture over):
+	 * the press no longer opens on its own, and outlives it for a moment, since the browser's
+	 * long-press `contextmenu` may arrive just after the pointer's end.
+	 */
+	dropTouchPress(): void {
+		this.#clearTouchTimer();
+		clearTimeout(this.#touchLiftTimer);
+		this.#touchLiftTimer = setTimeout(this.#cancelTouchPress, PRESS_AFTER_LIFT_MS);
+	}
+
+	/**
+	 * The touch press is over: the gesture became a scroll, or the lift's grace ran out.
+	 */
+	readonly #cancelTouchPress = (): void => {
+		clearTimeout(this.#touchTimer);
+		clearTimeout(this.#touchLiftTimer);
+		this.#touchTimer = undefined;
+		this.#touchLiftTimer = undefined;
+		this.#touchPress = undefined;
+	};
+
+	/** The touch press is cancelled: the gesture became a scroll, or the finger left the cards. */
+	cancelTouchPress(): void {
+		this.#cancelTouchPress();
+	}
+
+	#clearTouchTimer(): void {
+		clearTimeout(this.#touchTimer);
+		this.#touchTimer = undefined;
+	}
+
+	/** The click of the card the press was on: a press that opened the preview is swallowed. */
+	touchClick(event: MouseEvent): void {
+		if (performance.now() < this.#swallowUntil) {
+			event.preventDefault();
+			return;
+		}
+		if (this.current?.cause === 'pointer') this.close();
+	}
+
+	/** A click or a tap anywhere cancels a hover the pointer has started, but not opened. */
+	cancelScheduled(): void {
+		this.#clearTimer();
 	}
 
 	/** The Back action: closes the preview, the focus back on its card; whether it was open. */
@@ -111,6 +231,9 @@ export class TitlePreview {
 		this.#heldCard = undefined;
 		this.#loading?.abort();
 		this.#loading = undefined;
+		// A preview that closes takes its pending touch press with it (a scroll's, a tap's); the
+		// press itself outlives this until its lift's grace, so the late `contextmenu` still opens.
+		this.#clearTouchTimer();
 		this.current = undefined;
 		this.details = undefined;
 	}
