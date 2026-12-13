@@ -196,7 +196,8 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   (fullscreen, cinema mode, a phone held sideways; `NowPlaying.coversWindow`) the controls offer
   a zoom that fills the screen,
   cropping the sides of a picture wider than the screen (`NowPlaying.fill`, `object-fit: cover`)
-  instead of showing it whole with black bars; it goes back when the player closes. Until the
+  instead of showing it whole with black bars; it goes back when the player closes, and leaving
+  the window that was filled (a phone turned back upright) shows the whole picture again. Until the
   first frame, the `<video>` is invisible under the loading screen: a phone's WebView draws its
   own placeholder picture (a play symbol) in a video that has none, which would show through. It is always in the dark theme (`data-theme="dark"`), so the
   picture's surroundings are dark in both themes. Inside that scope, arbitrary CSS uses the raw
@@ -208,10 +209,11 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   `systembars/SystemBars.kt`), the bar coming back with a swipe from the screen's edge; outside
   the Android app the call does nothing. The status bar never shows anywhere (the app is
   fullscreen; the activity hides it). A window that refuses fullscreen is marked at the first
-  refusal
-  (`NowPlaying.fullscreenUsable`), and its fullscreen control stops offering it — the Android
-  WebView's fullscreen doesn't exist, and on a phone held sideways the player covers the window
-  without it.
+  refusal (`NowPlaying.fullscreenUsable`), and its fullscreen control fills the screen the one way
+  left to it: on Android, holding the screen sideways (`Shell.setOrientation`,
+  `screenorientation/`), the layout following the viewport as for a phone turned by hand, which
+  is also how a phone's fullscreen works in the first place — the Android WebView has no
+  Fullscreen API.
 - **Attachments run once.** Detaching the `<video>` closes the player, and tearing down the view's
   attachment stops its timers and requests, so both attachments read nothing reactive
   (`untrack`): a setting saved while playing must never run them again.

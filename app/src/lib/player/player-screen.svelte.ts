@@ -345,7 +345,7 @@ export class PlayerScreen {
 					this.toPicture();
 					return true;
 				}
-				if (this.nowPlaying.fullscreen) {
+				if (this.nowPlaying.fullscreenShown) {
 					this.nowPlaying.toggleFullscreen();
 					return true;
 				}

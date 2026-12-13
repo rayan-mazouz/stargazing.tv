@@ -4,7 +4,8 @@
  * dialog opens and closes; writing downloads into `Download/stargazing.tv/`, which the app's
  * download engine makes, and telling whether a finished one is still there
  * (downloads/DownloadWriter.kt); the system's bars hidden while the player covers the app's whole
- * window (systembars/SystemBars.kt); the backup folder (backups/):
+ * window (systembars/SystemBars.kt), and the screen held sideways there (screenorientation/): a
+ * phone's fullscreen, the WebView having none; the backup folder (backups/):
  * describing it, letting the user pick it, asking for the access it needs, and listing, writing,
  * reading and deleting backups in it, by name only; and the app's updates (updates/AppUpdater.kt),
  * one step at a time on a background thread, with the update download's progress, a
@@ -74,6 +75,7 @@ import tv.stargazing.app.downloads.isDownloadBaseName
 import tv.stargazing.app.json.parseJson
 import tv.stargazing.app.pictureinpicture.PictureInPictureWindow
 import tv.stargazing.app.pictureinpicture.readWindowPlayback
+import tv.stargazing.app.screenorientation.requestedOrientation
 import tv.stargazing.app.systembars.SystemBars
 import tv.stargazing.app.trailers.clearTrailerData as clearTrailerPlayerData
 import tv.stargazing.app.updates.AppUpdater
@@ -229,6 +231,20 @@ class ShellPlugin : Plugin() {
         val on = call.getBoolean("on") ?: false
         bridge.executeOnMainThread {
             if (on) systemBars.hide(activity) else systemBars.show(activity)
+            call.resolve()
+        }
+    }
+
+    /**
+     * `{ orientation }`: holds the screen sideways for the player (`landscape`), a phone's
+     * fullscreen, or lets it follow how the phone is held (`unspecified`).
+     */
+    @PluginMethod
+    fun setOrientation(call: PluginCall) {
+        val name = call.getString("orientation") ?: return call.reject("unknown orientation")
+        val orientation = requestedOrientation(name) ?: return call.reject("unknown orientation")
+        bridge.executeOnMainThread {
+            activity.requestedOrientation = orientation
             call.resolve()
         }
     }

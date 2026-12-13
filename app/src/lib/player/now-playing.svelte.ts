@@ -10,8 +10,9 @@
  * window, everything else hidden) and fullscreen are kept here, so the app's frame can hide
  * around the player. So is where the player's view covers the app's whole window (fullscreen,
  * cinema mode, picture-in-picture, or a phone held sideways): the zoom control belongs there,
- * and on Android the system's bars hide there. Fullscreen is the whole document's, laid out like
- * cinema mode: the player's
+ * and on Android the system's bars hide there. A phone fills its screen by the screen held
+ * sideways (`setSideways`), the WebView having no fullscreen of its own. Fullscreen is the whole
+ * document's, laid out like cinema mode: the player's
  * menus and dialogs, which horizon-design places at the end of `<body>`, then show in fullscreen
  * too. Light, and in the root layout: the controls and the rest of the player load on demand. In
  * a watch-together room, the room decides where and how each movie or episode opens (see
@@ -31,6 +32,7 @@ import type { Episode } from '#lib/catalog/season.ts';
 import type { Seconds } from '#lib/seconds.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import { titleHref } from '#lib/title/title-links.ts';
+import { setSideways } from '#lib/platform/screen-orientation.ts';
 import type { PlayerState } from './player-state.svelte.ts';
 import { resumePosition } from './resume-position.ts';
 import type { NavigationOptions, WatchChoices } from './watch-choice.ts';
@@ -99,6 +101,11 @@ export class NowPlaying {
 	/** Whether fullscreen works in this window: marked at the first refusal (the Android WebView). */
 	#fullscreenUsable = $state(true);
 	/**
+	 * The shell holds the screen sideways: a phone's fullscreen, the WebView having none. The
+	 * layout then follows the viewport, as it does for a phone turned by hand.
+	 */
+	#sidewaysLocked = $state(false);
+	/**
 	 * A phone held sideways on the player's page: the player covers the app's whole window there,
 	 * by the same rule `PlayerHost`'s classes draw it by. Nothing reacts to the device; this is
 	 * the viewport's shape alone.
@@ -107,11 +114,8 @@ export class NowPlaying {
 	#room: NowPlayingRoom | undefined;
 	/** Cinema mode: the player fills the app's window, everything else hidden. */
 	cinema = $state(false);
-	/**
-	 * The picture fills the screen, cropping what doesn't fit (a movie wider than the screen's
-	 * shape) instead of showing it whole with black bars around it.
-	 */
-	fill = $state(false);
+	/** Whether the picture was zoomed in the window the player covers (see {@link fill}). */
+	#fill = $state(false);
 
 	constructor(
 		player: PlayerState,
@@ -162,11 +166,27 @@ export class NowPlaying {
 
 	/**
 	 * Whether fullscreen works in this window. A window that refuses it (the Android WebView,
-	 * which has no fullscreen) is marked at the first refusal, so its control stops offering
-	 * what can't work; on a phone held sideways the player covers the window without it.
+	 * which has no fullscreen) is marked at the first refusal, and the player fills a phone's
+	 * screen sideways instead (see {@link sidewaysLocked}).
 	 */
 	get fullscreenUsable(): boolean {
 		return this.#fullscreenUsable;
+	}
+
+	/**
+	 * Whether the player is shown fullscreen: the whole document's, or the screen held sideways
+	 * on a phone (see {@link toggleFullscreen}).
+	 */
+	get fullscreenShown(): boolean {
+		return this.#fullscreen || this.#sidewaysLocked;
+	}
+
+	/**
+	 * Whether the shell holds the screen sideways for the player. Leaving the player's page lets
+	 * the screen follow the phone again.
+	 */
+	get sidewaysLocked(): boolean {
+		return this.#sidewaysLocked;
 	}
 
 	/**
@@ -184,6 +204,20 @@ export class NowPlaying {
 	}
 
 	/**
+	 * Whether the picture fills the window it covers, cropping what doesn't fit (a movie wider
+	 * than the screen's shape) instead of showing it whole with black bars around it. The zoom is
+	 * the filled window's: leaving it (a phone turned back upright) shows the whole picture again,
+	 * and covering the window again brings the zoom back.
+	 */
+	get fill(): boolean {
+		return this.#fill && this.coversWindow;
+	}
+
+	set fill(fill: boolean) {
+		this.#fill = fill && this.coversWindow;
+	}
+
+	/**
 	 * Whether the navigation bar hides while the player shows: the player's view covers the app's
 	 * window and the window isn't the picture-in-picture one (which has no bars of ours, and
 	 * where the user browses the app with the video in its corner). Fullscreen and cinema are the
@@ -191,15 +225,24 @@ export class NowPlaying {
 	 * app is fullscreen).
 	 */
 	get hidesSystemBars(): boolean {
-		return this.#fullscreen || this.cinema || (this.#onPlayerPage && this.#sideways.current);
+		return (
+			this.#fullscreen ||
+			this.cinema ||
+			this.#sidewaysLocked ||
+			(this.#onPlayerPage && this.#sideways.current)
+		);
 	}
 	/**
-	 * Whether the app's frame hides around the player: in cinema mode, fullscreen, or with the
-	 * app's whole window in picture-in-picture (Android).
+	 * Whether the app's frame hides around the player: in cinema mode, fullscreen, the screen held
+	 * sideways for the player, or with the app's whole window in picture-in-picture (Android).
 	 */
 	get immersive(): boolean {
 		return (
-			this.#onPlayerPage && (this.cinema || this.#fullscreen || this.#player.appInPictureInPicture)
+			this.#onPlayerPage &&
+			(this.cinema ||
+				this.#fullscreen ||
+				this.#sidewaysLocked ||
+				this.#player.appInPictureInPicture)
 		);
 	}
 
@@ -242,6 +285,7 @@ export class NowPlaying {
 		this.#following = undefined;
 		this.cinema = false;
 		this.fill = false;
+		this.#setSideways(false);
 		void this.#player.exitPictureInPicture();
 		const page = this.#page;
 		if (!this.#onPlayerPage || page === undefined) return;
@@ -253,17 +297,37 @@ export class NowPlaying {
 		this.#navigate(href, { replace: true });
 	}
 
-	/** The player fills the screen, or comes back. */
+	/**
+	 * The player fills the screen, or comes back: the whole document's where the window has
+	 * fullscreen, and on a phone the screen held sideways (the Android WebView has none).
+	 */
 	toggleFullscreen(): void {
+		if (this.#sidewaysLocked) {
+			this.#setSideways(false);
+			return;
+		}
 		if (this.#fullscreen) {
 			exitFullscreen();
 			return;
 		}
+		if (!this.#fullscreenUsable) {
+			this.#setSideways(true);
+			return;
+		}
 		document.documentElement.requestFullscreen().catch(() => {
-			// Refused (no fullscreen in this window): the player stays as it is, and the control
-			// stops offering what can't work here.
+			// Refused (no fullscreen in this window): a phone fills its screen sideways, which
+			// the layout follows as for a phone turned by hand, and the control stops offering
+			// what can't work here.
 			this.#fullscreenUsable = false;
+			this.#setSideways(true);
 		});
+	}
+
+	/** Holds the screen sideways (`true`) or lets it follow the phone (`false`). */
+	#setSideways(locked: boolean): void {
+		if (this.#sidewaysLocked === locked) return;
+		this.#sidewaysLocked = locked;
+		void setSideways(locked);
 	}
 
 	/**
@@ -296,6 +360,7 @@ export class NowPlaying {
 		this.#page = watch;
 		if (watch === undefined) {
 			if (this.#fullscreen) exitFullscreen();
+			this.#setSideways(false);
 			if (this.#player.pictureInPicture) return;
 			this.#cancelLoading();
 			this.#player.close();

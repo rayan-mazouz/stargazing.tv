@@ -10,7 +10,8 @@ provider, speed, shortcuts), watch together (start a room, or the room's panel),
 picture-in-picture, cinema mode (on large screens) and fullscreen, and wherever the player
 covers the window (a phone held sideways included) the choice between the whole picture and one
 zoomed to fill the screen. A window that refuses fullscreen (the Android WebView) is marked at
-the first refusal, and its control stops offering it.
+the first refusal, and the player fills a phone's screen sideways instead (the screen held
+sideways, the layout following it).
 Hidden, they can't take the focus: focus on one of them moves to the picture as they hide, so
 keyboard and remote never lose it.
 -->
@@ -72,7 +73,6 @@ keyboard and remote never lose it.
 	const BackwardIcon = $derived(BACKWARD_ICONS[step]);
 	const ForwardIcon = $derived(FORWARD_ICONS[step]);
 	const visible = $derived(screen.controls.visible);
-	const fullscreenAvailable = document.fullscreenEnabled;
 	const button = 'text-on-art hover:text-on-art [&_svg]:size-6';
 	/**
 	 * How far an arrow moves the volume, in percent, once `select` started adjusting it: the arrows
@@ -276,21 +276,20 @@ keyboard and remote never lose it.
 						{#if screen.nowPlaying.fill}<ZoomOutIcon />{:else}<ZoomInIcon />{/if}
 					</IconButton>
 				{/if}
-				{#if fullscreenAvailable && screen.nowPlaying.fullscreenUsable}
-					<IconButton
-						label={screen.nowPlaying.fullscreen
-							? m.player_exit_fullscreen()
-							: m.player_fullscreen()}
-						variant="ghost"
-						size="md"
-						class={button}
-						onclick={() => {
-							screen.nowPlaying.toggleFullscreen();
-						}}
-					>
-						{#if screen.nowPlaying.fullscreen}<FullscreenExitIcon />{:else}<FullscreenIcon />{/if}
-					</IconButton>
-				{/if}
+				<IconButton
+					label={screen.nowPlaying.fullscreenShown
+						? m.player_exit_fullscreen()
+						: m.player_fullscreen()}
+					variant="ghost"
+					size="md"
+					class={button}
+					onclick={() => {
+						screen.nowPlaying.toggleFullscreen();
+					}}
+				>
+					{#if screen.nowPlaying.fullscreenShown}<FullscreenExitIcon />{:else}<FullscreenIcon
+						/>{/if}
+				</IconButton>
 			</div>
 		</div>
 	</div>

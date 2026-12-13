@@ -14,10 +14,12 @@ app/
       kotlin/tv/stargazing/app/
         MainActivity.kt         Capacitor's activity, the WebView check, our WebView client
         ShellPlugin.kt          our plugin, `Shell`: the trailer player's data, downloads,
-                                backups, updates, picture-in-picture, the system's bars
+                                backups, updates, picture-in-picture, the system's bars, the
+                                screen's orientation
         downloads/              download names and ids, the MediaStore and folder writers
         pictureinpicture/       the activity's picture-in-picture window and what the app says
                                 of its video
+        screenorientation/      the screen held sideways for the player (a phone's fullscreen)
         systembars/             the system's bars hidden while the player covers the window
         json/                   org.json values as plain Kotlin values, for the readers' tests
         streams/                the stream proxy: request rules, host rules, fetching
@@ -108,6 +110,13 @@ To run the instrumented tests or try the app on an emulator, create one with the
   (`website/static/.well-known/`), which names the package and the release key's SHA-256
   fingerprint: only an app signed with that key opens the links. A debug build isn't, so Android
   shows it the usual chooser.
+- **The screen's orientation.** The WebView has no Fullscreen API, so a phone's fullscreen is the
+  screen held sideways: the player's fullscreen control asks the shell for `landscape`
+  (`Shell.setOrientation`, `screenorientation/ScreenOrientation.kt`), the activity's requested
+  orientation, and the layout follows the viewport as it does for a phone turned by hand; leaving
+  fullscreen asks for `unspecified`, and the screen follows how the phone is held again. The
+  activity handles the change itself (`configChanges`), so the app isn't recreated and the video
+  plays on.
 - **The system's bars.** The app is fullscreen: the status bar never shows
   (`MainActivity.hideStatusBar`), transient on a swipe from the screen's top edge. While the
   player covers the app's window (a phone held sideways, cinema mode, fullscreen; see

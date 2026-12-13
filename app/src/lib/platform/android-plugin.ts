@@ -68,6 +68,13 @@ export interface AndroidShellPlugin {
 	 * the activity's to hide, always.
 	 */
 	readonly setImmersive: (options: { readonly on: boolean }) => Promise<unknown>;
+	/**
+	 * Holds the screen sideways (`landscape`) for the player, or lets it follow how the phone is
+	 * held (`unspecified`): a phone's fullscreen, the WebView having none.
+	 */
+	readonly setOrientation: (options: {
+		readonly orientation: 'landscape' | 'unspecified';
+	}) => Promise<unknown>;
 	/** Tells the picture-in-picture window how the video plays (`android-picture-in-picture.ts`). */
 	readonly setPictureInPicture: (playback: AndroidWindowPlayback) => Promise<unknown>;
 	/** Puts the activity into the picture-in-picture window: `{ entered }`. */
