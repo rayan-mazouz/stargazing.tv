@@ -73,9 +73,16 @@
 }
 
 /* Between pages (see `lib/shell/page-fade.ts`): the old page fades out, the new one fades in
-   rising into place; the frame around it, outside the page, stays still. */
-:root[data-page-change] main {
-	view-transition-name: page;
+   rising into place; the frame around it, outside the page, stays still. The old page and the new
+   one carry different names (`data-page-change` is `out`, then `in`): under one name, the
+   browser would move the old page's snapshot to the new one's place, which slides the whole old
+   page down from wherever it was scrolled, like a scroll back to the top. */
+:root[data-page-change='out'] main {
+	view-transition-name: page-out;
+}
+
+:root[data-page-change='in'] main {
+	view-transition-name: page-in;
 }
 
 /* The fixed bottom navigation paints above the page in the live document, but unnamed content is
@@ -97,11 +104,11 @@
 	animation-duration: 0s;
 }
 
-::view-transition-old(page) {
+::view-transition-old(page-out) {
 	animation: page-out 120ms var(--ease-standard) both;
 }
 
-::view-transition-new(page) {
+::view-transition-new(page-in) {
 	animation: page-in 260ms var(--ease-standard) both;
 }
 

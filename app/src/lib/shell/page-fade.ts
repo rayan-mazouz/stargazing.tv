@@ -1,7 +1,8 @@
 /**
  * The animation between pages: SvelteKit's `onNavigate` hands the navigation to the View
- * Transitions API, with the page's content (`<main>`) named `page` meanwhile (`data-page-change` on
- * `<html>`): the old page fades out and the new one fades in, rising into place (`app.css`),
+ * Transitions API, with the page's content (`<main>`) named meanwhile (`data-page-change` on
+ * `<html>`: `out` while the old page is captured, then `in`, so the browser never moves the old
+ * page to the new one's place): the old page fades out and the new one fades in, rising into place (`app.css`),
  * while the frame around it (the header and the bottom navigation) stays still. It is skipped
  * where it would only get in the way: a change of the address's query alone (a search as the user
  * types, a filter), reduced visual effects (slow devices), and a browser without the API.
@@ -27,9 +28,10 @@ function fades(navigation: OnNavigate): boolean {
 export function fadeBetweenPages(navigation: OnNavigate): Promise<void> | undefined {
 	if (!fades(navigation)) return undefined;
 	const root = document.documentElement;
-	root.dataset['pageChange'] = '';
+	root.dataset['pageChange'] = 'out';
 	return new Promise((resolve) => {
 		const transition = document.startViewTransition(async () => {
+			root.dataset['pageChange'] = 'in';
 			resolve();
 			// A failed or cancelled navigation is SvelteKit's to report; the fade just ends.
 			await navigation.complete.catch(() => undefined);
