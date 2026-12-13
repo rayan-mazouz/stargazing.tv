@@ -1,7 +1,8 @@
 /**
  * The version rule of the release recipe (`AGENTS.md`, Distribution and updates): a release's
- * version is a valid version, greater than the published one, or than the development version
- * before the first release. Pure, so the rule is tested alone.
+ * version reads as its date (`26.12.130`: the first release of 13 December 2026, the release of
+ * the day in the last digit), and is greater than the published one, or than the development
+ * version before the first release. Pure, so the rule is tested alone.
  * @module
  */
 
@@ -29,6 +30,16 @@ export function checkReleaseVersion(
 		return {
 			ok: false,
 			error: `${JSON.stringify(candidate)} is not a version: major.minor.patch, each part from 0 to 999`
+		};
+	}
+	const [, minor = 0, patch = 0] = version.split('.').map(Number);
+	// The version reads as its date (year.month.dayOfRelease, the release of that day in the last
+	// digit): the month is 1 to 12, and the day with its release digit fills 10 to 319. The
+	// development version compares as any version's would, with no date to read.
+	if (version !== DEVELOPMENT_VERSION && (minor < 1 || minor > 12 || patch < 10 || patch > 319)) {
+		return {
+			ok: false,
+			error: `${version} is not a release version: year.month.dayOfRelease (26.12.130), the release of the day in the last digit`
 		};
 	}
 	const floor = published ?? DEVELOPMENT_VERSION;

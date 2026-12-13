@@ -9,6 +9,7 @@ import {
 	androidVersionCode,
 	compareVersions,
 	nextPatchVersion,
+	nextReleaseVersion,
 	parseVersion,
 	type Version
 } from './version.ts';
@@ -67,5 +68,33 @@ describe('nextPatchVersion', () => {
 
 	it('has none past the largest patch number', () => {
 		expect(nextPatchVersion(version('1.4.999'))).toBeUndefined();
+	});
+});
+
+describe('nextReleaseVersion', () => {
+	it('is the day with the release digit 0, past every version of earlier days', () => {
+		expect(nextReleaseVersion({ year: 2026, month: 12, day: 13 }, undefined)).toBe('26.12.130');
+		expect(nextReleaseVersion({ year: 2026, month: 12, day: 13 }, version('26.12.14'))).toBe(
+			'26.12.130'
+		);
+		expect(nextReleaseVersion({ year: 2026, month: 12, day: 14 }, version('26.12.139'))).toBe(
+			'26.12.140'
+		);
+		// The year in the major part keeps January's versions greater than December's.
+		expect(nextReleaseVersion({ year: 2027, month: 1, day: 5 }, version('26.12.319'))).toBe(
+			'27.1.50'
+		);
+	});
+
+	it('bumps the release digit through the day', () => {
+		expect(nextReleaseVersion({ year: 2026, month: 12, day: 13 }, version('26.12.130'))).toBe(
+			'26.12.131'
+		);
+	});
+
+	it('has none past the last release digit of the day', () => {
+		expect(
+			nextReleaseVersion({ year: 2026, month: 12, day: 13 }, version('26.12.139'))
+		).toBeUndefined();
 	});
 });

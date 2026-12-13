@@ -15,12 +15,21 @@ function version(text: string): Version {
 
 describe('checkReleaseVersion', () => {
 	it('accepts a version greater than the published one', () => {
-		expect(checkReleaseVersion('1.4.3', version('1.4.2'))).toEqual({ ok: true, value: '1.4.3' });
-		expect(checkReleaseVersion('1.10.0', version('1.9.12'))).toEqual({ ok: true, value: '1.10.0' });
+		expect(checkReleaseVersion('26.12.130', version('26.12.14'))).toEqual({
+			ok: true,
+			value: '26.12.130'
+		});
+		expect(checkReleaseVersion('27.1.50', version('26.12.319'))).toEqual({
+			ok: true,
+			value: '27.1.50'
+		});
 	});
 
 	it('accepts any version but the development one before the first release', () => {
-		expect(checkReleaseVersion('0.0.1', undefined)).toEqual({ ok: true, value: '0.0.1' });
+		expect(checkReleaseVersion('26.12.130', undefined)).toEqual({
+			ok: true,
+			value: '26.12.130'
+		});
 		expect(checkReleaseVersion('0.0.0', undefined)).toEqual({
 			ok: false,
 			error: '0.0.0 is not greater than the development version, 0.0.0'
@@ -28,17 +37,23 @@ describe('checkReleaseVersion', () => {
 	});
 
 	it('refuses the published version, and an older one', () => {
-		expect(checkReleaseVersion('1.4.2', version('1.4.2'))).toEqual({
+		expect(checkReleaseVersion('26.12.14', version('26.12.130'))).toEqual({
 			ok: false,
-			error: '1.4.2 is not greater than the published version, 1.4.2'
+			error: '26.12.14 is not greater than the published version, 26.12.130'
 		});
-		expect(checkReleaseVersion('1.3.9', version('1.4.2')).ok).toBe(false);
+		expect(checkReleaseVersion('26.11.190', version('26.12.130')).ok).toBe(false);
 	});
 
 	it('refuses what is not a version', () => {
-		expect(checkReleaseVersion('v1.4.3', version('1.4.2'))).toEqual({
+		expect(checkReleaseVersion('v26.12.130', version('26.12.14'))).toEqual({
 			ok: false,
-			error: '"v1.4.3" is not a version: major.minor.patch, each part from 0 to 999'
+			error: '"v26.12.130" is not a version: major.minor.patch, each part from 0 to 999'
 		});
+	});
+
+	it('refuses a version that does not read as its date', () => {
+		expect(checkReleaseVersion('26.13.140', undefined).ok).toBe(false);
+		expect(checkReleaseVersion('26.12.999', undefined).ok).toBe(false);
+		expect(checkReleaseVersion('26.12.9', undefined).ok).toBe(false);
 	});
 });

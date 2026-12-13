@@ -9,9 +9,9 @@
  * (`v{version}`) whose change isn't already in it (`git cherry`, which recognizes a refresh a
  * hotfix shipped). `release-plan.ts` decides; this writes to `$GITHUB_OUTPUT`: `action`
  * (`notStarted` before the owner's first release, `nothing`, `hotfix`, `main` or `waitForOwner`),
- * `version` (the highest version the bucket names, in `release.json` or a feed, with its patch
- * bumped: a release that failed after its feeds reached the apps has used its version),
- * `published`, `base` (the commit to release from: the published tag's for a hotfix, main's tip
+ * `version` (the version to release: the run's day in UTC with the release of the day in its last
+ * digit, or the bucket's highest with its digit bumped — a release that failed after its feeds
+ * reached the apps has used its version), `published`, `base` (the commit to release from: the published tag's for a hotfix, main's tip
  * otherwise) and `commits` (a hotfix's, in order). The app path is masked in any error.
  * @module
  */
@@ -20,7 +20,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { parseAppPath, releaseBaseUrl } from '@stargazing/releases/app-path';
 import { publishedVersions } from '@stargazing/releases/published-release';
-import { nextPatchVersion } from '@stargazing/releases/version';
+import { nextReleaseVersion } from '@stargazing/releases/version';
 import { productionVariable } from '../production-configuration.ts';
 import { maskAppPathInErrors } from '../release/masked-errors.ts';
 import { planHotfix, planWeeklyRelease, type UnshippedCommit } from './release-plan.ts';
@@ -78,10 +78,15 @@ if (release === undefined || highest === undefined) {
 				.filter(Boolean)
 		}));
 	const plan = mode === 'hotfix' ? planHotfix(unshipped) : planWeeklyRelease(unshipped);
-	const version = nextPatchVersion(highest);
+	// The day the run makes its release on, in UTC: the version reads as its date.
+	const now = new Date();
+	const version = nextReleaseVersion(
+		{ year: now.getUTCFullYear(), month: now.getUTCMonth() + 1, day: now.getUTCDate() },
+		highest
+	);
 	if (version === undefined && plan.kind !== 'nothing') {
 		throw new Error(
-			`${highest} has the last patch number: the owner releases the next minor version`
+			`${highest} has the last release digit of its day: the owner releases the next day's version`
 		);
 	}
 	output({

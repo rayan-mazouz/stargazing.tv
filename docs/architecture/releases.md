@@ -19,8 +19,14 @@ names, in `release.json` or in any feed (`packages/releases/src/published-releas
 that failed after uploading its feeds but before its manifest has already reached the apps
 through those feeds, so its version is used: running it again under the same version would ship
 two different builds as one. The owner releases by pushing a tag `v<version>` on a commit of
-`main` (minor and major bumps); Daily maintenance releases the highest version named with its
-patch bumped, and the release workflow tags it as soon as it is published.
+`main`; Daily maintenance releases the day's next version (`nextReleaseVersion`), and the release
+workflow tags it as soon as it is published.
+
+A release's version reads as its date: `year.month.dayOfRelease`, the release of that day in the
+last part's last digit — `26.12.130` is the first release of 13 December 2026, `26.12.131` the
+second, `26.12.139` the tenth. The release refuses a version whose month isn't 1 to 12, or whose
+last part isn't the day with its release digit (10 to 319). A day has ten releases; past them,
+the release waits for the next day (`nextReleaseVersion` returns nothing and the plan fails).
 
 ## The bucket: unlisted downloads
 

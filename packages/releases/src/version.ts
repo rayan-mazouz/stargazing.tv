@@ -1,8 +1,10 @@
 /**
  * The app's version numbers: `major.minor.patch`, without leading zeros, each part at most 999 so
- * that Android's version code, derived from it, keeps the same order. The release recipe refuses
- * a version that isn't greater than the published one, and automatic releases bump the patch
- * number (`AGENTS.md`, Distribution and updates).
+ * that Android's version code, derived from it, keeps the same order. A release's version reads
+ * as its date: `year.month.dayOfRelease`, with the release of that day in the last part's last
+ * digit — `26.12.130` is the first release of 13 December 2026, `26.12.131` the second. The
+ * release recipe refuses a version that isn't greater than the published one, and automatic
+ * releases take the day's next version (`AGENTS.md`, Distribution and updates).
  * @module
  */
 
@@ -60,4 +62,43 @@ export function compareVersions(a: Version, b: Version): number {
 export function nextPatchVersion(version: Version): Version | undefined {
 	const [major, minor, patch] = parts(version);
 	return parseVersion(`${String(major)}.${String(minor)}.${String(patch + 1)}`);
+}
+
+/** A day, with its month and its day of month 1-based (a UTC date in the release scripts). */
+export interface ReleaseDay {
+	readonly year: number;
+	readonly month: number;
+	readonly day: number;
+}
+
+/**
+ * The version of a release made on `day`, when `highest` is the highest version the bucket
+ * names: `year.month.dayOfRelease` with the release of that day in the last digit — the first
+ * release of the day is `…0`, the next `…1`. A day whose ten releases exist, or a bucket ahead
+ * of the day's clock, has no version: `undefined`, and the release waits for the owner.
+ */
+export function nextReleaseVersion(
+	day: ReleaseDay,
+	highest: Version | undefined
+): Version | undefined {
+	const year = day.year % 100;
+	const firstOfTheDay = day.day * 10;
+	const base = parseVersion(`${String(year)}.${String(day.month)}.${String(firstOfTheDay)}`);
+	if (base === undefined) return undefined;
+	if (highest === undefined) return base;
+	const [highestMajor, highestMinor, highestPatch] = parts(highest);
+	if (
+		highestMajor === year &&
+		highestMinor === day.month &&
+		highestPatch >= firstOfTheDay &&
+		highestPatch <= firstOfTheDay + 9
+	) {
+		// The day's releases exist: the next digit, until the day's last one.
+		return highestPatch === firstOfTheDay + 9
+			? undefined
+			: parseVersion(`${String(year)}.${String(day.month)}.${String(highestPatch + 1)}`);
+	}
+	// Another day's version is the highest: the day's first slot, when it is greater than it
+	// (a bucket ahead of the clock has no version for the day).
+	return compareVersions(base, highest) > 0 ? base : undefined;
 }
