@@ -5,10 +5,11 @@ and the start of the synopsis, with its actions: Play (or Resume), Add to or Rem
 watch later, and Details, the link to the title page. It is placed from the card's box (see
 `preview-placement`): beside the card, which it never hides. The mouse's preview repeats what the
 title page shows: it is hidden from assistive technology and out of the Tab order and of spatial
-navigation. One a held `select` or a long touch opened is a modal dialog instead, its actions
-focused (Play first), the focus kept in it until Back (the arrows by spatial navigation, Tab
-here) or, on touch, a tap outside. Either closes when the page scrolls. While a card has the
-focus of a keyboard, remote or controller, a hint under it says a held `select` opens it.
+navigation. One a held `select` opened is a modal dialog, its first action focused (Play), the
+focus kept in it until Back (the arrows by spatial navigation, Tab here). One a long touch opened
+is a modal dialog too, which takes the focus itself: a tap outside closes it, and the page under
+the finger stays where it is. Either closes when the page scrolls. While a card has the focus of a
+keyboard, remote or controller, a hint under it says a held `select` opens it.
 -->
 <script lang="ts">
 	import { Button, buttonVariants } from 'horizon-design';
@@ -141,9 +142,19 @@ focus of a keyboard, remote or controller, a hint under it says a held `select` 
 		};
 	}
 
-	/** A tap anywhere but on `title`'s preview closes it: the touch's Back. */
+	/**
+	 * A long touch's preview takes the focus itself, not one of its actions: a screen reader
+	 * announces it, and none of them shows as chosen. The page under it doesn't move.
+	 */
+	function focusDialog(dialog: HTMLElement): void {
+		dialog.focus({ preventScroll: true });
+	}
+
+	/**
+	 * A tap anywhere but on the preview closes it: the touch's Back, whatever opened it under the
+	 * finger (the mouse's closes itself when it leaves).
+	 */
 	function closeIfOutside(event: PointerEvent): void {
-		if (preview.current?.cause !== 'touch') return;
 		const target = event.target;
 		if (target instanceof Element && target.closest('[data-title-preview]') !== null) return;
 		preview.close();
@@ -167,18 +178,23 @@ measured all the same, so its placement never flips back and forth. -->
 	{@const title = preview.current.title}
 	{@const inWatchlist = library.isInWatchlist(title)}
 	{@const modal = preview.current.cause !== 'pointer'}
+	{@const keys = preview.current.cause === 'held'}
+	{@const touch = preview.current.cause === 'touch'}
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex (role="dialog" opened by a long touch takes the focus itself, at -1: never a Tab stop) -->
 	<div
 		aria-hidden={modal ? undefined : 'true'}
 		role={modal ? 'dialog' : undefined}
 		aria-modal={modal ? 'true' : undefined}
 		aria-label={modal ? title.name : undefined}
+		tabindex={modal ? -1 : undefined}
 		data-title-preview
-		{@attach modal && shown ? focusFirstAction : undefined}
-		onkeydown={modal ? keepTabInside : undefined}
+		{@attach keys && shown ? focusFirstAction : undefined}
+		{@attach touch && shown ? focusDialog : undefined}
+		onkeydown={keys ? keepTabInside : undefined}
 		bind:clientHeight={height}
 		class={[
 			'fixed top-(--preview-top) left-(--preview-left) z-40 w-(--preview-width) animate-zoom-in overflow-hidden rounded-xl border border-border-strong glass shadow-lg inset-shadow-highlight effects-reduced:animate-none',
-			!shown && 'invisible'
+			!shown && 'pointer-events-none invisible'
 		]}
 		style:--preview-left="{placement?.left ?? 0}px"
 		style:--preview-top="{placement?.top ?? 0}px"

@@ -1,9 +1,12 @@
 /**
  * Focus is never lost (AGENTS.md, Input, focus and navigation): when the focused element leaves
  * the page (a list replaced, a button that hides once pressed), its nearest neighbour takes focus,
- * so the next press of a remote starts from where the user was. Navigations are left alone:
- * SvelteKit puts focus at the start of the new page itself, and going back gives focus to the
- * element nearest where it was when the user left (see {@link FocusKeeper.place}).
+ * so the next press of a remote starts from where the user was. A focus given that way is brought
+ * into view for a keyboard, a remote or a controller, whose focus is the only way to the page, and
+ * never after a tap or a click, where scrolling would take the page from under the user.
+ * Navigations are left alone: SvelteKit puts focus at the start of the new page itself, and going
+ * back gives focus to the element nearest where it was when the user left (see
+ * {@link FocusKeeper.place}).
  * @module
  */
 
@@ -38,9 +41,19 @@ function focusIsLost(): boolean {
 
 /** Keeps focus on the page. */
 export class FocusKeeper {
+	/**
+	 * Whether a focus the keeper gives back may scroll the page to show it: for a keyboard, a
+	 * remote or a controller, whose focus is the only way to the page; never for a tap or a
+	 * click, where the page moving under the finger is the page leaving the user's place.
+	 */
+	readonly #reveals: () => boolean;
 	#focused: { readonly element: Element; readonly place: FocusPlace } | undefined;
 	#recovery: ReturnType<typeof setTimeout> | undefined;
 	#navigating = false;
+
+	constructor(reveals: () => boolean = () => true) {
+		this.#reveals = reveals;
+	}
 
 	/** Starts keeping focus, until the returned function is called. */
 	attach = (): (() => void) => {
@@ -100,7 +113,7 @@ export class FocusKeeper {
 		const element = nearestItem(place, focusables(navigationScope()), placeOf);
 		if (element === undefined) return;
 		element.focus({ preventScroll: true });
-		if (reveal) revealFocused(element);
+		if (reveal && this.#reveals()) revealFocused(element);
 	}
 
 	#cancelRecovery(): void {

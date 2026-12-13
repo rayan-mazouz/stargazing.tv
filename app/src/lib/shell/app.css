@@ -5,7 +5,7 @@
  * `effects-reduced:` variant, both following `data-effects` on `<html>` (see `lib/effects/`).
  * It also sets the screen border's insets, the room kept around a focused element, and the TV
  * layout (see `lib/input/`), the one colour outside the tokens (black behind the video), and the
- * animations between pages and of sections scrolling into view.
+ * animation between pages.
  */
 @import 'tailwindcss';
 @import 'horizon-design/horizon-design.css';
@@ -72,8 +72,10 @@
 	}
 }
 
-/* Between pages (see `lib/shell/page-fade.ts`): the old page fades out, the new one fades in
-   rising into place; the frame around it, outside the page, stays still. */
+/* Between pages (see `lib/shell/page-fade.ts`): the old page fades out, the new one fades in;
+   the frame around it, outside the page, stays still. The page itself doesn't move: a page that
+   rose into place reads as the view having scrolled. The snapshots take no tap of their own:
+   the page under them is the one the user means, whatever moment of the fade it is. */
 :root[data-page-change] main {
 	view-transition-name: page;
 }
@@ -97,6 +99,13 @@
 	animation-duration: 0s;
 }
 
+::view-transition-old(page),
+::view-transition-new(page) {
+	/* The snapshots take no tap: the page under them is the one the user means, at any moment
+	   of the fade. */
+	pointer-events: none;
+}
+
 ::view-transition-old(page) {
 	animation: page-out 120ms var(--ease-standard) both;
 }
@@ -114,6 +123,16 @@
 @keyframes page-in {
 	from {
 		opacity: 0;
-		transform: translateY(0.75rem);
 	}
+}
+
+/* A title card holds its own long press (see `TitleCard`): the browser's own one would select
+   the name, drag the poster, or show its menu of the link, and on Android the drag it starts can
+   outlive the gesture and leave the page taking no taps at all. */
+[data-title-card],
+[data-title-card] * {
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-user-drag: none;
+	-webkit-touch-callout: none;
 }

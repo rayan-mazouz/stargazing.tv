@@ -134,10 +134,10 @@ interface Hold {
 export class InputController {
 	readonly #handlers = new Map<InputAction, ActionHandler[]>();
 	readonly #presses = new PressDeduplication();
-	readonly #focus = new FocusKeeper();
 	#firstInput: ((input: FirstInput) => boolean) | undefined;
 	#sawInput = false;
 	#lastInput: FirstInput['kind'] | undefined;
+	readonly #focus = new FocusKeeper(() => this.#lastInput !== 'pointer');
 	#hold: Hold | undefined;
 	#back: BackRules = HISTORY_BACK;
 

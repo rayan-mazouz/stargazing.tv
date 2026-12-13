@@ -33,6 +33,9 @@ test('a finger held on a card opens its preview, and a tap elsewhere closes it',
 		.getByRole('link')
 		.filter({ hasText: 'The Man with the Bag' });
 	await card.scrollIntoViewIfNeeded();
+	const scroll = await page.evaluate(() => scrollY);
+	// The page is down the list, where a jump to its top would show.
+	expect(scroll).toBeGreaterThan(0);
 	const box = await card.boundingBox();
 	if (box === null) throw new Error('the card has no box');
 	await card.dispatchEvent('pointerdown', {
@@ -43,9 +46,14 @@ test('a finger held on a card opens its preview, and a tap elsewhere closes it',
 
 	const preview = page.getByRole('dialog', { name: 'The Man with the Bag' });
 	await expect(preview).toBeVisible();
+	// A long touch's dialog takes the focus itself: none of its actions shows as chosen.
+	await expect(preview).toBeFocused();
+	await expect(preview.getByRole('link', { name: 'Play' })).not.toBeFocused();
 	await page.locator('h1').dispatchEvent('pointerdown', { pointerType: 'touch' });
 	await expect(preview).toBeHidden();
 	await expect(page).toHaveURL('/');
+	// Closing it puts the page back where the finger left it, not at its top.
+	expect(await page.evaluate(() => scrollY)).toBe(scroll);
 });
 
 test('the movies page lists movies', async ({ page }) => {

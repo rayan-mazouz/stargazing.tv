@@ -131,10 +131,12 @@ focus's scrolling.
 
 `focus-keeper.ts` remembers the focused element and where it was. When it leaves the page
 (replaced by a list's update, a button hidden once pressed) and nothing took focus within
-100 ms (time for a closing dialog to give focus back itself), the nearest element takes it.
-Navigations are left alone: SvelteKit puts focus at the start of the new page. Going back, the
-root layout's `snapshot` gives focus to the element nearest where it was when the user left,
-once the page's lists and scroll position are back (`title/list-place.svelte.ts`).
+100 ms (time for a closing dialog to give focus back itself), the nearest element takes it — and
+the page scrolls to it for a keyboard, remote or controller only, whose focus is the only way to
+the page; never after a tap or a click, where the page moving under the finger takes the user's
+place away. Navigations are left alone: SvelteKit puts focus at the start of the new page. Going
+back, the root layout's `snapshot` gives focus to the element nearest where it was when the user
+left, once the page's lists and scroll position are back (`title/list-place.svelte.ts`).
 
 ## The TV layout
 
