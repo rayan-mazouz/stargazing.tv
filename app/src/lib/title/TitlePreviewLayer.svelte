@@ -10,11 +10,13 @@ title page shows: it is hidden from assistive technology and out of the Tab orde
 navigation. One a held `select` opened is a modal dialog, its first action focused (Play), the
 focus kept in it until Back (the arrows by spatial navigation, Tab here). One a long touch opened
 is a modal dialog too, which takes the focus itself: a tap outside closes it, and the page under
-the finger stays where it is. Either closes when the page scrolls. While a card has the focus of a
-keyboard, remote or controller, a hint under it says a held `select` opens it.
+the finger stays where it is. Either closes when the page scrolls, and goes with the kit's
+zoom-out (a quick fade with a slight shrink, held at the place it was drawn at). While a card has
+the focus of a keyboard, remote or controller, a hint under it says a held `select` opens it.
 -->
 <script lang="ts">
-	import { Button, buttonVariants } from 'horizon-design';
+	import { Button, buttonVariants, prefersReducedMotion } from 'horizon-design';
+	import { cubicIn } from 'svelte/easing';
 	import { focusables } from '#lib/input/spatial-navigation.ts';
 	import type { Attachment } from 'svelte/attachments';
 	import AddIcon from '~icons/mingcute/add-line';
@@ -54,11 +56,13 @@ keyboard, remote or controller, a hint under it says a held `select` opens it.
 	let viewportWidth = $state(0);
 	let viewportHeight = $state(0);
 	/**
-	 * The height the preview was placed with, captured at its first measure and kept until it
-	 * closes: the details arriving grow the box, and they don't move it (a re-centred preview
-	 * would jump under the finger as it loads).
+	 * Where the preview was drawn, captured at its mount and kept until the next one: the details
+	 * arriving grow the box, and they don't move it (a re-centred preview would jump under the
+	 * finger as it loads), and its going reads from here, the bindings having cleared.
 	 */
-	let placedHeight = 0;
+	let placed = $state.raw<{ height: number; left: number; top: number; width: number } | undefined>(
+		undefined
+	);
 
 	const viewport = $derived({ width: viewportWidth, height: viewportHeight });
 	const width = $derived(
@@ -66,26 +70,51 @@ keyboard, remote or controller, a hint under it says a held `select` opens it.
 	);
 	const placement = $derived.by(() => {
 		const current = preview.current;
-		if (current === undefined) {
-			placedHeight = 0;
-			return undefined;
-		}
-		const beside = previewPlacement(current.anchor, placedHeight || height, viewport);
+		if (current === undefined) return undefined;
+		const beside = previewPlacement(current.anchor, placed?.height ?? height, viewport);
 		// A held or long-touched preview always shows, the focus being in it: in the middle when
 		// no side has room.
 		if (beside !== undefined || current.cause === 'pointer') return beside;
 		return {
 			width,
 			left: (viewport.width - width) / 2,
-			top: Math.max(EDGE_PX, (viewport.height - (placedHeight || height)) / 2)
+			top: Math.max(EDGE_PX, (viewport.height - (placed?.height ?? height)) / 2)
 		};
 	});
 
-	/** Captures the height the preview was placed with, once, at its first measure. */
-	function placeOnce(dialog: HTMLElement): void {
-		if (placedHeight === 0 && dialog.clientHeight > 0) placedHeight = dialog.clientHeight;
+	/** Captures where the preview was drawn, once, at its mount. */
+	function keepPlace(dialog: HTMLElement): void {
+		placed = {
+			height: dialog.clientHeight,
+			left: Number.parseFloat(dialog.style.getPropertyValue('--preview-left')),
+			top: Number.parseFloat(dialog.style.getPropertyValue('--preview-top')),
+			width: Number.parseFloat(dialog.style.getPropertyValue('--preview-width'))
+		};
+	}
+
+	/**
+	 * The preview's going: the kit's zoom-out, a quick fade with a slight shrink. Skipped where
+	 * motion is reduced, where it would only be a delay.
+	 */
+	function zoomOut(node: Element): {
+		duration: number;
+		easing: (t: number) => number;
+		css: (t: number) => string;
+	} {
+		if (prefersReducedMotion() || node.closest('[data-effects="reduced"]') !== null) {
+			return { duration: 0, easing: (t) => t, css: () => '' };
+		}
+		return {
+			duration: 150,
+			easing: cubicIn,
+			css: (t) => `opacity: ${String(t)}; transform: scale(${String(0.96 + 0.04 * t)})`
+		};
 	}
 	const shown = $derived(placement !== undefined && height > 0);
+	/** Whether the preview's element is on its way out: `{#if}` is past it, its going playing. */
+	const going = $derived(preview.current === undefined);
+	/** The width the preview is drawn at, its mount's kept for the going. */
+	const drawnWidth = $derived(width === 0 ? (placed?.width ?? 0) : width);
 
 	/** The room the hint keeps from the window's edges. */
 	const HINT_EDGE_PX = 6;
@@ -223,16 +252,18 @@ measured all the same, so its placement never flips back and forth. -->
 		data-title-preview
 		{@attach keys && shown ? focusFirstAction : undefined}
 		{@attach touch && shown ? focusDialog : undefined}
-		{@attach placeOnce}
+		{@attach keepPlace}
 		onkeydown={keys ? keepTabInside : undefined}
+		out:zoomOut
 		bind:clientHeight={height}
 		class={[
 			'fixed top-(--preview-top) left-(--preview-left) z-40 w-(--preview-width) animate-zoom-in overflow-hidden rounded-xl border border-border-strong glass shadow-lg inset-shadow-highlight effects-reduced:animate-none',
-			!shown && 'pointer-events-none invisible'
+			!shown && !going && 'pointer-events-none invisible',
+			going && 'pointer-events-none'
 		]}
-		style:--preview-left="{placement?.left ?? 0}px"
-		style:--preview-top="{placement?.top ?? 0}px"
-		style:--preview-width="{width}px"
+		style:--preview-left="{placement?.left ?? placed?.left ?? 0}px"
+		style:--preview-top="{placement?.top ?? placed?.top ?? 0}px"
+		style:--preview-width="{drawnWidth}px"
 		onpointerenter={() => {
 			preview.stay();
 		}}
