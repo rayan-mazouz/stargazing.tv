@@ -82,13 +82,16 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 		};
 	});
 
-	/** Captures where the preview was drawn, once, at its mount. */
+	/** Captures where the preview was drawn, once, at its mount, measuring it at once. */
 	function keepPlace(dialog: HTMLElement): void {
+		// The first measure, now: the ResizeObserver the height binding runs on may be slow on a
+		// loaded device, and an unmeasured preview would stay invisible meanwhile.
+		height = dialog.clientHeight;
 		placed = {
-			height: dialog.clientHeight,
-			left: Number.parseFloat(dialog.style.getPropertyValue('--preview-left')),
-			top: Number.parseFloat(dialog.style.getPropertyValue('--preview-top')),
-			width: Number.parseFloat(dialog.style.getPropertyValue('--preview-width'))
+			height,
+			left: Number.parseFloat(dialog.style.getPropertyValue('--preview-left')) || 0,
+			top: Number.parseFloat(dialog.style.getPropertyValue('--preview-top')) || 0,
+			width: Number.parseFloat(dialog.style.getPropertyValue('--preview-width')) || 0
 		};
 	}
 
@@ -255,6 +258,11 @@ measured all the same, so its placement never flips back and forth. -->
 		{@attach keepPlace}
 		onkeydown={keys ? keepTabInside : undefined}
 		out:zoomOut
+		onoutroend={() => {
+			// The next preview measures itself at its mount: the last one's place is its own.
+			height = 0;
+			placed = undefined;
+		}}
 		bind:clientHeight={height}
 		class={[
 			'fixed top-(--preview-top) left-(--preview-left) z-40 w-(--preview-width) animate-zoom-in overflow-hidden rounded-xl border border-border-strong glass shadow-lg inset-shadow-highlight effects-reduced:animate-none',
