@@ -3,8 +3,8 @@
  * {@link PROGRESS_SAVE_INTERVAL} seconds, and always when it pauses, ends or closes, and when the
  * page is hidden. Only a video that really played since it opened (the player's `playing`) is
  * saved, so opening one and closing it before it starts never moves its progress, even once the
- * start seek moved its position; nor is a position before `STARTED_POSITION` that isn't watched,
- * so a video left at once keeps the progress it had.
+ * start seek moved its position; nor is a position before {@link STARTED_POSITION} that isn't
+ * watched, so a video left at once keeps the progress it had.
  * @module
  */
 

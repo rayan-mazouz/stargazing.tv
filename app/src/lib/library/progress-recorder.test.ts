@@ -122,13 +122,13 @@ describe('ProgressRecorder', () => {
 		expect(saved.map((each) => each.update.position)).toEqual([595]);
 	});
 
-	it('saves nothing before 10 s, unless the video is watched', () => {
+	it('saves nothing before the first moment of playback, unless the video is watched', () => {
 		const { player, saved } = setUp();
 		player.starts();
-		player.playTo(9);
+		player.playTo(0.095);
 		player.send({ type: 'paused' });
 		expect(saved).toEqual([]);
-		player.duration = seconds(8);
+		player.duration = seconds(0.1);
 		player.send({ type: 'paused' });
 		expect(saved.map((each) => each.update.watched)).toEqual([true]);
 	});

@@ -45,11 +45,11 @@ describe('savedPosition and progressFraction', () => {
 		expect(progressFraction(entry)).toBe(0.25);
 	});
 
-	it('start a video under 10 s from the start, without progress shown', () => {
-		const entry = progress(movie(1), { position: 9.9 });
+	it('start a video a moment in, with its progress shown', () => {
+		const entry = progress(movie(1), { position: 0.05 });
 		expect(savedPosition(entry)).toBeUndefined();
 		expect(progressFraction(entry)).toBeUndefined();
-		expect(savedPosition(progress(movie(1), { position: 10 }))).toBe(10);
+		expect(savedPosition(progress(movie(1), { position: 0.1 }))).toBe(0.1);
 	});
 
 	it('start a watched video over, and resume one played again partway', () => {

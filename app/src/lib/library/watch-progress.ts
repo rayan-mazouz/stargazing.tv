@@ -23,10 +23,10 @@ export const PROGRESS_SAVE_INTERVAL = 10;
 export const WATCHED_FRACTION = 0.9;
 
 /**
- * Where a video counts as started, in seconds: before it, opening a video and leaving it at once
- * leaves no progress to resume.
+ * Where a video counts as started, in seconds: anything past the first moment of playback shows
+ * in "continue watching" and resumes.
  */
-export const STARTED_POSITION = 10;
+export const STARTED_POSITION = 0.1;
 
 /** The most progress entries the library keeps: past it, the oldest changed are dropped. */
 export const MAXIMUM_PROGRESS_ENTRIES = 3000;

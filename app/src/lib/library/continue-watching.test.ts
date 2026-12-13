@@ -102,7 +102,7 @@ describe('continueWatching', () => {
 	it('offers a started movie, rewatched ones included, and leaves out the others', () => {
 		const started = progress(movie(1), { position: 600 });
 		expect(picks([started])).toEqual([{ kind: 'movie', id: title('movie', 1).id, entry: started }]);
-		expect(picks([progress(movie(2), { position: 5 })])).toEqual([]);
+		expect(picks([progress(movie(2), { position: 0.05 })])).toEqual([]);
 		expect(picks([progress(movie(3), { watched: true })])).toEqual([]);
 		expect(picks([progress(movie(4), { position: 900, watched: true })])).toHaveLength(1);
 	});
