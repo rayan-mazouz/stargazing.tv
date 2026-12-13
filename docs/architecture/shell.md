@@ -84,12 +84,9 @@ is missing), and `FrameDropDetector` switches to reduced once 3 of the last 5 wi
 quarter of their time in frames over 50 ms. The verdict is a device setting: it lasts, and is never
 backed up.
 
-Between pages, the old page fades out and the new one fades in, while the
-header stays still (`page-fade.ts`, through the View Transitions API, the page's `<main>` named
-`page` meanwhile, and the bottom navigation named too: the page's snapshot is the whole page's
-height, under the fixed bar, and would cover it while it fades), between any two addresses, two
-titles' pages included; not when only the
-query changes (a search as the user types, a filter). While the app is idle, the main
+Pages change with no transition: one frame is the next page. A crossfade between two whole-page
+images reads as the view scrolling or morphing, which is why there is none. While the app is
+idle, the main
 navigation's destinations are prefetched
 (`destination-prefetch.ts`, SvelteKit's `preloadData`): their code and their first page load in
 the background shortly after the app starts, and again when it returns to the front after the

@@ -5,7 +5,7 @@
  * `effects-reduced:` variant, both following `data-effects` on `<html>` (see `lib/effects/`).
  * It also sets the screen border's insets, the room kept around a focused element, and the TV
  * layout (see `lib/input/`), the one colour outside the tokens (black behind the video), and the
- * animation between pages.
+ * title card's touch rules (see `TitleCard`).
  */
 @import 'tailwindcss';
 @import 'horizon-design/horizon-design.css';
@@ -69,60 +69,6 @@
 		html {
 			font-size: max(100%, 100vw / 48);
 		}
-	}
-}
-
-/* Between pages (see `lib/shell/page-fade.ts`): the old page fades out, the new one fades in;
-   the frame around it, outside the page, stays still. The page itself doesn't move: a page that
-   rose into place reads as the view having scrolled. The snapshots take no tap of their own:
-   the page under them is the one the user means, whatever moment of the fade it is. */
-:root[data-page-change] main {
-	view-transition-name: page;
-}
-
-/* The fixed bottom navigation paints above the page in the live document, but unnamed content is
-   captured into the root snapshot, which always paints below the page's group — and the page's
-   snapshot is the whole page's height, the bar's place included, so the page's snapshots would
-   cover the bar while they fade. Naming it gives it a snapshot of its own, painted above the
-   page's, so it stays still while only the page fades. */
-:root[data-page-change] [data-slot='bottom-navigation'] {
-	view-transition-name: bottom-navigation;
-}
-
-/* The frame around the page (the header, the bottom navigation) is in the root snapshot, which
-   crossfades by default; switching it with no animation keeps the bars still while only the page
-   fades. */
-::view-transition-old(root),
-::view-transition-new(root),
-::view-transition-old(bottom-navigation),
-::view-transition-new(bottom-navigation) {
-	animation-duration: 0s;
-}
-
-::view-transition-old(page),
-::view-transition-new(page) {
-	/* The snapshots take no tap: the page under them is the one the user means, at any moment
-	   of the fade. */
-	pointer-events: none;
-}
-
-::view-transition-old(page) {
-	animation: page-out 120ms var(--ease-standard) both;
-}
-
-::view-transition-new(page) {
-	animation: page-in 260ms var(--ease-standard) both;
-}
-
-@keyframes page-out {
-	to {
-		opacity: 0;
-	}
-}
-
-@keyframes page-in {
-	from {
-		opacity: 0;
 	}
 }
 

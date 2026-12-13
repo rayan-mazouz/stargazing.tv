@@ -27,7 +27,7 @@ once.
 	import { tick, untrack, type Snippet } from 'svelte';
 	import * as v from 'valibot';
 	import { PUBLIC_BACKEND_ORIGIN, PUBLIC_WEBSITE_ORIGIN } from '$app/env/public';
-	import { afterNavigate, beforeNavigate, onNavigate, snapshot } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, snapshot } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { setVisualEffects, VisualEffects } from '#lib/effects/visual-effects.svelte.ts';
 	import { InputController, setInput } from '#lib/input/input-controller.ts';
@@ -51,7 +51,6 @@ once.
 	import RoomNotices from '#lib/together/RoomNotices.svelte';
 	import { setTogether, Together } from '#lib/together/together.svelte.ts';
 	import AppFrame from '#lib/shell/AppFrame.svelte';
-	import { fadeBetweenPages } from '#lib/shell/page-fade.ts';
 	import { startDestinationPrefetch } from '#lib/shell/destination-prefetch.ts';
 	import SearchField from '#lib/search/SearchField.svelte';
 	import { attachDensity } from '#lib/shell/density.ts';
@@ -157,8 +156,6 @@ once.
 		input.navigationStarts();
 	});
 
-	onNavigate(fadeBetweenPages);
-
 	afterNavigate((navigation) => {
 		input.navigationEnded();
 		services.watchChoices.navigationEnded(navigation.type, navigation.to?.url);
@@ -207,7 +204,7 @@ once.
 	{@attach services.updates.attach(updateMayInstall)}
 >
 	<div class="contents" inert={screenBorder.setupOpen}>
-		<AppFrame immersive={nowPlaying.immersive} filled={nowPlaying.onPlayerPage}>
+		<AppFrame immersive={nowPlaying.immersive}>
 			<RoomBanner />
 			<PlayerHost />
 			<div class={nowPlaying.immersive ? 'hidden' : 'contents'}>
