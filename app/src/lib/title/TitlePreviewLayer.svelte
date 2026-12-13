@@ -151,14 +151,30 @@ keyboard, remote or controller, a hint under it says a held `select` opens it.
 	}
 
 	/**
-	 * A tap anywhere but on the preview closes it: the touch's Back, whatever opened it under the
-	 * finger (the mouse's closes itself when it leaves).
+	 * A tap anywhere but on the preview closes it, and only closes it: the click that tap would
+	 * land (a card, a link) is swallowed, so closing never opens what was under the finger. The
+	 * swallow lasts a moment, for the click of the same press; a press that produced no click
+	 * never eats a later one.
 	 */
 	function closeIfOutside(event: PointerEvent): void {
 		const target = event.target;
 		if (target instanceof Element && target.closest('[data-title-preview]') !== null) return;
+		if (preview.current === undefined) return;
 		preview.close();
+		swallowClickUntil = performance.now() + CLICK_SWALLOW_MS;
 	}
+
+	/** Refuses the click of the press that closed the preview. */
+	function swallowClosedClick(event: MouseEvent): void {
+		if (performance.now() >= swallowClickUntil) return;
+		swallowClickUntil = 0;
+		event.preventDefault();
+		event.stopPropagation();
+	}
+
+	/** How long the click of the press that closed the preview is swallowed. */
+	const CLICK_SWALLOW_MS = 600;
+	let swallowClickUntil = 0;
 
 	const genres = $derived(preview.details?.genres.map((genre) => genre.name).join(' · '));
 	const overview = $derived(preview.details?.overview ?? preview.current?.title.overview);
@@ -170,7 +186,7 @@ keyboard, remote or controller, a hint under it says a held `select` opens it.
 	onresize={preview.close}
 	onpointerdowncapture={closeIfOutside}
 />
-<svelte:document onscrollcapture={preview.close} />
+<svelte:document onscrollcapture={preview.close} onclickcapture={swallowClosedClick} />
 
 <!-- The preview stays invisible until it is measured, and without room beside its card: it is
 measured all the same, so its placement never flips back and forth. -->
