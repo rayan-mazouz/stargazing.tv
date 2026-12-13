@@ -196,7 +196,8 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   (fullscreen, cinema mode, a phone held sideways; `NowPlaying.coversWindow`) the controls offer
   a zoom that fills the screen,
   cropping the sides of a picture wider than the screen (`NowPlaying.fill`, `object-fit: cover`)
-  instead of showing it whole with black bars; it goes back when the player closes. Until the
+  instead of showing it whole with black bars; it holds only while the player covers the window
+  (a phone turned upright shows the picture whole again), and goes back when the player closes. Until the
   first frame, the `<video>` is invisible under the loading screen: a phone's WebView draws its
   own placeholder picture (a play symbol) in a video that has none, which would show through. It is always in the dark theme (`data-theme="dark"`), so the
   picture's surroundings are dark in both themes. Inside that scope, arbitrary CSS uses the raw

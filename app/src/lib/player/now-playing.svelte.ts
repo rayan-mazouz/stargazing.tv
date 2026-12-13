@@ -107,11 +107,8 @@ export class NowPlaying {
 	#room: NowPlayingRoom | undefined;
 	/** Cinema mode: the player fills the app's window, everything else hidden. */
 	cinema = $state(false);
-	/**
-	 * The picture fills the screen, cropping what doesn't fit (a movie wider than the screen's
-	 * shape) instead of showing it whole with black bars around it.
-	 */
-	fill = $state(false);
+	/** The zoom the user chose, which holds only while the player covers the window. */
+	#fill = $state(false);
 
 	constructor(
 		player: PlayerState,
@@ -130,6 +127,18 @@ export class NowPlaying {
 		choices.onCancelled(() => {
 			this.#navigationCancelled();
 		});
+	}
+
+	/**
+	 * The picture fills the screen, cropping what doesn't fit (a movie wider than the screen's
+	 * shape) instead of showing it whole with black bars around it. Only where the player covers
+	 * the app's window: turning a phone upright shows the picture whole again.
+	 */
+	get fill(): boolean {
+		return this.#fill && this.coversWindow;
+	}
+	set fill(fill: boolean) {
+		this.#fill = fill;
 	}
 
 	/** The movie or episode open (`undefined` while the player switches, and once it closed). */
