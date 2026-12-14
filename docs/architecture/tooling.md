@@ -230,7 +230,7 @@ which leaves no log at all. The run's resources, measured there since:
   fails) prints the peaks and any process the kernel killed for memory, and keeps the log as the
   artifact `resources-<job>` for a week.
 
-One job runs all of `just full`, as in Daily maintenance, rather than several in parallel: each
+One job runs all of `just full`, as in Daily maintenance's releases, rather than several in parallel: each
 would repeat the setup and the builds, which costs more minutes than the wall time it saves.
 
 ### CI minutes
