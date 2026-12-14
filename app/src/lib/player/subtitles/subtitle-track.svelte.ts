@@ -53,6 +53,8 @@ export class SubtitleTrack {
 	#status = $state.raw<SubtitleStatus>({ kind: 'off' });
 	#timeline = $state.raw<SubtitleTimeline | undefined>();
 	#offset = $state(seconds(0));
+	/** The file showing, when it is one of the offered ones (a device's file hasn't an id's source). */
+	#showingSource = $state.raw<SubtitleSource | undefined>();
 	/** The last file shown, which the subtitles shortcut turns back on. */
 	#lastChoice: SubtitleChoice = OFF;
 	/** Whether the user chose for this video, which ends automatic picking. */
@@ -64,6 +66,10 @@ export class SubtitleTrack {
 	}
 	get status(): SubtitleStatus {
 		return this.#status;
+	}
+	/** The file showing, when it is one of the offered ones: the panel marks it chosen. */
+	get showingSource(): SubtitleSource | undefined {
+		return this.#showingSource;
 	}
 	/** The timing offset: positive shows the cues later. */
 	get offset(): Seconds {
@@ -79,6 +85,16 @@ export class SubtitleTrack {
 	select(language: string, sources: readonly SubtitleSource[]): void {
 		this.#chosenByUser = true;
 		this.#showLanguage(language, sources);
+	}
+
+	/**
+	 * Shows `source`, the user's pick among its language's files: the language's other files
+	 * follow as the fallbacks, when the picked one can't be read.
+	 */
+	selectFile(source: SubtitleSource, sources: readonly SubtitleSource[]): void {
+		this.#chosenByUser = true;
+		const others = sources.filter((candidate) => candidate.id !== source.id);
+		this.#showLanguage(source.language, [source, ...others]);
 	}
 
 	/** Shows a file the user opened from the device. */
@@ -153,6 +169,7 @@ export class SubtitleTrack {
 			let result: SubtitleFileResult = failure({ kind: 'invalid' });
 			for (const source of sources.slice(0, MAXIMUM_SUBTITLE_TRIES)) {
 				result = await fetchSubtitleFile(source, signal);
+				if (result.ok) this.#showingSource = source;
 				if (result.ok || signal.aborted) return result;
 			}
 			return result;
@@ -166,6 +183,7 @@ export class SubtitleTrack {
 		this.#choice = choice;
 		this.#lastChoice = choice;
 		this.#timeline = undefined;
+		this.#showingSource = undefined;
 		this.#status = { kind: 'loading' };
 		void read(controller.signal).then((result) => {
 			if (controller.signal.aborted) return;
@@ -183,6 +201,7 @@ export class SubtitleTrack {
 		this.#controller = undefined;
 		this.#choice = OFF;
 		this.#timeline = undefined;
+		this.#showingSource = undefined;
 		this.#status = { kind: 'off' };
 	}
 }

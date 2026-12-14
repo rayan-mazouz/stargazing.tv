@@ -17,6 +17,8 @@ export interface ListedSubtitle {
 	/** ISO 639-1. */
 	readonly language: string;
 	readonly format: 'srt' | 'vtt';
+	/** The file's own name, which usually tells which release it was synced to. */
+	readonly name: string;
 }
 
 /**
@@ -32,11 +34,16 @@ export interface SubtitleSource {
 	readonly language: string;
 	readonly format: 'srt' | 'vtt';
 	readonly hearingImpaired: boolean;
+	/**
+	 * The file's own name, when it has one (the service's files do, and it usually tells which
+	 * release the file was synced to); the provider's captions haven't.
+	 */
+	readonly name?: string;
 }
 
 /**
- * The subtitle sources of one language, best first: the plain files (the service's before the
- * provider's captions), then the hearing-impaired ones in the same order.
+ * The subtitle sources of one language, best first: the provider's captions
+ * (those for the hearing impaired after the others), then the service's files in its order.
  */
 export interface SubtitleLanguage {
 	readonly language: string;
@@ -53,7 +60,7 @@ export const MAXIMUM_SUBTITLE_TRIES = 3;
 export function listedSubtitlesOf(subtitles: readonly Subtitle[]): readonly ListedSubtitle[] {
 	return subtitles
 		.filter((subtitle) => new URL(subtitle.url).origin === SUBTITLE_SERVICE_ORIGIN)
-		.map(({ url, language, format }) => ({ url, language, format }));
+		.map(({ url, language, format, name }) => ({ url, language, format, name }));
 }
 
 /**
@@ -80,6 +87,8 @@ export function subtitleSources(
 	}
 	for (const subtitle of listed) {
 		const id = `service:${subtitle.url}`;
+		// The service's files are for the hearing impaired only when their name says so: the list
+		// says nothing of it.
 		sources.set(id, { id, origin: 'service', ...subtitle, hearingImpaired: false });
 	}
 	return [...sources.values()];
@@ -97,12 +106,12 @@ export function preferredSources(
 	return groupByLanguage(sources).find((group) => group.language === language)?.sources ?? [];
 }
 
-/** The rank of a source in its language: the lower, the better. The plain files come before
-   those for the hearing impaired, and the service's files (the OpenSubtitles-family list) before
-   the providers' own captions, which are often poor or mistimed (the timing offset fixes a file
-   that lags). */
+/** The rank of a source in its language: the lower, the better. The provider's own captions come
+   first: they are timed to the provider's cut, which the service's files for another release may
+   not be. */
 function rank(source: SubtitleSource): number {
-	return (source.hearingImpaired ? 2 : 0) + (source.origin === 'service' ? 0 : 1);
+	if (source.origin === 'service') return 2;
+	return source.hearingImpaired ? 1 : 0;
 }
 
 /** The language listed first, whatever order the files came in. */

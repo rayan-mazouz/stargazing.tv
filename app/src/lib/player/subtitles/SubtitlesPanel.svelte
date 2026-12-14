@@ -2,8 +2,9 @@
 @component
 The player's subtitles (AGENTS.md, Player): off, or one choice per language offered (English,
 the preferred language and the one chosen; the others behind "More languages"), which shows
-that language's best file (the plain files before the hearing-impaired ones; see
-`subtitle-sources`); "Load a file…" opens an SRT or WebVTT file from the device. In the list,
+that language's best file (the provider's captions first, timed to its cut; see
+`subtitle-sources`); once a language is chosen, its files show under it, each picked by name,
+the one showing marked; "Load a file…" opens an SRT or WebVTT file from the device. In the list,
 right leaves it for what follows and left reaches the close button. The panel opens
 with the focus on the current choice (`data-autofocus`), not on the style's first field.
 Below: whether the file loads or why it can't be read, the timing offset for a file out of sync
@@ -18,7 +19,11 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getInput } from '#lib/input/input-controller.ts';
 	import { focusables, moveFocus } from '#lib/input/spatial-navigation.ts';
-	import { FIRST_LANGUAGE, groupByLanguage } from '#lib/streams/subtitle-sources.ts';
+	import {
+		FIRST_LANGUAGE,
+		groupByLanguage,
+		type SubtitleSource
+	} from '#lib/streams/subtitle-sources.ts';
 	import { subtitleLanguageName, type PlayerScreen } from '../player-screen.svelte.ts';
 	import type { SubtitleFileError } from './subtitle-file.ts';
 	import SubtitleStyleSettings from './SubtitleStyleSettings.svelte';
@@ -116,6 +121,15 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 		}
 	}
 
+	/** A file's label: its own name when it has one, or what it is. */
+	function sourceLabel(source: SubtitleSource): string {
+		const base =
+			source.origin === 'provider'
+				? m.subtitles_provider_captions()
+				: (source.name ?? m.subtitles_provider_captions());
+		return source.hearingImpaired ? `${base} · ${m.subtitles_hearing_impaired()}` : base;
+	}
+
 	const option =
 		'flex min-h-touch-target w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-md hover:bg-hover focus-visible:outline-2 focus-visible:outline-primary aria-pressed:bg-primary-subtle aria-pressed:text-primary';
 </script>
@@ -170,6 +184,20 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 					>
 						{subtitleLanguageName(group.language)}
 					</button>
+					{#if choice.kind === 'language' && choice.language === group.language}
+						{#each group.sources as source (source.id)}
+							<button
+								type="button"
+								class={[option, 'ps-8 text-sm']}
+								aria-pressed={track.showingSource?.id === source.id}
+								onclick={() => {
+									track.selectFile(source, group.sources);
+								}}
+							>
+								<span class="min-w-0 flex-1 truncate">{sourceLabel(source)}</span>
+							</button>
+						{/each}
+					{/if}
 				{/each}
 				{#if hiddenCount > 0}
 					<button

@@ -30,7 +30,6 @@ sliders, and `horizon-design` selects, whose list opens on `select`.
 	import { SUBTITLE_LANGUAGES } from '#lib/player/subtitles/subtitle-style.ts';
 	import SubtitleStyleSettings from '#lib/player/subtitles/SubtitleStyleSettings.svelte';
 	import { getScreenBorder } from '#lib/shell/screen-border.svelte.ts';
-	import ScreenBorderSliders from '#lib/shell/ScreenBorderSliders.svelte';
 	import DisplayNameField from '#lib/together/DisplayNameField.svelte';
 	import UpdateSettings from '#lib/updates/UpdateSettings.svelte';
 
@@ -208,7 +207,6 @@ sliders, and `horizon-design` selects, whose list opens on `select`.
 					</span>
 					<span class="text-sm text-muted">{m.settings_screen_border_hint()}</span>
 				</span>
-				<ScreenBorderSliders valueClass="text-sm text-muted" />
 				<Button
 					variant="tint"
 					size="lg"

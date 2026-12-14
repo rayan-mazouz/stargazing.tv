@@ -83,15 +83,18 @@ describe('seriesDetails', () => {
 		expect(result.ok && result.value.contentRating).toBe('TV-MA');
 	});
 
-	it('hides the season and the latest episode that have not aired yet', () => {
+	it('shows the not-yet-aired season, its episodes counted to the last aired one', () => {
 		const result = seriesDetails(response, rulesOn('2026-10-19'), 'browsing');
 		if (!result.ok) throw new Error('expected the series');
-		expect(result.value.seasons.map((entry) => entry.seasonNumber)).toEqual([1]);
+		expect(result.value.seasons.map((entry) => [entry.seasonNumber, entry.episodeCount])).toEqual([
+			[1, 10],
+			[2, 9]
+		]);
 		expect(result.value.lastAirDate).toBeUndefined();
 		expect(result.value.episodeRuntimeMinutes).toBeUndefined();
 	});
 
-	it('returns aired specials apart, and hides undated and unaired seasons', () => {
+	it('shows the seasons TMDB lists, undated ones included', () => {
 		const result = seriesDetails(
 			variant({
 				seasons: [
@@ -106,7 +109,11 @@ describe('seriesDetails', () => {
 			'browsing'
 		);
 		if (!result.ok) throw new Error('expected the series');
-		expect(result.value.seasons.map((entry) => entry.seasonNumber)).toEqual([1]);
+		expect(result.value.seasons.map((entry) => [entry.seasonNumber, entry.episodeCount])).toEqual([
+			[1, 10],
+			[2, 8],
+			[3, 8]
+		]);
 		expect(result.value.specials).toMatchObject({
 			seasonNumber: 0,
 			name: 'Specials',
@@ -114,13 +121,42 @@ describe('seriesDetails', () => {
 		});
 	});
 
-	it('hides specials none of which has aired', () => {
+	it('shows every numbered season of a series whose seasons have no dates, like One Piece', () => {
+		const result = seriesDetails(
+			variant({
+				seasons: [
+					season(1, '1999-10-20', 61),
+					season(2, null, 16),
+					season(3, null, 14),
+					season(4, null, 39)
+				],
+				last_episode_to_air: {
+					season_number: 4,
+					episode_number: 20,
+					air_date: '2026-12-13',
+					runtime: 24
+				}
+			}),
+			rules,
+			'browsing'
+		);
+		if (!result.ok) throw new Error('expected the series');
+		expect(result.value.seasons.map((entry) => [entry.seasonNumber, entry.episodeCount])).toEqual([
+			[1, 61],
+			[2, 16],
+			[3, 14],
+			// The season of TMDB's latest episode counts up to its last aired one.
+			[4, 19]
+		]);
+	});
+
+	it('shows the specials TMDB lists, unaired included', () => {
 		const result = seriesDetails(
 			variant({ seasons: [season(0, '2027-01-01', 1), season(1, '2022-09-13', 10)] }),
 			rules,
 			'browsing'
 		);
-		expect(result.ok && result.value.specials).toBeUndefined();
+		expect(result.ok && result.value.specials?.episodeCount).toBe(1);
 	});
 
 	it("counts the current season's episodes up to the latest aired one", () => {
@@ -290,7 +326,15 @@ describe('seriesDetails', () => {
 
 	it("tells which of a room's seasons show to the user browsing on their own", () => {
 		const result = seriesDetails(
-			variant({ seasons: [season(1, '2022-09-13', 10), season(2, '2027-01-01', 8)] }),
+			variant({
+				seasons: [season(1, '2022-09-13', 10), season(2, '2027-01-01', 8)],
+				last_episode_to_air: {
+					season_number: 2,
+					episode_number: 1,
+					air_date: '2027-01-01',
+					runtime: 24
+				}
+			}),
 			rules,
 			'room'
 		);
@@ -317,8 +361,8 @@ describe('seriesDetails', () => {
 		expect(
 			result.value.seasons.map((entry) => [entry.seasonNumber, entry.airDate, entry.browsable])
 		).toEqual([
-			[1, '2027-01-01', false],
-			[2, undefined, false]
+			[1, '2027-01-01', true],
+			[2, undefined, true]
 		]);
 		expect(result.value.specials?.seasonNumber).toBe(0);
 	});

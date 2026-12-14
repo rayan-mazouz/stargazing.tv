@@ -3,9 +3,10 @@
  * (content ratings, aggregate credits, videos, recommendations, keywords, logos), and its mapping
  * to {@link SeriesDetails}, which applies the rules for series and seasons: a
  * series is shown once its first episode has aired and if the content filters allow it, a season
- * once one of its episodes has; the specials (season 0) come apart from the numbered seasons,
- * only when the "Show specials" setting is on. A room's series is shown whole, whatever its
- * dates, flags and the setting.
+ * shows when TMDB lists it (a season without a date shows, its episodes judged by their own
+ * dates, since TMDB's season dates are unreliable), and the specials (season 0) come apart from
+ * the numbered seasons, only when the "Show specials" setting is on. A room's series is shown
+ * whole, whatever its dates, flags and the setting.
  * @module
  */
 
@@ -190,9 +191,11 @@ function airedEpisodes(latest: LastEpisode, today: CalendarDate): AiredEpisodes 
 }
 
 /**
- * The season's summary, or `undefined` when it hasn't aired by `today` (for a room's series
- * (`forRoom`), every season). TMDB counts a season's announced episodes too, so the season of
- * TMDB's `latest` episode counts only up to its last aired one, and hasn't aired when none has.
+ * The season's summary (for a room's series (`forRoom`), every season). A season shows whenever
+ * TMDB lists it: better to show a season before anything in it has aired than to hide one whose
+ * episodes have, and TMDB's season dates are unreliable (One Piece's numbered seasons have
+ * none). TMDB counts a season's announced episodes too, so the season of TMDB's `latest` episode
+ * counts only up to its last aired one, and counts as unaired while none of its episodes has.
  */
 function seasonSummary(
 	season: SeasonResponse,
@@ -202,7 +205,9 @@ function seasonSummary(
 ): SeasonSummary | undefined {
 	const aired =
 		latest?.season_number === season.season_number ? airedEpisodes(latest, today) : undefined;
-	const browsable = airedDate(season.air_date, today) !== undefined && aired?.hasAired !== false;
+	// The season's `browsable` says what a user browsing on their own would see, a room's included:
+	// the season of TMDB's latest episode counts as unaired while none of its episodes has.
+	const browsable = aired?.hasAired !== false;
 	if (!forRoom && !browsable) return undefined;
 	const announced = season.episode_count ?? 0;
 	return {

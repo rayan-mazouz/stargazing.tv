@@ -204,6 +204,8 @@
 	"player_speed_normal": "Normal",
 	"subtitles_off": "Off",
 	"subtitles_load_file": "Load a file…",
+	"subtitles_provider_captions": "Captions from the stream",
+	"subtitles_hearing_impaired": "For the hearing impaired",
 	"subtitles_loading": "Loading subtitles…",
 	"subtitles_error_too_large": "This file is too large.",
 	"subtitles_error_invalid": "This file has no subtitles the player can read.",

@@ -1,7 +1,8 @@
 /**
  * Subtitles in the player (AGENTS.md, Player, Subtitles): one choice per language, showing its
- * best file (the service's plain file first, then the provider's captions), rendered as text over
- * the picture; a file loaded from the device, and one the player can't read.
+ * best file (the provider's captions first, else the subtitle service's), rendered as text over
+ * the picture; a chosen language's files show to pick from; a file loaded from the device, and
+ * one the player can't read.
  * @module
  */
 
@@ -30,19 +31,37 @@ test('offers one choice per language, English first, the others behind More', as
 	await expect(subtitles.getByRole('button', { name: 'Off', pressed: true })).toBeVisible();
 });
 
-test("shows a language's best file over the picture, as text: the service's plain file first", async ({
+test("shows a language's best file over the picture, as text: the provider's captions first", async ({
 	page
 }) => {
 	const subtitles = await openSubtitles(page);
 	await subtitles.getByRole('button', { name: 'English' }).click();
 	await expect(subtitles.getByRole('button', { name: 'English', pressed: true })).toBeVisible();
-	await expect(page.getByText(SUBTITLE_TEXT)).toBeVisible();
+	await expect(page.getByText("The provider's own caption.")).toBeVisible();
 });
 
 test("shows the subtitle service's file of a language without captions", async ({ page }) => {
 	const subtitles = await openSubtitles(page);
 	await subtitles.getByRole('button', { name: 'More languages (1)' }).click();
 	await subtitles.getByRole('button', { name: 'French' }).click();
+	await expect(page.getByText(SUBTITLE_TEXT)).toBeVisible();
+});
+
+test('a chosen language offers its files to pick from, and one picked shows', async ({ page }) => {
+	const subtitles = await openSubtitles(page);
+	await subtitles.getByRole('button', { name: 'English' }).click();
+	// The language's files under it: the provider's captions showing, then the service's two.
+	const files = subtitles.getByRole('button', { pressed: true }).filter({
+		hasText: /Captions|\.srt|\.vtt/
+	});
+	await expect(files).toHaveCount(1);
+	const serviceFile = subtitles.getByRole('button', {
+		name: 'Spirited.Away.2001.1080p.BluRay.srt'
+	});
+	await serviceFile.click();
+	await expect(
+		subtitles.getByRole('button', { name: 'Spirited.Away.2001.1080p.BluRay.srt', pressed: true })
+	).toBeVisible();
 	await expect(page.getByText(SUBTITLE_TEXT)).toBeVisible();
 });
 
