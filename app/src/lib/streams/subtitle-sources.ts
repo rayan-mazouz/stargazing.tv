@@ -35,8 +35,8 @@ export interface SubtitleSource {
 }
 
 /**
- * The subtitle sources of one language, best first: the provider's captions
- * (those for the hearing impaired after the others), then the service's files in its order.
+ * The subtitle sources of one language, best first: the service's files (the plain ones before
+ * those for the hearing impaired), then the provider's captions in the same order.
  */
 export interface SubtitleLanguage {
 	readonly language: string;
@@ -97,10 +97,11 @@ export function preferredSources(
 	return groupByLanguage(sources).find((group) => group.language === language)?.sources ?? [];
 }
 
-/** The rank of a source in its language: the lower, the better. */
+/** The rank of a source in its language: the lower, the better. The service's files (the
+   OpenSubtitles-family list) come first — the providers' own captions are often poor or mistimed,
+   and the timing offset fixes a file that lags — hearing-impaired files after the plain ones. */
 function rank(source: SubtitleSource): number {
-	if (source.origin === 'service') return 2;
-	return source.hearingImpaired ? 1 : 0;
+	return source.origin === 'service' ? (source.hearingImpaired ? 1 : 0) : source.hearingImpaired ? 3 : 2;
 }
 
 /** The language listed first, whatever order the files came in. */

@@ -1,6 +1,6 @@
 /**
- * Tests of the subtitle files offered: provider captions first, the service's own files only,
- * grouped by language, and the preferred language's file among them.
+ * Tests of the subtitle files offered: the service's files before the provider's captions, the
+ * service's own files only, grouped by language, and the preferred language's file among them.
  * @module
  */
 
@@ -66,7 +66,6 @@ describe('subtitleSources and groupByLanguage', () => {
 			'service:https://subs2.wing.st/file/1.srt',
 			'service:https://subs2.wing.st/file/2.srt'
 		]);
-		// English: the provider's captions (for the hearing impaired) before the service's file.
 		expect(
 			groupByLanguage(sources).map(({ language, sources: grouped }) => [
 				language,
@@ -76,8 +75,8 @@ describe('subtitleSources and groupByLanguage', () => {
 			[
 				'en',
 				[
-					'provider:https://light.example.com/subtitles/sub-en-sdh.vtt',
-					'service:https://subs2.wing.st/file/2.srt'
+					'service:https://subs2.wing.st/file/2.srt',
+					'provider:https://light.example.com/subtitles/sub-en-sdh.vtt'
 				]
 			],
 			['fr', ['service:https://subs2.wing.st/file/1.srt']]
@@ -118,11 +117,11 @@ describe('preferredSources', () => {
 		source('provider-en', 'en')
 	];
 
-	it('ranks the files of the language: the provider’s captions, then its others, then the service’s', () => {
+	it('ranks the files of the language: the service’s files, then the provider’s captions, plain ones before those for the hearing impaired', () => {
 		expect(preferredSources(sources, 'en').map(({ id }) => id)).toEqual([
+			'service-en',
 			'provider-en',
-			'provider-en-sdh',
-			'service-en'
+			'provider-en-sdh'
 		]);
 		expect(preferredSources(sources, 'fr').map(({ id }) => id)).toEqual(['service-fr']);
 	});
