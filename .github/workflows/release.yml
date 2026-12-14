@@ -100,8 +100,8 @@ jobs:
             exit 1
           fi
       # A release the owner starts ships a tree that passed `just full`: a CI run on main for that
-      # very commit, from its push or, for maintenance's pushes (whose token starts no workflow),
-      # dispatched (an automatic release runs `just full` itself before calling this).
+      # very commit, from its push, or started by hand for maintenance's pushes (whose token
+      # starts no workflow); an automatic release runs `just full` itself before calling this.
       - name: CI passed on this commit
         if: github.event_name == 'push'
         env:

@@ -314,9 +314,10 @@ it asks), and check Settings shows the new version.
 
 The update test runs only for automatic releases: a release the owner starts skips it (the owner
 checks the apps by hand). A release the owner starts with a tag first checks that a CI run on
-`main` passed on that very commit (its push's, or the one maintenance dispatches after its own
-pushes), so it ships a tree that passed `just full`; until one has, the release stops, to be
-re-run once it has. Maintenance's release jobs grant it `actions: read` for that check. Every release, the owner's included, smoke-tests its own packages
+`main` passed on that very commit (its push's), so it ships a tree that passed `just full`;
+until one has, the release stops, to be re-run once it has. Maintenance's pushes start no CI
+run: to release one of its commits by hand, start CI on `main` first (`gh workflow run ci.yml
+--ref main`). Maintenance's release jobs grant it `actions: read` for that check. Every release, the owner's included, smoke-tests its own packages
 first ([Tooling](tooling.md#end-to-end-tests)): the x64 Linux build as it is packaged and as its
 AppImage, the Windows installer and the APK in jobs of their own; publishing waits for them.
 
