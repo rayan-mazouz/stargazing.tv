@@ -290,7 +290,7 @@ export class PlayerState {
 	get skipSegments(): SkipSegments {
 		return this.#skipSegments;
 	}
-	/** The subtitle files offered: the service's files first, then the provider's captions. */
+	/** The subtitle files offered: the plain ones first, then the hearing-impaired ones. */
 	get subtitles(): readonly SubtitleSource[] {
 		return this.#subtitles;
 	}

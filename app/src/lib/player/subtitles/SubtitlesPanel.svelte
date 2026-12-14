@@ -2,7 +2,7 @@
 @component
 The player's subtitles (AGENTS.md, Player): off, or one choice per language offered (English,
 the preferred language and the one chosen; the others behind "More languages"), which shows
-that language's best file (the service's files first, the provider's captions after; see
+that language's best file (the plain files before the hearing-impaired ones; see
 `subtitle-sources`); "Load a file…" opens an SRT or WebVTT file from the device. In the list,
 right leaves it for what follows and left reaches the close button. The panel opens
 with the focus on the current choice (`data-autofocus`), not on the style's first field.

@@ -1,6 +1,7 @@
 /**
- * Tests of the subtitle files offered: the service's files before the provider's captions, the
- * service's own files only, grouped by language, and the preferred language's file among them.
+ * Tests of the subtitle files offered: the plain files before the hearing-impaired ones, the
+ * service's before the provider's, the service's own files only, grouped by language, and the
+ * preferred language's file among them.
  * @module
  */
 
@@ -117,7 +118,7 @@ describe('preferredSources', () => {
 		source('provider-en', 'en')
 	];
 
-	it('ranks the files of the language: the service’s files, then the provider’s captions, plain ones before those for the hearing impaired', () => {
+	it('ranks the files of the language: the plain ones first, the service’s before the provider’s captions, then the hearing-impaired ones in the same order', () => {
 		expect(preferredSources(sources, 'en').map(({ id }) => id)).toEqual([
 			'service-en',
 			'provider-en',
