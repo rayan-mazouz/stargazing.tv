@@ -20,8 +20,12 @@ import { routeTmdbFixtures } from '../../app/tests/tmdb-fixtures.ts';
 /** The app the suite launches. */
 export const APP = fileURLToPath(new URL('../dist-e2e', import.meta.url));
 
-/** Chromium's host resolution in the suite: the fake stream host, and nothing else. */
-const HOST_RESOLVER_RULES = '--host-resolver-rules=MAP *.stream.test 127.0.0.1, MAP * ~NOTFOUND';
+/**
+ * Chromium's host resolution in the suite: the fake stream host, and nothing else. The rules apply
+ * to an address as well as a name: this machine's own (the tests' tunnel) is left out of them.
+ */
+const HOST_RESOLVER_RULES =
+	'--host-resolver-rules=MAP *.stream.test 127.0.0.1, EXCLUDE 127.0.0.1, MAP * ~NOTFOUND';
 
 /** Arguments that launch the app with `dataFolder` as its data folder. */
 export function launchArguments(dataFolder: string, ...extra: string[]): string[] {
@@ -45,14 +49,16 @@ export interface LaunchedApp {
 
 /**
  * Launches the app with its data in `dataFolder`, with TMDB and telescope's services faked as
- * `services` says, and returns it once its window loaded with them.
+ * `services` says, and Chromium's switches `extra`, and returns it once its window loaded with
+ * them.
  */
 export async function launchApp(
 	dataFolder: string,
-	services: StreamServices = { providers: EVERY_PROVIDER }
+	services: StreamServices = { providers: EVERY_PROVIDER },
+	extra: readonly string[] = []
 ): Promise<LaunchedApp> {
 	const application = await _electron.launch({
-		args: launchArguments(dataFolder),
+		args: launchArguments(dataFolder, ...extra),
 		env: launchEnvironment()
 	});
 	const page = await application.firstWindow();
