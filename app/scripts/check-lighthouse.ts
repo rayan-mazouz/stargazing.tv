@@ -309,6 +309,12 @@ try {
 	} finally {
 		await playwright.close();
 	}
+} catch (error) {
+	// A thrown run used to crash silently, its stack lost in the runner's log: say what died.
+	process.stderr.write(
+		`error: ${error instanceof Error ? error.message : String(error)}\n${error instanceof Error ? (error.stack ?? '') : ''}\n`
+	);
+	process.exitCode = 1;
 } finally {
 	stopGroup(browser);
 	rmSync(profile, { recursive: true, force: true });
