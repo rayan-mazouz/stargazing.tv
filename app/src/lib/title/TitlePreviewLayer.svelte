@@ -225,6 +225,17 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 	const CLICK_SWALLOW_MS = 600;
 	let swallowClickUntil = 0;
 
+	/**
+	 * The page scrolled: an open preview closes with it. A touch press still waiting keeps
+	 * waiting: a scroll the finger started took the gesture over from the WebView and cancelled
+	 * its pointer, which drops the press (`TitleCard`), while a scroll that isn't the gesture's
+	 * own (a page settling as its fonts arrive) would only be closing it mid-hold.
+	 */
+	function scrolled(): void {
+		if (preview.touchPressPending) return;
+		preview.close();
+	}
+
 	const genres = $derived(preview.details?.genres.map((genre) => genre.name).join(' · '));
 	const overview = $derived(preview.details?.overview ?? preview.current?.title.overview);
 </script>
@@ -235,7 +246,7 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 	onresize={preview.close}
 	onpointerdowncapture={closeIfOutside}
 />
-<svelte:document onscrollcapture={preview.close} onclickcapture={swallowClosedClick} />
+<svelte:document onscrollcapture={scrolled} onclickcapture={swallowClosedClick} />
 
 <!-- The preview stays invisible until it is measured, and without room beside its card: it is
 measured all the same, so its placement never flips back and forth. -->
