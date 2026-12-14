@@ -3,7 +3,7 @@
  * opened), its cues once read, and the timing offset, all for the current video only. The
  * preferred language from the settings is picked automatically once per video, unless the user
  * chose first. A language's files are read whole, the same-cues ones merged into one and the
- * rest ordered by the time they present, the best showing; when a file can't be read, the
+ * rest in rank order, the first showing; when a file can't be read, the
  * language's other files are tried, and when none can, the subtitles stay off with the error,
  * never touching playback.
  * @module
@@ -58,8 +58,8 @@ export class SubtitleTrack {
 	/** The file showing, when it is one of the offered ones (a device's file hasn't an id's source). */
 	#showingSource = $state.raw<SubtitleSource | undefined>();
 	/**
-	 * The chosen language's files, merged and ordered by the time they present: the panel's file
-	 * list reads it, so duplicates are gone and the most present file stands first.
+	 * The chosen language's files, merged, in rank order: the panel's file
+	 * list reads it, so duplicates are gone and the best ranked file stands first.
 	 */
 	#offering = $state.raw<{ language: string; sources: readonly SubtitleSource[] } | undefined>();
 	/** The last file shown, which the subtitles shortcut turns back on. */
@@ -78,7 +78,7 @@ export class SubtitleTrack {
 	get showingSource(): SubtitleSource | undefined {
 		return this.#showingSource;
 	}
-	/** The chosen language's files, merged and ordered by presence: the panel's file list. */
+	/** The chosen language's files, merged, in rank order: the panel's file list. */
 	get offering(): { language: string; sources: readonly SubtitleSource[] } | undefined {
 		return this.#offering;
 	}
@@ -100,7 +100,7 @@ export class SubtitleTrack {
 
 	/**
 	 * Shows `source`, the user's pick among its language's files: the language's other files
-	 * follow, merged and most present first, when the picked one can't be read.
+	 * follow, merged and in rank order, when the picked one can't be read.
 	 */
 	selectFile(source: SubtitleSource, sources: readonly SubtitleSource[]): void {
 		this.#chosenByUser = true;
@@ -193,7 +193,7 @@ export class SubtitleTrack {
 		this.#controller?.abort();
 	}
 
-	/** Shows the language's files merged and ordered by the time they present, the best first. */
+	/** Shows the language's files merged, in rank order, the best first. */
 	#showLanguage(language: string, sources: readonly SubtitleSource[]): void {
 		this.#show({ kind: 'language', language, sources }, async (signal) => {
 			const merged = await this.#mergedFiles(sources, signal);
@@ -205,7 +205,7 @@ export class SubtitleTrack {
 		});
 	}
 
-	/** Reads the language's files, merges them: the same-cues ones one, most present first. */
+	/** Reads the language's files, merges them: the same-cues ones one, in rank order. */
 	async #mergedFiles(
 		sources: readonly SubtitleSource[],
 		signal: AbortSignal

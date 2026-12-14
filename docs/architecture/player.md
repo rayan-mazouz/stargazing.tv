@@ -250,8 +250,8 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
 - **Subtitles** (`SubtitleTrack`): one choice per language, its files ranked first by origin
   (`groupByLanguage`: the provider's captions, those for the hearing impaired after the others,
   then the service's files in its order). A choice reads the language's files
-  (`MAXIMUM_SUBTITLE_READS`), merges those whose cues are exactly the same, and orders the rest
-  by the time they caption, most first (`subtitle-merge.ts`); the first shows. A gear beside each
+  (`MAXIMUM_SUBTITLE_READS`), merges those whose cues are exactly the same, the rest keeping
+  their rank (`subtitle-merge.ts`); the first shows. A gear beside each
   language opens its files to pick one (`selectFile`), the others following when the picked one
   can't be read. Downloads keep the simpler rule: the first of the ranked files that can be read,
   three tried at most (`MAXIMUM_SUBTITLE_TRIES`). The preferred language is

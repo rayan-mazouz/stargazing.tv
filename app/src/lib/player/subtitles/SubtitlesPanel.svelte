@@ -40,7 +40,7 @@ video), and the subtitle style.
 	let expandedLanguage = $state<string | undefined>();
 
 	/**
-	 * The files the gear's expansion lists: the merged, presence-ordered ones while that language
+	 * The files the gear's expansion lists: the merged, rank-ordered ones while that language
 	 * shows (duplicates gone), or the language's own otherwise (they merge when it shows).
 	 */
 	function fileChoices(group: { language: string; sources: (typeof groups)[number]['sources'] }) {
