@@ -3,12 +3,23 @@
  * whose shell fetches stream hosts itself (its stream proxy). Its certificate, made for the test
  * by `openssl`, names every host name of `stream-host.ts`; the test maps those names to this
  * machine (Chromium's `--host-resolver-rules`) and trusts the certificate for them only.
+ * MegaPlay's pages are asked on the default port, which the server can't listen on: a tunnel
+ * beside it (an HTTP `CONNECT` proxy) leads there, and the test makes it the stream proxy's
+ * session's proxy for every host but the stream hosts (`megaplayProxyRules`). Chromium's
+ * `--host-rules`, which would map the port, isn't applied to Electron's requests.
  * @module
  */
 
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import {
+	createServer as createHttpServer,
+	type IncomingMessage,
+	type Server as HttpServer
+} from 'node:http';
 import { createServer, type Server } from 'node:https';
+import { connect } from 'node:net';
+import type { Duplex } from 'node:stream';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { createStreamHost, type StreamHostName } from './stream-host.ts';
@@ -18,6 +29,9 @@ export const STREAM_HOST_NAMES: readonly StreamHostName[] = [
 	'media.stream.test',
 	'failing.stream.test'
 ];
+
+/** MegaPlay's host, whose pages (Vega's) the server answers too. */
+const MEGAPLAY_HOST_NAME = 'megaplay.buzz';
 
 /** What the server received: the host it was asked as, the path and the headers that matter. */
 export interface ReceivedRequest {
@@ -36,8 +50,39 @@ export interface StreamHostServer {
 	readonly requests: readonly ReceivedRequest[];
 	/** The origin of each of its names. */
 	readonly origin: (host: StreamHostName) => string;
+	/**
+	 * The proxy rules (Electron's `setProxy`) sending HTTPS through the tunnel to the server: with
+	 * the stream hosts bypassing it, MegaPlay's requests alone.
+	 */
+	readonly megaplayProxyRules: string;
 	/** Stops it. */
 	readonly close: () => Promise<void>;
+}
+
+/** The port `server` listens on. */
+function portOf(server: Server | HttpServer): number {
+	const address = server.address();
+	if (address === null || typeof address === 'string') throw new Error('not listening');
+	return address.port;
+}
+
+/**
+ * An HTTP `CONNECT` proxy that tunnels every connection to the server on `port`, whichever host
+ * it was asked for: the TLS session inside, under MegaPlay's name, ends at the server.
+ */
+function startTunnel(port: number): HttpServer {
+	const tunnel = createHttpServer();
+	tunnel.on('connect', (_request: IncomingMessage, client: Duplex, head: Buffer) => {
+		const upstream = connect(port, '127.0.0.1', () => {
+			client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+			upstream.write(head);
+			upstream.pipe(client);
+			client.pipe(upstream);
+		});
+		upstream.on('error', () => client.destroy());
+		client.on('error', () => upstream.destroy());
+	});
+	return tunnel;
 }
 
 /** Makes a certificate for every name of the host in `folder`; returns its key and certificate. */
@@ -57,7 +102,7 @@ async function makeCertificate(folder: string): Promise<{ key: Buffer; cert: Buf
 		'-subj',
 		'/CN=stream.test',
 		'-addext',
-		`subjectAltName=${STREAM_HOST_NAMES.map((name) => `DNS:${name}`).join(',')}`,
+		`subjectAltName=${[...STREAM_HOST_NAMES, MEGAPLAY_HOST_NAME].map((name) => `DNS:${name}`).join(',')}`,
 		'-keyout',
 		key,
 		'-out',
@@ -88,19 +133,27 @@ export async function startStreamHostServer(folder: string): Promise<StreamHostS
 		response.end(answer.body);
 	});
 	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-	const address = server.address();
-	if (address === null || typeof address === 'string') throw new Error('the host is not listening');
-	const port = address.port;
+	const port = portOf(server);
+	const tunnel = startTunnel(port);
+	await new Promise<void>((resolve) => tunnel.listen(0, '127.0.0.1', resolve));
 	return {
 		port,
 		requests,
 		origin: (name) => `https://${name}:${String(port)}`,
-		close: () =>
-			new Promise<void>((resolve) => {
+		megaplayProxyRules: `https=127.0.0.1:${String(portOf(tunnel))}`,
+		close: async () => {
+			await new Promise<void>((resolve) => {
+				tunnel.closeAllConnections();
+				tunnel.close(() => {
+					resolve();
+				});
+			});
+			await new Promise<void>((resolve) => {
 				server.closeAllConnections();
 				server.close(() => {
 					resolve();
 				});
-			})
+			});
+		}
 	};
 }

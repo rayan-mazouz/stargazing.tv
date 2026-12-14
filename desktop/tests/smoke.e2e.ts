@@ -277,7 +277,7 @@ test('the stream proxy follows redirects to a host that sends no CORS headers', 
 		const origin = `https://${STREAM_HOSTS[0] ?? ''}:${String(host.port)}`;
 		const results = await page.evaluate(async (base) => {
 			const proxied = (path: string): Promise<Response> =>
-				fetch(`/stream?url=${encodeURIComponent(base + path)}`, {
+				fetch(`/stream?url=${encodeURIComponent(base + path)}&headers=cinejoy`, {
 					headers: { range: 'bytes=0-9' }
 				});
 			const followed = await proxied('/redirect');

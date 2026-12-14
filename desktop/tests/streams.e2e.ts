@@ -35,16 +35,24 @@ test.afterEach(async () => {
 	rmSync(dataFolder, { recursive: true, force: true });
 });
 
-/** Launches the app with the providers `providers` answering, the test's host trusted. */
+/**
+ * Launches the app with the providers `providers` answering, the test's host trusted, and
+ * MegaPlay's pages (Vega's: the anime the tests play) asked of it.
+ */
 async function launch(providers: StreamServices['providers']): Promise<Page> {
 	const launched = await launchApp(dataFolder, { providers, hostOrigin: host.origin });
 	application = launched.application;
-	await application.evaluate(({ session }) => {
+	await application.evaluate(async ({ session }, megaplayProxyRules) => {
+		const proxy = session.fromPartition('stream-proxy');
 		// The proxy's session trusts the test's certificate, for the test's names only.
-		session.fromPartition('stream-proxy').setCertificateVerifyProc((request, callback) => {
-			callback(request.hostname.endsWith('.stream.test') ? 0 : -3);
+		proxy.setCertificateVerifyProc((request, callback) => {
+			const trusted =
+				request.hostname.endsWith('.stream.test') || request.hostname === 'megaplay.buzz';
+			callback(trusted ? 0 : -3);
 		});
-	});
+		// MegaPlay's pages through the tunnel to the test's host, the stream hosts directly.
+		await proxy.setProxy({ proxyRules: megaplayProxyRules, proxyBypassRules: '*.stream.test' });
+	}, host.megaplayProxyRules);
 	return launched.page;
 }
 
@@ -63,14 +71,18 @@ test('plays through the stream proxy, which sends the playback headers and no co
 	await page.goto('app://stargazing/watch/movie/129');
 	await expect.poll(() => playerPosition(page), { timeout: 30_000 }).toBeGreaterThan(1);
 	expect(host.requests.length).toBeGreaterThan(0);
+	// Each host gets its own set: MegaPlay's for Vega's pages (the movie is an anime), cinejoy's
+	// for the stream API's hosts.
 	for (const request of host.requests) {
+		const megaplay = request.host === 'megaplay.buzz';
 		expect(request).toMatchObject({
-			origin: 'https://cinejoy.pk',
-			referer: 'https://cinejoy.pk/',
+			origin: megaplay ? 'https://megaplay.buzz' : 'https://cinejoy.pk',
+			referer: megaplay ? 'https://megaplay.buzz/' : 'https://cinejoy.pk/',
 			cookie: undefined
 		});
 	}
 	expect(problems).toEqual([]);
+	expect(host.requests.some((request) => request.host === 'megaplay.buzz')).toBe(true);
 });
 
 test('downloads an episode where the save dialog says, unwrapped, whole', async () => {
