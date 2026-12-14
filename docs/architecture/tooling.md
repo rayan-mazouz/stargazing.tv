@@ -187,9 +187,10 @@ full` passed: `just package-desktop` on an Apple silicon runner, both architectu
    ([Releases and updates](releases.md#the-release-recipe)).
 4. **Deploy**, after a push to `main` passes: `just deploy` (the website) with the
    `CLOUDFLARE_API_TOKEN` secret and the `CLOUDFLARE_ACCOUNT_ID` variable, in the `production`
-   environment, one deploy at a time, and only while the run's commit is still the tip of `main`
-   (read from GitHub's API with the job's token): a run that finishes late ends without
-   deploying, so an older commit never replaces a newer one's deploy.
+   environment, one deploy at a time, and only while the run's commit is still the tip of `main`,
+   or is followed only by Daily maintenance's commits, whose pushes start no run (read from
+   GitHub's API with the job's token): a run that finishes late after the owner's next push ends
+   without deploying, so an older commit never replaces a newer one's deploy.
 
 Daily maintenance's pushes to `main` start no CI run (pushes made with a workflow's token start
 no workflow, and none is dispatched, to save CI minutes): CI runs on `main`, and deploys, with the

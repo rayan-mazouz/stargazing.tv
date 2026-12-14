@@ -7,10 +7,11 @@
 # times dearer in CI minutes, are built on pushes to main (and on demand) only, as are the smoke
 # tests of the Windows installer (on a Windows runner) and of the APK (on an emulated phone and
 # TV), from the packages the Linux job made. The website is deployed after a push to main passes,
-# only if that commit is still the tip of main: a run that finishes late never replaces a newer
-# deploy. Nothing reaches main or production without them. Daily maintenance dispatches it on
-# main after pushing there, since pushes made with a workflow's token start no workflow. The CI
-# minutes this costs are in docs/architecture/tooling.md.
+# only if that commit is still the tip of main, or is followed only by Daily maintenance's
+# commits: a run that finishes late never replaces a newer deploy. Nothing of the owner's reaches
+# main or production without them. Daily maintenance's pushes start no run (the owner's decision,
+# to save CI minutes: only the tests gate them, and `just full` runs before every release); the
+# next run on main deploys them. The CI minutes this costs are in docs/architecture/tooling.md.
 name: CI
 
 on:
@@ -153,14 +154,23 @@ jobs:
     steps:
       # Runs inside the deploy group, so a newer commit's deploy is either done (and main's tip
       # is past this one) or still waiting for this one. A newer commit whose checks failed
-      # deploys nothing either: production keeps an older tip until main passes again.
-      - name: Deploy only the tip of main
+      # deploys nothing either: production keeps an older tip until main passes again. Daily
+      # maintenance's pushes start no run, so when only its commits follow this one, this run
+      # deploys: production gets the newest commit that passed `just full`.
+      - name: Deploy only the tip of main, or what only maintenance followed
         id: tip
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tip="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
           if [ "$tip" = "$GITHUB_SHA" ]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          maintenance_only="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${GITHUB_SHA}...${tip}" \
+            --jq '.status == "ahead" and ([.commits[].commit.author.email] | all(. == "41898282+github-actions[bot]@users.noreply.github.com"))')"
+          if [ "$maintenance_only" = 'true' ]; then
+            echo "::notice::main moved on to $tip with Daily maintenance's commits only: this run deploys"
             echo 'deploy=true' >> "$GITHUB_OUTPUT"
           else
             echo "::notice::main moved on to $tip: its own run deploys, not this one"
