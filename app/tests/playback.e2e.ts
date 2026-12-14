@@ -82,7 +82,9 @@ test.describe('with PNG-wrapped segments only', () => {
 		await expectRadios(settings.getByRole('radiogroup', { name: 'Provider' }), [
 			'Light: not available',
 			'Nebula: not available',
-			'Polaris'
+			'Polaris',
+			// Vega's versions show as one provider.
+			'Vega: not available'
 		]);
 	});
 });

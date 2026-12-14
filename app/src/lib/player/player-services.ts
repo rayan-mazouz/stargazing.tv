@@ -18,11 +18,12 @@ import { failure, type Result } from '#lib/result.ts';
 import type { Seconds } from '#lib/seconds.ts';
 import { pageMediaSupport } from '#lib/streams/decoding.ts';
 import type { PlayableStream } from '#lib/streams/playable-stream.ts';
+import type { StreamAudio } from '#lib/streams/stream-audio.ts';
 import { ProviderHistory } from '#lib/streams/provider-history.ts';
 import { fetchSkipSegments } from '#lib/streams/fetch-skip-times.ts';
 import { fetchListedSubtitles } from '#lib/streams/fetch-subtitle-list.ts';
 import type { SkipSegments } from '#lib/streams/skip-times.ts';
-import { lookUpStreams, type ProviderState } from '#lib/streams/stream-lookup.ts';
+import { lookUpStreams, type ProviderState, type StreamHints } from '#lib/streams/stream-lookup.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
 import type { ListedSubtitle } from '#lib/streams/subtitle-sources.ts';
@@ -48,14 +49,17 @@ export interface PlayerVideo extends EventTarget {
 export interface StreamSource {
 	readonly providers: readonly ProviderState[];
 	subscribe(listener: () => void): () => void;
-	pick(excluded: ReadonlySet<string>): Promise<Result<PlayableStream, StreamsError>>;
+	pick(
+		excluded: ReadonlySet<string>,
+		audio: StreamAudio
+	): Promise<Result<PlayableStream, StreamsError>>;
 }
 
 /** The services the player state class plays with. */
 export interface PlayerServices {
 	readonly lookUp: (
 		media: StreamMedia,
-		runtime: Seconds | undefined,
+		hints: StreamHints,
 		signal: AbortSignal
 	) => Promise<Result<StreamSource, StreamsError>>;
 	readonly fetchSkipSegments: (
@@ -91,10 +95,10 @@ export function createPlayerServices(): PlayerServices {
 	const history = new ProviderHistory();
 	const support = pageMediaSupport();
 	return {
-		lookUp: async (media, runtime, signal) => {
+		lookUp: async (media, hints, signal) => {
 			if (support === undefined) return failure({ kind: 'unsupported' });
 			return lookUpStreams(media, {
-				runtime,
+				hints,
 				signal,
 				support,
 				history,

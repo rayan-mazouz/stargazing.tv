@@ -42,8 +42,10 @@ The Android steps need the Android SDK and JDK 21; without an SDK they are skipp
 message, except in CI, where that is an error ([The Android app](android.md)).
 
 Private recipes that call live services, never run by the checks or on pull requests:
-`just check-providers` (telescope's provider check) and `just update-crush-wasm` (refreshes
-telescope's bundled `crush.wasm`; `--check` only compares).
+`just check-providers` (telescope's provider check), `just update-crush-wasm` (refreshes
+telescope's bundled `crush.wasm`; `--check` only compares) and `just update-anime-mapping`
+(regenerates telescope's bundled anime mapping, TMDB to MyAnimeList, from Anime-Lists' and
+Kometa's lists on GitHub).
 
 ## Convention checks
 
@@ -228,7 +230,7 @@ which leaves no log at all. The run's resources, measured there since:
   fails) prints the peaks and any process the kernel killed for memory, and keeps the log as the
   artifact `resources-<job>` for a week.
 
-One job runs all of `just full`, as in Daily maintenance, rather than several in parallel: each
+One job runs all of `just full`, as in Daily maintenance's releases, rather than several in parallel: each
 would repeat the setup and the builds, which costs more minutes than the wall time it saves.
 
 ### CI minutes
@@ -243,7 +245,7 @@ macOS minute counts as ten and a Windows minute as two. Measured or estimated pe
 | Windows installer smoke test (a push) | Windows | ~8      | 16     |
 | APK smoke test, phone and TV (a push) | Linux   | ~12     | 12     |
 | Deploy (a push to `main`)             | Linux   | ~3      | 3      |
-| Daily maintenance's daily jobs        | Linux   | ~8      | 8      |
+| Daily maintenance's daily jobs        | Linux   | ~11     | 11     |
 | The weekly update (tests only)        | Linux   | ~10     | 10     |
 
 `just full`'s minutes, measured on the runner: setup 2 (the toolchains removed, dependencies,
@@ -254,14 +256,16 @@ both architectures, their check and the packaged app's smoke test, unpacked and 
 of which about 4 for the AppImages and building each Linux package on its own, estimated, not yet
 measured on the runner), the APK 1.5.
 
-A month: Daily maintenance takes about 240 (daily) and 40 (weekly) minutes, and its releases
-more (below), and each milestone merged to `main` about 165 (its
-push's `just full`, macOS packages, smoke tests and deploy). With four merges a month, that
-leaves about 680 minutes, some 21 pushes to pull requests. Releases come on top, each with its
+A month: Daily maintenance takes about 330 (daily) and 40 (weekly) minutes, and its hotfixes
+about 360 (below), and each milestone merged to `main` about 165 (its push's `just full`, macOS
+packages, smoke tests and deploy). With four merges a month, that leaves about 610 minutes, some
+19 pushes to pull requests. Releases come on top, each with its
 smoke tests (about 28 billed minutes), and an automatic one with its update tests. Maintenance
-runs `just full` only before it releases (the owner's decision): a `crush.wasm` refresh costs
-its tests (about 5) and a hotfix release with its `just full` and update tests (about 120
-billed minutes). When the month runs short, the pushes to pull requests are what to spend less of: push a branch once its
+runs `just full` only before it releases (the owner's decision): a refresh that changes the
+anime mapping or `crush.wasm` costs its tests (about 5) and a hotfix release with its
+`just full` and update tests (about 120 billed minutes). The anime mapping's lists changed 17
+times from mid-November to mid-December 2026, but the mapping generated from them on 3 days
+only: about three hotfixes a month. When the month runs short, the pushes to pull requests are what to spend less of: push a branch once its
 local checks pass, and let the cancelled runs of a pull request (each new push cancels the one
 before) save the rest.
 
@@ -283,7 +287,11 @@ Linux only:
   result counts), `just audit` on `main`, and the `crush.wasm` refresh: `just update-crush-wasm`
   takes the site's new copy only if every verified provider serving the reference titles with
   the bundled one still serves them with it, then `just test` runs and the change is committed
-  as `BUILD: refresh crush.wasm`.
+  as `BUILD: refresh crush.wasm`. Once that is pushed, the anime mapping's refresh
+  starts from `main` as it left it: `just update-anime-mapping` regenerates the mapping, whose
+  output depends only on the lists' content in a stable order, so it changes only when a mapping
+  does (a few times a week at most); a change passes `just test` and is committed as
+  `BUILD: refresh the anime mapping`. Its live check is the hotfix's `just check-providers`.
 - **Every Monday**: `scripts/maintenance/update-dependencies.ts` removes the age exceptions whose
   version has turned 7 days old, updates every dependency but the pinned ones (`horizon-*`,
   `@bbc/tv-lrud-spatial`) to its latest version, and lets through the versions fixing an
@@ -302,8 +310,8 @@ job (`.github/actions/push-to-main`), which runs only when they succeeded and th
 cancelled, applies them on the commit their job started from, refuses anything but the tree that
 passed the job's tests, and pushes; a push is refused when `main` moved meanwhile.
 `workflow_dispatch` runs the daily or the weekly part by
-hand. Once the owner has published the first release, the daily part ships an unshipped
-`crush.wasm` refresh as a hotfix and the weekly part releases `main` when it holds only
+hand. Once the owner has published the first release, the daily part ships the unshipped
+refreshes (`crush.wasm`, the anime mapping) as a hotfix and the weekly part releases `main` when it holds only
 maintenance's changes; see [Releases and updates](releases.md#daily-maintenances-releases).
 
 ## Deploy

@@ -1,8 +1,9 @@
 /**
  * The origins of the services telescope calls from the page: the stream API, the subtitle
  * service (its list and its files) and TheIntroDB. The content security policy allows exactly
- * these in `connect-src`; stream hosts are never called directly (the stream proxy is
- * same-origin). A test checks telescope's requests go nowhere else.
+ * these in `connect-src`; stream hosts, MegaPlay (Vega's pages and sources) included, are never
+ * called directly (the stream proxy is same-origin). A test checks telescope's requests go
+ * nowhere else.
  * @module
  */
 

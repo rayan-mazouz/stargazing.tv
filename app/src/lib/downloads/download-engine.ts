@@ -11,11 +11,13 @@
  * @module
  */
 
+import type { PlaybackHeaderSet } from '#lib/platform/stream-proxy.ts';
 import { failure, success, type Result } from '#lib/result.ts';
-import type { Seconds } from '#lib/seconds.ts';
 import type { MediaFile, MediaSegments } from '#lib/streams/media-segments.ts';
 import type { PlayableStream, PlayableVariant } from '#lib/streams/playable-stream.ts';
 import { unwrappedSegment } from '#lib/streams/segments.ts';
+import type { StreamHints } from '#lib/streams/stream-lookup.ts';
+import type { StreamAudio } from '#lib/streams/stream-audio.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
 import {
@@ -51,10 +53,12 @@ import { decryptSegment, importSegmentKey } from './segment-decryption.ts';
 /** What a download is of. */
 export interface DownloadJob {
 	readonly media: StreamMedia;
-	/** The runtime on TMDB, which tells a placeholder from short content. */
-	readonly runtime: Seconds | undefined;
+	/** What the lookup knows of it besides its ids: its runtime on TMDB, its number across seasons. */
+	readonly hints: StreamHints;
 	/** The subtitles' language to save beside the file (the preferred one), if any. */
 	readonly subtitleLanguage: string | undefined;
+	/** The audio picked for Vega (the "Anime audio" setting): its version in it is fetched first. */
+	readonly audio: StreamAudio;
 	/** Where an earlier run of this download stopped, if it did. */
 	readonly resume: ResumePoint | undefined;
 }
@@ -83,22 +87,26 @@ export interface DownloadOutput {
 /** A running stream lookup, as the engine uses it (`StreamLookup`). */
 export interface DownloadLookup {
 	readonly providers: readonly { readonly name: string }[];
-	pick(excluded: ReadonlySet<string>): Promise<Result<PlayableStream, StreamsError>>;
+	pick(
+		excluded: ReadonlySet<string>,
+		audio: StreamAudio
+	): Promise<Result<PlayableStream, StreamsError>>;
 }
 
 /** What the engine fetches with; tests replace it. */
 export interface DownloadServices {
 	readonly lookUp: (
 		media: StreamMedia,
-		runtime: Seconds | undefined,
+		hints: StreamHints,
 		signal: AbortSignal
 	) => Promise<Result<DownloadLookup, StreamsError>>;
 	readonly fetchMediaSegments: (
 		url: string,
+		headerSet: PlaybackHeaderSet,
 		signal: AbortSignal
 	) => Promise<Result<MediaSegments, StreamsError>>;
 	readonly fetchMediaFile: (
-		file: Pick<MediaFile, 'url' | 'byteRange'>,
+		file: Pick<MediaFile, 'url' | 'headerSet' | 'byteRange'>,
 		signal: AbortSignal
 	) => Promise<Result<Uint8Array<ArrayBuffer>, MediaFetchError>>;
 	readonly fetchListedSubtitles: (
@@ -165,8 +173,8 @@ export class DownloadRun {
 
 	/** Downloads the file; settles once it is whole (and its subtitles saved), or failed. */
 	async run(): Promise<Result<undefined, DownloadError>> {
-		const { media, runtime } = this.#job;
-		const lookup = await this.#services.lookUp(media, runtime, this.#signal);
+		const { media, hints } = this.#job;
+		const lookup = await this.#services.lookUp(media, hints, this.#signal);
 		if (!lookup.ok) return failure(streamError(lookup.error));
 		const chosen = await this.#choose(lookup.value);
 		if (!chosen.ok) return chosen;
@@ -196,7 +204,7 @@ export class DownloadRun {
 			const others = lookup.providers.flatMap(({ name }) =>
 				name === resume.provider ? [] : [name]
 			);
-			const picked = await lookup.pick(new Set(others));
+			const picked = await lookup.pick(new Set(others), this.#job.audio);
 			const variant = picked.ok
 				? picked.value.variants.find((each) => sameVariant(variantKey(each), resume.variant))
 				: undefined;
@@ -215,7 +223,7 @@ export class DownloadRun {
 		const tried = new Set<string>();
 		let lastError: DownloadError | undefined;
 		for (;;) {
-			const picked = await lookup.pick(tried);
+			const picked = await lookup.pick(tried, this.#job.audio);
 			if (!picked.ok) {
 				// Every stream found was tried: say why the last one couldn't be read.
 				if (lastError !== undefined && picked.error.kind === 'playbackFailed') {
@@ -237,10 +245,14 @@ export class DownloadRun {
 		variant: PlayableVariant
 	): Promise<Result<DownloadSource, DownloadError>> {
 		const [video, audio] = await Promise.all([
-			this.#services.fetchMediaSegments(variant.url, this.#signal),
+			this.#services.fetchMediaSegments(variant.url, stream.headerSet, this.#signal),
 			variant.audioPlaylistUrl === undefined
 				? Promise.resolve(success(undefined))
-				: this.#services.fetchMediaSegments(variant.audioPlaylistUrl, this.#signal)
+				: this.#services.fetchMediaSegments(
+						variant.audioPlaylistUrl,
+						stream.headerSet,
+						this.#signal
+					)
 		]);
 		if (!video.ok) return failure(streamError(video.error));
 		if (!audio.ok) return failure(streamError(audio.error));
@@ -344,18 +356,18 @@ export class DownloadRun {
 		if (unwrapped === undefined) return failure({ kind: 'unreadableMedia' });
 		const data = new Uint8Array(unwrapped);
 		if (file.key === undefined) return success(data);
-		const key = await this.#key(file.key.url);
+		const key = await this.#key(file.key.url, file.headerSet);
 		if (!key.ok) return key;
 		const plain = await decryptSegment(data, key.value, file.key.iv);
 		return plain.ok ? plain : failure({ kind: 'undecryptable' });
 	}
 
-	/** The key at `url`, fetched once per run. */
-	#key(url: string): Promise<Result<CryptoKey, DownloadError>> {
+	/** The key at `url`, on a host needing the headers of `headerSet`, fetched once per run. */
+	#key(url: string, headerSet: PlaybackHeaderSet): Promise<Result<CryptoKey, DownloadError>> {
 		let key = this.#keys.get(url);
 		if (key === undefined) {
 			key = this.#services
-				.fetchMediaFile({ url, byteRange: undefined }, this.#signal)
+				.fetchMediaFile({ url, headerSet, byteRange: undefined }, this.#signal)
 				.then(async (bytes) => {
 					if (!bytes.ok) return failure(mediaError(bytes.error));
 					const imported = await importSegmentKey(bytes.value);

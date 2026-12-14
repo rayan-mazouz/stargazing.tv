@@ -75,7 +75,8 @@ title makes it the room's).
 			episodeName: undefined,
 			posterPath: details.posterPath,
 			runtime:
-				details.runtimeMinutes === undefined ? undefined : seconds(details.runtimeMinutes * 60)
+				details.runtimeMinutes === undefined ? undefined : seconds(details.runtimeMinutes * 60),
+			episodePlace: undefined
 		};
 	});
 

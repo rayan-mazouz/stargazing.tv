@@ -35,12 +35,16 @@ export interface Chapter {
  * when the host refused it: the playback headers didn't reach it).
  *
  * @example
- * const chapters = await getChapters(stream.chaptersUrl, { fetch: proxyFetch, signal });
+ * const chapters = await getChapters(stream.chaptersUrl, {
+ *   headerSet: stream.headerSet,
+ *   fetch: proxyFetch,
+ *   signal
+ * });
  * if (chapters.ok) for (const chapter of chapters.value) console.log(chapter.start, chapter.title);
  */
 export async function getChapters(
 	url: string,
-	options: StreamHostOptions = {}
+	options: StreamHostOptions
 ): Promise<Result<readonly Chapter[]>> {
 	const text = await getStreamHostText(url, MAX_CHAPTERS_BYTES, options);
 	if (!text.ok) return text;

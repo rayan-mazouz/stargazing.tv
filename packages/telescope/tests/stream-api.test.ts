@@ -23,6 +23,7 @@ describe('parseProviderReply', () => {
 			ok: true,
 			value: {
 				playlistUrl: `${base}master.m3u8`,
+				headerSet: 'cinejoy',
 				captions: [
 					{
 						url: `${base}subtitles/sub-en-sdh.vtt`,
@@ -33,7 +34,9 @@ describe('parseProviderReply', () => {
 					}
 				],
 				thumbnailsUrl: `${base}thumbnails/thumbnails.vtt`,
-				chaptersUrl: `${base}chapters.vtt`
+				chaptersUrl: `${base}chapters.vtt`,
+				audio: undefined,
+				skipTimes: undefined
 			}
 		});
 	});
@@ -44,9 +47,12 @@ describe('parseProviderReply', () => {
 			ok: true,
 			value: {
 				playlistUrl: `${base}1daa855b-5c23-436b-92a3-d9d273dd13d6/master.m3u8`,
+				headerSet: 'cinejoy',
 				captions: [],
 				thumbnailsUrl: undefined,
-				chaptersUrl: undefined
+				chaptersUrl: undefined,
+				audio: undefined,
+				skipTimes: undefined
 			}
 		});
 		const withCaptions = valueOf(parseProviderReply(fixtureJson('reply-nebula-captions.json')));
@@ -111,6 +117,7 @@ describe('parseProviderReply', () => {
 			ok: true,
 			value: {
 				playlistUrl: 'https://host/master.m3u8',
+				headerSet: 'cinejoy',
 				captions: [
 					{
 						url: 'https://host/subtitles/Klingon%20CC.srt',
@@ -121,7 +128,9 @@ describe('parseProviderReply', () => {
 					}
 				],
 				thumbnailsUrl: undefined,
-				chaptersUrl: undefined
+				chaptersUrl: undefined,
+				audio: undefined,
+				skipTimes: undefined
 			}
 		});
 		expect(
@@ -161,10 +170,34 @@ describe('fetchProviders', () => {
 		expect(await fetchProviders(undefined)).toStrictEqual({
 			ok: true,
 			value: [
-				{ name: 'Light', supports4k: true, siteStatus: 'ok' },
-				{ name: 'Nebula', supports4k: false, siteStatus: 'ok' },
-				{ name: 'Sirius', supports4k: true, siteStatus: 'ok' },
-				{ name: 'Polaris', supports4k: false, siteStatus: 'ok' }
+				{
+					name: 'Light',
+					supports4k: true,
+					siteStatus: 'ok',
+					audio: undefined,
+					versionOf: undefined
+				},
+				{
+					name: 'Nebula',
+					supports4k: false,
+					siteStatus: 'ok',
+					audio: undefined,
+					versionOf: undefined
+				},
+				{
+					name: 'Sirius',
+					supports4k: true,
+					siteStatus: 'ok',
+					audio: undefined,
+					versionOf: undefined
+				},
+				{
+					name: 'Polaris',
+					supports4k: false,
+					siteStatus: 'ok',
+					audio: undefined,
+					versionOf: undefined
+				}
 			]
 		});
 	});
@@ -176,7 +209,15 @@ describe('fetchProviders', () => {
 		vi.stubGlobal('fetch', () => Promise.resolve(Response.json(servers)));
 		expect(await fetchProviders(undefined)).toStrictEqual({
 			ok: true,
-			value: [{ name: 'Vega', supports4k: false, siteStatus: 'down' }]
+			value: [
+				{
+					name: 'Vega',
+					supports4k: false,
+					siteStatus: 'down',
+					audio: undefined,
+					versionOf: undefined
+				}
+			]
 		});
 
 		vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ servers: [] })));

@@ -8,20 +8,24 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchThroughStreamProxy, streamProxyUrl } from './stream-proxy.ts';
 
 describe('streamProxyUrl', () => {
-	it('names the file in the query, written strictly, then encoded', () => {
-		expect(streamProxyUrl('https://cdn.example.com/a b/seg-1.png?token=x&y=1')).toEqual({
+	it('names the file in the query, written strictly, then encoded, and its header set', () => {
+		expect(streamProxyUrl('https://cdn.example.com/a b/seg-1.png?token=x&y=1', 'cinejoy')).toEqual({
 			ok: true,
-			value: '/stream?url=https%3A%2F%2Fcdn.example.com%2Fa%2520b%2Fseg-1.png%3Ftoken%3Dx%26y%3D1'
+			value:
+				'/stream?url=https%3A%2F%2Fcdn.example.com%2Fa%2520b%2Fseg-1.png%3Ftoken%3Dx%26y%3D1&headers=cinejoy'
 		});
-		expect(streamProxyUrl('https://cdn.example.com/a|b\\c.ts#t=1')).toEqual({
+		expect(streamProxyUrl('https://cdn.example.com/a|b\\c.ts#t=1', 'megaplay')).toEqual({
 			ok: true,
-			value: '/stream?url=https%3A%2F%2Fcdn.example.com%2Fa%257Cb%2Fc.ts'
+			value: '/stream?url=https%3A%2F%2Fcdn.example.com%2Fa%257Cb%2Fc.ts&headers=megaplay'
 		});
 	});
 
 	it('fails for a URL the proxy refuses', () => {
-		expect(streamProxyUrl('https://127.0.0.1/a.m3u8')).toEqual({ ok: false, error: 'notAllowed' });
-		expect(streamProxyUrl('not a url')).toEqual({ ok: false, error: 'notAllowed' });
+		expect(streamProxyUrl('https://127.0.0.1/a.m3u8', 'cinejoy')).toEqual({
+			ok: false,
+			error: 'notAllowed'
+		});
+		expect(streamProxyUrl('not a url', 'cinejoy')).toEqual({ ok: false, error: 'notAllowed' });
 	});
 });
 
@@ -40,24 +44,27 @@ describe('fetchThroughStreamProxy', () => {
 				Referer: 'https://cinejoy.pk/',
 				Range: 'bytes=0-1023'
 			},
+			headerSet: 'cinejoy',
 			signal
 		});
 		await fetchThroughStreamProxy('https://cdn.example.com/a.m3u8', {
-			headers: { Origin: 'https://cinejoy.pk' },
+			headers: { Origin: 'https://megaplay.buzz' },
+			headerSet: 'megaplay',
 			signal
 		});
 		const refused = await fetchThroughStreamProxy('https://192.168.1.1/seg.ts', {
 			headers: {},
+			headerSet: 'cinejoy',
 			signal
 		});
 		expect(refused.status).toBe(400);
 		expect(fetch.mock.calls).toEqual([
 			[
-				'/stream?url=https%3A%2F%2Fcdn.example.com%2Fseg.ts',
+				'/stream?url=https%3A%2F%2Fcdn.example.com%2Fseg.ts&headers=cinejoy',
 				{ headers: { Range: 'bytes=0-1023' }, signal, credentials: 'omit' }
 			],
 			[
-				'/stream?url=https%3A%2F%2Fcdn.example.com%2Fa.m3u8',
+				'/stream?url=https%3A%2F%2Fcdn.example.com%2Fa.m3u8&headers=megaplay',
 				{ headers: {}, signal, credentials: 'omit' }
 			]
 		]);

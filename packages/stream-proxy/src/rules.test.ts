@@ -36,7 +36,7 @@ describe('the rules', () => {
 		]);
 	});
 
-	it("name telescope's playback headers", () => {
+	it("name telescope's playback header sets", () => {
 		const path = new URL(`../../../${STREAM_PROXY_RULES.playbackHeaders}`, import.meta.url);
 		const named: unknown = JSON.parse(readFileSync(path, 'utf8'));
 		expect(named).toStrictEqual({ ...PLAYBACK_HEADERS });

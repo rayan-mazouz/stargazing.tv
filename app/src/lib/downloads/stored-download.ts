@@ -13,11 +13,13 @@ import { tmdbIdSchema } from '#lib/catalog/ids.ts';
 import { imagePathSchema } from '#lib/catalog/images.ts';
 import type { RecordFormat } from '#lib/library/stored-record.ts';
 import { timestampSchema } from '#lib/library/timestamp.ts';
+import { STREAM_AUDIOS } from '#lib/streams/stream-audio.ts';
 import { streamMediaSchema } from '#lib/streams/stream-media.ts';
 import { DOWNLOAD_FAILURES } from './download-error.ts';
 
 /** A non-negative whole number of bytes, pieces or segments. */
 const countSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+const placeSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
 const dimensionSchema = v.optional(v.pipe(v.number(), v.finite(), v.gtValue(0)));
 const textSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(1024));
 
@@ -43,7 +45,14 @@ const downloadSchema = v.object({
 	episodeName: v.optional(textSchema),
 	posterPath: v.optional(imagePathSchema),
 	runtime: v.optional(v.pipe(v.number(), v.finite(), v.gtValue(0), v.brand('Seconds'))),
+	episodePlace: v.optional(
+		v.object({
+			inSeason: placeSchema,
+			acrossSeasons: v.union([placeSchema, v.undefined()])
+		})
+	),
 	subtitleLanguage: v.optional(v.pipe(v.string(), v.regex(/^[a-z]{2,3}$/))),
+	audio: v.picklist(STREAM_AUDIOS),
 	target: textSchema,
 	file: v.optional(textSchema),
 	status: v.picklist(['queued', 'paused', 'failed', 'finished']),

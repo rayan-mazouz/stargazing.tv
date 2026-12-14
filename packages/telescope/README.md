@@ -1,6 +1,6 @@
 # telescope
 
-Looks up HLS streams (with their real codecs and picture sizes, and the captions, seek-preview thumbnails and chapters their providers serve), subtitles and skip times (intro, recap, outro, preview) of movies and episodes by TMDB id, using the same services as cinejoy.pk. TypeScript, with Valibot as its only runtime dependency (every reply is validated by a schema), runs in Chromium 111+ (Electron, Android WebView), bundlers such as Vite, and Node.
+Looks up HLS streams (with their real codecs and picture sizes, and the captions, seek-preview thumbnails and chapters their providers serve), subtitles and skip times (intro, recap, outro, preview) of movies and episodes by TMDB id, using the same services as cinejoy.pk, and for anime, MegaPlay's (the library anisuge.tv plays) as the providers Vega and Vega Dub. TypeScript, with Valibot as its only runtime dependency (every reply is validated by a schema), runs in Chromium 111+ (Electron, Android WebView), bundlers such as Vite, and Node.
 
 It lives in the stargazing.tv repository as the workspace package `@stargazing/telescope` (`packages/telescope/`); its earlier history is in its archived repository. The app's streams module (`app/src/lib/streams/`) is the only code that imports it, and the app bundles its TypeScript sources directly: there is no build step and nothing is published.
 
@@ -22,19 +22,21 @@ import {
 	type StreamHostFetch
 } from '@stargazing/telescope';
 
-// In a page, route stream-host requests through a proxy that adds the playback headers.
-const proxyFetch: StreamHostFetch = (url, { signal }) =>
-	fetch(`/stream?url=${encodeURIComponent(url)}`, { signal });
+// In a page, route stream-host requests through a proxy that adds the headers of their set.
+const proxyFetch: StreamHostFetch = (url, { headerSet, signal }) =>
+	fetch(`/stream?url=${encodeURIComponent(url)}&headers=${headerSet}`, { signal });
 
 const media = { kind: 'episode', tmdbId: 1396, season: 1, episode: 1 } as const;
 // The runtime on TMDB, when known, tells short content from a placeholder.
 const lookup = await findStreams(media, {
 	fetch: proxyFetch,
 	signal,
-	runtimeSeconds: 58 * 60
+	runtimeSeconds: 58 * 60,
+	// Where the episode stands among the series' numbered seasons, for Vega (see below).
+	episodePlace: { inSeason: 1, acrossSeasons: 1 }
 });
 if (lookup.ok) {
-	console.log(lookup.value.providers); // [{ name: "Light", supports4k: true, siteStatus: "ok" }, …]
+	console.log(lookup.value.providers); // [{ name: "Light", supports4k: true, siteStatus: "ok", audio: undefined }, …]
 	for await (const report of lookup.value) {
 		// One report per provider, as soon as it is known, fastest first.
 		if (report.status === 'available') play(report.stream);
@@ -47,25 +49,33 @@ const fallback = await probeVariant(stream, stream.variants[1], { fetch: proxyFe
 
 // Files that come with a playing stream, when its provider has them.
 if (stream.thumbnailsUrl) {
-	const thumbnails = await getThumbnails(stream.thumbnailsUrl, { fetch: proxyFetch, signal }); // Result<Thumbnail[]>
+	const thumbnails = await getThumbnails(stream.thumbnailsUrl, {
+		headerSet: stream.headerSet,
+		fetch: proxyFetch,
+		signal
+	}); // Result<Thumbnail[]>
 	const preview = thumbnails.ok ? thumbnailAt(thumbnails.value, 754.2) : undefined; // { imageUrl, rectangle }
 }
 if (stream.chaptersUrl) {
-	const chapters = await getChapters(stream.chaptersUrl, { fetch: proxyFetch, signal }); // Result<Chapter[]>
+	const chapters = await getChapters(stream.chaptersUrl, {
+		headerSet: stream.headerSet,
+		fetch: proxyFetch,
+		signal
+	}); // Result<Chapter[]>
 }
 
 const subtitles = await getSubtitles(media, { signal }); // Result<Subtitle[]>
 const skipTimes = await getSkipTimes(media, { signal }); // Result<SkipTimes>, in seconds
 ```
 
-A `Media` is `{ kind: "movie", tmdbId }` or `{ kind: "episode", tmdbId, season, episode }`, numbered as on TMDB (anime included). An invalid id or number, or a `runtimeSeconds` that isn't a non-negative number, throws a `RangeError`; every other failure is a value:
+A `Media` is `{ kind: "movie", tmdbId }` or `{ kind: "episode", tmdbId, season, episode }`, numbered as on TMDB (anime included). An invalid id or number, a `runtimeSeconds` that isn't a non-negative number, or an `episodePlace` holding a place that isn't a positive whole number, throws a `RangeError`; every other failure is a value:
 
 ```ts
 type Result<Value> = { ok: true; value: Value } | { ok: false; error: TelescopeError };
 // error.kind: "network" | "timeout" | "aborted" | "notFound" | "upstream" (with error.status) | "invalidResponse"
 ```
 
-`findStreams` only fails when the provider list can't be fetched or names none of the [verified providers](#verified-providers); each provider's own outcome is in its report.
+`findStreams` only fails when the stream API's provider list can't be fetched or names none of the [verified providers](#verified-providers), and [Vega's](#vega) aren't asked; each provider's own outcome is in its report. When the list can't be fetched, or names none of the verified providers, but Vega's are asked, they are asked alone and `StreamLookup.providerListFailure` says why the others weren't.
 
 ### Provider reports
 
@@ -86,7 +96,7 @@ Leaving the `for await` loop early, or aborting the signal, aborts the pending r
 
 | Field                  |                                                                                                                                                                                                                    |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `url`, `headers`       | The HLS playlist (master or media) and the headers every playlist, key and segment request needs                                                                                                                   |
+| `url`, `headerSet`     | The HLS playlist (master or media) and the set of headers every playlist, key, segment, caption and thumbnail request needs (`PLAYBACK_HEADERS[headerSet]`; see [Headers and proxies](#headers-and-proxies))       |
 | `variants`             | Qualities, best first (by `nominalHeight`, then bandwidth): `url`, `width`, `height`, `bandwidth`, `codecs` (RFC 6381, the separate audio's included), `hdr`, `frameRate`, `audioGroup`; see [Codecs](#codecs)     |
 | `probedVariantUrl`     | The variant the lookup probed (the best, when its playlist declares no codecs), read or not: never worth probing again; `undefined` when every codec is declared                                                   |
 | `audioRenditions`      | Audio served separately from the video: `url`, `name`, `language`, `group`, `isDefault`, `channels` (a number), `codec` (once probed)                                                                              |
@@ -98,6 +108,8 @@ Leaving the `for await` loop early, or aborting the signal, aborts the pending r
 | `captions`             | Caption files the provider serves with the stream: `url`, `language` (ISO 639-1, when known), `label` (the provider's file name, e.g. `sub-en-sdh`, `portuguese_br`), `format` (`vtt` or `srt`), `hearingImpaired` |
 | `thumbnailsUrl`        | WebVTT index of seek-preview thumbnail sprites, read with `getThumbnails`; `undefined` when the provider has none                                                                                                  |
 | `chaptersUrl`          | WebVTT chapter list, read with `getChapters`; `undefined` when the provider has none                                                                                                                               |
+| `audio`                | The audio in the segments, when the provider says: `original` (Vega: the anime's own language) or `englishDub` (Vega Dub); `undefined` for the others                                                              |
+| `skipTimes`            | The intro and outro of this provider's cut, when it gives them (Vega's); prefer TheIntroDB's (`getSkipTimes`) when it has them                                                                                     |
 
 ```ts
 interface Stream {
@@ -161,6 +173,14 @@ telescope uses only the providers whose streams it has been verified to read: `V
 
 The live check (`just check-providers`) still probes every provider the site lists, and fails when a provider outside the list starts serving the reference titles, or when the site lists a provider it doesn't know (one in neither `VERIFIED_PROVIDERS` nor `KNOWN_UNVERIFIED_PROVIDERS`, in `scripts/provider-health.ts`). To add a provider, check its streams by hand (replies, playlists, segments, captions, thumbnails, chapters, as in the table below), add recorded fixtures and tests for anything new, then add its name to `VERIFIED_PROVIDERS` in `src/verified-providers.ts`.
 
+### Vega
+
+Vega and Vega Dub (`VEGA_PROVIDERS`, in `src/vega.ts`, which a lookup imports on first use, so a bundler makes it and the mapping a chunk of their own) are telescope's own anime providers, beside the stream API's: both are [MegaPlay](https://megaplay.buzz/api), which hosts the library HiAnime served and which anisuge.tv and others play. Vega serves an episode's original version (the anime's own audio, with subtitles), Vega Dub its English dub, each `notFound` when MegaPlay doesn't have that version. Vega Dub's `Provider.versionOf` is `"Vega"`: an interface can show the two as one provider with a choice of audio. They stay separate streams, since their cuts differ by a few seconds (the dub's intro ending 3 s later on One Piece, its episodes up to 9 s longer). They are asked only for a title the anime mapping knows, and held to the verified providers' standard by the live check.
+
+MegaPlay knows titles by their MyAnimeList id and episode, which the bundled anime mapping (`src/anime-mapping.json`) gives for a TMDB movie or episode. `just update-anime-mapping` generates it from [Anime-Lists](https://github.com/Anime-Lists/anime-lists) (AniDB entries to TMDB series, seasons and episode offsets, or movies) and [Kometa's Anime-IDs](https://github.com/Kometa-Team/Anime-IDs) (AniDB entries to MyAnimeList ids), with the episode ranges Anime-Lists lists where an entry doesn't follow its season; a title two entries claim the same way is left out. Anime-Lists counts episodes by place, while TMDB keeps some series' numbers across seasons (One Piece's season 15 runs from episode 581 to 642), so Vega finds an episode by `episodePlace` (`EpisodePlace`): `inSeason`, its place in its season, and `acrossSeasons`, its place counting every episode of the numbered seasons before it, by which some long series are numbered there (Naruto, Detective Conan, Gintama, One Piece's latest season).
+
+A lookup on Vega costs one more request than on the others: MegaPlay's embed page (`/stream/mal/{id}/{episode}/{sub|dub}`), a stream host's file asked with the `megaplay` headers, names the episode's file; its sources (`/stream/getSources?id=…`, asked the same way: they need `X-Requested-With`, which the `megaplay` headers carry and MegaPlay's CORS answer lets no page send) give the playlist, sealed with AES-CBC by keys of MegaPlay's player (in `src/megaplay.ts`), its captions, thumbnail index, and intro and outro (`Stream.skipTimes`). When MegaPlay changes those keys, Vega turns `outdated` and the live check fails: the new ones are in its player's `lib/e1-player.min.js`.
+
 ### What they serve
 
 What the providers serve, checked in December 2026. `just check-providers` warns when a provider starts encrypting or using byte ranges.
@@ -179,13 +199,15 @@ What the providers serve, checked in December 2026. `just check-providers` warns
 | Chapters                | On every title tried; named on some movies, "Chapter N" on others                                                                               | None                                                                                                                                                                                             | None                                                                                                                                                                                                             |                                             |
 | Placeholder             |                                                                                                                                                 | 60-second "not out until …" video for a few announced titles: reported `unreleased`                                                                                                              |                                                                                                                                                                                                                  |                                             |
 
+Vega and Vega Dub (MegaPlay), on the anime tried: one 1080p variant, `CODECS` declared (H.264 High, AAC-LC), and an I-frame playlist the library leaves out; MPEG-TS segments named `.css`, `.webp`, `.jpg` and the like, with a Content-Type to match the name, plain MPEG-TS inside; audio in the segments, the original or the English dub, except on recent episodes (One Piece's from 2025), one file for both versions, with three variants (1080p, 720p, 360p) and separate Japanese and English tracks (`audioRenditions`), the Japanese marked as default: the version (`Stream.audio`) then says which track it is; no encryption or byte ranges; every file (the embed page, playlists, segments, captions, thumbnails) only with MegaPlay's `Referer`, refused with cinejoy's; host domains that change; WebVTT captions in one to five languages, labelled by language ("English", "Portuguese (Portuguese - (Brazilian))"); a WebP sprite of 160 × 90 thumbnails, one every 5 s; the intro and outro on most episodes; no chapters.
+
 **Camera recordings** can't be detected: copies filmed in cinemas (watermarks, burnt-in foreign subtitles) come with the same replies, playlists, resolutions and container metadata as proper releases, so they're reported `available`. Use the title's release dates (a digital, physical or TV release on TMDB) to decide whether a stream can be a proper release.
 
 **Subtitle files** listed by `getSubtitles` are served from `subs2.wing.st`, which allows cross-origin requests and needs no headers.
 
 ## Headers and proxies
 
-Stream hosts expect `PLAYBACK_HEADERS` (`Origin` and `Referer` of cinejoy.pk). A page can't set those, so pass a `fetch` (`StreamHostFetch`) that routes stream-host requests through something that can: Electron's `protocol.handle` or `webRequest`, a `WebViewClient.shouldInterceptRequest` on Android, or a server. In Node, the default `fetch` sends them itself. The stream API, subtitle and skip-time services allow cross-origin requests and are called with the global `fetch`.
+Stream hosts expect the `Origin` and `Referer` of the site they serve, each family its own: `PLAYBACK_HEADERS.cinejoy` (cinejoy.pk's) for the stream API's hosts, `PLAYBACK_HEADERS.megaplay` for Vega's, which refuse cinejoy's, with the `X-Requested-With` MegaPlay's sources require (`playback-headers.json`). Every stream names its set (`Stream.headerSet`), and every request for its files carries it (`StreamHostFetch`'s `headerSet`, beside the set's `headers`). A page can't set those headers, so pass a `fetch` that routes stream-host requests through something that can, naming the set: Electron's `protocol.handle` or `webRequest`, a `WebViewClient.shouldInterceptRequest` on Android, or a server. In Node, the default `fetch` sends the headers itself. The stream API, subtitle and skip-time services allow cross-origin requests and are called with the global `fetch`; MegaPlay (Vega's pages and sources) is asked through the `fetch` given, like a stream host.
 
 ## Polaris segments
 
@@ -207,11 +229,14 @@ Every command runs from the repository's root, through `just`:
 | `just check-providers`           | The live health check of every service (private recipe, run by Daily maintenance)                    |
 | `just update-crush-wasm`         | Refreshes the bundled `crush.wasm` from the site (private recipe)                                    |
 | `just update-crush-wasm --check` | Exits with code 1 when the site's `crush.wasm` differs from the bundled copy, or can't be downloaded |
+| `just update-anime-mapping`      | Regenerates the bundled anime mapping from its two lists (private recipe)                            |
 
-The unit tests never call the live services: they read the recorded fixtures in `tests/fixtures/` (see its README) and fake the stream hosts and the APIs. Only the two live scripts call them, and nothing live runs on pull requests.
+The unit tests never call the live services: they read the recorded fixtures in `tests/fixtures/` (see its README) and fake the stream hosts and the APIs. Only the live scripts call them, and nothing live runs on pull requests.
 
 The stream API's requests are sealed by the site's `crush.wasm`, bundled as `src/crush-wasm.ts` so no code is downloaded at run time. Daily maintenance ([Tooling](../../docs/architecture/tooling.md)) runs `just update-crush-wasm` every day: when the site's copy changed, the new one is taken only if every verified provider serving the reference titles with the bundled copy still serves them with it, and committed to `main` once `just test` passes; `just full` runs before its hotfix release. When the site's copy can't be downloaded or fails that check, the run fails, so GitHub emails the owner. When every provider turns `outdated` at once (the stream API's replies stop decrypting), nothing serves with the bundled copy, so the check passes: run `just update-crush-wasm` by hand, then `just test` and `just check-providers`, and commit the regenerated file.
 
-Daily maintenance also runs `just check-providers` every day, since the providers change without any commit here, and runs it a second time a few minutes after a failure so a short outage doesn't fail the run. The check fails on the provider verdicts of `scripts/provider-health.ts` (a verified provider `outdated`, `blocked`, missing every reference title or no longer listed, a reference title taken for a placeholder, an unverified provider serving the reference titles, a new provider), when a thumbnail index or chapter list can't be read, when a stream's codecs can't be read from its media, when a first segment isn't in the format its init segment says or PNG unwrapping breaks, when a placeholder candidate comes back `available` before its release date, or when subtitles or skip times stop coming back.
+Daily maintenance also runs `just update-anime-mapping` every day: the output depends only on the lists' content, in a stable order, so it changes only when a mapping does, and a change is committed to `main` once `just test` passes, then shipped as a hotfix like a `crush.wasm` refresh (`just full` runs before it). When a list can't be downloaded or read, the run fails.
+
+Daily maintenance also runs `just check-providers` every day, since the providers change without any commit here, and runs it a second time a few minutes after a failure so a short outage doesn't fail the run. The check fails on the provider verdicts of `scripts/provider-health.ts` (a verified provider or one of Vega's `outdated`, `blocked` or missing every reference title, a verified provider no longer listed, a provider the site lists under one of Vega's names, a reference title taken for a placeholder, an unverified provider serving the reference titles, a new provider), when a thumbnail index or chapter list can't be read, when a stream's codecs can't be read from its media, when a first segment isn't in the format its init segment says or PNG unwrapping breaks, when a placeholder candidate comes back `available` before its release date, or when subtitles or skip times stop coming back.
 
 Placeholders are checked live on `PLACEHOLDER_CANDIDATES` in `scripts/check-providers.ts`: announced titles, each looked up on the verified providers until its release date. Providers make placeholders for only a few titles, so when none of the candidates gets one the check only adds a notice (the unit tests still cover detection, from a recorded placeholder). To refresh it, add announced titles to the list (the most awaited ones a few weeks out are the likeliest; Avengers: Doomsday was the only one with a placeholder in December 2026) with their TMDB id and US release date, and remove those whose date has passed.

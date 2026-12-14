@@ -1,20 +1,20 @@
 # Daily maintenance (AGENTS.md, Daily maintenance; docs/architecture/tooling.md), on Linux only.
-# Every day: telescope's live provider check, the crush.wasm refresh, pnpm audit. Every week: the
-# dependency update. Every job runs on its own: a failing one never stops the others, and fails
-# the run, so GitHub emails the owner. A job that changes main tests its commits with `just test`
-# (the owner's decision: `just full`, without the audit, runs only before a release) without
-# write access, and hands them as patches to a job that pushes exactly that tree, or nothing.
-# Once the owner has published the first release, every day ships an unshipped crush.wasm refresh
-# as a hotfix (the published release plus the refresh, on a branch `hotfix/<version>`, deleted
-# once the release has run whatever its outcome), and every week releases main when it holds only
-# maintenance's changes and telescope fixes; each passes `just full` first, then goes through
-# release.yml, with the update test, which tags `v<version>` as soon as the release is published.
-# See docs/architecture/releases.md.
+# Every day: telescope's live provider check, the crush.wasm and anime mapping refreshes, pnpm
+# audit. Every week: the dependency update. Every job runs on its own: a failing one never stops
+# the others, and fails the run, so GitHub emails the owner. A job that changes main tests its
+# commits with `just test` (the owner's decision: `just full`, without the audit, runs only before
+# a release) without write access, and hands them as patches to a job that pushes exactly that
+# tree, or nothing. Once the owner has published the first release, every day ships the unshipped
+# refreshes as a hotfix (the published release plus the refreshes, on a branch
+# `hotfix/<version>`, deleted once the release has run whatever its outcome), and every week
+# releases main when it holds only maintenance's changes and telescope fixes; each passes
+# `just full` first, then goes through release.yml, with the update test, which tags
+# `v<version>` as soon as the release is published. See docs/architecture/releases.md.
 name: Daily maintenance
 
 on:
   schedule:
-    # Every day: providers, crush.wasm, audit.
+    # Every day: providers, crush.wasm, the anime mapping, audit.
     - cron: '23 4 * * *'
     # Every Monday: dependencies.
     - cron: '53 5 * * 1'
@@ -143,6 +143,92 @@ jobs:
           artifact: crush-wasm-patches
           tree: ${{ needs.crush-wasm.outputs.tree }}
 
+  # After the crush.wasm refresh is pushed, so it starts from main as that push left it and its own
+  # push is never refused for main having moved.
+  anime-mapping:
+    name: Refresh the anime mapping
+    needs: push-crush-wasm
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (github.event.schedule == '23 4 * * *' || inputs.tasks == 'daily')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      base: ${{ steps.base.outputs.base }}
+      tree: ${{ steps.commit.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: The commit it starts from
+        id: base
+        run: echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup
+        with:
+          android: 'true'
+      # Fails when a list can't be downloaded or read. The output depends only on the lists'
+      # content, so it changes only when a mapping does.
+      - name: Refresh the anime mapping
+        run: just update-anime-mapping
+      - name: Look for a change
+        id: changes
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then changed=true; else changed=false; fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+      # A refresh reaches main once the tests pass; `just full` runs before it is released.
+      - name: just test
+        if: steps.changes.outputs.changed == 'true'
+        run: just test
+        env:
+          CI: 'true'
+      - name: Commit
+        id: commit
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add packages/telescope/src/anime-mapping.json
+          git commit --quiet --message 'BUILD: refresh the anime mapping'
+          if [ -n "$(git status --porcelain)" ]; then
+            echo '::error::Files other than the anime mapping changed:'
+            git status --short
+            exit 1
+          fi
+          git format-patch --quiet --output-directory patches "$BASE..HEAD"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.commit.outcome == 'success'
+        with:
+          name: anime-mapping-patches
+          path: patches/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Resources
+        if: always()
+        uses: ./.github/actions/report-resources
+
+  push-anime-mapping:
+    name: Push the anime mapping refresh
+    needs: anime-mapping
+    if: ${{ !cancelled() && needs.anime-mapping.result == 'success' && needs.anime-mapping.outputs.tree != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # This job keeps the token in git's configuration: it runs only git and gh, never the
+      # workspace's code or its dependencies.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.anime-mapping.outputs.base }}
+      - uses: ./.github/actions/push-to-main
+        with:
+          artifact: anime-mapping-patches
+          tree: ${{ needs.anime-mapping.outputs.tree }}
+
   dependencies:
     name: Update dependencies
     if: >-
@@ -241,10 +327,11 @@ jobs:
           tree: ${{ needs.dependencies.outputs.tree }}
 
   plan-hotfix:
-    name: Plan the crush.wasm hotfix
-    needs: push-crush-wasm
+    name: Plan the hotfix of the refreshes
+    needs: [push-crush-wasm, push-anime-mapping]
     if: >-
-      !cancelled() && github.ref == 'refs/heads/main' && needs.push-crush-wasm.result != 'failure' &&
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      needs.push-crush-wasm.result != 'failure' && needs.push-anime-mapping.result != 'failure' &&
       (github.event.schedule == '23 4 * * *' || inputs.tasks == 'daily')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -265,6 +352,11 @@ jobs:
         run: node scripts/maintenance/plan-release.ts hotfix
         env:
           DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
+      # A refresh the hotfix leaves out waits for the owner's release: the run fails so the owner
+      # hears of it, after the outputs are written, so the hotfix of the others still runs.
+      - name: Fail on a refresh left for the owner's release
+        if: steps.plan.outputs.skipped != ''
+        run: exit 1
 
   hotfix:
     name: Build and test the hotfix
@@ -295,7 +387,8 @@ jobs:
           git cherry-pick $COMMITS
           git format-patch --quiet --output-directory patches "$BASE..HEAD"
           echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
-      # The live check: the providers serve the reference titles with the hotfix's crush.wasm.
+      # The live check: the providers serve the reference titles with the hotfix's crush.wasm and
+      # anime mapping.
       - run: just check-providers
       - run: just full-without-audit
         env:

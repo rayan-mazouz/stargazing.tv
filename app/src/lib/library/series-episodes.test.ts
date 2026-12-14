@@ -51,6 +51,7 @@ function season(number: SeasonNumber): Season {
 		seriesId,
 		seasonNumber: number,
 		name: `Season ${String(number)}`,
+		firstEpisodeNumber: v.parse(episodeNumberSchema, 1),
 		episodes: [
 			{
 				seriesId,

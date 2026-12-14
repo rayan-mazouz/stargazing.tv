@@ -21,6 +21,7 @@ class StreamProxyRulesTest {
         assertEquals(jsonString(rule("path")), STREAM_PROXY_PATH)
         assertEquals(jsonString(rule("method")), STREAM_PROXY_METHOD)
         assertEquals(jsonString(rule("queryParameter")), URL_PARAMETER)
+        assertEquals(jsonString(rule("headerSetParameter")), HEADER_SET_PARAMETER)
         assertEquals(jsonString(rule("range", "header")), RANGE_HEADER)
         assertEquals(pattern("range", "pattern"), SINGLE_BYTE_RANGE.pattern)
     }

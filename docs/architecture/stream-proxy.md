@@ -10,12 +10,13 @@ packages/stream-proxy/
                                     └─────────▶ Android: each Kotlin constant checked equal (JVM test)
   conformance.json   request + hosts → outcome ▶ desktop: Vitest, real proxy, fake Electron requests
                                     └─────────▶ Android: JVM test, real proxy, a local socket
-packages/telescope/src/playback-headers.json   named by rules.json, sent with every request
+packages/telescope/src/playback-headers.json   named by rules.json: the header sets, one sent with every request
 ```
 
 ## The rules
 
-`rules.json` holds the path, the method, the query's one parameter, the URL rules (characters,
+`rules.json` holds the path, the method, the query's two parameters (the file's `url` and the
+`headers` set its host needs), the URL rules (characters,
 `https://`, the authority, ports, how a redirect's reference names its scheme), the host rules
 (labels, the last starting with a letter, `localhost`), the `Range` accepted, the encoding asked
 (`identity`), redirects (which statuses, how many), the statuses relayed, the headers passed back
@@ -24,7 +25,9 @@ with their valid values, the two timeouts, and the statuses the proxy answers wi
 
 Patterns are plain ASCII regular expressions that mean the same in JavaScript and Java, always
 matched against a whole value. Telescope's playback headers stay in telescope, as JSON, so the
-Android tests can read them too.
+Android tests can read them too: an `Origin` and a `Referer` per family of stream hosts, by name
+(`cinejoy` for the stream API's providers, `megaplay` for Vega's, whose hosts refuse cinejoy's,
+with the `X-Requested-With` MegaPlay's sources require and its CORS answer lets no page send).
 
 ## How both sides are held to them
 
@@ -48,6 +51,11 @@ constructor's body-less statuses.
 
 ## Decisions
 
+- **Header sets by name, never headers from the page.** Stream hosts of different families need
+  different `Origin` and `Referer` values, so the page names the set of each request
+  (`&headers=cinejoy`), which each stream carries (`Stream.headerSet`), and the proxy sends that
+  set's headers from telescope's file. The page still chooses no header itself: a name the file
+  doesn't hold, a missing or repeated one, is a 400.
 - **The URL as written, never repaired.** The two platforms' URL parsers disagree: WHATWG's
   `URL` repairs a malformed URL (encodes spaces and non-ASCII, drops line breaks, reads
   `https:host` and `https://@host`), `java.net.URI` refuses most of that but accepts non-ASCII in

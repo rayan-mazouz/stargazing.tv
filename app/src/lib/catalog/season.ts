@@ -61,6 +61,12 @@ export interface Season {
 	readonly posterPath?: ImagePath | undefined;
 	/** The aired episodes (in a room's season, every episode), by number; never empty. */
 	readonly episodes: readonly Episode[];
+	/**
+	 * The number TMDB gives the season's first episode (episode 0 left out), from its full list,
+	 * the episodes hidden here included: an episode's place is counted from it (`episodePlace`).
+	 * Usually 1; One Piece's season 15 starts at 581.
+	 */
+	readonly firstEpisodeNumber: EpisodeNumber | undefined;
 }
 
 /**
@@ -148,6 +154,13 @@ export function season(
 		name: response.name,
 		overview: response.overview,
 		posterPath: response.poster_path,
-		episodes
+		episodes,
+		firstEpisodeNumber: response.episodes
+			.map(({ episode_number: number }) => number)
+			.filter((number) => number >= 1)
+			.reduce<EpisodeNumber | undefined>(
+				(first, number) => (first === undefined || number < first ? number : first),
+				undefined
+			)
 	});
 }

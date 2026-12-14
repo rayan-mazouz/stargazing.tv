@@ -3,18 +3,26 @@
  * `main` no release has shipped yet. Pure, so the rules are tested alone; `plan-release.ts` reads
  * the commits from git.
  *
- * - Every day, a `crush.wasm` refresh no release has shipped is shipped at once as a hotfix: the
- *   published release plus the refreshes only, whatever else `main` holds.
+ * - Every day, a refresh of telescope's bundled data (its `crush.wasm`, its anime mapping) no
+ *   release has shipped is shipped at once as a hotfix: the published release plus the refreshes
+ *   only, whatever else `main` holds. A refresh whose file the published release holds otherwise
+ *   than the refresh found it (a milestone not released yet changed it, or brought it) can't
+ *   apply there: it waits for a release of `main`, and the other refreshes ship without it.
  * - Every week, `main` is released when every change no release has shipped is maintenance's own
- *   (the refresh, the dependency update and its formatting) or a fix inside `packages/telescope/`;
+ *   (the refreshes, the dependency update and its formatting) or a fix inside `packages/telescope/`;
  *   anything else (a merged milestone) waits for a release the owner starts.
  * @module
  */
 
+/** The subjects of the daily refreshes of telescope's bundled data, which a hotfix ships. */
+export const REFRESH_SUBJECTS: ReadonlySet<string> = new Set([
+	'BUILD: refresh crush.wasm',
+	'BUILD: refresh the anime mapping'
+]);
+
 /** Maintenance's own commit subjects. */
-export const REFRESH_SUBJECT = 'BUILD: refresh crush.wasm';
 export const MAINTENANCE_SUBJECTS: ReadonlySet<string> = new Set([
-	REFRESH_SUBJECT,
+	...REFRESH_SUBJECTS,
 	'BUILD: update dependencies',
 	'STYLE: format with the updated tools'
 ]);
@@ -25,6 +33,11 @@ export interface UnshippedCommit {
 	readonly subject: string;
 	/** The files it changes, relative to the repository's root. */
 	readonly files: readonly string[];
+	/**
+	 * For a refresh, each file it changes, with the blob it found and the blob it left (`undefined`
+	 * for a file it found missing).
+	 */
+	readonly blobs?: ReadonlyMap<string, { readonly before?: string; readonly after: string }>;
 }
 
 /** What to release. */
@@ -46,12 +59,45 @@ function isTelescopeFix(commit: UnshippedCommit): boolean {
 	);
 }
 
-/** The hotfix of the daily run: the refreshes no release has shipped, oldest first. */
-export function planHotfix(unshipped: readonly UnshippedCommit[]): ReleasePlan {
-	const refreshes = unshipped.filter((commit) => commit.subject === REFRESH_SUBJECT);
-	return refreshes.length === 0
-		? { kind: 'nothing' }
-		: { kind: 'hotfix', commits: refreshes.map((commit) => commit.sha) };
+/** The daily run's hotfix, and the refreshes it leaves out. */
+export interface HotfixPlan {
+	readonly plan: ReleasePlan;
+	/**
+	 * The refreshes that don't apply to the published release (a milestone not released yet
+	 * brought or changed their file), which wait for a release of `main`: the run fails on them,
+	 * so the owner hears of it.
+	 */
+	readonly skipped: readonly UnshippedCommit[];
+}
+
+/**
+ * The hotfix of the daily run: the refreshes no release has shipped, oldest first, that apply to
+ * the published release, whose files' blobs `released` gives (`undefined` for a file it lacks).
+ * Each is checked against the release as the refreshes before it leave it.
+ */
+export function planHotfix(
+	unshipped: readonly UnshippedCommit[],
+	released: (file: string) => string | undefined
+): HotfixPlan {
+	const state = new Map<string, string | undefined>();
+	const blobOf = (file: string): string | undefined =>
+		state.has(file) ? state.get(file) : released(file);
+	const commits: string[] = [];
+	const skipped: UnshippedCommit[] = [];
+	for (const commit of unshipped) {
+		if (!REFRESH_SUBJECTS.has(commit.subject) || commit.blobs === undefined) continue;
+		const blobs = [...commit.blobs];
+		if (!blobs.every(([file, { before }]) => blobOf(file) === before)) {
+			skipped.push(commit);
+			continue;
+		}
+		for (const [file, { after }] of blobs) state.set(file, after);
+		commits.push(commit.sha);
+	}
+	return {
+		plan: commits.length === 0 ? { kind: 'nothing' } : { kind: 'hotfix', commits },
+		skipped
+	};
 }
 
 /** The weekly run's release of `main`. */

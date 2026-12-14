@@ -42,11 +42,12 @@ import type { Stream } from './streams.ts';
  * if (probed.ok) console.log(probed.value.codecs, probed.value.width, probed.value.height); // "avc1.4d4020,mp4a.40.2" 1728 720
  */
 export async function probeVariant(
-	stream: Pick<Stream, 'audioRenditions'>,
+	stream: Pick<Stream, 'audioRenditions' | 'headerSet'>,
 	variant: Variant,
-	options: StreamHostOptions = {}
+	requestOptions: Omit<StreamHostOptions, 'headerSet'> = {}
 ): Promise<Result<Variant>> {
 	if (variant.codecs !== undefined) return success(variant);
+	const options = { ...requestOptions, headerSet: stream.headerSet };
 	const format = await probeMedia(variant.url, options);
 	if (!format.ok) return format;
 	const video = format.value.video;
@@ -70,7 +71,7 @@ export async function probeVariant(
  */
 export async function probeAudioRendition(
 	rendition: AudioRendition,
-	options: StreamHostOptions = {}
+	options: StreamHostOptions
 ): Promise<Result<AudioRendition>> {
 	if (rendition.codec !== undefined) return success(rendition);
 	const format = await probeMedia(rendition.url, options);

@@ -30,9 +30,21 @@ import type {
 	PictureInPictureEvent,
 	PictureInPictureWindow
 } from '#lib/platform/picture-in-picture.ts';
+import type { EpisodePlace } from '#lib/catalog/episode-place.ts';
 import { finiteSeconds, seconds, type Seconds } from '#lib/seconds.ts';
 import type { PlayableStream, PlayableVariant } from '#lib/streams/playable-stream.ts';
-import { NO_SKIP_SEGMENTS, type SkipSegments } from '#lib/streams/skip-times.ts';
+import {
+	audioVersions,
+	shownProvider,
+	versionToPlay,
+	type PlayableProvider
+} from '#lib/streams/provider-versions.ts';
+import type { StreamAudio } from '#lib/streams/stream-audio.ts';
+import {
+	NO_SKIP_SEGMENTS,
+	playingSkipSegments,
+	type SkipSegments
+} from '#lib/streams/skip-times.ts';
 import type { ProviderState } from '#lib/streams/stream-lookup.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
@@ -60,6 +72,8 @@ export interface OpenOptions {
 	readonly media: StreamMedia;
 	/** Its runtime on TMDB, which tells a placeholder from short content. */
 	readonly runtime: Seconds | undefined;
+	/** For an episode, its place among the series' numbered seasons (see `StreamHints`). */
+	readonly episodePlace?: EpisodePlace | undefined;
 	/** Where to start (see `resumePosition`). */
 	readonly startPosition: Seconds;
 	/** Starts paused (a room that is paused, or a participant paused out of sync with it). */
@@ -144,6 +158,9 @@ export class PlayerState {
 	#volume = $state(1);
 	#muted = $state(false);
 	#stream = $state.raw<PlayableStream | undefined>();
+	readonly #savedAudio: () => StreamAudio;
+	/** The audio picked for Vega: the saved one as the video opened, or the one picked since. */
+	#audio = $state<StreamAudio>('original');
 	#providers = $state.raw<readonly ProviderState[]>([]);
 	#qualities = $state.raw<readonly PlayableVariant[]>([]);
 	#quality = $state.raw<PlayableVariant | undefined>();
@@ -176,8 +193,15 @@ export class PlayerState {
 	/** The factor the rate is nudged by, around the speed, to catch up with a room (1: none). */
 	#nudge = 1;
 
-	/** `loadServices` replaces the app's services in tests. */
-	constructor(loadServices: () => Promise<PlayerServices> = loadPlayerServices) {
+	/**
+	 * `loadServices` replaces the app's services in tests; `savedAudio` reads the audio the user
+	 * picked for Vega (the "Anime audio" setting) as each video opens.
+	 */
+	constructor(
+		loadServices: () => Promise<PlayerServices> = loadPlayerServices,
+		savedAudio: () => StreamAudio = () => 'original'
+	) {
+		this.#savedAudio = savedAudio;
 		this.#loadServices = loadServices;
 	}
 
@@ -269,9 +293,18 @@ export class PlayerState {
 	get stream(): PlayableStream | undefined {
 		return this.#stream;
 	}
-	/** Every provider asked, with its state: the provider menu. */
+	/** Every provider asked, with its state (the provider menu shows Vega's versions as one). */
 	get providers(): readonly ProviderState[] {
 		return this.#providers;
+	}
+	/** The audio the user picked for Vega: its version in it plays first. */
+	get audio(): StreamAudio {
+		return this.#audio;
+	}
+	/** The versions of the provider playing that play here, when several: the audio menu. */
+	get audioVersions(): readonly PlayableProvider[] {
+		const playing = this.#stream?.provider;
+		return playing === undefined ? [] : audioVersions(this.#providers, playing);
 	}
 	/** The qualities the playing stream offers here, best first: the quality menu. */
 	get qualities(): readonly PlayableVariant[] {
@@ -286,9 +319,12 @@ export class PlayerState {
 	get audioTrack(): number | undefined {
 		return this.#audioTrack;
 	}
-	/** The intro, recap and outro, once known (empty lists until then, or when unknown). */
+	/**
+	 * The intro, recap and outro, once known (empty lists until then, or when unknown): TheIntroDB's,
+	 * or when it has none, those the playing stream's provider gives for its cut.
+	 */
 	get skipSegments(): SkipSegments {
-		return this.#skipSegments;
+		return playingSkipSegments(this.#skipSegments, this.#stream);
 	}
 	/** The subtitle files offered: the provider's captions first, then the service's. */
 	get subtitles(): readonly SubtitleSource[] {
@@ -404,9 +440,14 @@ export class PlayerState {
 	 */
 	open(options: OpenOptions): void {
 		this.close();
-		const session = createPlayerSession(options.media, options.runtime, options.paused ?? false);
+		const session = createPlayerSession(
+			options.media,
+			{ runtime: options.runtime, episodePlace: options.episodePlace },
+			options.paused ?? false
+		);
 		this.#session = session;
 		this.#status = 'loading';
+		this.#audio = this.#savedAudio();
 		this.#media = options.media;
 		this.#position = options.startPosition;
 		this.#speed = NORMAL_SPEED;
@@ -596,8 +637,37 @@ export class PlayerState {
 		this.#session?.engine?.setAudioTrack(id);
 	}
 
+	/**
+	 * Plays the stream of the provider shown as `shown` (the provider menu's entry: for Vega, its
+	 * version in the audio picked) from here, or asks the room to.
+	 */
+	switchProvider(shown: string): void {
+		const version = versionToPlay(this.#providers, shown, this.#audio);
+		if (version === undefined) return;
+		if (this.#stream !== undefined && shownProvider(version) === this.#shownPlaying()) return;
+		this.#switchTo(version.name);
+	}
+
+	/**
+	 * Plays the version in `audio` of the provider playing (one of `audioVersions`), from here, or
+	 * asks the room to; its versions in `audio` play first from now on.
+	 */
+	switchAudio(audio: StreamAudio): void {
+		this.#audio = audio;
+		const version = this.audioVersions.find((each) => each.audio === audio);
+		if (version !== undefined && version.name !== this.#stream?.provider) {
+			this.#switchTo(version.name);
+		}
+	}
+
+	/** The name the provider playing shows under. */
+	#shownPlaying(): string | undefined {
+		const playing = this.#providers.find(({ name }) => name === this.#stream?.provider);
+		return playing === undefined ? this.#stream?.provider : shownProvider(playing);
+	}
+
 	/** Plays the stream of the provider `name` from here, or asks the room to. */
-	switchProvider(name: string): void {
+	#switchTo(name: string): void {
 		if (this.#route === undefined) this.applyProvider(name);
 		else this.#route.switchProvider(name);
 	}
@@ -637,7 +707,7 @@ export class PlayerState {
 			this.#listedSubtitles = result.value;
 			this.#emit({ type: 'subtitlesListed' });
 		});
-		const source = await services.lookUp(media, session.runtime, controller.signal);
+		const source = await services.lookUp(media, session.hints, controller.signal);
 		if (session !== this.#session) return;
 		if (!source.ok) {
 			this.#fail(source.error);
@@ -672,7 +742,7 @@ export class PlayerState {
 		reason: StreamStartReason
 	): Promise<void> {
 		if (session.source === undefined) return;
-		const picked = await session.source.pick(session.failed);
+		const picked = await session.source.pick(session.failed, this.#audio);
 		if (session !== this.#session) return;
 		if (!picked.ok) {
 			if (picked.error.kind !== 'aborted') this.#fail(picked.error);

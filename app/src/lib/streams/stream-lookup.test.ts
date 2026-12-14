@@ -35,9 +35,9 @@ const device: MediaSupport = {
 };
 
 const providers: readonly Provider[] = [
-	{ name: 'Light', supports4k: true, siteStatus: 'ok' },
-	{ name: 'Nebula', supports4k: false, siteStatus: 'ok' },
-	{ name: 'Polaris', supports4k: false, siteStatus: 'ok' }
+	{ name: 'Light', supports4k: true, siteStatus: 'ok', audio: undefined, versionOf: undefined },
+	{ name: 'Nebula', supports4k: false, siteStatus: 'ok', audio: undefined, versionOf: undefined },
+	{ name: 'Polaris', supports4k: false, siteStatus: 'ok', audio: undefined, versionOf: undefined }
 ];
 
 /** Reports the test sends one at a time, as an async iterable ended by `end`. */
@@ -119,12 +119,15 @@ async function start(
 	const asked: Parameters<FindStreams>[] = [];
 	const find: FindStreams = (...parameters) => {
 		asked.push(parameters);
-		return Promise.resolve({ ok: true, value: Object.assign(queue.reports, { providers }) });
+		return Promise.resolve({
+			ok: true,
+			value: Object.assign(queue.reports, { providers, providerListFailure: undefined })
+		});
 	};
 	const result = await lookUpStreams(
 		media,
 		{
-			runtime: seconds(2880),
+			hints: { runtime: seconds(2880), episodePlace: { inSeason: 13, acrossSeasons: 593 } },
 			signal: controller.signal,
 			support: device,
 			history,
@@ -157,11 +160,15 @@ afterEach(() => {
 });
 
 describe('lookUpStreams', () => {
-	it('asks telescope with the proxy fetch, the signal and the runtime', async () => {
+	it('asks telescope with the proxy fetch, the signal, the runtime and the episode’s place', async () => {
 		const { asked, controller } = await start();
 		expect(asked).toHaveLength(1);
 		expect(asked[0]?.[0]).toEqual({ kind: 'episode', tmdbId: 1396, season: 1, episode: 1 });
-		expect(asked[0]?.[1]).toMatchObject({ signal: controller.signal, runtimeSeconds: 2880 });
+		expect(asked[0]?.[1]).toMatchObject({
+			signal: controller.signal,
+			runtimeSeconds: 2880,
+			episodePlace: { inSeason: 13, acrossSeasons: 593 }
+		});
 	});
 
 	it('fails when the provider list can’t be fetched', async () => {
@@ -170,7 +177,7 @@ describe('lookUpStreams', () => {
 		const result = await lookUpStreams(
 			media,
 			{
-				runtime: undefined,
+				hints: { runtime: undefined, episodePlace: undefined },
 				signal: new AbortController().signal,
 				support: device,
 				history: new ProviderHistory(),
@@ -184,7 +191,7 @@ describe('lookUpStreams', () => {
 	it('starts a 1080p stream once the only provider that could beat it failed', async () => {
 		const { lookup, queue } = await start();
 		let picked: string | undefined;
-		void lookup.pick(new Set()).then((result) => {
+		void lookup.pick(new Set(), 'original').then((result) => {
 			picked = result.ok ? result.value.provider : result.error.kind;
 		});
 		queue.send(available(telescopeStream('Nebula', [telescopeVariant(1080)])));
@@ -204,7 +211,7 @@ describe('lookUpStreams', () => {
 		queue.send(available(telescopeStream('Light', [hevc, h264])));
 		queue.send(available(telescopeStream('Nebula', [{ ...hevc, url: 'https://n.example/4k' }])));
 		queue.send({ provider: 'Polaris', status: 'notFound', reason: '404' });
-		const picked = await lookup.pick(new Set());
+		const picked = await lookup.pick(new Set(), 'original');
 		expect(picked.ok && picked.value.startVariant.height).toBe(1080);
 		await settle();
 		expect(statuses(lookup)).toEqual([
@@ -229,7 +236,7 @@ describe('lookUpStreams', () => {
 				])
 			)
 		);
-		const picked = await lookup.pick(new Set());
+		const picked = await lookup.pick(new Set(), 'original');
 		if (!picked.ok) throw new Error('expected a stream');
 		// The declared 4K starts while the others are still being probed.
 		expect(picked.value.variants.map(({ height }) => height)).toEqual([2160]);
@@ -279,7 +286,7 @@ describe('lookUpStreams', () => {
 		queue.send({ provider: 'Light', status: 'notFound', reason: '404' });
 		queue.send({ provider: 'Polaris', status: 'notFound', reason: '404' });
 		let picked: number | string | undefined;
-		void lookup.pick(new Set()).then((result) => {
+		void lookup.pick(new Set(), 'original').then((result) => {
 			picked = result.ok ? result.value.startVariant.height : result.error.kind;
 		});
 		await vi.advanceTimersByTimeAsync(PROBE_DEADLINE_MS - 1);
@@ -309,7 +316,7 @@ describe('lookUpStreams', () => {
 		queue.send({ provider: 'Polaris', status: 'notFound', reason: '404' });
 		await vi.advanceTimersByTimeAsync(1000);
 		calls[0]?.answer({ width: 1280, height: 534, codecs: 'avc1.64001f,mp4a.40.2' });
-		const picked = await lookup.pick(new Set());
+		const picked = await lookup.pick(new Set(), 'original');
 		expect(picked.ok && picked.value.startVariant.width).toBe(1280);
 		// The 480p's probe goes on in the background, past the deadline.
 		await vi.advanceTimersByTimeAsync(PROBE_DEADLINE_MS);
@@ -344,7 +351,7 @@ describe('lookUpStreams', () => {
 		};
 		queue.send(available(stream));
 		queue.send({ provider: 'Light', status: 'notFound', reason: '404' });
-		const picked = await lookup.pick(new Set());
+		const picked = await lookup.pick(new Set(), 'original');
 		expect(probed).toEqual(['https://cdn.example.com/720.m3u8']);
 		// Checked as H.264 High and AAC-LC, what the providers serve.
 		expect(picked.ok && picked.value.startVariant.url).toBe('https://cdn.example.com/1080.m3u8');
@@ -356,11 +363,11 @@ describe('lookUpStreams', () => {
 		queue.send(available(telescopeStream('Nebula', [telescopeVariant(1080)])));
 		queue.send({ provider: 'Polaris', status: 'blocked', reason: '403' });
 		queue.end();
-		const first = await lookup.pick(new Set());
+		const first = await lookup.pick(new Set(), 'original');
 		expect(first.ok && first.value.provider).toBe('Light');
-		const second = await lookup.pick(new Set(['Light']));
+		const second = await lookup.pick(new Set(['Light']), 'original');
 		expect(second.ok && second.value.provider).toBe('Nebula');
-		expect(await lookup.pick(new Set(['Light', 'Nebula']))).toEqual({
+		expect(await lookup.pick(new Set(['Light', 'Nebula']), 'original')).toEqual({
 			ok: false,
 			error: { kind: 'playbackFailed' }
 		});
@@ -371,7 +378,92 @@ describe('lookUpStreams', () => {
 		queue.send({ provider: 'Nebula', status: 'unreleased', reason: '60 s placeholder' });
 		queue.send({ provider: 'Light', status: 'notFound', reason: '404' });
 		queue.send({ provider: 'Polaris', status: 'failed', reason: 'timeout' });
-		expect(await lookup.pick(new Set())).toEqual({ ok: false, error: { kind: 'notAired' } });
+		expect(await lookup.pick(new Set(), 'original')).toEqual({
+			ok: false,
+			error: { kind: 'notAired' }
+		});
+	});
+
+	it('plays Vega’s stream first, even against a better quality from another provider', async () => {
+		const queue = reportQueue();
+		const asked: readonly Provider[] = [
+			{ name: 'Light', supports4k: true, siteStatus: 'ok', audio: undefined, versionOf: undefined },
+			{
+				name: 'Vega',
+				supports4k: false,
+				siteStatus: 'ok',
+				audio: 'original',
+				versionOf: undefined
+			},
+			{
+				name: 'Vega Dub',
+				supports4k: false,
+				siteStatus: 'ok',
+				audio: 'englishDub',
+				versionOf: 'Vega'
+			}
+		];
+		const result = await lookUpStreams(
+			media,
+			{
+				hints: { runtime: undefined, episodePlace: undefined },
+				signal: new AbortController().signal,
+				support: device,
+				history: new ProviderHistory(),
+				fetch: () => Promise.reject(new Error('unused'))
+			},
+			() =>
+				Promise.resolve({
+					ok: true,
+					value: Object.assign(queue.reports, { providers: asked, providerListFailure: undefined })
+				}),
+			unreadable
+		);
+		if (!result.ok) throw new Error('expected a lookup');
+		const picked = result.value.pick(new Set(), 'englishDub');
+		queue.send(available(telescopeStream('Light', [telescopeVariant(2160)])));
+		queue.send(
+			available({ ...telescopeStream('Vega', [telescopeVariant(720)]), audio: 'original' })
+		);
+		queue.send(
+			available({ ...telescopeStream('Vega Dub', [telescopeVariant(720)]), audio: 'englishDub' })
+		);
+		const stream = await picked;
+		expect(stream.ok && [stream.value.provider, stream.value.preferred]).toEqual([
+			'Vega Dub',
+			true
+		]);
+	});
+
+	it("says the stream API is unavailable when only Vega's providers were asked and had nothing", async () => {
+		const queue = reportQueue();
+		const vega = [
+			{ name: 'Vega', supports4k: false, siteStatus: 'ok', audio: 'original', versionOf: undefined }
+		] as const;
+		const listFailure = { kind: 'network', message: 'api2.wing.st/servers: offline' } as const;
+		const result = await lookUpStreams(
+			media,
+			{
+				hints: { runtime: undefined, episodePlace: undefined },
+				signal: new AbortController().signal,
+				support: device,
+				history: new ProviderHistory(),
+				fetch: () => Promise.reject(new Error('unused'))
+			},
+			() =>
+				Promise.resolve({
+					ok: true,
+					value: Object.assign(queue.reports, { providers: vega, providerListFailure: listFailure })
+				}),
+			unreadable
+		);
+		if (!result.ok) throw new Error('expected a lookup');
+		queue.send({ provider: 'Vega', status: 'notFound', reason: 'no episode' });
+		queue.end();
+		expect(await result.value.pick(new Set(), 'original')).toEqual({
+			ok: false,
+			error: { kind: 'unavailable' }
+		});
 	});
 
 	it('names why nothing plays: not found, unsupported, unavailable', async () => {
@@ -379,7 +471,7 @@ describe('lookUpStreams', () => {
 		for (const { name } of providers) {
 			notFound.queue.send({ provider: name, status: 'notFound', reason: '404' });
 		}
-		expect(await notFound.lookup.pick(new Set())).toEqual({
+		expect(await notFound.lookup.pick(new Set(), 'original')).toEqual({
 			ok: false,
 			error: { kind: 'notFound' }
 		});
@@ -389,7 +481,7 @@ describe('lookUpStreams', () => {
 			available(telescopeStream('Light', [telescopeVariant(2160, { codecs: 'av01.0.08M.08' })]))
 		);
 		unsupported.queue.end();
-		expect(await unsupported.lookup.pick(new Set())).toEqual({
+		expect(await unsupported.lookup.pick(new Set(), 'original')).toEqual({
 			ok: false,
 			error: { kind: 'unsupported' }
 		});
@@ -397,7 +489,7 @@ describe('lookUpStreams', () => {
 		const unavailable = await start();
 		unavailable.queue.send({ provider: 'Light', status: 'outdated', reason: 'changed' });
 		unavailable.queue.end();
-		expect(await unavailable.lookup.pick(new Set())).toEqual({
+		expect(await unavailable.lookup.pick(new Set(), 'original')).toEqual({
 			ok: false,
 			error: { kind: 'unavailable' }
 		});
@@ -413,7 +505,7 @@ describe('lookUpStreams', () => {
 
 		const next = await start(history);
 		next.queue.send(available(telescopeStream('Nebula', [telescopeVariant(1080)])));
-		const picked = await next.lookup.pick(new Set());
+		const picked = await next.lookup.pick(new Set(), 'original');
 		expect(picked.ok && picked.value.provider).toBe('Nebula');
 		expect(statuses(next.lookup)[0]).toBe('Light: pending');
 		queue.end();
@@ -421,7 +513,7 @@ describe('lookUpStreams', () => {
 
 	it('fails waiting picks with aborted when the lookup is stopped', async () => {
 		const { lookup, controller } = await start();
-		const picked = lookup.pick(new Set());
+		const picked = lookup.pick(new Set(), 'original');
 		controller.abort();
 		expect(await picked).toEqual({ ok: false, error: { kind: 'aborted' } });
 	});

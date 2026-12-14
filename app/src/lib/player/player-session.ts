@@ -5,7 +5,7 @@
  * @module
  */
 
-import type { Seconds } from '#lib/seconds.ts';
+import type { StreamHints } from '#lib/streams/stream-lookup.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import type { PlaybackEngine } from './playback-engine.ts';
 import type { PlayerServices, StreamSource } from './player-services.ts';
@@ -15,7 +15,8 @@ export interface PlayerSession {
 	/** Aborted when the session ends: stops the lookup and every request of the session. */
 	readonly controller: AbortController;
 	readonly media: StreamMedia;
-	readonly runtime: Seconds | undefined;
+	/** What the lookup knows of it besides its ids. */
+	readonly hints: StreamHints;
 	/** Whether the first stream starts paused. */
 	readonly startPaused: boolean;
 	/** The providers whose stream failed to play here. */
@@ -37,13 +38,13 @@ export interface PlayerSession {
 /** A new session of `media`. */
 export function createPlayerSession(
 	media: StreamMedia,
-	runtime: Seconds | undefined,
+	hints: StreamHints,
 	startPaused: boolean
 ): PlayerSession {
 	return {
 		controller: new AbortController(),
 		media,
-		runtime,
+		hints,
 		startPaused,
 		failed: new Set(),
 		services: undefined,

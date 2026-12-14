@@ -1,15 +1,18 @@
 /**
- * The stream proxy, at `app://stargazing/stream?url=…`. Stream hosts serve their playlists and
- * segments only to requests carrying the playback headers telescope declares
- * (`PLAYBACK_HEADERS`: `Origin` and `Referer`), which a page can't set. The player asks this
- * same-origin URL instead, and the main process fetches the file natively with those headers,
- * so the content security policy allows no stream host.
+ * The stream proxy, at `app://stargazing/stream?url=…&headers=…`. Stream hosts serve their
+ * playlists and segments only to requests carrying the playback headers telescope declares for
+ * them (`PLAYBACK_HEADERS`: an `Origin` and a `Referer` per set of hosts, and MegaPlay's
+ * `X-Requested-With`), which a page can't set.
+ * The player asks this same-origin URL instead, naming the file and its set, and the main process
+ * fetches the file natively with that set's headers, so the content security policy allows no
+ * stream host.
  *
  * The rules (`AGENTS.md`, Streams), read from `@stargazing/stream-proxy`, which Android's proxy is
- * held to as well: only `GET`, with an optional single `Range`; the query holds `url` alone, an
- * `https:` URL whose host is a public domain name, never an IP address, written with URL
- * characters only (no repair of a malformed one); the page never chooses a header: the proxy
- * sends telescope's playback headers, the range and `Accept-Encoding: identity`, nothing else,
+ * held to as well: only `GET`, with an optional single `Range`; the query holds `url` and
+ * `headers`, each once, nothing else: an `https:` URL whose host is a public domain name, never
+ * an IP address, written with URL characters only (no repair of a malformed one), and the name of
+ * one of telescope's header sets; the page never chooses a header: the proxy sends that set's
+ * playback headers, the range and `Accept-Encoding: identity`, nothing else,
  * and refuses a compressed body; no cookies or credentials; the body streamed through, never
  * buffered; and only the status, `Content-Type`, `Content-Length`, `Content-Range` and
  * `Accept-Ranges` passed back, each only when its value is valid. Redirects are followed here,
@@ -20,7 +23,7 @@
 
 import { STREAM_PROXY_RULES as RULES, wholeMatch } from '@stargazing/stream-proxy';
 import { isAllowedStreamUrl } from '@stargazing/stream-proxy/stream-url';
-import { PLAYBACK_HEADERS } from '@stargazing/telescope';
+import { PLAYBACK_HEADER_SETS, PLAYBACK_HEADERS } from '@stargazing/telescope';
 
 /** The path of the proxy under the app's origin. */
 export const STREAM_PROXY_PATH = RULES.path;
@@ -42,15 +45,15 @@ export interface StreamRequest {
 	/** The file's URL. */
 	readonly url: URL;
 	/**
-	 * The headers sent to the stream host: telescope's playback headers, `Accept-Encoding`, and the
-	 * range, if any.
+	 * The headers sent to the stream host: the playback headers of the set the page named,
+	 * `Accept-Encoding`, and the range, if any.
 	 */
 	readonly headers: Readonly<Record<string, string>>;
 }
 
 /** Why a request was refused, with the status it is answered with. */
 export interface StreamRequestRefusal {
-	readonly reason: 'method' | 'parameters' | 'url' | 'header';
+	readonly reason: 'method' | 'parameters' | 'url' | 'headerSet' | 'header';
 	readonly status: number;
 }
 
@@ -118,16 +121,20 @@ export function parseStreamRequest(request: Request): StreamRequestResult {
 	const { methodNotAllowed, badRequest } = RULES.statuses;
 	if (request.method !== RULES.method)
 		return refuse({ reason: 'method', status: methodNotAllowed });
-	const parameters = [...new URL(request.url).searchParams];
-	const [parameter] = parameters;
-	if (parameters.length !== 1 || parameter?.[0] !== RULES.queryParameter) {
+	const parameters = new URL(request.url).searchParams;
+	const names = [...parameters.keys()];
+	const expected = [RULES.queryParameter, RULES.headerSetParameter];
+	if (names.length !== expected.length || !expected.every((name) => names.includes(name))) {
 		return refuse({ reason: 'parameters', status: badRequest });
 	}
-	const url = parameter[1];
+	const url = parameters.get(RULES.queryParameter) ?? '';
 	if (!isAllowedStreamUrl(url)) return refuse({ reason: 'url', status: badRequest });
+	const name = parameters.get(RULES.headerSetParameter);
+	const headerSet = PLAYBACK_HEADER_SETS.find((set) => set === name);
+	if (headerSet === undefined) return refuse({ reason: 'headerSet', status: badRequest });
 
 	const headers: Record<string, string> = {
-		...PLAYBACK_HEADERS,
+		...PLAYBACK_HEADERS[headerSet],
 		'Accept-Encoding': RULES.encoding
 	};
 	const range = request.headers.get(RULES.range.header);

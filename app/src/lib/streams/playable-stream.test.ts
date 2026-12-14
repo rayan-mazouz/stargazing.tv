@@ -28,6 +28,57 @@ describe('playableStream', () => {
 		expect(playableStream(stream, all)?.startVariant.height).toBe(2160);
 	});
 
+	it("carries the provider's header set, audio and skip times", () => {
+		const vega = {
+			...telescopeStream('Vega', [telescopeVariant(1080)]),
+			headerSet: 'megaplay',
+			audio: 'original',
+			skipTimes: {
+				intro: [{ start: 0, end: 163 }],
+				recap: [],
+				outro: [{ start: 1430, end: 1440 }],
+				preview: []
+			}
+		} as const;
+		const result = playableStream(vega, vega.variants);
+		expect(result?.headerSet).toBe('megaplay');
+		expect(result?.audio).toBe('original');
+		expect(result?.englishAudio).toBe(false);
+		expect(result?.skipSegments).toEqual({
+			intro: [{ start: 0, end: 163 }],
+			recap: [],
+			outro: [{ start: 1430, end: 1440 }]
+		});
+		const dub = { ...vega, audio: 'englishDub', skipTimes: undefined } as const;
+		expect(playableStream(dub, dub.variants)?.englishAudio).toBe(true);
+		expect(playableStream(dub, dub.variants)?.skipSegments).toBeUndefined();
+	});
+
+	it('counts the audio as English unless a track names another language', () => {
+		const rendition = (language: string | undefined, url: string) => ({
+			url,
+			name: language ?? 'Track',
+			language,
+			group: 'audio',
+			isDefault: false,
+			channels: undefined,
+			codec: undefined
+		});
+		const variants = [telescopeVariant(1080, { audioGroup: 'audio' })];
+		const withTracks = (...tracks: ReturnType<typeof rendition>[]) => {
+			const separate = { ...telescopeStream('Light', variants), audioRenditions: tracks };
+			return playableStream(separate, separate.variants)?.englishAudio;
+		};
+		expect(withTracks(rendition('ja', 'https/ja'), rendition('en-US', 'https/en'))).toBe(true);
+		expect(withTracks(rendition('eng', 'https/en'))).toBe(true);
+		expect(withTracks(rendition('ja', 'https/ja'))).toBe(false);
+		// The stream API's providers count as English unless a track names another language.
+		expect(withTracks(rendition(undefined, 'https/unknown'))).toBe(true);
+		expect(withTracks(rendition('und', 'https/und'))).toBe(true);
+		expect(withTracks(rendition('mul', 'https/mul'))).toBe(true);
+		expect(playableStream(stream, [telescopeVariant(1080)])?.englishAudio).toBe(true);
+	});
+
 	it('ranks the variants as probed, by nominal height', () => {
 		// Probing found a letterboxed 2592×1080 behind one "1080p", and 1920×802 behind the other.
 		const wide = telescopeVariant(1080, { width: 2592, height: 1080, url: 'https://a/wide' });
@@ -68,6 +119,30 @@ describe('playableStream', () => {
 		]);
 	});
 
+	it('starts Vega’s original version on its Japanese track when its file has an English one too', () => {
+		// MegaPlay's recent episodes: one file for both versions, with a Japanese and an English track.
+		const track = (language: string, isDefault: boolean) => ({
+			url: `https://a/${language}`,
+			name: language,
+			language,
+			group: 'aac',
+			isDefault,
+			channels: undefined,
+			codec: undefined
+		});
+		const shared = (audio: 'original' | 'englishDub') => ({
+			...telescopeStream('Vega', []),
+			audio,
+			audioRenditions: [track('ja', true), track('en', false)]
+		});
+		const start = (audio: 'original' | 'englishDub') => {
+			const result = playableStream(shared(audio), [telescopeVariant(1080, { audioGroup: 'aac' })]);
+			return [result?.startVariant.audioPlaylistUrl, result?.englishAudio];
+		};
+		expect(start('original')).toEqual(['https://a/ja', false]);
+		expect(start('englishDub')).toEqual(['https://a/en', true]);
+	});
+
 	it('gives nothing when no variant decodes', () => {
 		expect(playableStream(stream, [])).toBeUndefined();
 	});
@@ -80,11 +155,11 @@ describe('comparePlayableStreams', () => {
 			playable('Nebula', 720),
 			playable('Light', 1080)
 		];
-		expect(streams.toSorted(comparePlayableStreams).map((stream) => stream.provider)).toEqual([
-			'Light',
-			'Nebula',
-			'Polaris'
-		]);
+		expect(
+			streams
+				.toSorted((first, second) => comparePlayableStreams(first, second, 'original'))
+				.map((stream) => stream.provider)
+		).toEqual(['Light', 'Nebula', 'Polaris']);
 	});
 });
 

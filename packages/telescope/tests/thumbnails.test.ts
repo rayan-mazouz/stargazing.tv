@@ -108,13 +108,19 @@ describe('thumbnailAt', () => {
 describe('getThumbnails', () => {
 	it('fetches the index with the playback headers', async () => {
 		const host = fakeStreamHost({ [LIGHT_INDEX]: fixtureText('light-thumbnails.vtt') });
-		const thumbnails = await getThumbnails(LIGHT_INDEX, { fetch: host.fetch });
+		const thumbnails = await getThumbnails(LIGHT_INDEX, {
+			headerSet: 'cinejoy',
+			fetch: host.fetch
+		});
 		expect(thumbnails.ok && thumbnails.value.length).toBe(7);
-		expect(host.requests).toStrictEqual([{ url: LIGHT_INDEX, headers: PLAYBACK_HEADERS }]);
+		expect(host.requests).toStrictEqual([
+			{ url: LIGHT_INDEX, headers: PLAYBACK_HEADERS.cinejoy, headerSet: 'cinejoy' }
+		]);
 	});
 
 	it('reports a refused request and an unreadable index', async () => {
 		const refused = await getThumbnails(LIGHT_INDEX, {
+			headerSet: 'cinejoy',
 			fetch: fakeStreamHost({ [LIGHT_INDEX]: 403 }).fetch
 		});
 		expect(refused).toStrictEqual({
@@ -126,9 +132,13 @@ describe('getThumbnails', () => {
 				status: 403
 			}
 		});
-		const missing = await getThumbnails(LIGHT_INDEX, { fetch: fakeStreamHost({}).fetch });
+		const missing = await getThumbnails(LIGHT_INDEX, {
+			headerSet: 'cinejoy',
+			fetch: fakeStreamHost({}).fetch
+		});
 		expect(!missing.ok && missing.error.kind).toBe('notFound');
 		const broken = await getThumbnails(LIGHT_INDEX, {
+			headerSet: 'cinejoy',
 			fetch: fakeStreamHost({ [LIGHT_INDEX]: '<html></html>' }).fetch
 		});
 		expect(broken).toStrictEqual({
@@ -143,6 +153,7 @@ describe('getThumbnails', () => {
 
 	it('reports an aborted request', async () => {
 		const aborted = await getThumbnails(LIGHT_INDEX, {
+			headerSet: 'cinejoy',
 			fetch: fakeStreamHost({}).fetch,
 			signal: AbortSignal.abort()
 		});

@@ -1,12 +1,12 @@
 /*
- * The stream proxy's request rules: what a request to `https://localhost/stream?url=…` must look
- * like, and the only headers it may send upstream. The page asks for a stream file with
+ * The stream proxy's request rules: what a request to `https://localhost/stream?url=…&headers=…`
+ * must look like, and the only headers it may send upstream. The page asks for a stream file with
  *
- *     /stream?url=<https URL, encoded with encodeURIComponent>
+ *     /stream?url=<https URL, encoded with encodeURIComponent>&headers=<header set>
  *
  * Only `GET` is accepted, with an optional single-range `Range` header. Upstream, the proxy sends
- * telescope's playback headers (PlaybackHeaders.kt) and that `Range`, nothing else. Pure Kotlin,
- * so the JVM unit tests cover every rule; `StreamProxy` does the fetching.
+ * the playback headers of the set the page names (PlaybackHeaders.kt) and that `Range`, nothing
+ * else. Pure Kotlin, so the JVM unit tests cover every rule; `StreamProxy` does the fetching.
  */
 package tv.stargazing.app.streams
 
@@ -19,8 +19,11 @@ const val STREAM_PROXY_PATH = "/stream"
 /** The only method the proxy accepts. */
 internal const val STREAM_PROXY_METHOD = "GET"
 
-/** The query's one parameter: the file's URL. */
+/** The query's parameter naming the file's URL. */
 internal const val URL_PARAMETER = "url"
+
+/** The query's parameter naming the playback header set the file's host needs. */
+internal const val HEADER_SET_PARAMETER = "headers"
 
 /** The only request header the page may send. */
 internal const val RANGE_HEADER = "Range"
@@ -46,10 +49,10 @@ internal val SINGLE_BYTE_RANGE = Regex("bytes=([0-9]{1,15})?-([0-9]{1,15})?")
 /**
  * Checks a request to the proxy: its [method], its [rawQuery] (still percent-encoded, as the
  * WebView reports it) and the [requestHeaders] the page sent. Returns what to fetch and the
- * headers to send (the playback headers, and the page's `Range`), or the status to refuse it
- * with: `405` for a method other than `GET`, `400` for anything else that breaks a rule (a
- * missing, repeated or unknown parameter, a URL that isn't `https:` on a public domain name, an
- * invalid range).
+ * headers to send (the playback headers of the set it names, and the page's `Range`), or the
+ * status to refuse it with: `405` for a method other than `GET`, `400` for anything else that
+ * breaks a rule (a missing, repeated or unknown parameter, a URL that isn't `https:` on a public
+ * domain name, a header set telescope has none of, an invalid range).
  */
 fun parseStreamProxyRequest(
     method: String,
@@ -58,8 +61,10 @@ fun parseStreamProxyRequest(
 ): StreamProxyRequest {
     if (method != STREAM_PROXY_METHOD) return StreamProxyRequest.Refused(METHOD_NOT_ALLOWED)
     val parameters = parseQuery(rawQuery) ?: return badRequest
+    if (parameters.size != 2) return badRequest
     val url = parameters[URL_PARAMETER]?.let(::parsePublicHttpsUrl) ?: return badRequest
-    val headers = LinkedHashMap(PLAYBACK_HEADERS)
+    val headerSet = parameters[HEADER_SET_PARAMETER]?.let(PLAYBACK_HEADERS::get) ?: return badRequest
+    val headers = LinkedHashMap(headerSet)
     // A field value's surrounding whitespace isn't part of it (RFC 9110, 5.5).
     headerValue(requestHeaders, RANGE_HEADER)?.trim(' ', '\t')?.let {
         headers[RANGE_HEADER] = it.takeIf(::isSingleByteRange) ?: return badRequest
@@ -79,7 +84,8 @@ private fun parseQuery(rawQuery: String?): Map<String, String>? {
     for (pair in rawQuery.split('&').filter(String::isNotEmpty)) {
         val key = decode(pair.substringBefore('=')) ?: return null
         val value = decode(pair.substringAfter('=', "")) ?: return null
-        if (key != URL_PARAMETER || parameters.put(key, value) != null) return null
+        if (key != URL_PARAMETER && key != HEADER_SET_PARAMETER) return null
+        if (parameters.put(key, value) != null) return null
     }
     return parameters
 }

@@ -232,16 +232,20 @@ function sameFile(first: SegmentFile, second: SegmentFile): boolean {
 }
 
 /**
- * Fetches a media playlist from its stream host (with `PLAYBACK_HEADERS`, a timeout and a size
+ * Fetches a media playlist from its stream host (with its set's headers, a timeout and a size
  * limit) and reads every segment (see `parseSegmentList`).
  *
  * @example
- * const list = await getSegmentList(variant.url, { fetch: proxyFetch, signal });
+ * const list = await getSegmentList(variant.url, {
+ *   headerSet: stream.headerSet,
+ *   fetch: proxyFetch,
+ *   signal
+ * });
  * if (list.ok) console.log(list.value.segments.length, list.value.initSegment?.url);
  */
 export async function getSegmentList(
 	url: string,
-	options: StreamHostOptions = {}
+	options: StreamHostOptions
 ): Promise<Result<SegmentList>> {
 	const text = await getStreamHostText(url, MAX_PLAYLIST_BYTES, options);
 	if (!text.ok) return text;

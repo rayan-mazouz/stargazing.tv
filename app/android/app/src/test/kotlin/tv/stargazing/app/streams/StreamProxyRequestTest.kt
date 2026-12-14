@@ -11,19 +11,30 @@ import org.junit.Test
 class StreamProxyRequestTest {
     private val stream = "https%3A%2F%2Fcdn.example.com%2Fhls%2Findex.m3u8%3Ft%3D1"
 
+    private val cinejoy = "url=$stream&headers=cinejoy"
+
     private fun accepted(query: String, headers: Map<String, String> = emptyMap()) =
         parseStreamProxyRequest("GET", query, headers) as StreamProxyRequest.Accepted
 
     @Test
-    fun acceptsAStreamUrlAndSendsThePlaybackHeaders() {
-        val request = accepted("url=$stream")
+    fun acceptsAStreamUrlAndSendsThePlaybackHeadersOfItsSet() {
+        val request = accepted(cinejoy)
         assertEquals(URI("https://cdn.example.com/hls/index.m3u8?t=1"), request.url)
         assertEquals(mapOf("Origin" to "https://cinejoy.pk", "Referer" to "https://cinejoy.pk/"), request.headers)
+        val megaplay = accepted("headers=megaplay&url=$stream")
+        assertEquals(
+            mapOf(
+                "Origin" to "https://megaplay.buzz",
+                "Referer" to "https://megaplay.buzz/",
+                "X-Requested-With" to "XMLHttpRequest",
+            ),
+            megaplay.headers,
+        )
     }
 
     @Test
     fun skipsEmptyQueryPairs() {
-        for (query in listOf("url=$stream&", "&url=$stream", "&&url=$stream&&")) {
+        for (query in listOf("$cinejoy&", "&$cinejoy", "&&url=$stream&&headers=cinejoy&&")) {
             assertEquals(query, URI("https://cdn.example.com/hls/index.m3u8?t=1"), accepted(query).url)
         }
     }
@@ -40,25 +51,25 @@ class StreamProxyRequestTest {
                 "Referer" to "https://localhost/",
                 "X-Requested-With" to "tv.stargazing.app",
             )
-        assertEquals(PLAYBACK_HEADERS + ("Range" to "bytes=0-1023"), accepted("url=$stream", headers).headers)
+        assertEquals(PLAYBACK_HEADERS.getValue("cinejoy") + ("Range" to "bytes=0-1023"), accepted(cinejoy, headers).headers)
     }
 
     @Test
     fun acceptsTheThreeFormsOfAByteRange() {
         for (range in listOf("bytes=0-499", "bytes=500-", "bytes=-500", "bytes=7-7", "bytes=999999999999999-")) {
-            assertEquals(range, accepted("url=$stream", mapOf("Range" to range)).headers["Range"])
+            assertEquals(range, accepted(cinejoy, mapOf("Range" to range)).headers["Range"])
         }
     }
 
     @Test
     fun forwardsARangeWithoutItsSurroundingWhitespace() {
-        assertEquals("bytes=0-9", accepted("url=$stream", mapOf("Range" to " bytes=0-9\t")).headers["Range"])
+        assertEquals("bytes=0-9", accepted(cinejoy, mapOf("Range" to " bytes=0-9\t")).headers["Range"])
     }
 
     @Test
     fun refusesOtherMethods() {
         for (method in listOf("POST", "HEAD", "PUT", "DELETE", "OPTIONS", "get")) {
-            assertEquals(method, StreamProxyRequest.Refused(405), parseStreamProxyRequest(method, "url=$stream", emptyMap()))
+            assertEquals(method, StreamProxyRequest.Refused(405), parseStreamProxyRequest(method, cinejoy, emptyMap()))
         }
     }
 
@@ -74,6 +85,13 @@ class StreamProxyRequestTest {
                 "url=$stream&url=$stream",
                 "url=$stream&cookie=1",
                 "url=$stream&headers=%7B%7D",
+                "url=$stream",
+                "url=$stream&headers=",
+                "url=$stream&headers=other",
+                "url=$stream&headers=Cinejoy",
+                "url=$stream&headers=cinejoy&headers=cinejoy",
+                "headers=cinejoy",
+                "url=$stream&headers=cinejoy&cookie=1",
                 "url=%E0%A4%A",
                 "url=http%3A%2F%2Fcdn.example.com%2Fa.m3u8",
                 "url=https%3A%2F%2F127.0.0.1%2Fa.m3u8",
@@ -103,7 +121,7 @@ class StreamProxyRequestTest {
                 "bytes=-1000000000000000",
             )
         for (range in refused) {
-            assertEquals(range, StreamProxyRequest.Refused(400), parseStreamProxyRequest("GET", "url=$stream", mapOf("Range" to range)))
+            assertEquals(range, StreamProxyRequest.Refused(400), parseStreamProxyRequest("GET", cinejoy, mapOf("Range" to range)))
         }
     }
 }

@@ -1,8 +1,8 @@
 /**
  * The subtitles of the video playing: which file shows (off, one of the list, or a file the user
  * opened), its cues once read, and the timing offset, all for the current video only. The
- * preferred language from the settings is picked automatically once per video, unless the user
- * chose first. A language's files are read whole, the same-cues ones merged into one and the
+ * preferred language from the settings, or English over audio in another, is picked
+ * automatically, and follows the stream that plays, unless the user chose first. A language's files are read whole, the same-cues ones merged into one and the
  * rest in rank order, the first showing; when a file can't be read, the
  * language's other files are tried, and when none can, the subtitles stay off with the error,
  * never touching playback.
@@ -107,6 +107,7 @@ export class SubtitleTrack {
 		const others = sources.filter((candidate) => candidate.id !== source.id);
 		this.#show(
 			{ kind: 'language', language: source.language, sources: [source, ...others] },
+			false,
 			async (signal) => {
 				const picked = await fetchSubtitleFile(source, signal);
 				if (picked.ok) {
@@ -130,7 +131,7 @@ export class SubtitleTrack {
 	/** Shows a file the user opened from the device. */
 	loadFile(file: File): void {
 		this.#chosenByUser = true;
-		this.#show({ kind: 'file', name: file.name }, () => readLocalSubtitleFile(file));
+		this.#show({ kind: 'file', name: file.name }, false, () => readLocalSubtitleFile(file));
 	}
 
 	/** Turns the subtitles off, as the user asked. */
@@ -163,12 +164,30 @@ export class SubtitleTrack {
 		if (first !== undefined) this.select(first.language, first.sources);
 	}
 
-	/** Picks the preferred language among `sources`, unless the user chose or one shows. */
+	/**
+	 * Shows `language`'s files among `sources`, picked automatically (the preferred language, or
+	 * English over audio in another: see `automaticSubtitleLanguage`), unless the user chose for
+	 * this video. What showed until then was picked automatically too: it gives way to `language`,
+	 * and goes off when there is none (the stream playing now has English audio).
+	 */
 	autoPick(sources: readonly SubtitleSource[], language: string | undefined): void {
-		if (this.#chosenByUser || this.#choice.kind !== 'off') return;
+		if (this.#chosenByUser) return;
+		const current = this.#choice;
+		if (language === undefined) {
+			if (current.kind !== 'off') this.#clear();
+			return;
+		}
 		const preferred = preferredSources(sources, language);
 		const [best] = preferred;
-		if (best !== undefined) this.#showLanguage(best.language, preferred);
+		if (best === undefined) return;
+		if (current.kind !== 'language' || current.language !== language) {
+			this.#showLanguage(best.language, preferred);
+			return;
+		}
+		// The same language with other files (the provider's captions arriving after the service's
+		// list, or another provider's): read again, the file showing staying until then.
+		const ids = (list: readonly SubtitleSource[]): string => list.map(({ id }) => id).join('\n');
+		if (ids(current.sources) !== ids(preferred)) this.#showLanguage(language, preferred, true);
 	}
 
 	/** Moves the timing by `steps` steps of 0.1 s (negative: earlier). */
@@ -193,9 +212,12 @@ export class SubtitleTrack {
 		this.#controller?.abort();
 	}
 
-	/** Shows the language's files merged, in rank order, the best first. */
-	#showLanguage(language: string, sources: readonly SubtitleSource[]): void {
-		this.#show({ kind: 'language', language, sources }, async (signal) => {
+	/**
+	 * Shows the language's files merged, in rank order, the best first; `refresh` when that
+	 * language shows already, with other files (see `#show`).
+	 */
+	#showLanguage(language: string, sources: readonly SubtitleSource[], refresh = false): void {
+		this.#show({ kind: 'language', language, sources }, refresh, async (signal) => {
 			const merged = await this.#mergedFiles(sources, signal);
 			this.#offering = { language, sources: merged.map((file) => file.source) };
 			const best = merged[0];
@@ -223,22 +245,32 @@ export class SubtitleTrack {
 		return mergeSubtitleFiles(files);
 	}
 
-	#show(choice: SubtitleChoice, read: (signal: AbortSignal) => Promise<SubtitleFileResult>): void {
+	/**
+	 * Shows `choice`, read by `read`. While it is read, nothing shows, unless `refresh`: then the
+	 * file showing stays until the new read succeeds, and stays if it fails.
+	 */
+	#show(
+		choice: SubtitleChoice,
+		refresh: boolean,
+		read: (signal: AbortSignal) => Promise<SubtitleFileResult>
+	): void {
 		this.#controller?.abort();
 		const controller = new AbortController();
 		this.#controller = controller;
 		this.#choice = choice;
 		this.#lastChoice = choice;
-		this.#timeline = undefined;
-		this.#showingSource = undefined;
-		this.#offering = undefined;
-		this.#status = { kind: 'loading' };
+		if (!refresh) {
+			this.#timeline = undefined;
+			this.#showingSource = undefined;
+			this.#offering = undefined;
+			this.#status = { kind: 'loading' };
+		}
 		void read(controller.signal).then((result) => {
 			if (controller.signal.aborted) return;
 			if (result.ok) {
 				this.#timeline = new SubtitleTimeline(result.value);
 				this.#status = { kind: 'showing' };
-			} else {
+			} else if (this.#timeline === undefined) {
 				this.#status = { kind: 'failed', error: result.error };
 			}
 		});

@@ -204,6 +204,12 @@ check-providers:
 [private]
 update-crush-wasm *arguments:
     node packages/telescope/scripts/update-crush-wasm.ts {{ arguments }}
+
+# Regenerate telescope's bundled anime mapping (TMDB to MyAnimeList, for Vega) from its two lists
+[private]
+update-anime-mapping *arguments:
+    node packages/telescope/scripts/update-anime-mapping.ts {{ arguments }}
+
 # Android lint over the app module, debug and release (skipped, saying so, without an Android SDK, except in CI)
 [private]
 android-lint: (android-gradle-if-sdk "update" ":app:lintDebug" ":app:lintRelease")

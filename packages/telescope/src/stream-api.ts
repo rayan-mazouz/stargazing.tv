@@ -5,11 +5,12 @@
  *
  * @module
  */
-import { parseCaptions, type Caption } from './captions.ts';
+import { parseCaptions } from './captions.ts';
 import * as v from 'valibot';
 import { getJson } from './http.ts';
 import type { Media } from './media.ts';
 import { providerFailure, type ProviderFailure, type ProviderResult } from './provider-failure.ts';
+import type { ProviderReply, StreamAudio } from './provider-reply.ts';
 import { failure, success, type Result } from './result.ts';
 import { exchangeSealed } from './sealed-exchange.ts';
 import { HttpsUrlSchema, OptionalHttpsUrlSchema } from './schemas.ts';
@@ -28,6 +29,16 @@ export interface Provider {
 	readonly supports4k: boolean;
 	/** The site's own status for it: "ok" when it is expected to answer. */
 	readonly siteStatus: string;
+	/**
+	 * The audio its streams carry, when known before asking (Vega's: `original`, Vega Dub's:
+	 * `englishDub`); `undefined` for the stream API's.
+	 */
+	readonly audio: StreamAudio | undefined;
+	/**
+	 * The provider this one is another version of, in another language (Vega Dub: Vega), which an
+	 * interface can show as one provider with a choice of audio; `undefined` for the others.
+	 */
+	readonly versionOf: string | undefined;
 }
 
 /** The provider list: `{ servers: [{ name: "Light", status: "ok", 4k: true }, …] }`. */
@@ -76,21 +87,16 @@ export async function fetchProviders(
 		const server = v.safeParse(ServerSchema, entry);
 		if (!server.success) continue;
 		const { name, status } = server.output;
-		providers.push({ name, supports4k: server.output['4k'] === true, siteStatus: status });
+		providers.push({
+			name,
+			supports4k: server.output['4k'] === true,
+			siteStatus: status,
+			audio: undefined,
+			versionOf: undefined
+		});
 	}
 	if (providers.length === 0) return failure('invalidResponse', 'provider list names no provider');
 	return success(providers);
-}
-
-/** What a provider answered for a movie or episode it has. */
-export interface ProviderReply {
-	/** The HLS playlist, master or media. */
-	readonly playlistUrl: string;
-	readonly captions: readonly Caption[];
-	/** WebVTT index of seek-preview thumbnails, when the provider has one. */
-	readonly thumbnailsUrl: string | undefined;
-	/** WebVTT chapter list, when the provider has one. */
-	readonly chaptersUrl: string | undefined;
 }
 
 /**
@@ -150,9 +156,12 @@ export function parseProviderReply(reply: unknown): ProviderResult<ProviderReply
 			ok: true,
 			value: {
 				playlistUrl: stream.output.playlist,
+				headerSet: 'cinejoy',
 				captions: parseCaptions(stream.output.captions),
 				thumbnailsUrl: stream.output.thumbnails,
-				chaptersUrl: stream.output.chapters
+				chaptersUrl: stream.output.chapters,
+				audio: undefined,
+				skipTimes: undefined
 			}
 		};
 	}

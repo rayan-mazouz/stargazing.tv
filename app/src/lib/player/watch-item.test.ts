@@ -59,6 +59,7 @@ function season(number: number, numbers: readonly number[]): Season {
 		seriesId,
 		seasonNumber: seasonNumber(number),
 		name: `Season ${String(number)}`,
+		firstEpisodeNumber: numbers[0] === undefined ? undefined : episodeNumber(numbers[0]),
 		episodes: numbers.map((each, index) => ({
 			seriesId,
 			seasonNumber: seasonNumber(number),

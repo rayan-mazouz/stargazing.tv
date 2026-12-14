@@ -1,7 +1,7 @@
 /**
  * Plans Daily maintenance's release (`.github/workflows/maintenance.yml`):
  *
- *   node scripts/maintenance/plan-release.ts hotfix   the daily crush.wasm hotfix
+ *   node scripts/maintenance/plan-release.ts hotfix   the daily hotfix of telescope's refreshed data
  *   node scripts/maintenance/plan-release.ts weekly   the weekly release of main
  *
  * Reads the published release from the bucket (`DOWNLOAD_APP_PATH`) and lists the commits of
@@ -23,10 +23,24 @@ import { publishedVersions } from '@stargazing/releases/published-release';
 import { nextReleaseVersion } from '@stargazing/releases/version';
 import { productionVariable } from '../production-configuration.ts';
 import { maskAppPathInErrors } from '../release/masked-errors.ts';
-import { planHotfix, planWeeklyRelease, type UnshippedCommit } from './release-plan.ts';
+import {
+	planHotfix,
+	planWeeklyRelease,
+	REFRESH_SUBJECTS,
+	type UnshippedCommit
+} from './release-plan.ts';
 
 function git(argumentsList: readonly string[]): string {
 	return execFileSync('git', argumentsList, { encoding: 'utf8' }).trim();
+}
+
+/** The blob of `file` at `revision`, or `undefined` when it has none there. */
+function blobAt(revision: string, file: string): string | undefined {
+	try {
+		return git(['rev-parse', '--quiet', '--verify', `${revision}:${file}`]);
+	} catch {
+		return undefined;
+	}
 }
 
 function output(values: Readonly<Record<string, string>>): void {
@@ -70,14 +84,24 @@ if (release === undefined || highest === undefined) {
 	const unshipped: UnshippedCommit[] = git(['rev-list', '--reverse', `${tag}..origin/main`])
 		.split('\n')
 		.filter((sha) => notShipped.has(sha))
-		.map((sha) => ({
-			sha,
-			subject: git(['log', '-1', '--format=%s', sha]),
-			files: git(['diff-tree', '--no-commit-id', '--name-only', '-r', sha])
+		.map((sha) => {
+			const subject = git(['log', '-1', '--format=%s', sha]);
+			const files = git(['diff-tree', '--no-commit-id', '--name-only', '-r', sha])
 				.split('\n')
-				.filter(Boolean)
-		}));
-	const plan = mode === 'hotfix' ? planHotfix(unshipped) : planWeeklyRelease(unshipped);
+				.filter(Boolean);
+			if (!REFRESH_SUBJECTS.has(subject)) return { sha, subject, files };
+			const blobs = new Map(
+				files.map((file) => {
+					const before = blobAt(`${sha}^`, file);
+					const after = blobAt(sha, file) ?? '';
+					return [file, before === undefined ? { after } : { before, after }];
+				})
+			);
+			return { sha, subject, files, blobs };
+		});
+	const hotfix = mode === 'hotfix' ? planHotfix(unshipped, (file) => blobAt(tag, file)) : undefined;
+	const plan = hotfix?.plan ?? planWeeklyRelease(unshipped);
+	const skipped = hotfix?.skipped ?? [];
 	// The day the run makes its release on, in UTC: the version reads as its date.
 	const now = new Date();
 	const version = nextReleaseVersion(
@@ -97,8 +121,14 @@ if (release === undefined || highest === undefined) {
 			plan.kind === 'hotfix'
 				? git(['rev-parse', `${tag}^{commit}`])
 				: git(['rev-parse', 'origin/main']),
-		commits: plan.kind === 'hotfix' ? plan.commits.join(' ') : ''
+		commits: plan.kind === 'hotfix' ? plan.commits.join(' ') : '',
+		skipped: skipped.map(({ sha }) => sha).join(' ')
 	});
+	for (const { sha, subject } of skipped) {
+		process.stdout.write(
+			`::error::${subject} (${sha.slice(0, 12)}) doesn't apply to ${release}: a milestone not released yet changed its file, so it waits for the owner's release of main\n`
+		);
+	}
 	if (plan.kind === 'waitForOwner') {
 		process.stdout.write(
 			`::notice::main holds changes the owner releases: ${plan.subjects.join('; ')}\n`

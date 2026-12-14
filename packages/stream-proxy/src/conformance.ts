@@ -41,10 +41,18 @@ export const conformanceCaseSchema = v.strictObject({
 	name: v.pipe(v.string(), v.nonEmpty()),
 	request: v.strictObject({
 		method: v.optional(v.string(), 'GET'),
-		/** The file's URL, sent as the one `url` parameter, encoded with `encodeURIComponent`. */
+		/**
+		 * The file's URL, sent as the `url` parameter beside `headerSet` as the `headers` one, both
+		 * encoded with `encodeURIComponent`.
+		 */
 		url: v.optional(v.string()),
 		/** The raw query instead (`url` absent); with neither, the request has no query. */
 		query: v.optional(v.string()),
+		/**
+		 * The header set the request names (in its query, for a raw one), whose playback headers
+		 * every request asked carries.
+		 */
+		headerSet: v.optional(v.string(), 'cinejoy'),
 		/** The page's request headers. */
 		headers: headersSchema
 	}),
@@ -56,8 +64,9 @@ export const conformanceCaseSchema = v.strictObject({
 		/** The URLs asked of hosts, in order; none when the proxy refuses the request itself. */
 		asked: v.optional(v.array(v.string()), []),
 		/**
-		 * The `Range` sent with every request asked. Besides it, every request carries exactly
-		 * telescope's playback headers and `Accept-Encoding` (the rules' `encoding`).
+		 * The `Range` sent with every request asked. Besides it, every request carries exactly the
+		 * playback headers of the request's header set and `Accept-Encoding` (the rules'
+		 * `encoding`).
 		 */
 		range: v.optional(v.string()),
 		/** The response headers the page gets, named as in the rules. */
@@ -83,5 +92,6 @@ export const CONFORMANCE_CASES: readonly ConformanceCase[] = v.parse(
 
 /** The query a case's request carries, or `undefined` for none. */
 export function caseQuery(request: ConformanceCase['request']): string | undefined {
-	return request.url === undefined ? request.query : `url=${encodeURIComponent(request.url)}`;
+	if (request.url === undefined) return request.query;
+	return `url=${encodeURIComponent(request.url)}&headers=${encodeURIComponent(request.headerSet)}`;
 }

@@ -10,14 +10,16 @@ import { mergeSubtitleFiles } from './subtitle-merge.ts';
 import type { SubtitleSource } from '#lib/streams/subtitle-sources.ts';
 
 function source(id: string): SubtitleSource {
-	return {
+	const file = {
 		id,
-		origin: id.startsWith('provider') ? 'provider' : 'service',
 		url: `https://subs.example.com/${id}.vtt`,
 		language: 'en',
 		format: 'vtt',
 		hearingImpaired: false
-	};
+	} as const;
+	return id.startsWith('provider')
+		? { ...file, origin: 'provider', headerSet: 'cinejoy' }
+		: { ...file, origin: 'service' };
 }
 
 function cue(start: number, end: number, text: string): SubtitleCue {

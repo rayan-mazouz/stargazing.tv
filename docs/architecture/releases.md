@@ -272,12 +272,17 @@ the plan says `notStarted` and nothing is released). `scripts/maintenance/plan-r
 the commits of `main` no release has shipped (`git cherry v<published> origin/main`, which also
 recognizes a refresh a hotfix already shipped) and `release-plan.ts` decides:
 
-- **Every day, the hotfix**: unshipped `BUILD: refresh crush.wasm` commits are cherry-picked onto
+- **Every day, the hotfix**: unshipped `BUILD: refresh crush.wasm` and
+  `BUILD: refresh the anime mapping` commits are cherry-picked onto
   the published release's tag, tested (`just check-providers`, the live check, and
   `just full-without-audit`), pushed as `hotfix/<version>` exactly as tested, and released (the
   release workflow tags `v<version>`); the branch is then deleted whatever the release's outcome,
   so no run leaves one behind. A refresh that reached `main` but failed to ship is shipped by the
-  next day's run.
+  next day's run. A refresh applies only when the published release holds its file as the refresh
+  found it (`planHotfix` compares the blobs, refresh after refresh): one whose file a milestone
+  not released yet brought or changed waits for the next release of `main`, and the others ship
+  without it. The run then fails, after its plan, naming the refresh left out, so the owner hears
+  of it, every day until a release of `main` ships it.
 - **Every week, main**: released when every unshipped commit is maintenance's own or a `FIX:`
   inside `packages/telescope/`; otherwise the run notes what waits for the owner. The commit
   passes `just full-without-audit` first, then is released (and tagged by the release workflow).

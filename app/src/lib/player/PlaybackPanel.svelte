@@ -2,13 +2,18 @@
 @component
 The player's playback settings (AGENTS.md, Player): the quality (every variant of the provider
 playing that this device decodes; a choice keeps the position), the audio track when there are
-several, the provider (each one's answer; another playable one takes over from the same position),
-the playback speed for this video, and the keyboard shortcuts.
+several (for Vega, its versions: the original, Japanese, and the English dub, separate streams, a
+choice also saved as the "Anime audio" setting), the provider (each one's answer, Vega's versions
+as one; another playable one takes over from the same position), the playback speed for this
+video, and the keyboard shortcuts.
 -->
 <script lang="ts">
 	import { Button, iconButtonVariants, RadioGroup, Sheet } from 'horizon-design';
 	import SettingsIcon from '~icons/mingcute/settings-3-line';
+	import { formatLanguage } from '#lib/i18n/format.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { providerMenu, shownProvider } from '#lib/streams/provider-versions.ts';
+	import { STREAM_AUDIO_LANGUAGES, STREAM_AUDIOS } from '#lib/streams/stream-audio.ts';
 	import type { ProviderState } from '#lib/streams/stream-lookup.ts';
 	import { PLAYBACK_SPEEDS, playbackSpeedOf } from './playback-speed.ts';
 	import type { PlayerScreen } from './player-screen.svelte.ts';
@@ -19,6 +24,11 @@ the playback speed for this video, and the keyboard shortcuts.
 
 	const player = $derived(screen.player);
 	const audioLabels = $derived(audioTrackLabels(player.audioTracks));
+	const providers = $derived(providerMenu(player.providers, player.audio));
+	const playingProvider = $derived.by(() => {
+		const playing = player.providers.find(({ name }) => name === player.stream?.provider);
+		return playing === undefined ? (player.stream?.provider ?? null) : shownProvider(playing);
+	});
 
 	function providerLabel(provider: ProviderState): string {
 		switch (provider.status) {
@@ -78,7 +88,24 @@ the playback speed for this video, and the keyboard shortcuts.
 				}}
 			/>
 		{/if}
-		{#if player.audioTracks.length > 1}
+		{#if player.audioVersions.length > 1}
+			<RadioGroup
+				label={m.player_audio_heading()}
+				size="lg"
+				value={player.stream?.audio ?? null}
+				items={player.audioVersions.flatMap(({ audio }) =>
+					audio === undefined
+						? []
+						: [{ value: audio, label: formatLanguage(STREAM_AUDIO_LANGUAGES[audio]) }]
+				)}
+				onValueChange={(details: { value: string | null }) => {
+					const audio = STREAM_AUDIOS.find((each) => each === details.value);
+					if (audio === undefined) return;
+					player.switchAudio(audio);
+					screen.settings.update({ animeAudio: audio });
+				}}
+			/>
+		{:else if player.audioTracks.length > 1}
 			<RadioGroup
 				label={m.player_audio_heading()}
 				size="lg"
@@ -93,12 +120,12 @@ the playback speed for this video, and the keyboard shortcuts.
 				}}
 			/>
 		{/if}
-		{#if player.providers.length > 0}
+		{#if providers.length > 0}
 			<RadioGroup
 				label={m.player_provider_heading()}
 				size="lg"
-				value={player.stream?.provider ?? null}
-				items={player.providers.map((provider) => ({
+				value={playingProvider}
+				items={providers.map((provider) => ({
 					value: provider.name,
 					label: providerLabel(provider),
 					disabled: provider.status !== 'playable'

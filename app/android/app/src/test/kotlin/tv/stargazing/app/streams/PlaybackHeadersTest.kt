@@ -1,6 +1,6 @@
 /*
- * Unit tests of the playback headers (PlaybackHeaders.kt): telescope's, read from the file the
- * stream proxy's rules name (packages/stream-proxy/rules.json), a bare `https:` origin and an
+ * Unit tests of the playback header sets (PlaybackHeaders.kt): telescope's, read from the file the
+ * stream proxy's rules name (packages/stream-proxy/rules.json), each a bare `https:` origin and an
  * `https:` URL that pass the proxy's own URL rules.
  */
 package tv.stargazing.app.streams
@@ -10,22 +10,29 @@ import org.junit.Test
 
 class PlaybackHeadersTest {
     @Test
-    fun holdsTelescopesPlaybackHeaders() {
+    fun holdsTelescopesPlaybackHeaderSets() {
         val rules = jsonObject(readRepositoryJson("packages/stream-proxy/rules.json"))
-        val telescope = jsonStrings(readRepositoryJson(jsonString(rules["playbackHeaders"])))
-        assertEquals(telescope.toList(), PLAYBACK_HEADERS.toList())
+        val telescope = jsonObject(readRepositoryJson(jsonString(rules["playbackHeaders"])))
+        assertEquals(telescope.keys.toList(), PLAYBACK_HEADERS.keys.toList())
+        for ((name, set) in telescope) {
+            assertEquals(name, jsonStrings(set).toList(), PLAYBACK_HEADERS.getValue(name).toList())
+        }
     }
 
     @Test
-    fun holdsABareHttpsOrigin() {
-        val origin = parsePublicHttpsUrl(PLAYBACK_HEADERS.getValue("Origin"))
-        assertEquals("", origin?.rawPath)
-        assertEquals(null, origin?.rawQuery)
+    fun holdsBareHttpsOrigins() {
+        for ((name, headers) in PLAYBACK_HEADERS) {
+            val origin = parsePublicHttpsUrl(headers.getValue("Origin"))
+            assertEquals(name, "", origin?.rawPath)
+            assertEquals(name, null, origin?.rawQuery)
+        }
     }
 
     @Test
-    fun holdsAnHttpsReferer() {
-        val referer = PLAYBACK_HEADERS.getValue("Referer")
-        assertEquals(referer, parsePublicHttpsUrl(referer)?.toASCIIString())
+    fun holdsHttpsReferers() {
+        for ((name, headers) in PLAYBACK_HEADERS) {
+            val referer = headers.getValue("Referer")
+            assertEquals(name, referer, parsePublicHttpsUrl(referer)?.toASCIIString())
+        }
     }
 }

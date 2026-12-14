@@ -21,8 +21,13 @@ export interface StreamProxyRules {
 	readonly path: string;
 	/** The only method accepted; any other is refused with `statuses.methodNotAllowed`. */
 	readonly method: string;
-	/** The query's one parameter: the file's URL. */
+	/** The query's parameter naming the file's URL. */
 	readonly queryParameter: string;
+	/**
+	 * The query's other parameter: the header set (`playbackHeaders`) the file's host needs, by
+	 * its name. A request names both, each once, in any order, and nothing else.
+	 */
+	readonly headerSetParameter: string;
 	readonly url: {
 		/** The longest URL accepted, in UTF-16 code units. */
 		readonly maxLength: number;
@@ -54,7 +59,10 @@ export interface StreamProxyRules {
 		/** One byte range; its first bound, when both are there, is at most its last. */
 		readonly pattern: string;
 	};
-	/** The repository path of telescope's playback headers, sent with every request. */
+	/**
+	 * The repository path of telescope's playback header sets, by name: every request carries the
+	 * set its query names, and a request naming none of them is refused.
+	 */
 	readonly playbackHeaders: string;
 	/** The `Accept-Encoding` sent; a body with any other `Content-Encoding` is a bad gateway. */
 	readonly encoding: string;

@@ -6,13 +6,15 @@
  */
 
 import { getSegmentList, type SegmentFile } from '@stargazing/telescope';
-import type { StreamHostFetch } from '#lib/platform/stream-proxy.ts';
+import type { PlaybackHeaderSet, StreamHostFetch } from '#lib/platform/stream-proxy.ts';
 import { failure, success, type Result } from '#lib/result.ts';
 import { streamsErrorOf, type StreamsError } from './streams-error.ts';
 
 /** A file to fetch: a whole file, or the byte range of it. */
 export interface MediaFile {
 	readonly url: string;
+	/** The headers its host needs: its stream's. */
+	readonly headerSet: PlaybackHeaderSet;
 	readonly byteRange: { readonly offset: number; readonly length: number } | undefined;
 	/** The AES-128 key's URL and the 16-byte IV, when the file is encrypted. */
 	readonly key: { readonly url: string; readonly iv: Uint8Array<ArrayBuffer> } | undefined;
@@ -31,19 +33,25 @@ export interface MediaSegments {
 	readonly segments: readonly MediaSegment[];
 }
 
-function mediaFile(file: SegmentFile): MediaFile {
-	return { url: file.url, byteRange: file.byteRange, key: file.key };
-}
-
-/** Fetches the media playlist at `url` (on a stream host) and reads its segments. */
+/**
+ * Fetches the media playlist at `url` (on a stream host whose files need the headers of
+ * `headerSet`) and reads its segments.
+ */
 export async function fetchMediaSegments(
 	url: string,
+	headerSet: PlaybackHeaderSet,
 	fetch: StreamHostFetch,
 	signal: AbortSignal
 ): Promise<Result<MediaSegments, StreamsError>> {
-	const list = await getSegmentList(url, { fetch, signal });
+	const list = await getSegmentList(url, { headerSet, fetch, signal });
 	if (!list.ok) return failure(streamsErrorOf(list.error));
 	const { initSegment, segments } = list.value;
+	const mediaFile = (file: SegmentFile): MediaFile => ({
+		url: file.url,
+		headerSet,
+		byteRange: file.byteRange,
+		key: file.key
+	});
 	return success({
 		initSegment: initSegment === undefined ? undefined : mediaFile(initSegment),
 		segments: segments.map((segment) => ({ ...mediaFile(segment), duration: segment.duration }))

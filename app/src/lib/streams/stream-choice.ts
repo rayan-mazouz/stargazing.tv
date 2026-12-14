@@ -1,13 +1,36 @@
 /**
  * Which stream to play, while providers are still answering (AGENTS.md, Streams): the best
- * playable stream so far starts as soon as no provider still pending could beat it, judged by the
- * resolution that provider can offer; a provider whose last lookups failed doesn't hold the start
- * back, though its answer still counts if it comes first. The same rule picks the next stream
- * when one fails to play. Pure, so it is tested alone; `stream-lookup.ts` feeds it.
+ * playable stream so far starts as soon as no provider still pending could beat it, Vega first
+ * whenever it has a stream (the owner's decision), its version in the audio the user picked before
+ * the other, then judged by the resolution a provider can offer (`comparePlayableStreams`); a
+ * provider whose last lookups failed doesn't hold the start back, though its answer still counts
+ * if it comes first. The same rule picks the next
+ * stream when one fails to play. Pure, so it is tested alone; `stream-lookup.ts` feeds it.
  * @module
  */
 
-import { comparePlayableStreams, qualityHeight, type PlayableStream } from './playable-stream.ts';
+import {
+	audioRank,
+	comparePlayableStreams,
+	qualityHeight,
+	type PlayableStream
+} from './playable-stream.ts';
+import { shownProvider } from './provider-versions.ts';
+import type { StreamAudio } from './stream-audio.ts';
+import type { ProviderIdentity } from './stream-lookup.ts';
+
+/**
+ * The provider that plays first whenever it has a stream this device plays, whatever quality the
+ * others offer (the owner's decision): Vega, whose versions are the anime's own (MegaPlay's).
+ */
+const PREFERRED_PROVIDER = 'Vega';
+
+/** Whether `provider` (or what it is a version of) plays first whenever it has a stream. */
+export function isPreferredProvider(
+	provider: Pick<ProviderIdentity, 'name' | 'versionOf'>
+): boolean {
+	return shownProvider(provider) === PREFERRED_PROVIDER;
+}
 
 /** The tallest quality (as a `qualityHeight`) a provider whose site says it has 4K can offer. */
 const HEIGHT_WITH_4K = 2160;
@@ -26,6 +49,10 @@ export interface PendingProvider {
 	readonly supports4k: boolean;
 	/** Whether its last lookups failed (see `ProviderHistory`). */
 	readonly unreliable: boolean;
+	/** The audio its streams carry, when known before it answers (Vega's versions). */
+	readonly audio: StreamAudio | undefined;
+	/** Whether it plays first whenever it has a stream (`isPreferredProvider`). */
+	readonly preferred: boolean;
 }
 
 /** What to do now: start a stream, wait for more answers, or give up (nothing left to try). */
@@ -35,31 +62,43 @@ export type StreamDecision =
 	| { readonly kind: 'exhausted' };
 
 /**
- * Whether `provider` could still answer with a stream better than `best`, by quality: the snapped
- * height the quality menu names it by, since a picture's exact size varies with its framing.
+ * Whether `provider` could still answer with a stream better than `best`: a preferred provider
+ * beats any other's, and loses to one; one whose audio ranks before `best`'s (see `audioRank`:
+ * Vega's version in the audio picked) beats it, and loses to one ranking after; then by quality,
+ * the snapped height the quality menu names it by, since a picture's exact size varies with its
+ * framing.
  */
-function couldBeat(provider: PendingProvider, best: PlayableStream): boolean {
+function couldBeat(
+	provider: PendingProvider,
+	best: PlayableStream,
+	preferred: StreamAudio
+): boolean {
+	if (provider.preferred !== best.preferred) return provider.preferred;
+	const audio = audioRank(provider.audio, preferred) - audioRank(best.audio, preferred);
+	if (audio !== 0) return audio < 0;
 	const height = qualityHeight(best.startVariant);
 	if (height === undefined) return true;
 	return (provider.supports4k ? HEIGHT_WITH_4K : HEIGHT_WITHOUT_4K) > height;
 }
 
 /**
- * The decision, from the playable streams received so far, the providers still pending, and the
- * providers to leave out (those whose stream already failed to play).
+ * The decision, from the playable streams received so far, the providers still pending, the
+ * providers to leave out (those whose stream already failed to play), and the audio the user
+ * picked for Vega.
  */
 export function decideStream(
 	streams: readonly PlayableStream[],
 	pending: readonly PendingProvider[],
-	excluded: ReadonlySet<string>
+	excluded: ReadonlySet<string>,
+	preferred: StreamAudio
 ): StreamDecision {
 	const [best] = streams
 		.filter((stream) => !excluded.has(stream.provider))
-		.toSorted(comparePlayableStreams);
+		.toSorted((first, second) => comparePlayableStreams(first, second, preferred));
 	const waiting = pending.filter((provider) => !excluded.has(provider.name));
 	if (best === undefined) return waiting.length > 0 ? { kind: 'wait' } : { kind: 'exhausted' };
 	const holding = waiting.filter((provider) => !provider.unreliable);
-	return holding.some((provider) => couldBeat(provider, best))
+	return holding.some((provider) => couldBeat(provider, best, preferred))
 		? { kind: 'wait' }
 		: { kind: 'start', stream: best };
 }

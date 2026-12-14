@@ -8,7 +8,7 @@ import { isRefusedAppRequest } from './request-filter.ts';
 
 const ORIGIN = 'app://stargazing';
 const PAGE = 'app://stargazing/';
-const STREAM = `app://stargazing/stream?url=${encodeURIComponent('https://cdn.example.com/a.ts')}`;
+const STREAM = `app://stargazing/stream?url=${encodeURIComponent('https://cdn.example.com/a.ts')}&headers=cinejoy`;
 
 describe('isRefusedAppRequest', () => {
 	it("lets the page's own requests and the window's navigation through", () => {
@@ -42,7 +42,7 @@ describe('isRefusedAppRequest', () => {
 
 	it('applies the same rules to the dev server’s origin in `just dev`', () => {
 		const origin = 'http://localhost:5173';
-		const stream = `${origin}/stream?url=${encodeURIComponent('https://cdn.example.com/a.ts')}`;
+		const stream = `${origin}/stream?url=${encodeURIComponent('https://cdn.example.com/a.ts')}&headers=cinejoy`;
 		const own = { url: stream, resourceType: 'xhr', frameOrigin: origin };
 		const youtube = { ...own, frameOrigin: 'https://www.youtube-nocookie.com' };
 		expect(isRefusedAppRequest(own, origin)).toBe(false);

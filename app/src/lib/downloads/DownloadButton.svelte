@@ -40,7 +40,11 @@ couldn't be added shows beside it, in a live region. Nothing shows outside the s
 		if (adding) return;
 		adding = true;
 		problem = undefined;
-		const added = await downloads.add(item, settings.subtitles.subtitleLanguage);
+		const added = await downloads.add(
+			item,
+			settings.subtitles.subtitleLanguage,
+			settings.player.animeAudio
+		);
 		adding = false;
 		if (!added.ok) {
 			problem = added.error === 'listFull' ? m.downloads_list_full() : failureText(added.error);

@@ -2,8 +2,9 @@
  * telescope's services, faked for the end-to-end suites: the stream API (`api2.wing.st`, its
  * provider list and, in the end-to-end build, its exchange in the clear, see
  * `clear-exchange.ts`), the subtitle service (`subs2.wing.st`, its list and files) and TheIntroDB
- * (`api.theintrodb.org`). Each test says what every provider answers; the stream API points the
- * found streams at the fake stream host (`stream-host.ts`).
+ * (`api.theintrodb.org`). MegaPlay's (Vega's) pages come through the stream proxy, from the fake
+ * stream host, which has nothing for them. Each test says what every provider answers; the stream
+ * API points the found streams at the fake stream host (`stream-host.ts`).
  * @module
  */
 

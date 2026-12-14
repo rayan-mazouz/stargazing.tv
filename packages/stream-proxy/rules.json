@@ -2,6 +2,7 @@
 	"path": "/stream",
 	"method": "GET",
 	"queryParameter": "url",
+	"headerSetParameter": "headers",
 	"url": {
 		"maxLength": 8192,
 		"characters": "(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[0-9A-Fa-f]{2})*",

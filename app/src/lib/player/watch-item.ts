@@ -6,6 +6,7 @@
  * @module
  */
 
+import { episodePlace, type EpisodePlace } from '#lib/catalog/episode-place.ts';
 import type { CalendarDate } from '#lib/catalog/calendar-date.ts';
 import {
 	shownWhileBrowsing,
@@ -33,6 +34,8 @@ export interface WatchItem {
 	readonly episode?: Episode | undefined;
 	/** Its runtime on TMDB. */
 	readonly runtime: Seconds | undefined;
+	/** For an episode, its place among the series' numbered seasons, by which Vega finds anime. */
+	readonly episodePlace?: EpisodePlace | undefined;
 	readonly backdropPath?: ImagePath | undefined;
 	readonly posterPath?: ImagePath | undefined;
 	/**
@@ -152,6 +155,7 @@ export function episodeWatchItem(
 		},
 		episode,
 		runtime: runtimeOf(episode.runtimeMinutes ?? series.episodeRuntimeMinutes),
+		episodePlace: episodePlace(series, season, episodeNumber),
 		backdropPath: series.backdropPath,
 		posterPath: series.posterPath,
 		seasonEpisodes: season.episodes.filter((each) => each === episode || each.aired),

@@ -1,7 +1,7 @@
 /*
  * The WebView client of the app: Capacitor's own (which serves the bundled build from
  * `https://localhost`), with five additions. The bundled files but pages carry the app's content
- * security policy as a header (ContentSecurityPolicy.kt). Requests to `https://localhost/stream?url=…` go to
+ * security policy as a header (ContentSecurityPolicy.kt). Requests to `https://localhost/stream?url=…&headers=…` go to
  * the stream proxy instead of the bundled files (their bodies adapted to the WebView's range
  * handling, see RangedBody.kt); the trailer player's requests carry the website as their referrer
  * (TrailerPlayerRequests.kt); and navigations follow the rules of Navigation.kt: the app's pages

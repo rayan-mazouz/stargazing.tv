@@ -89,6 +89,19 @@ describe('season', () => {
 		expect(result.ok && result.value.episodes.map((entry) => entry.episodeNumber)).toEqual([1, 2]);
 	});
 
+	it('keeps the number of its first episode on TMDB, hidden ones included', () => {
+		// TMDB lists episode 1 without a date (hidden), and an episode 0.
+		const result = season(
+			handWritten([episode(0, '2026-11-01'), episode(1, null), episode(2, '2026-11-30')]),
+			seriesId,
+			rulesOn('2026-12-07'),
+			'browsing'
+		);
+		if (!result.ok) throw new Error('expected the season');
+		expect(result.value.episodes.map((entry) => entry.episodeNumber)).toEqual([0, 2]);
+		expect(result.value.firstEpisodeNumber).toBe(1);
+	});
+
 	it('is notFound when no episode has aired', () => {
 		expect(
 			season(

@@ -13,6 +13,7 @@ import { tmdbIdSchema } from '#lib/catalog/ids.ts';
 import { seconds } from '#lib/seconds.ts';
 import { playable, playableVariant } from '#lib/streams/fixtures/streams.ts';
 import type { PlayableStream } from '#lib/streams/playable-stream.ts';
+import type { ProviderState } from '#lib/streams/stream-lookup.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
 import type { PictureInPictureControls } from '#lib/platform/picture-in-picture.ts';
 import { FakeVideo, fakeServices, settle } from './fixtures/fake-player.ts';
@@ -92,13 +93,21 @@ describe('PlayerState', () => {
 		const light = playable('Light', 2160);
 		const { engines, changeProviders } = await openPlayer([light]);
 		const nebula = playable('Nebula', 1080);
-		changeProviders([{ name: 'Nebula', status: 'playable', stream: nebula }]);
+		changeProviders([
+			{ name: 'Nebula', audio: undefined, versionOf: undefined, status: 'playable', stream: nebula }
+		]);
 		expect(engines[0]?.variants).toEqual([]);
 
 		const variants = [...light.variants, playableVariant(1080)];
 		changeProviders([
-			{ name: 'Light', status: 'playable', stream: { ...light, variants } },
-			{ name: 'Nebula', status: 'playable', stream: nebula }
+			{
+				name: 'Light',
+				audio: undefined,
+				versionOf: undefined,
+				status: 'playable',
+				stream: { ...light, variants }
+			},
+			{ name: 'Nebula', audio: undefined, versionOf: undefined, status: 'playable', stream: nebula }
 		]);
 		expect(engines[0]?.variants).toEqual([variants]);
 	});
@@ -267,6 +276,59 @@ describe('PlayerState', () => {
 		expect(fake.engines.map((engine) => engine.provider)).toEqual(['Light']);
 		detach();
 		expect(fake.engines[0]?.destroyed).toBe(true);
+	});
+
+	describe('Vega’s versions', () => {
+		const original = { ...playable('Vega', 1080), audio: 'original' } as const;
+		const dub = { ...playable('Vega Dub', 1080), audio: 'englishDub' } as const;
+		const states: readonly ProviderState[] = [
+			{
+				name: 'Light',
+				audio: undefined,
+				versionOf: undefined,
+				status: 'playable',
+				stream: playable('Light', 720)
+			},
+			{
+				name: 'Vega',
+				audio: 'original',
+				versionOf: undefined,
+				status: 'playable',
+				stream: original
+			},
+			{ name: 'Vega Dub', audio: 'englishDub', versionOf: 'Vega', status: 'playable', stream: dub }
+		];
+
+		it('switches to the version in the audio picked, from where playback stands', async () => {
+			const { player, video, engines, changeProviders } = await openPlayer([original, dub]);
+			changeProviders(states);
+			expect(player.audioVersions.map(({ name }) => name)).toEqual(['Vega', 'Vega Dub']);
+			video.playTo(300);
+			player.switchAudio('englishDub');
+			expect(engines.map(({ provider, position }) => [provider, position])).toEqual([
+				['Vega', 120],
+				['Vega Dub', 300]
+			]);
+			expect(player.audio).toBe('englishDub');
+			// The provider menu's Vega plays already: nothing changes.
+			player.switchProvider('Vega');
+			expect(engines).toHaveLength(2);
+		});
+
+		it('plays the saved audio’s version when Vega is picked in the provider menu', async () => {
+			const fake = fakeServices([playable('Light', 720), original, dub]);
+			const player = new PlayerState(
+				() => Promise.resolve(fake.services),
+				() => 'englishDub'
+			);
+			player.attach(new FakeVideo());
+			player.open({ media, runtime: seconds(8880), startPosition: seconds(120) });
+			await settle();
+			fake.changeProviders(states);
+			expect(player.audio).toBe('englishDub');
+			player.switchProvider('Vega');
+			expect(fake.engines.map(({ provider }) => provider)).toEqual(['Light', 'Vega Dub']);
+		});
 	});
 
 	it('sends the commands that change playback for everyone to the room while routed', async () => {
