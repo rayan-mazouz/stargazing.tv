@@ -3,7 +3,7 @@
 The screen border's sliders (AGENTS.md, Input, focus and navigation): one per edge, from 0 to the
 largest border in steps of 1 %, each change applied at once and saved. They stand one under
 another, so up and down on a remote move between them while left and right change the focused
-one. Shared by the settings page and the screen-border setup.
+one. The screen-border setup's own: the border never changes without its frame showing.
 -->
 <script lang="ts">
 	import { Slider } from 'horizon-design';
