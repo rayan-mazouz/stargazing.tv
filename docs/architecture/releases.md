@@ -281,7 +281,8 @@ recognizes a refresh a hotfix already shipped) and `release-plan.ts` decides:
   next day's run. A refresh applies only when the published release holds its file as the refresh
   found it (`planHotfix` compares the blobs, refresh after refresh): one whose file a milestone
   not released yet brought or changed waits for the next release of `main`, and the others ship
-  without it.
+  without it. The run then fails, after its plan, naming the refresh left out, so the owner hears
+  of it, every day until a release of `main` ships it.
 - **Every week, main**: released when every unshipped commit is maintenance's own or a `FIX:`
   inside `packages/telescope/`; otherwise the run notes what waits for the owner. The commit
   passes `just full-without-audit` first, then is released (and tagged by the release workflow).

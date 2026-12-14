@@ -231,9 +231,10 @@ export interface StreamLookup extends AsyncIterable<ProviderReport> {
 	 */
 	readonly providers: readonly Provider[];
 	/**
-	 * Why the stream API's providers couldn't be listed, when Vega's were asked alone; `undefined`
-	 * otherwise. When none of Vega's has the title either, the stream API's outage, not their
-	 * answer, is why nothing plays.
+	 * Why none of the stream API's providers was asked, when Vega's were asked alone: its list
+	 * couldn't be fetched, or names none of the verified providers (`invalidResponse`); `undefined`
+	 * otherwise. When none of Vega's has the title either, that, not their answer, is why nothing
+	 * plays.
 	 */
 	readonly providerListFailure: TelescopeError | undefined;
 }
@@ -295,7 +296,11 @@ export async function findStreams(
 					fetch: options.fetch ?? globalStreamHostFetch,
 					episodePlace: place
 				});
-	const listFailure = listed.ok ? undefined : listed.error;
+	const listFailure: TelescopeError | undefined = !listed.ok
+		? listed.error
+		: verified.length === 0
+			? { kind: 'invalidResponse', message: 'provider list names none of the verified providers' }
+			: undefined;
 	return {
 		ok: true,
 		value: createStreamLookup([...verified, ...vega], media, options, request, listFailure)

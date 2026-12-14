@@ -36,26 +36,36 @@ describe('planHotfix', () => {
 	it('ships every unshipped refresh, oldest first, and nothing else', () => {
 		const second = refresh('f6', REFRESH.subject, CRUSH, 'crush-2', 'crush-3');
 		expect(planHotfix([REFRESH, MILESTONE, MAPPING, second], released)).toEqual({
-			kind: 'hotfix',
-			commits: ['a1', 'a2', 'f6']
+			plan: { kind: 'hotfix', commits: ['a1', 'a2', 'f6'] },
+			skipped: []
 		});
 	});
 
-	it('leaves out a refresh that does not apply to the published release, and ships the rest', () => {
+	it('leaves out a refresh that does not apply to the published release, names it, and ships the rest', () => {
 		// A milestone not released yet brought the mapping: the release lacks it.
 		const lacking = (file: string): string | undefined => (file === CRUSH ? 'crush-1' : undefined);
-		expect(planHotfix([MAPPING, REFRESH], lacking)).toEqual({ kind: 'hotfix', commits: ['a1'] });
+		expect(planHotfix([MAPPING, REFRESH], lacking)).toEqual({
+			plan: { kind: 'hotfix', commits: ['a1'] },
+			skipped: [MAPPING]
+		});
 		// A milestone not released yet changed it.
 		const changed = refresh('b3', MAPPING.subject, MAPPING_FILE, 'map-milestone', 'map-3');
-		expect(planHotfix([changed], released)).toEqual({ kind: 'nothing' });
+		expect(planHotfix([changed], released)).toEqual({
+			plan: { kind: 'nothing' },
+			skipped: [changed]
+		});
 		// A refresh after one left out doesn't apply either: it found the file the first left.
 		const next = refresh('b4', MAPPING.subject, MAPPING_FILE, 'map-3', 'map-4');
-		expect(planHotfix([changed, next], released)).toEqual({ kind: 'nothing' });
+		expect(planHotfix([changed, next], released)).toEqual({
+			plan: { kind: 'nothing' },
+			skipped: [changed, next]
+		});
 	});
 
 	it('ships nothing without an unshipped refresh', () => {
-		expect(planHotfix([DEPENDENCIES, MILESTONE], released)).toEqual({ kind: 'nothing' });
-		expect(planHotfix([], released)).toEqual({ kind: 'nothing' });
+		const nothing = { plan: { kind: 'nothing' }, skipped: [] };
+		expect(planHotfix([DEPENDENCIES, MILESTONE], released)).toEqual(nothing);
+		expect(planHotfix([], released)).toEqual(nothing);
 	});
 });
 

@@ -59,6 +59,17 @@ function isTelescopeFix(commit: UnshippedCommit): boolean {
 	);
 }
 
+/** The daily run's hotfix, and the refreshes it leaves out. */
+export interface HotfixPlan {
+	readonly plan: ReleasePlan;
+	/**
+	 * The refreshes that don't apply to the published release (a milestone not released yet
+	 * brought or changed their file), which wait for a release of `main`: the run fails on them,
+	 * so the owner hears of it.
+	 */
+	readonly skipped: readonly UnshippedCommit[];
+}
+
 /**
  * The hotfix of the daily run: the refreshes no release has shipped, oldest first, that apply to
  * the published release, whose files' blobs `released` gives (`undefined` for a file it lacks).
@@ -67,19 +78,26 @@ function isTelescopeFix(commit: UnshippedCommit): boolean {
 export function planHotfix(
 	unshipped: readonly UnshippedCommit[],
 	released: (file: string) => string | undefined
-): ReleasePlan {
+): HotfixPlan {
 	const state = new Map<string, string | undefined>();
 	const blobOf = (file: string): string | undefined =>
 		state.has(file) ? state.get(file) : released(file);
 	const commits: string[] = [];
+	const skipped: UnshippedCommit[] = [];
 	for (const commit of unshipped) {
 		if (!REFRESH_SUBJECTS.has(commit.subject) || commit.blobs === undefined) continue;
 		const blobs = [...commit.blobs];
-		if (!blobs.every(([file, { before }]) => blobOf(file) === before)) continue;
+		if (!blobs.every(([file, { before }]) => blobOf(file) === before)) {
+			skipped.push(commit);
+			continue;
+		}
 		for (const [file, { after }] of blobs) state.set(file, after);
 		commits.push(commit.sha);
 	}
-	return commits.length === 0 ? { kind: 'nothing' } : { kind: 'hotfix', commits };
+	return {
+		plan: commits.length === 0 ? { kind: 'nothing' } : { kind: 'hotfix', commits },
+		skipped
+	};
 }
 
 /** The weekly run's release of `main`. */

@@ -39,6 +39,31 @@ describe('SubtitleTrack.autoPick', () => {
 		track.dispose();
 	});
 
+	it('takes in the files that arrive later for the language showing, without blanking it', async () => {
+		const track = new SubtitleTrack();
+		track.autoPick([source('en')], 'en');
+		await vi.waitFor(() => {
+			expect(track.status).toEqual({ kind: 'showing' });
+		});
+		const captions: SubtitleSource = {
+			id: 'https://cdn.example.com/eng.vtt',
+			origin: 'provider',
+			url: 'https://cdn.example.com/eng.vtt',
+			headerSet: 'megaplay',
+			language: 'en',
+			format: 'srt',
+			hearingImpaired: false
+		};
+		track.autoPick([captions, source('en')], 'en');
+		// The file showing stays while the new ones are read.
+		expect(track.status).toEqual({ kind: 'showing' });
+		expect(track.choice).toMatchObject({ sources: [captions, source('en')] });
+		await vi.waitFor(() => {
+			expect(track.showingSource).toEqual(captions);
+		});
+		track.dispose();
+	});
+
 	it("never changes the user's choice", () => {
 		const track = new SubtitleTrack();
 		track.autoPick(SOURCES, 'en');

@@ -99,10 +99,9 @@ if (release === undefined || highest === undefined) {
 			);
 			return { sha, subject, files, blobs };
 		});
-	const plan =
-		mode === 'hotfix'
-			? planHotfix(unshipped, (file) => blobAt(tag, file))
-			: planWeeklyRelease(unshipped);
+	const hotfix = mode === 'hotfix' ? planHotfix(unshipped, (file) => blobAt(tag, file)) : undefined;
+	const plan = hotfix?.plan ?? planWeeklyRelease(unshipped);
+	const skipped = hotfix?.skipped ?? [];
 	// The day the run makes its release on, in UTC: the version reads as its date.
 	const now = new Date();
 	const version = nextReleaseVersion(
@@ -122,8 +121,14 @@ if (release === undefined || highest === undefined) {
 			plan.kind === 'hotfix'
 				? git(['rev-parse', `${tag}^{commit}`])
 				: git(['rev-parse', 'origin/main']),
-		commits: plan.kind === 'hotfix' ? plan.commits.join(' ') : ''
+		commits: plan.kind === 'hotfix' ? plan.commits.join(' ') : '',
+		skipped: skipped.map(({ sha }) => sha).join(' ')
 	});
+	for (const { sha, subject } of skipped) {
+		process.stdout.write(
+			`::error::${subject} (${sha.slice(0, 12)}) doesn't apply to ${release}: a milestone not released yet changed its file, so it waits for the owner's release of main\n`
+		);
+	}
 	if (plan.kind === 'waitForOwner') {
 		process.stdout.write(
 			`::notice::main holds changes the owner releases: ${plan.subjects.join('; ')}\n`

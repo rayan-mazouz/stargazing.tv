@@ -352,6 +352,11 @@ jobs:
         run: node scripts/maintenance/plan-release.ts hotfix
         env:
           DOWNLOAD_APP_PATH: ${{ secrets.DOWNLOAD_APP_PATH }}
+      # A refresh the hotfix leaves out waits for the owner's release: the run fails so the owner
+      # hears of it, after the outputs are written, so the hotfix of the others still runs.
+      - name: Fail on a refresh left for the owner's release
+        if: steps.plan.outputs.skipped != ''
+        run: exit 1
 
   hotfix:
     name: Build and test the hotfix

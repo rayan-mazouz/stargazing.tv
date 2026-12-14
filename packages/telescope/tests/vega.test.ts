@@ -285,4 +285,18 @@ describe('Vega in a lookup', () => {
 		for await (const report of lookup.value) statuses.push(`${report.provider}: ${report.status}`);
 		expect([...statuses].sort()).toStrictEqual(['Vega Dub: blocked', 'Vega: notFound']);
 	});
+
+	it('says why when the stream API lists none of the verified providers', async () => {
+		vi.stubGlobal('fetch', () =>
+			Promise.resolve(Response.json({ servers: [{ name: 'Sirius', status: 'ok' }] }))
+		);
+		const host = fakeStreamHost({});
+		const lookup = await findStreams(ONE_PIECE_593, {
+			fetch: host.fetch,
+			episodePlace: ONE_PIECE_593_PLACE
+		});
+		if (!lookup.ok) expect.unreachable('Vega must be asked');
+		expect(lookup.value.providers.map(({ name }) => name)).toStrictEqual(['Vega', 'Vega Dub']);
+		expect(lookup.value.providerListFailure?.kind).toBe('invalidResponse');
+	});
 });
