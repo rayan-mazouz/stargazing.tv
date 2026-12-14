@@ -199,10 +199,11 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 	}
 
 	/**
-	 * A press anywhere cancels a hover the pointer has started, and a tap outside a preview that
-	 * is open closes it, and only it: the click of that press is swallowed, so closing never
-	 * opens what was under the finger. The swallow lasts a moment, for the click of the same
-	 * press; a press that produced no click never eats a later one.
+	 * A press anywhere cancels a hover the pointer has started, and a press outside a preview that
+	 * is open closes it. A tap only closes it: the click of that press is swallowed, so closing
+	 * never opens what was under the finger, which couldn't see past the preview. A mouse's click
+	 * goes on to what it points at, as anywhere else on a desktop. The swallow lasts a moment, for
+	 * the click of the same press; a press that produced no click never eats a later one.
 	 */
 	function closeIfOutside(event: PointerEvent): void {
 		preview.cancelScheduled();
@@ -210,7 +211,7 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 		if (target instanceof Element && target.closest('[data-title-preview]') !== null) return;
 		if (preview.current === undefined) return;
 		preview.close();
-		swallowClickUntil = performance.now() + CLICK_SWALLOW_MS;
+		if (event.pointerType === 'touch') swallowClickUntil = performance.now() + CLICK_SWALLOW_MS;
 	}
 
 	/** Refuses the click of the press that closed the preview. */
