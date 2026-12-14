@@ -152,6 +152,8 @@ export function fakeServices(
 	};
 	let providers: readonly ProviderState[] = streams.map((stream) => ({
 		name: stream.provider,
+		audio: stream.audio,
+		versionOf: undefined,
 		status: 'playable',
 		stream
 	}));

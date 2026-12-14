@@ -34,6 +34,11 @@ export interface Provider {
 	 * `englishDub`); `undefined` for the stream API's.
 	 */
 	readonly audio: StreamAudio | undefined;
+	/**
+	 * The provider this one is another version of, in another language (Vega Dub: Vega), which an
+	 * interface can show as one provider with a choice of audio; `undefined` for the others.
+	 */
+	readonly versionOf: string | undefined;
 }
 
 /** The provider list: `{ servers: [{ name: "Light", status: "ok", 4k: true }, …] }`. */
@@ -86,7 +91,8 @@ export async function fetchProviders(
 			name,
 			supports4k: server.output['4k'] === true,
 			siteStatus: status,
-			audio: undefined
+			audio: undefined,
+			versionOf: undefined
 		});
 	}
 	if (providers.length === 0) return failure('invalidResponse', 'provider list names no provider');

@@ -4,15 +4,15 @@
  * file, and the sources of that file, whose playlist is sealed with AES-CBC by keys of MegaPlay's
  * own player (`lib/e1-player.min.js`, December 2026).
  *
- * The embed page is a stream host's file: it is served only to a request with a `Referer`, which
- * a page can't send, so it goes through the caller's `StreamHostFetch` with the `megaplay` headers.
- * The sources answer any origin (CORS), but only to a request marked `X-Requested-With`, which the
- * library sends itself, like its requests to the stream API.
+ * Both are asked like a stream host's files, through the caller's `StreamHostFetch` with the
+ * `megaplay` headers: the embed page is served only to a request with a `Referer`, and the sources
+ * only to one marked `X-Requested-With`, which a page can't send either (MegaPlay's CORS answer
+ * allows no request header).
  *
  * @module
  */
 import * as v from 'valibot';
-import { describeUrl, getText, readBody } from './http.ts';
+import { describeUrl, readBody } from './http.ts';
 import { providerFailure, type ProviderResult } from './provider-failure.ts';
 import { HttpsUrlSchema } from './schemas.ts';
 import { fetchFromStreamHost, type StreamHostFetch } from './stream-hosts.ts';
@@ -130,26 +130,22 @@ export interface MegaplaySources {
 /**
  * Fetches the sources of the file `fileId` and decrypts its playlist URL.
  *
- * Fails with `failed` when the request fails or MegaPlay answers an error status, and with
- * `outdated` when the reply has an unknown shape or doesn't decrypt.
+ * Fails with `outdated` when the reply is too large, has an unknown shape or doesn't decrypt;
+ * see `fetchFromStreamHost` for the rest. Rejects like `fetch` when the request itself fails.
  */
 export async function fetchSources(
+	fetch: StreamHostFetch,
 	fileId: string,
 	signal: AbortSignal
 ): Promise<ProviderResult<MegaplaySources>> {
 	const url = `${MEGAPLAY_URL}/stream/getSources?id=${fileId}`;
-	const text = await getText(url, {
-		headers: { 'X-Requested-With': 'XMLHttpRequest' },
-		signal,
-		maxBytes: MAX_SOURCES_BYTES
-	});
-	if (!text.ok) {
-		const status = text.error.kind === 'invalidResponse' ? 'outdated' : 'failed';
-		return providerFailure(status, text.error.message);
-	}
+	const response = await fetchFromStreamHost(fetch, url, 'megaplay', signal);
+	if (!response.ok) return response;
+	const body = await readBody(response.value, MAX_SOURCES_BYTES);
+	if (!body.ok) return providerFailure('outdated', `${describeUrl(url)}: ${body.message}`);
 	let json: unknown;
 	try {
-		json = JSON.parse(text.value);
+		json = JSON.parse(new TextDecoder().decode(body.value));
 	} catch {
 		return providerFailure('outdated', 'MegaPlay sources are not JSON');
 	}

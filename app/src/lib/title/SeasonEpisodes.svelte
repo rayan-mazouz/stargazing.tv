@@ -13,7 +13,7 @@ scroll position and the focus, so the list changes in place.
 	import CheckIcon from '~icons/mingcute/check-line';
 	import PlayIcon from '~icons/mingcute/play-fill';
 	import StarIcon from '~icons/mingcute/star-fill';
-	import { absoluteEpisodeNumber } from '#lib/catalog/absolute-episode.ts';
+	import { episodePlace } from '#lib/catalog/episode-place.ts';
 	import type { Season } from '#lib/catalog/season.ts';
 	import type { SeriesDetails } from '#lib/catalog/series-details.ts';
 	import TmdbImage from '#lib/catalog/TmdbImage.svelte';
@@ -181,11 +181,7 @@ scroll position and the focus, so the list changes in place.
 										episodeName: episode.name,
 										posterPath: series.posterPath,
 										runtime: runtime === undefined ? undefined : seconds(runtime * 60),
-										absoluteEpisode: absoluteEpisodeNumber(
-											series,
-											episode.seasonNumber,
-											episode.episodeNumber
-										)
+										episodePlace: episodePlace(series, season, episode.episodeNumber)
 									}}
 									label={m.action_download_episode({
 										number: String(episode.episodeNumber),

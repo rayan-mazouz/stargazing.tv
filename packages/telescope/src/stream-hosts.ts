@@ -26,12 +26,13 @@ export const PLAYBACK_HEADER_SETS: readonly PlaybackHeaderSet[] = Object.freeze(
 ]);
 
 /**
- * The headers of each set: an `Origin` and a `Referer`. They live in `playback-headers.json`,
- * which the stream proxies send them from (Android's tests read it too).
+ * The headers of each set: an `Origin` and a `Referer`, and for MegaPlay's, the
+ * `X-Requested-With` its sources require (its hosts take it on every file). They live in
+ * `playback-headers.json`, which the stream proxies send them from (Android's tests read it too).
  */
-export const PLAYBACK_HEADERS: Readonly<
-	Record<PlaybackHeaderSet, Readonly<{ Origin: string; Referer: string }>>
-> = Object.freeze({
+export const PLAYBACK_HEADERS: Readonly<{
+	[Set in PlaybackHeaderSet]: Readonly<(typeof playbackHeaders)[Set]>;
+}> = Object.freeze({
 	cinejoy: Object.freeze({ ...playbackHeaders.cinejoy }),
 	megaplay: Object.freeze({ ...playbackHeaders.megaplay })
 });

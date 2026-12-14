@@ -83,8 +83,8 @@ test.describe('with PNG-wrapped segments only', () => {
 			'Light: not available',
 			'Nebula: not available',
 			'Polaris',
-			'Vega: not available',
-			'Vega Dub: not available'
+			// Vega's versions show as one provider.
+			'Vega: not available'
 		]);
 	});
 });

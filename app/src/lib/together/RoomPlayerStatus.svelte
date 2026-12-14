@@ -12,11 +12,14 @@ Announced through a live region as it appears.
 	import { systemClock } from '#lib/clock.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getNowPlaying } from '#lib/player/now-playing.svelte.ts';
+	import { getPlayer } from '#lib/player/player-state.svelte.ts';
+	import { providerLabel } from '#lib/player/provider-labels.ts';
 	import { problemMessage } from './problem-message.ts';
 	import { getTogether } from './together.svelte.ts';
 
 	const together = getTogether();
 	const nowPlaying = getNowPlaying();
+	const player = getPlayer();
 
 	const room = $derived(together.room);
 </script>
@@ -47,7 +50,9 @@ Announced through a live region as it appears.
 			</p>
 		{:else if room.playback.ownProvider !== undefined}
 			<p class="rounded-xl glass px-4 py-3 text-md text-on-art">
-				{m.together_own_provider({ provider: room.playback.ownProvider })}
+				{m.together_own_provider({
+					provider: providerLabel(room.playback.ownProvider, player.providers)
+				})}
 			</p>
 		{/if}
 	{:else if together.problem !== undefined && nowPlaying.onPlayerPage}

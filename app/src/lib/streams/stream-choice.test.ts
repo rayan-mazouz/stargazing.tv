@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { playable } from './fixtures/streams.ts';
+import type { StreamAudio } from './stream-audio.ts';
 import { decideStream, type PendingProvider } from './stream-choice.ts';
 
 const none: ReadonlySet<string> = new Set();
@@ -15,45 +16,94 @@ function pending(
 	name: string,
 	supports4k: boolean,
 	unreliable = false,
-	dub = false
+	audio?: StreamAudio
 ): PendingProvider {
-	return { name, supports4k, unreliable, dub };
+	return { name, supports4k, unreliable, audio, preferred: name.startsWith('Vega') };
 }
 
 describe('decideStream', () => {
-	it('starts the original version before the dub of the same quality', () => {
-		const vega = { ...playable('Vega', 1080), audio: 'original' } as const;
+	it('starts Vega’s version in the audio picked before the other of the same quality', () => {
+		const vega = { ...playable('Vega', 1080), preferred: true, audio: 'original' } as const;
 		const dub = {
 			...playable('Vega Dub', 1080, { bandwidth: 9_000_000 }),
+			preferred: true,
 			audio: 'englishDub'
 		} as const;
-		expect(decideStream([dub, vega], [], none)).toEqual({ kind: 'start', stream: vega });
-		// The dub waits for the original version, and starts without it once it can't come.
-		expect(decideStream([dub], [pending('Vega', false)], none)).toEqual({ kind: 'wait' });
-		expect(decideStream([dub], [pending('Vega', false, true)], none)).toEqual({
+		expect(decideStream([dub, vega], [], none, 'original')).toEqual({
+			kind: 'start',
+			stream: vega
+		});
+		expect(decideStream([vega, dub], [], none, 'englishDub')).toEqual({
 			kind: 'start',
 			stream: dub
 		});
-		expect(decideStream([dub], [], new Set(['Vega']))).toEqual({ kind: 'start', stream: dub });
-		// A better quality still comes first, dubbed or not.
-		const nebula = playable('Nebula', 720);
-		expect(decideStream([nebula, dub], [], none)).toEqual({ kind: 'start', stream: dub });
-		// Another dub pending doesn't hold a dub back.
-		expect(decideStream([dub], [pending('Other Dub', false, false, true)], none)).toEqual({
+		// The dub waits for the original version, and starts without it once it can't come.
+		const original = pending('Vega', false, false, 'original');
+		expect(decideStream([dub], [original], none, 'original')).toEqual({ kind: 'wait' });
+		expect(decideStream([dub], [{ ...original, unreliable: true }], none, 'original')).toEqual({
 			kind: 'start',
 			stream: dub
+		});
+		expect(decideStream([dub], [], new Set(['Vega']), 'original')).toEqual({
+			kind: 'start',
+			stream: dub
+		});
+		// Picked, the dub doesn't wait for the original version, which waits for it.
+		expect(decideStream([dub], [original], none, 'englishDub')).toEqual({
+			kind: 'start',
+			stream: dub
+		});
+		const dubbing = pending('Vega Dub', false, false, 'englishDub');
+		expect(decideStream([vega], [dubbing], none, 'englishDub')).toEqual({ kind: 'wait' });
+		// A better quality still comes first, in either audio.
+		const nebula = playable('Nebula', 720);
+		expect(decideStream([nebula, dub], [], none, 'original')).toEqual({
+			kind: 'start',
+			stream: dub
+		});
+		// A provider in the same audio pending doesn't hold it back.
+		expect(decideStream([dub], [dubbing], none, 'original')).toEqual({
+			kind: 'start',
+			stream: dub
+		});
+	});
+
+	it('starts Vega whenever it has a stream, whatever quality the others offer', () => {
+		const vega = { ...playable('Vega', 720), preferred: true, audio: 'original' } as const;
+		const light = playable('Light', 2160);
+		expect(decideStream([light, vega], [], none, 'original')).toEqual({
+			kind: 'start',
+			stream: vega
+		});
+		// Vega answers first: the others, even with 4K, can't beat it.
+		expect(decideStream([vega], [pending('Light', true)], none, 'original')).toEqual({
+			kind: 'start',
+			stream: vega
+		});
+		// Another provider's 4K waits for Vega, unless Vega's last lookups failed.
+		const vegaPending = pending('Vega', false, false, 'original');
+		expect(decideStream([light], [vegaPending], none, 'original')).toEqual({ kind: 'wait' });
+		expect(decideStream([light], [{ ...vegaPending, unreliable: true }], none, 'original')).toEqual(
+			{ kind: 'start', stream: light }
+		);
+		// Once Vega's stream failed to play, the others take over.
+		expect(decideStream([light, vega], [], new Set(['Vega']), 'original')).toEqual({
+			kind: 'start',
+			stream: light
 		});
 	});
 
 	it('waits while nothing playable has arrived, and gives up once nobody is left', () => {
-		expect(decideStream([], [pending('Light', true)], none)).toEqual({ kind: 'wait' });
-		expect(decideStream([], [pending('Light', true, true)], none)).toEqual({ kind: 'wait' });
-		expect(decideStream([], [], none)).toEqual({ kind: 'exhausted' });
+		expect(decideStream([], [pending('Light', true)], none, 'original')).toEqual({ kind: 'wait' });
+		expect(decideStream([], [pending('Light', true, true)], none, 'original')).toEqual({
+			kind: 'wait'
+		});
+		expect(decideStream([], [], none, 'original')).toEqual({ kind: 'exhausted' });
 	});
 
 	it('starts a 1080p stream at once when only providers without 4K are pending', () => {
 		const nebula = playable('Nebula', 1080);
-		expect(decideStream([nebula], [pending('Polaris', false)], none)).toEqual({
+		expect(decideStream([nebula], [pending('Polaris', false)], none, 'original')).toEqual({
 			kind: 'start',
 			stream: nebula
 		});
@@ -62,31 +112,37 @@ describe('decideStream', () => {
 	it('starts a letterboxed 1080p at once when only providers without 4K are pending', () => {
 		// A probed 1916×800: a nominal height of 1078, a "1080p" all the same.
 		const nebula = playable('Nebula', 800, { width: 1916, nominalHeight: 1078 });
-		expect(decideStream([nebula], [pending('Polaris', false)], none)).toEqual({
+		expect(decideStream([nebula], [pending('Polaris', false)], none, 'original')).toEqual({
 			kind: 'start',
 			stream: nebula
 		});
-		expect(decideStream([nebula], [pending('Light', true)], none)).toEqual({ kind: 'wait' });
+		expect(decideStream([nebula], [pending('Light', true)], none, 'original')).toEqual({
+			kind: 'wait'
+		});
 	});
 
 	it('waits for a provider that could offer a higher resolution', () => {
-		expect(decideStream([playable('Nebula', 1080)], [pending('Light', true)], none)).toEqual({
+		expect(
+			decideStream([playable('Nebula', 1080)], [pending('Light', true)], none, 'original')
+		).toEqual({
 			kind: 'wait'
 		});
-		expect(decideStream([playable('Nebula', 720)], [pending('Polaris', false)], none)).toEqual({
+		expect(
+			decideStream([playable('Nebula', 720)], [pending('Polaris', false)], none, 'original')
+		).toEqual({
 			kind: 'wait'
 		});
 	});
 
 	it('waits on anyone while the best stream’s resolution is unknown', () => {
 		expect(
-			decideStream([playable('Polaris', undefined)], [pending('Nebula', false)], none)
+			decideStream([playable('Polaris', undefined)], [pending('Nebula', false)], none, 'original')
 		).toEqual({ kind: 'wait' });
 	});
 
 	it('doesn’t let an unreliable provider hold the start back', () => {
 		const nebula = playable('Nebula', 1080);
-		expect(decideStream([nebula], [pending('Light', true, true)], none)).toEqual({
+		expect(decideStream([nebula], [pending('Light', true, true)], none, 'original')).toEqual({
 			kind: 'start',
 			stream: nebula
 		});
@@ -95,7 +151,7 @@ describe('decideStream', () => {
 	it('starts the best stream received, whatever the order they came in', () => {
 		const light = playable('Light', 2160);
 		expect(
-			decideStream([playable('Nebula', 1080), light], [pending('Polaris', false)], none)
+			decideStream([playable('Nebula', 1080), light], [pending('Polaris', false)], none, 'original')
 		).toEqual({
 			kind: 'start',
 			stream: light
@@ -106,8 +162,13 @@ describe('decideStream', () => {
 		const nebula = playable('Nebula', 1080);
 		const light = playable('Light', 2160);
 		const failed = new Set(['Light']);
-		expect(decideStream([light, nebula], [], failed)).toEqual({ kind: 'start', stream: nebula });
-		expect(decideStream([light], [pending('Nebula', false)], failed)).toEqual({ kind: 'wait' });
-		expect(decideStream([light], [], failed)).toEqual({ kind: 'exhausted' });
+		expect(decideStream([light, nebula], [], failed, 'original')).toEqual({
+			kind: 'start',
+			stream: nebula
+		});
+		expect(decideStream([light], [pending('Nebula', false)], failed, 'original')).toEqual({
+			kind: 'wait'
+		});
+		expect(decideStream([light], [], failed, 'original')).toEqual({ kind: 'exhausted' });
 	});
 });

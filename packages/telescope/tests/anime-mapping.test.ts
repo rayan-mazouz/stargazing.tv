@@ -51,18 +51,37 @@ describe('animeEpisode', () => {
 	});
 
 	it('finds an episode a range lists before counting across seasons', () => {
-		const onePiece = (season: number, episode: number, absolute: number | undefined) =>
-			animeEpisode({ kind: 'episode', tmdbId: 37854, season, episode }, absolute, MAPPING);
+		const onePiece = (season: number, inSeason: number, acrossSeasons: number | undefined) =>
+			animeEpisode(
+				{ kind: 'episode', tmdbId: 37854, season, episode: inSeason },
+				{ inSeason, acrossSeasons },
+				MAPPING
+			);
 		expect(onePiece(2, 1, 9999)).toStrictEqual({ malId: 21, episode: 62 });
 		expect(onePiece(2, 16, undefined)).toStrictEqual({ malId: 21, episode: 77 });
-		// Season 3 has no range: its episodes are found by their number across the seasons.
+		// Season 3 has no range: its episodes are found by their place across the seasons.
 		expect(onePiece(3, 1, 78)).toStrictEqual({ malId: 21, episode: 78 });
 		expect(onePiece(3, 1, undefined)).toBeUndefined();
 	});
 
+	it('finds an episode by its place, whatever number TMDB gives it', () => {
+		// TMDB numbers One Piece's episodes across seasons: season 2's first is its episode 62.
+		const media = { kind: 'episode', tmdbId: 37854, season: 2, episode: 62 } as const;
+		expect(animeEpisode(media, { inSeason: 1, acrossSeasons: 62 }, MAPPING)).toStrictEqual({
+			malId: 21,
+			episode: 62
+		});
+		// Without its place, its number in its season is taken for one.
+		expect(animeEpisode(media, undefined, MAPPING)).toBeUndefined();
+	});
+
 	it('counts across seasons in the entry starting last at or before the episode', () => {
-		const fairyTail = (absolute: number) =>
-			animeEpisode({ kind: 'episode', tmdbId: 46261, season: 5, episode: 1 }, absolute, MAPPING);
+		const fairyTail = (acrossSeasons: number) =>
+			animeEpisode(
+				{ kind: 'episode', tmdbId: 46261, season: 5, episode: 1 },
+				{ inSeason: 1, acrossSeasons },
+				MAPPING
+			);
 		expect(fairyTail(175)).toStrictEqual({ malId: 6702, episode: 175 });
 		expect(fairyTail(176)).toStrictEqual({ malId: 22043, episode: 1 });
 		expect(fairyTail(278)).toStrictEqual({ malId: 35972, episode: 1 });
@@ -71,7 +90,7 @@ describe('animeEpisode', () => {
 	it('finds nothing for a title the mapping doesn’t know', () => {
 		expect(animeEpisode({ kind: 'movie', tmdbId: 27205 }, undefined, MAPPING)).toBeUndefined();
 		const episode = { kind: 'episode', tmdbId: 1396, season: 1, episode: 1 } as const;
-		expect(animeEpisode(episode, 1, MAPPING)).toBeUndefined();
+		expect(animeEpisode(episode, { inSeason: 1, acrossSeasons: 1 }, MAPPING)).toBeUndefined();
 	});
 });
 

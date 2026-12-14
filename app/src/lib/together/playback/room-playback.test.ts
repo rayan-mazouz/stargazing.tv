@@ -569,16 +569,22 @@ describe('RoomPlayback', () => {
 		const { playback, player, open, engines, changeProviders, video } = inRoom();
 		const light = playable('Light', 2160);
 		changeProviders([
-			{ name: 'Light', status: 'playable', stream: light },
-			{ name: 'Nebula', status: 'pending' }
+			{ name: 'Light', audio: undefined, versionOf: undefined, status: 'playable', stream: light },
+			{ name: 'Nebula', audio: undefined, versionOf: undefined, status: 'pending' }
 		]);
 		playback.receive(revised(1, { provider: 'Nebula' }), true);
 		await open(movie);
 		expect([player.stream?.provider, playback.ownProvider]).toEqual(['Light', 'Light']);
 		video.playTo(100);
 		changeProviders([
-			{ name: 'Light', status: 'playable', stream: light },
-			{ name: 'Nebula', status: 'playable', stream: playable('Nebula', 1080) }
+			{ name: 'Light', audio: undefined, versionOf: undefined, status: 'playable', stream: light },
+			{
+				name: 'Nebula',
+				audio: undefined,
+				versionOf: undefined,
+				status: 'playable',
+				stream: playable('Nebula', 1080)
+			}
 		]);
 		expect(engines.map((engine) => [engine.provider, engine.position])).toEqual([
 			['Light', 100],

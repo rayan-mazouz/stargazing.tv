@@ -18,6 +18,7 @@ import { failure, type Result } from '#lib/result.ts';
 import type { Seconds } from '#lib/seconds.ts';
 import { pageMediaSupport } from '#lib/streams/decoding.ts';
 import type { PlayableStream } from '#lib/streams/playable-stream.ts';
+import type { StreamAudio } from '#lib/streams/stream-audio.ts';
 import { ProviderHistory } from '#lib/streams/provider-history.ts';
 import { fetchSkipSegments } from '#lib/streams/fetch-skip-times.ts';
 import { fetchListedSubtitles } from '#lib/streams/fetch-subtitle-list.ts';
@@ -48,7 +49,10 @@ export interface PlayerVideo extends EventTarget {
 export interface StreamSource {
 	readonly providers: readonly ProviderState[];
 	subscribe(listener: () => void): () => void;
-	pick(excluded: ReadonlySet<string>): Promise<Result<PlayableStream, StreamsError>>;
+	pick(
+		excluded: ReadonlySet<string>,
+		audio: StreamAudio
+	): Promise<Result<PlayableStream, StreamsError>>;
 }
 
 /** The services the player state class plays with. */

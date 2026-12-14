@@ -5,6 +5,7 @@
 	},
 	"megaplay": {
 		"Origin": "https://megaplay.buzz",
-		"Referer": "https://megaplay.buzz/"
+		"Referer": "https://megaplay.buzz/",
+		"X-Requested-With": "XMLHttpRequest"
 	}
 }

@@ -109,8 +109,9 @@ async function run(resume: ResumePoint | undefined): Promise<Step[]> {
 	const steps: Step[] = [];
 	const job = {
 		media: { kind: 'movie', id: tmdbId(27205) },
-		hints: { runtime: undefined, absoluteEpisode: undefined },
+		hints: { runtime: undefined, episodePlace: undefined },
 		subtitleLanguage: undefined,
+		audio: 'original',
 		resume
 	} as const;
 	const result = await new DownloadRun(

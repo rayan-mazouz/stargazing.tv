@@ -9,7 +9,7 @@
  * @module
  */
 import * as v from 'valibot';
-import type { Media } from './media.ts';
+import type { EpisodePlace, Media } from './media.ts';
 
 /** A MyAnimeList entry's episode (1 for a movie). */
 export interface AnimeEpisode {
@@ -24,10 +24,11 @@ const NumberSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
  * The mapping's rows. Every episode number is TMDB's within its season, MyAnimeList's within its
  * entry:
  * - `movies`: `[TMDB movie, MAL]`, the movie is the entry's episode 1;
- * - `seasons`: `[TMDB series, season, offset, MAL]`, the season's episode `n` is the entry's
- *   episode `n - offset` (several entries split a season at their offsets);
+ * - `seasons`: `[TMDB series, season, offset, MAL]`, the season's `n`th episode (by place, as
+ *   Anime-Lists counts: `EpisodePlace.inSeason`) is the entry's episode `n - offset` (several
+ *   entries split a season at their offsets);
  * - `absolute`: `[TMDB series, offset, MAL]`, the same, counting the series' episodes across its
- *   numbered seasons (`LookupOptions.absoluteEpisode`);
+ *   numbered seasons (`EpisodePlace.acrossSeasons`);
  * - `episodes`: `[TMDB series, season, first, last, MAL, MAL episode of first]`, the episodes
  *   that don't follow their entry's season and offset.
  */
@@ -92,17 +93,20 @@ export function isMappedAnime(media: Media, mapping: AnimeMapping): boolean {
 
 /**
  * The MyAnimeList entry and episode `media` is in `mapping`, or `undefined` when it doesn't know
- * it. An episode is looked up in the runs of its season: one
- * listed for it alone first, then the entry starting last at or before it; then, when given, by
- * its `absoluteEpisode` among the runs counted across the series.
+ * it. An episode is looked up by place (`place`; without it, by its number in its season), as
+ * Anime-Lists counts: in the runs of its season, one listed for it alone first, then the entry
+ * starting last at or before it; then, when known, by its place across the seasons among the runs
+ * counted across the series.
  *
  * @example
  * animeEpisode({ kind: 'episode', tmdbId: 1429, season: 3, episode: 15 }, undefined, mapping);
  * // { malId: 38524, episode: 3 }: Attack on Titan season 3 part 2's third episode
+ * animeEpisode({ kind: 'episode', tmdbId: 37854, season: 15, episode: 593 }, { inSeason: 13, acrossSeasons: 593 }, mapping);
+ * // { malId: 21, episode: 593 }: One Piece, which TMDB numbers across seasons
  */
 export function animeEpisode(
 	media: Media,
-	absoluteEpisode: number | undefined,
+	place: EpisodePlace | undefined,
 	mapping: AnimeMapping
 ): AnimeEpisode | undefined {
 	if (media.kind === 'movie') {
@@ -112,9 +116,10 @@ export function animeEpisode(
 	const runs = mapping.series.get(media.tmdbId) ?? [];
 	const inSeason = runs.filter((run) => run.season === media.season);
 	const counted = runs.filter((run) => run.season === undefined);
+	const across = place?.acrossSeasons;
 	return (
-		episodeIn(inSeason, media.episode) ??
-		(absoluteEpisode === undefined ? undefined : episodeIn(counted, absoluteEpisode))
+		episodeIn(inSeason, place?.inSeason ?? media.episode) ??
+		(across === undefined ? undefined : episodeIn(counted, across))
 	);
 }
 

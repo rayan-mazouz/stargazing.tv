@@ -151,7 +151,7 @@ function isChecked(provider: string): boolean {
 /** Every report for one title, of the given providers and of Vega's when it is anime. */
 async function collectReports(
 	providers: readonly Provider[],
-	title: Pick<ReferenceTitle, 'media' | 'runtimeSeconds' | 'absoluteEpisode'>
+	title: Pick<ReferenceTitle, 'media' | 'runtimeSeconds' | 'episodePlace'>
 ): Promise<ProviderReport[]> {
 	const reports: ProviderReport[] = [];
 	for await (const report of lookUpReferenceTitle(providers, title)) reports.push(report);
@@ -285,7 +285,7 @@ function checkKnownStreamFiles(): void {
 			'Light no longer lists captions, thumbnails and chapters for Inception: update the README'
 		);
 	}
-	const vega = streamOf('Vega', 'One Piece S15E13 (anime)');
+	const vega = streamOf('Vega', 'One Piece S15E593 (anime)');
 	if (vega && (vega.captions.length === 0 || !vega.thumbnailsUrl || !vega.skipTimes)) {
 		warnings.push(
 			'Vega no longer lists captions, thumbnails and skip times for One Piece: update the README'

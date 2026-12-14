@@ -33,7 +33,11 @@ const DUB_PAGE = 'https://megaplay.buzz/stream/mal/21/593/dub';
 const SOURCES = 'https://megaplay.buzz/stream/getSources?id=37568';
 
 /** One Piece's episode 593, season 15's thirteenth on TMDB. */
-const ONE_PIECE_593 = { kind: 'episode', tmdbId: 37854, season: 15, episode: 13 } as const;
+// TMDB numbers One Piece's episodes across seasons: season 15 runs from 581.
+const ONE_PIECE_593 = { kind: 'episode', tmdbId: 37854, season: 15, episode: 593 } as const;
+
+/** Where One Piece's episode 593 stands: the 13th of its season. */
+const ONE_PIECE_593_PLACE = { inSeason: 13, acrossSeasons: 593 } as const;
 
 /** The recorded sources reply, as an object. */
 function sourcesReply(): Readonly<Record<string, unknown>> {
@@ -160,22 +164,9 @@ describe('Vega in a lookup', () => {
 		[DUB_PAGE]: fixtureText('vega-embed-not-found.html'),
 		[`${FILES}master.m3u8`]: fixtureText('vega-master.m3u8'),
 		[`${FILES}index-f1-v1-a1.m3u8`]: fixtureText('vega-1080p.m3u8'),
+		[SOURCES]: fixtureText('vega-sources.json'),
 		[`${SEGMENTS}seg-1-f1-v1-a1.css?mod=1`]: fixtureBytes('vega-segment-head.bin')
 	};
-
-	/** Answers the sources request, recording it. */
-	function stubSources(): { url: string; headers: unknown }[] {
-		const requests: { url: string; headers: unknown }[] = [];
-		vi.stubGlobal('fetch', (url: string, init: { headers: unknown }) => {
-			requests.push({ url, headers: init.headers });
-			return Promise.resolve(
-				url === SOURCES
-					? Response.json(fixtureJson('vega-sources.json'))
-					: new Response(null, { status: 404 })
-			);
-		});
-		return requests;
-	}
 
 	/** The stream API's providers aren't asked here. */
 	const noStreamApi: RequestReply = () => Promise.reject(new Error('not the stream API'));
@@ -183,14 +174,12 @@ describe('Vega in a lookup', () => {
 	async function lookUp(): Promise<{
 		reports: Map<string, ProviderReport>;
 		host: ReturnType<typeof fakeStreamHost>;
-		sources: { url: string; headers: unknown }[];
 	}> {
-		const sources = stubSources();
 		const host = fakeStreamHost(HOSTS);
 		const request = withVega(noStreamApi, {
 			mapping: bundledAnimeMapping(),
 			fetch: host.fetch,
-			absoluteEpisode: undefined
+			episodePlace: ONE_PIECE_593_PLACE
 		});
 		const lookup = createStreamLookup(
 			vegaProvidersFor(ONE_PIECE_593, bundledAnimeMapping()),
@@ -200,13 +189,18 @@ describe('Vega in a lookup', () => {
 		);
 		const reports = new Map<string, ProviderReport>();
 		for await (const report of lookup) reports.set(report.provider, report);
-		return { reports, host, sources };
+		return { reports, host };
 	}
 
 	it('asks both versions of an anime the mapping knows, and nothing else', () => {
 		const mapping = bundledAnimeMapping();
 		expect(vegaProvidersFor(ONE_PIECE_593, mapping)).toBe(VEGA_PROVIDERS);
-		expect(VEGA_PROVIDERS.map(({ name }) => name)).toStrictEqual(['Vega', 'Vega Dub']);
+		expect(
+			VEGA_PROVIDERS.map(({ name, audio, versionOf }) => [name, audio, versionOf])
+		).toStrictEqual([
+			['Vega', 'original', undefined],
+			['Vega Dub', 'englishDub', 'Vega']
+		]);
 		expect(vegaProvidersFor({ kind: 'movie', tmdbId: 27205 }, mapping)).toStrictEqual([]);
 	});
 
@@ -236,15 +230,15 @@ describe('Vega in a lookup', () => {
 		});
 	});
 
-	it('sends MegaPlay’s headers to its hosts, and marks its sources request', async () => {
-		const { host, sources } = await lookUp();
+	it('asks MegaPlay’s pages, sources and files with its headers, through the host fetch only', async () => {
+		vi.stubGlobal('fetch', () => Promise.reject(new Error('MegaPlay is never asked directly')));
+		const { host } = await lookUp();
 		const megaplay = { headers: PLAYBACK_HEADERS.megaplay, headerSet: 'megaplay' };
+		expect(PLAYBACK_HEADERS.megaplay['X-Requested-With']).toBe('XMLHttpRequest');
 		expect(host.requests).toContainEqual({ url: SUB_PAGE, ...megaplay });
+		expect(host.requests).toContainEqual({ url: SOURCES, ...megaplay });
 		expect(host.requests).toContainEqual({ url: `${FILES}master.m3u8`, ...megaplay });
 		expect(host.requests.every((request) => request.headerSet === 'megaplay')).toBe(true);
-		expect(sources).toStrictEqual([
-			{ url: SOURCES, headers: { 'X-Requested-With': 'XMLHttpRequest' } }
-		]);
 	});
 
 	it('reports a version MegaPlay doesn’t have', async () => {
@@ -257,13 +251,12 @@ describe('Vega in a lookup', () => {
 	});
 
 	it('reports an episode the mapping doesn’t know', async () => {
-		stubSources();
 		const host = fakeStreamHost(HOSTS);
 		const unknown = { kind: 'episode', tmdbId: 37854, season: 99, episode: 1 } as const;
 		const request = withVega(noStreamApi, {
 			mapping: bundledAnimeMapping(),
 			fetch: host.fetch,
-			absoluteEpisode: undefined
+			episodePlace: undefined
 		});
 		const lookup = createStreamLookup(VEGA_PROVIDERS.slice(0, 1), unknown, {}, request);
 		const reports: ProviderReport[] = [];
@@ -281,7 +274,10 @@ describe('Vega in a lookup', () => {
 	it("keeps the stream API's outage when it asks Vega's providers alone", async () => {
 		vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
 		const host = fakeStreamHost({ [SUB_PAGE]: fixtureText('vega-embed-not-found.html') });
-		const lookup = await findStreams(ONE_PIECE_593, { fetch: host.fetch });
+		const lookup = await findStreams(ONE_PIECE_593, {
+			fetch: host.fetch,
+			episodePlace: ONE_PIECE_593_PLACE
+		});
 		if (!lookup.ok) expect.unreachable('Vega must be asked');
 		expect(lookup.value.providers.map(({ name }) => name)).toStrictEqual(['Vega', 'Vega Dub']);
 		expect(lookup.value.providerListFailure?.kind).toBe('network');

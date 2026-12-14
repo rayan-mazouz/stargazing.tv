@@ -5,10 +5,17 @@
  * @module
  */
 
-import { groupRendition, nominalHeight, type Stream, type Variant } from '@stargazing/telescope';
+import {
+	groupRendition,
+	nominalHeight,
+	type AudioRendition,
+	type Stream,
+	type Variant
+} from '@stargazing/telescope';
 import type { PlaybackHeaderSet } from '#lib/platform/stream-proxy.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
 import { skipSegmentsOf, type SkipSegments } from './skip-times.ts';
+import type { StreamAudio } from './stream-audio.ts';
 
 /** A quality of a stream that this device decodes. */
 export interface PlayableVariant {
@@ -28,9 +35,10 @@ export interface PlayableVariant {
 	readonly hdr: boolean;
 	readonly frameRate: number | undefined;
 	/**
-	 * The media playlist of the audio it plays by default (English when the stream has it), when
-	 * its audio is separate (Light's always, Nebula's on a few titles); `undefined` when the audio
-	 * is in its own segments.
+	 * The media playlist of the audio it plays by default (English when the stream has it, except
+	 * in Vega's original version: see `startRendition`), when its audio is separate (Light's
+	 * always, Nebula's on a few titles, MegaPlay's recent episodes); `undefined` when the audio is
+	 * in its own segments.
 	 */
 	readonly audioPlaylistUrl: string | undefined;
 }
@@ -49,16 +57,15 @@ export interface ProviderCaption {
 	readonly hearingImpaired: boolean;
 }
 
-/**
- * The audio in a stream's segments, when its provider says (Vega's): the title's own language
- * (`original`, never English for an anime) or an English dub. A separate audio track says its own.
- */
-export type StreamAudio = 'original' | 'englishDub';
-
 /** A provider's stream, as this device can play it. */
 export interface PlayableStream {
 	/** The provider's name ("Light", "Nebula", "Polaris", "Vega"). */
 	readonly provider: string;
+	/**
+	 * Whether its provider plays first whenever it has a stream, whatever the others offer (Vega's
+	 * versions, the owner's decision: see `isPreferredProvider`).
+	 */
+	readonly preferred: boolean;
 	/** The HLS playlist (master or media), on the stream host. */
 	readonly playlistUrl: string;
 	/** The headers every file of the stream needs, by their set: the stream proxy sends them. */
@@ -76,11 +83,11 @@ export interface PlayableStream {
 	readonly captions: readonly ProviderCaption[];
 	/** The seek-preview thumbnail index, when the provider has one. */
 	readonly thumbnailsUrl: string | undefined;
-	/** The audio in its segments, when the provider says. */
+	/** The audio in its segments, when the provider says (a separate track says its own). */
 	readonly audio: StreamAudio | undefined;
 	/**
 	 * Whether the audio it starts on counts as English (the owner's decision): Vega's original
-	 * version doesn't (Japanese), Vega Dub's does; another provider's does, unless the separate
+	 * version doesn't (Japanese), its dub does; another provider's does, unless the separate
 	 * track it starts on names another language (English plays first when the stream has it).
 	 */
 	readonly englishAudio: boolean;
@@ -106,6 +113,22 @@ export function qualityHeight(variant: Pick<PlayableVariant, 'nominalHeight'>): 
 	);
 }
 
+/**
+ * The separate audio track `variant` of `stream` starts on: telescope's (`groupRendition`, English
+ * first), except in Vega's original version, which starts on its group's track in another language
+ * when it has one. MegaPlay serves its recent episodes as one file for both versions, with a
+ * Japanese and an English track: the original version must play the Japanese.
+ */
+function startRendition(stream: Stream, variant: Variant): AudioRendition | undefined {
+	const rendition = groupRendition(stream.audioRenditions, variant.audioGroup);
+	if (stream.audio !== 'original') return rendition;
+	const original = stream.audioRenditions.find(
+		({ group, language }) =>
+			group === variant.audioGroup && language !== undefined && isEnglish(language) === false
+	);
+	return original ?? rendition;
+}
+
 /** `variant` of `stream` as a playable variant. */
 function playableVariant(stream: Stream, variant: Variant): PlayableVariant {
 	const { url, width, height, bandwidth, hdr, frameRate } = variant;
@@ -117,7 +140,7 @@ function playableVariant(stream: Stream, variant: Variant): PlayableVariant {
 		bandwidth,
 		hdr,
 		frameRate,
-		audioPlaylistUrl: groupRendition(stream.audioRenditions, variant.audioGroup)?.url
+		audioPlaylistUrl: startRendition(stream, variant)?.url
 	};
 }
 
@@ -157,11 +180,12 @@ function compareVariants(first: PlayableVariant, second: PlayableVariant): numbe
 /**
  * `stream` as a playable stream, from its variants this device decodes (as probed: a probed
  * picture can rank a variant differently from its playlist's order), or `undefined` when there
- * are none.
+ * are none; `preferred` when its provider plays first whenever it has a stream.
  */
 export function playableStream(
 	stream: Stream,
-	decodable: readonly Variant[]
+	decodable: readonly Variant[],
+	preferred = false
 ): PlayableStream | undefined {
 	const variants = decodable
 		.map((variant) => playableVariant(stream, variant))
@@ -171,6 +195,7 @@ export function playableStream(
 	const { headerSet, skipTimes } = stream;
 	return {
 		provider: stream.provider,
+		preferred,
 		playlistUrl: stream.url,
 		headerSet,
 		variants,
@@ -185,22 +210,32 @@ export function playableStream(
 	};
 }
 
-/** How a stream's audio ranks at a given quality: the original version, or unknown, before a dub. */
-function audioRank(stream: PlayableStream): number {
-	return stream.audio === 'englishDub' ? 1 : 0;
+/**
+ * How a stream's audio ranks at a given quality, with `preferred` the audio the user picked for
+ * Vega: a version in the other audio ranks after the rest (0 before 1). A stream whose provider
+ * doesn't say ranks first either way.
+ */
+export function audioRank(audio: StreamAudio | undefined, preferred: StreamAudio): number {
+	return audio === undefined || audio === preferred ? 0 : 1;
 }
 
 /**
- * Orders playable streams best first, by the variant each starts with: higher quality (the
- * height its menu names it by), an English dub after the other streams of its quality (the
- * owner's decision: the original version first), then higher nominal height and bandwidth; an
- * unknown size ranks last.
+ * Orders playable streams best first: a preferred provider's (Vega's, the owner's decision) before
+ * any other; then by the variant each starts with: higher quality (the height its menu names it
+ * by), then a version in the audio the user picked for Vega (`preferred`, the original by default,
+ * the owner's decision) before the other, then higher nominal height and bandwidth; an unknown
+ * size ranks last.
  */
-export function comparePlayableStreams(first: PlayableStream, second: PlayableStream): number {
+export function comparePlayableStreams(
+	first: PlayableStream,
+	second: PlayableStream,
+	preferred: StreamAudio
+): number {
 	const quality = (stream: PlayableStream): number => qualityHeight(stream.startVariant) ?? 0;
 	return (
+		Number(second.preferred) - Number(first.preferred) ||
 		quality(second) - quality(first) ||
-		audioRank(first) - audioRank(second) ||
+		audioRank(first.audio, preferred) - audioRank(second.audio, preferred) ||
 		compareVariants(first.startVariant, second.startVariant)
 	);
 }

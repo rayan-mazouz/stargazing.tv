@@ -30,6 +30,7 @@ sliders, and `horizon-design` selects, whose list opens on `select`.
 	import { SUBTITLE_LANGUAGES } from '#lib/player/subtitles/subtitle-style.ts';
 	import SubtitleStyleSettings from '#lib/player/subtitles/SubtitleStyleSettings.svelte';
 	import { getScreenBorder } from '#lib/shell/screen-border.svelte.ts';
+	import { STREAM_AUDIO_LANGUAGES, STREAM_AUDIOS } from '#lib/streams/stream-audio.ts';
 	import DisplayNameField from '#lib/together/DisplayNameField.svelte';
 	import UpdateSettings from '#lib/updates/UpdateSettings.svelte';
 
@@ -114,6 +115,25 @@ sliders, and `horizon-design` selects, whose list opens on `select`.
 					onValueChange={(details) => {
 						const step = SEEK_STEPS.find((each) => String(each) === details.value);
 						if (step !== undefined) settings.update({ seekStep: step });
+					}}
+				/>
+			</div>
+			<div class="flex flex-wrap items-center justify-between gap-4 p-4">
+				<div class="flex flex-col gap-1">
+					<span class="text-md font-medium">{m.settings_anime_audio()}</span>
+					<span class="text-sm text-muted">{m.settings_anime_audio_hint()}</span>
+				</div>
+				<SegmentGroup
+					aria-label={m.settings_anime_audio()}
+					size="lg"
+					value={settings.player.animeAudio}
+					items={STREAM_AUDIOS.map((audio) => ({
+						value: audio,
+						label: formatLanguage(STREAM_AUDIO_LANGUAGES[audio])
+					}))}
+					onValueChange={(details) => {
+						const audio = STREAM_AUDIOS.find((each) => each === details.value);
+						if (audio !== undefined) settings.update({ animeAudio: audio });
 					}}
 				/>
 			</div>

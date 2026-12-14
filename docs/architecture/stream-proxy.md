@@ -26,7 +26,8 @@ with their valid values, the two timeouts, and the statuses the proxy answers wi
 Patterns are plain ASCII regular expressions that mean the same in JavaScript and Java, always
 matched against a whole value. Telescope's playback headers stay in telescope, as JSON, so the
 Android tests can read them too: an `Origin` and a `Referer` per family of stream hosts, by name
-(`cinejoy` for the stream API's providers, `megaplay` for Vega's, whose hosts refuse cinejoy's).
+(`cinejoy` for the stream API's providers, `megaplay` for Vega's, whose hosts refuse cinejoy's,
+with the `X-Requested-With` MegaPlay's sources require and its CORS answer lets no page send).
 
 ## How both sides are held to them
 

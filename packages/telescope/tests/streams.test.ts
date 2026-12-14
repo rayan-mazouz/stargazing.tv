@@ -62,7 +62,7 @@ afterEach(() => {
 
 /** A provider the site lists, with the given status. */
 function provider(name: string, siteStatus = 'ok'): Provider {
-	return { name, supports4k: false, siteStatus, audio: undefined };
+	return { name, supports4k: false, siteStatus, audio: undefined, versionOf: undefined };
 }
 
 /** A successful provider reply with only a playlist. */

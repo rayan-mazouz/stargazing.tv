@@ -119,6 +119,30 @@ describe('playableStream', () => {
 		]);
 	});
 
+	it('starts Vega’s original version on its Japanese track when its file has an English one too', () => {
+		// MegaPlay's recent episodes: one file for both versions, with a Japanese and an English track.
+		const track = (language: string, isDefault: boolean) => ({
+			url: `https://a/${language}`,
+			name: language,
+			language,
+			group: 'aac',
+			isDefault,
+			channels: undefined,
+			codec: undefined
+		});
+		const shared = (audio: 'original' | 'englishDub') => ({
+			...telescopeStream('Vega', []),
+			audio,
+			audioRenditions: [track('ja', true), track('en', false)]
+		});
+		const start = (audio: 'original' | 'englishDub') => {
+			const result = playableStream(shared(audio), [telescopeVariant(1080, { audioGroup: 'aac' })]);
+			return [result?.startVariant.audioPlaylistUrl, result?.englishAudio];
+		};
+		expect(start('original')).toEqual(['https://a/ja', false]);
+		expect(start('englishDub')).toEqual(['https://a/en', true]);
+	});
+
 	it('gives nothing when no variant decodes', () => {
 		expect(playableStream(stream, [])).toBeUndefined();
 	});
@@ -131,11 +155,11 @@ describe('comparePlayableStreams', () => {
 			playable('Nebula', 720),
 			playable('Light', 1080)
 		];
-		expect(streams.toSorted(comparePlayableStreams).map((stream) => stream.provider)).toEqual([
-			'Light',
-			'Nebula',
-			'Polaris'
-		]);
+		expect(
+			streams
+				.toSorted((first, second) => comparePlayableStreams(first, second, 'original'))
+				.map((stream) => stream.provider)
+		).toEqual(['Light', 'Nebula', 'Polaris']);
 	});
 });
 

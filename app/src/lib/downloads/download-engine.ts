@@ -17,6 +17,7 @@ import type { MediaFile, MediaSegments } from '#lib/streams/media-segments.ts';
 import type { PlayableStream, PlayableVariant } from '#lib/streams/playable-stream.ts';
 import { unwrappedSegment } from '#lib/streams/segments.ts';
 import type { StreamHints } from '#lib/streams/stream-lookup.ts';
+import type { StreamAudio } from '#lib/streams/stream-audio.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
 import {
@@ -56,6 +57,8 @@ export interface DownloadJob {
 	readonly hints: StreamHints;
 	/** The subtitles' language to save beside the file (the preferred one), if any. */
 	readonly subtitleLanguage: string | undefined;
+	/** The audio picked for Vega (the "Anime audio" setting): its version in it is fetched first. */
+	readonly audio: StreamAudio;
 	/** Where an earlier run of this download stopped, if it did. */
 	readonly resume: ResumePoint | undefined;
 }
@@ -84,7 +87,10 @@ export interface DownloadOutput {
 /** A running stream lookup, as the engine uses it (`StreamLookup`). */
 export interface DownloadLookup {
 	readonly providers: readonly { readonly name: string }[];
-	pick(excluded: ReadonlySet<string>): Promise<Result<PlayableStream, StreamsError>>;
+	pick(
+		excluded: ReadonlySet<string>,
+		audio: StreamAudio
+	): Promise<Result<PlayableStream, StreamsError>>;
 }
 
 /** What the engine fetches with; tests replace it. */
@@ -198,7 +204,7 @@ export class DownloadRun {
 			const others = lookup.providers.flatMap(({ name }) =>
 				name === resume.provider ? [] : [name]
 			);
-			const picked = await lookup.pick(new Set(others));
+			const picked = await lookup.pick(new Set(others), this.#job.audio);
 			const variant = picked.ok
 				? picked.value.variants.find((each) => sameVariant(variantKey(each), resume.variant))
 				: undefined;
@@ -217,7 +223,7 @@ export class DownloadRun {
 		const tried = new Set<string>();
 		let lastError: DownloadError | undefined;
 		for (;;) {
-			const picked = await lookup.pick(tried);
+			const picked = await lookup.pick(tried, this.#job.audio);
 			if (!picked.ok) {
 				// Every stream found was tried: say why the last one couldn't be read.
 				if (lastError !== undefined && picked.error.kind === 'playbackFailed') {

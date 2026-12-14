@@ -70,6 +70,7 @@ export function playable(
 	const variant = { ...playableVariant(height), ...overrides };
 	return {
 		provider,
+		preferred: false,
 		playlistUrl: `https://${provider.toLowerCase()}.example.com/master.m3u8`,
 		headerSet: 'cinejoy',
 		variants: [variant],

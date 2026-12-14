@@ -14,6 +14,7 @@
 import type { DownloadSubtitles } from '@stargazing/bridge/downloads';
 import { createContext } from 'svelte';
 import type { TitleKind, TmdbId } from '#lib/catalog/ids.ts';
+import type { EpisodePlace } from '#lib/catalog/episode-place.ts';
 import type { ImagePath } from '#lib/catalog/images.ts';
 import { systemClock, type Clock } from '#lib/clock.ts';
 import type { StorageError } from '#lib/library/library-database.ts';
@@ -24,6 +25,7 @@ import { failure, success, type Result } from '#lib/result.ts';
 import type { Seconds } from '#lib/seconds.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import { sameMedia } from '#lib/player/watch-item.ts';
+import type { StreamAudio } from '#lib/streams/stream-audio.ts';
 import type { DownloadJob } from './download-engine.ts';
 import {
 	downloadFailureOf,
@@ -58,8 +60,8 @@ export interface DownloadItem {
 	readonly posterPath: ImagePath | undefined;
 	/** Its runtime on TMDB, which tells a placeholder from short content. */
 	readonly runtime: Seconds | undefined;
-	/** For an episode, its number across the series' numbered seasons (see `StreamHints`). */
-	readonly absoluteEpisode: number | undefined;
+	/** For an episode, its place among the series' numbered seasons (see `StreamHints`). */
+	readonly episodePlace: EpisodePlace | undefined;
 }
 
 /** Why a download couldn't be added: the list is full, or the shell couldn't save there. */
@@ -200,12 +202,14 @@ export class DownloadsState {
 	}
 
 	/**
-	 * Adds a download of `item`, saving the subtitles of `subtitleLanguage` beside it, after
-	 * asking the shell where (`undefined` when the user cancelled the save dialog).
+	 * Adds a download of `item`, saving the subtitles of `subtitleLanguage` beside it, Vega's
+	 * version in `audio` first, after asking the shell where (`undefined` when the user cancelled
+	 * the save dialog).
 	 */
 	async add(
 		item: DownloadItem,
-		subtitleLanguage: string | undefined
+		subtitleLanguage: string | undefined,
+		audio: StreamAudio
 	): Promise<Result<Download | undefined, AddError>> {
 		const files = this.#files;
 		if (files === undefined) return failure('failed');
@@ -237,8 +241,9 @@ export class DownloadsState {
 			...(item.episodeName === undefined ? {} : { episodeName: item.episodeName }),
 			...(item.posterPath === undefined ? {} : { posterPath: item.posterPath }),
 			...(item.runtime === undefined ? {} : { runtime: item.runtime }),
-			...(item.absoluteEpisode === undefined ? {} : { absoluteEpisode: item.absoluteEpisode }),
+			...(item.episodePlace === undefined ? {} : { episodePlace: item.episodePlace }),
 			...(subtitleLanguage === undefined ? {} : { subtitleLanguage }),
+			audio,
 			target: target.value,
 			status: 'queued',
 			fraction: 0,
@@ -351,8 +356,9 @@ export class DownloadsState {
 		this.#update(id, { status: 'running' });
 		const job: DownloadJob = {
 			media: download.media,
-			hints: { runtime: download.runtime, absoluteEpisode: download.absoluteEpisode },
+			hints: { runtime: download.runtime, episodePlace: download.episodePlace },
 			subtitleLanguage: download.subtitleLanguage,
+			audio: download.audio,
 			resume: download.resume
 		};
 		void this.#runner

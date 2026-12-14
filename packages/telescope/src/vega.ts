@@ -2,7 +2,8 @@
  * Vega and Vega Dub, telescope's anime providers: the library's own, beside the stream API's.
  * Both are MegaPlay (`megaplay.buzz`, the library HiAnime served, which anisuge.tv and others
  * play): Vega its original version, the anime's own audio with subtitles, Vega Dub its English
- * dub. MegaPlay knows titles by their MyAnimeList id, which the bundled anime mapping gives
+ * dub, a version of Vega (`Provider.versionOf`): the two are separate streams, whose cuts differ
+ * by a few seconds, and an interface shows them as one provider with a choice of audio. MegaPlay knows titles by their MyAnimeList id, which the bundled anime mapping gives
  * (`anime-mapping.ts`); a title it doesn't know isn't asked of them.
  *
  * Each answers like the stream API's providers (`ProviderReply`): a playlist the lookup then reads
@@ -22,7 +23,7 @@ import {
 	type AnimeMapping
 } from './anime-mapping.ts';
 import { HEARING_IMPAIRED_WORDS, languageFromWords, type Caption } from './captions.ts';
-import type { Media } from './media.ts';
+import type { EpisodePlace, Media } from './media.ts';
 import {
 	embedPageUrl,
 	fetchFileId,
@@ -37,26 +38,30 @@ import type { SkipTimes, TimeRange } from './skip-times.ts';
 import type { Provider } from './stream-api.ts';
 import type { StreamHostFetch } from './stream-hosts.ts';
 
+/** The original version's provider, which Vega Dub is a version of. */
+const VEGA = 'Vega';
+
 /**
  * Vega's providers by name, each with the MegaPlay version it serves. The stream API names its
  * providers after stars too: one it lists under either name is never asked, being unverified, and
  * the live check fails on it as a new provider, so the clash is seen.
  */
 const VEGA_LANGUAGES: ReadonlyMap<string, MegaplayLanguage> = new Map([
-	['Vega', 'sub'],
+	[VEGA, 'sub'],
 	['Vega Dub', 'dub']
 ]);
 
 /**
- * Vega's providers, in the order a lookup lists them: the original version first. MegaPlay
- * serves 1080p at most.
+ * Vega's providers, in the order a lookup lists them: the original version first, then the dub,
+ * a version of it (`Provider.versionOf`). MegaPlay serves 1080p at most.
  */
 export const VEGA_PROVIDERS: readonly Provider[] = Object.freeze(
 	[...VEGA_LANGUAGES].map(([name, language]) => ({
 		name,
 		supports4k: false,
 		siteStatus: 'ok',
-		audio: audioOf(language)
+		audio: audioOf(language),
+		versionOf: name === VEGA ? undefined : VEGA
 	}))
 );
 
@@ -82,10 +87,10 @@ export function vegaProvidersFor(media: Media, mapping: AnimeMapping): readonly 
 export interface VegaRequestOptions {
 	/** The anime mapping (`loadAnimeMapping`). */
 	readonly mapping: AnimeMapping;
-	/** Requests the embed page, which a page can't ask with the `Referer` it needs. */
+	/** Requests MegaPlay's pages and files, which need headers a page can't send. */
 	readonly fetch: StreamHostFetch;
-	/** The episode's number across the series' numbered seasons (see `LookupOptions`). */
-	readonly absoluteEpisode: number | undefined;
+	/** Where the episode stands among the series' numbered seasons (see `LookupOptions`). */
+	readonly episodePlace: EpisodePlace | undefined;
 }
 
 /**
@@ -103,14 +108,14 @@ export async function requestVegaReply(
 ): Promise<ProviderResult<ProviderReply>> {
 	const language = VEGA_LANGUAGES.get(provider);
 	if (language === undefined) return providerFailure('failed', `${provider} is not Vega's`);
-	const episode = animeEpisode(media, options.absoluteEpisode, options.mapping);
+	const episode = animeEpisode(media, options.episodePlace, options.mapping);
 	if (episode === undefined) {
 		return providerFailure('notFound', 'the anime mapping has no MyAnimeList episode for it');
 	}
 	const pageUrl = embedPageUrl(episode.malId, episode.episode, language);
 	const fileId = await fetchFileId(options.fetch, pageUrl, language, signal);
 	if (!fileId.ok) return fileId;
-	const sources = await fetchSources(fileId.value, signal);
+	const sources = await fetchSources(options.fetch, fileId.value, signal);
 	if (!sources.ok) return sources;
 	const { playlistUrl, tracks, intro, outro } = sources.value;
 	return {

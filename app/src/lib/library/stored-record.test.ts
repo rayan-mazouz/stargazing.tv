@@ -22,6 +22,7 @@ describe('readStoredRecord', () => {
 				skipIntros: false,
 				skipOutros: false,
 				seekStep: 10,
+				animeAudio: 'original',
 				timeDisplay: 'elapsed',
 				subtitleStyle: {
 					size: 'medium',

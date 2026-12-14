@@ -37,15 +37,15 @@
  *
  * Runtime: any environment with `fetch`, `WebAssembly`, `crypto.subtle` and
  * `atob`: Chromium 111 and later (Electron, Android WebView), Node 20 and
- * later. The APIs (the stream API, the subtitle service, TheIntroDB, MegaPlay's
- * sources) allow cross-origin requests; stream hosts, and MegaPlay's embed
- * pages, need the headers of their set (`PLAYBACK_HEADERS`), which a page
- * can't send (see `StreamHostFetch`).
+ * later. The APIs (the stream API, the subtitle service, TheIntroDB) allow
+ * cross-origin requests; stream hosts, and MegaPlay's pages and sources, need
+ * the headers of their set (`PLAYBACK_HEADERS`), which a page can't send (see
+ * `StreamHostFetch`).
  *
  * @module
  */
 
-export type { Media } from './media.ts';
+export type { EpisodePlace, Media } from './media.ts';
 export type { Result, TelescopeError, TelescopeErrorKind } from './result.ts';
 export type { FailureStatus } from './provider-failure.ts';
 export type { StreamAudio } from './provider-reply.ts';

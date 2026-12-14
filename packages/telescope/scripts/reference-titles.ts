@@ -4,7 +4,7 @@
  *
  * @module
  */
-import type { Media, StreamLookup } from '../src/index.ts';
+import type { EpisodePlace, Media, StreamLookup } from '../src/index.ts';
 import { fetchProviders, requestProviderReply, type Provider } from '../src/stream-api.ts';
 import { globalStreamHostFetch } from '../src/stream-hosts.ts';
 import { createStreamLookup } from '../src/streams.ts';
@@ -13,13 +13,13 @@ import { verifiedProviders } from '../src/verified-providers.ts';
 
 /**
  * A title the providers have carried for years, with its runtime on TMDB, and for an episode of a
- * long anime, its number across the series' seasons (`LookupOptions.absoluteEpisode`).
+ * long anime, where it stands among the series' seasons (`LookupOptions.episodePlace`).
  */
 export interface ReferenceTitle {
 	readonly name: string;
 	readonly media: Media;
 	readonly runtimeSeconds: number;
-	readonly absoluteEpisode?: number;
+	readonly episodePlace?: EpisodePlace;
 }
 
 /**
@@ -44,10 +44,11 @@ export const REFERENCE_TITLES: readonly ReferenceTitle[] = [
 		runtimeSeconds: 25 * 60
 	},
 	{
-		name: 'One Piece S15E13 (anime)',
-		media: { kind: 'episode', tmdbId: 37854, season: 15, episode: 13 },
+		// TMDB numbers One Piece's episodes across seasons: its season 15 runs from 581.
+		name: 'One Piece S15E593 (anime)',
+		media: { kind: 'episode', tmdbId: 37854, season: 15, episode: 593 },
 		runtimeSeconds: 24 * 60,
-		absoluteEpisode: 593
+		episodePlace: { inSeason: 13, acrossSeasons: 593 }
 	}
 ];
 
@@ -57,13 +58,13 @@ export const REFERENCE_TITLES: readonly ReferenceTitle[] = [
  */
 export function lookUpReferenceTitle(
 	listed: readonly Provider[],
-	title: Pick<ReferenceTitle, 'media' | 'runtimeSeconds' | 'absoluteEpisode'>
+	title: Pick<ReferenceTitle, 'media' | 'runtimeSeconds' | 'episodePlace'>
 ): StreamLookup {
 	const mapping = bundledAnimeMapping();
 	const request = withVega(requestProviderReply, {
 		mapping,
 		fetch: globalStreamHostFetch,
-		absoluteEpisode: title.absoluteEpisode
+		episodePlace: title.episodePlace
 	});
 	return createStreamLookup(
 		[...listed, ...vegaProvidersFor(title.media, mapping)],

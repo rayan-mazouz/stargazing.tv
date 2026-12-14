@@ -22,7 +22,14 @@ class StreamProxyRequestTest {
         assertEquals(URI("https://cdn.example.com/hls/index.m3u8?t=1"), request.url)
         assertEquals(mapOf("Origin" to "https://cinejoy.pk", "Referer" to "https://cinejoy.pk/"), request.headers)
         val megaplay = accepted("headers=megaplay&url=$stream")
-        assertEquals(mapOf("Origin" to "https://megaplay.buzz", "Referer" to "https://megaplay.buzz/"), megaplay.headers)
+        assertEquals(
+            mapOf(
+                "Origin" to "https://megaplay.buzz",
+                "Referer" to "https://megaplay.buzz/",
+                "X-Requested-With" to "XMLHttpRequest",
+            ),
+            megaplay.headers,
+        )
     }
 
     @Test

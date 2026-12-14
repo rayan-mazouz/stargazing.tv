@@ -170,10 +170,34 @@ describe('fetchProviders', () => {
 		expect(await fetchProviders(undefined)).toStrictEqual({
 			ok: true,
 			value: [
-				{ name: 'Light', supports4k: true, siteStatus: 'ok', audio: undefined },
-				{ name: 'Nebula', supports4k: false, siteStatus: 'ok', audio: undefined },
-				{ name: 'Sirius', supports4k: true, siteStatus: 'ok', audio: undefined },
-				{ name: 'Polaris', supports4k: false, siteStatus: 'ok', audio: undefined }
+				{
+					name: 'Light',
+					supports4k: true,
+					siteStatus: 'ok',
+					audio: undefined,
+					versionOf: undefined
+				},
+				{
+					name: 'Nebula',
+					supports4k: false,
+					siteStatus: 'ok',
+					audio: undefined,
+					versionOf: undefined
+				},
+				{
+					name: 'Sirius',
+					supports4k: true,
+					siteStatus: 'ok',
+					audio: undefined,
+					versionOf: undefined
+				},
+				{
+					name: 'Polaris',
+					supports4k: false,
+					siteStatus: 'ok',
+					audio: undefined,
+					versionOf: undefined
+				}
 			]
 		});
 	});
@@ -185,7 +209,15 @@ describe('fetchProviders', () => {
 		vi.stubGlobal('fetch', () => Promise.resolve(Response.json(servers)));
 		expect(await fetchProviders(undefined)).toStrictEqual({
 			ok: true,
-			value: [{ name: 'Vega', supports4k: false, siteStatus: 'down', audio: undefined }]
+			value: [
+				{
+					name: 'Vega',
+					supports4k: false,
+					siteStatus: 'down',
+					audio: undefined,
+					versionOf: undefined
+				}
+			]
 		});
 
 		vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ servers: [] })));

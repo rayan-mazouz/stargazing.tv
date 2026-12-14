@@ -1,13 +1,14 @@
 /*
  * The playback header sets the stream proxy sends with requests to stream hosts: telescope's
  * `PLAYBACK_HEADERS` (packages/telescope/src/playback-headers.json), an `Origin` and a `Referer`
- * per family of hosts, which they require and a page can't set. The page names the set of each
+ * per family of hosts (and MegaPlay's `X-Requested-With`), which they require and a page can't
+ * set. The page names the set of each
  * request. PlaybackHeadersTest fails when the two differ, and checks each value passes the proxy's
  * own URL rules.
  */
 package tv.stargazing.app.streams
 
-/** The `Origin` and `Referer` of each header set, by the name the page gives it. */
+/** The headers of each set (an `Origin`, a `Referer`, …), by the name the page gives it. */
 val PLAYBACK_HEADERS: Map<String, Map<String, String>> =
     linkedMapOf(
         "cinejoy" to
@@ -19,5 +20,6 @@ val PLAYBACK_HEADERS: Map<String, Map<String, String>> =
             linkedMapOf(
                 "Origin" to "https://megaplay.buzz",
                 "Referer" to "https://megaplay.buzz/",
+                "X-Requested-With" to "XMLHttpRequest",
             ),
     )

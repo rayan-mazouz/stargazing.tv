@@ -8,7 +8,12 @@
 import type { Caption } from './captions.ts';
 import { startDeadline } from './deadline.ts';
 import { errorMessage, readUpTo } from './http.ts';
-import { assertValidMedia, type Media } from './media.ts';
+import {
+	assertValidEpisodePlace,
+	assertValidMedia,
+	type EpisodePlace,
+	type Media
+} from './media.ts';
 import { readMediaFormat } from './media-format.ts';
 import {
 	compareVariants,
@@ -201,12 +206,14 @@ export interface LookupOptions {
 	 */
 	readonly runtimeSeconds?: number;
 	/**
-	 * For an episode, its number counting every episode of the series' numbered seasons before it
-	 * (season 0 left out) on TMDB: Vega finds the long series that its anime mapping numbers
-	 * across seasons (Naruto, Detective Conan, Gintama, recent seasons of One Piece) by it. Leave
-	 * it out for a special, or when unknown: those episodes are then `notFound` on Vega.
+	 * For an episode, where it stands among the series' numbered seasons on TMDB, by place: Vega
+	 * finds episodes by it, since anime lists count by place where TMDB keeps numbers across seasons
+	 * (One Piece's season 15 runs from 581), and number some long series across seasons (Naruto,
+	 * Detective Conan, Gintama, recent seasons of One Piece). Leave it out for a special, or when
+	 * unknown: Vega then looks an episode up by its number in its season, and those numbered
+	 * across seasons are `notFound` on it.
 	 */
-	readonly absoluteEpisode?: number;
+	readonly episodePlace?: EpisodePlace;
 }
 
 /**
@@ -247,8 +254,8 @@ export interface StreamLookup extends AsyncIterable<ProviderReport> {
  * most `PROVIDER_TIMEOUT_MS`.
  *
  * @throws RangeError when `media` holds an invalid id or number,
- *   `runtimeSeconds` isn't a non-negative finite number, or `absoluteEpisode`
- *   isn't a positive whole number.
+ *   `runtimeSeconds` isn't a non-negative finite number, or `episodePlace`
+ *   holds a place that isn't a positive whole number.
  * @example
  * const lookup = await findStreams({ kind: "movie", tmdbId: 27205 }, { fetch: proxyFetch, runtimeSeconds: 148 * 60 });
  * if (lookup.ok) {
@@ -267,10 +274,8 @@ export async function findStreams(
 	if (runtime !== undefined && !(Number.isFinite(runtime) && runtime >= 0)) {
 		throw new RangeError(`runtimeSeconds must be a non-negative number, got ${String(runtime)}`);
 	}
-	const absolute = options.absoluteEpisode;
-	if (absolute !== undefined && !(Number.isSafeInteger(absolute) && absolute >= 1)) {
-		throw new RangeError(`absoluteEpisode must be a positive integer, got ${String(absolute)}`);
-	}
+	const place = options.episodePlace;
+	if (place !== undefined) assertValidEpisodePlace(place);
 	const [vegaModule, listed] = await Promise.all([loadVega(), fetchProviders(options.signal)]);
 	const mapping = vegaModule?.bundledAnimeMapping();
 	const vega =
@@ -288,7 +293,7 @@ export async function findStreams(
 			: vegaModule.withVega(requestProviderReply, {
 					mapping,
 					fetch: options.fetch ?? globalStreamHostFetch,
-					absoluteEpisode: absolute
+					episodePlace: place
 				});
 	const listFailure = listed.ok ? undefined : listed.error;
 	return {

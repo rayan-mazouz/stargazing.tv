@@ -6,7 +6,7 @@
  * @module
  */
 
-import { absoluteEpisodeNumber } from '#lib/catalog/absolute-episode.ts';
+import { episodePlace, type EpisodePlace } from '#lib/catalog/episode-place.ts';
 import type { CalendarDate } from '#lib/catalog/calendar-date.ts';
 import {
 	shownWhileBrowsing,
@@ -34,11 +34,8 @@ export interface WatchItem {
 	readonly episode?: Episode | undefined;
 	/** Its runtime on TMDB. */
 	readonly runtime: Seconds | undefined;
-	/**
-	 * For an episode, its number across the series' numbered seasons (`absoluteEpisodeNumber`),
-	 * which finds the long anime some providers number that way.
-	 */
-	readonly absoluteEpisode?: number | undefined;
+	/** For an episode, its place among the series' numbered seasons, by which Vega finds anime. */
+	readonly episodePlace?: EpisodePlace | undefined;
 	readonly backdropPath?: ImagePath | undefined;
 	readonly posterPath?: ImagePath | undefined;
 	/**
@@ -158,7 +155,7 @@ export function episodeWatchItem(
 		},
 		episode,
 		runtime: runtimeOf(episode.runtimeMinutes ?? series.episodeRuntimeMinutes),
-		absoluteEpisode: absoluteEpisodeNumber(series, season.seasonNumber, episodeNumber),
+		episodePlace: episodePlace(series, season, episodeNumber),
 		backdropPath: series.backdropPath,
 		posterPath: series.posterPath,
 		seasonEpisodes: season.episodes.filter((each) => each === episode || each.aired),

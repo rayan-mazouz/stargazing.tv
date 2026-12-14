@@ -29,6 +29,7 @@ import { NextEpisodeCard } from './next-episode-card.svelte.ts';
 import type { NowPlaying } from './now-playing.svelte.ts';
 import { fasterSpeed, slowerSpeed } from './playback-speed.ts';
 import type { PlayerEvent, PlayerState } from './player-state.svelte.ts';
+import { providerLabel } from './provider-labels.ts';
 import { activeSkip, skipKey, skipsAutomatically, type ActiveSkip } from './skip-segments.ts';
 import { automaticSubtitleLanguage } from './subtitles/automatic-subtitles.ts';
 import { SubtitleTrack } from './subtitles/subtitle-track.svelte.ts';
@@ -594,8 +595,9 @@ export class PlayerScreen {
 				return;
 			case 'streamStarted':
 				if (event.reason === 'fallback') {
-					this.#setNotice({ provider: event.provider });
-					this.#announce(m.player_notice_fallback({ provider: event.provider }));
+					const provider = providerLabel(event.provider, this.player.providers);
+					this.#setNotice({ provider });
+					this.#announce(m.player_notice_fallback({ provider }));
 				}
 				this.#loadThumbnails();
 				this.#autoPickSubtitles();

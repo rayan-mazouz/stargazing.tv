@@ -51,13 +51,23 @@ player state class, never bundles telescope.
   names each by the usual resolution nearest its nominal height (`qualityHeight`: 1458 is
   "1440p", a 1916×800 "1080p"), with its bitrate when two share a name.
 - **Early start** (`decideStream`). The best playable stream so far starts once no pending
-  provider could beat it, by quality (`qualityHeight`, the snapped height the menu names it by):
+  provider could beat it. Vega (either version: `isPreferredProvider`) beats every other
+  provider whenever it has a stream, whatever quality the others offer (the owner's decision),
+  so another provider's stream waits for Vega while it is pending; otherwise, by quality (`qualityHeight`, the snapped height the menu names it by):
   a provider whose site claims 4K could offer 2160p, any other 1080p (a wider 1080p, such as
   Nebula's 2592×1080, doesn't hold a 1920×1080 back, and a letterboxed 1916×800 is a 1080p too),
   and a stream of unknown size (Polaris, when its media can't be read) can be beaten by anyone. A
   provider whose last two lookups failed (`ProviderHistory`, kept for the session) doesn't hold
-  the start back. At the same quality, an English dub (Vega Dub's) ranks after the original
-  version (the owner's decision), so a dub waits for Vega while it is pending.
+  the start back. At the same quality, Vega's version in the "Anime audio" setting's language
+  (the original by default, the owner's decision) ranks before the other, so the other waits
+  for it while it is pending.
+- **Vega's versions** (`provider-versions.ts`). Vega's English dub is a provider of its own
+  underneath (telescope's `versionOf`), since its cut differs from the original's by a few
+  seconds, but the provider menu shows Vega once, as the version to play, and the audio menu
+  offers its versions that play here (Japanese, English); picking one switches the stream from
+  where playback stands and saves the "Anime audio" setting. Notices name the version ("Now
+  playing from Vega (English)"). In a room, picking a version is a provider change: the room's
+  language is everyone's, so the two cuts never play side by side.
 - **Fallback.** When a stream fails to play, the player asks the same lookup for the best stream
   of the providers not yet failed, under the same rule.
 - **Why nothing plays**, once every provider answered: `playbackFailed` (streams existed, all
@@ -68,9 +78,14 @@ player state class, never bundles telescope.
   playing stream's provider gives for its cut (Vega's intro and outro), for that stream only. The
   subtitle service's files are kept only on its own origin, which the content security policy
   allows.
-- An episode's lookup also carries its number across the series' numbered seasons
-  (`absoluteEpisodeNumber`, from the series' season list), with which telescope's Vega finds the
-  long anime its mapping numbers that way.
+- An episode's lookup also carries its place among the series' numbered seasons (`episodePlace`:
+  its place in its season, and across the seasons, from the series' season list), by which
+  telescope's Vega finds anime: anime lists count by place, while TMDB keeps some series'
+  numbers across seasons (One Piece's season 15 runs from episode 581), and number some long
+  series across seasons.
+- MegaPlay serves its recent episodes as one file for both of Vega's versions, with a Japanese
+  and an English track: the original version starts on the Japanese one (`startRendition`), the
+  dub on the English, whatever the rule of English first says.
 
 ## The playback engine
 

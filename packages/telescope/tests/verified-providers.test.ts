@@ -28,7 +28,7 @@ function readServers(): unknown[] {
 
 /** A provider the site lists as working. */
 function provider(name: string): Provider {
-	return { name, supports4k: false, siteStatus: 'ok', audio: undefined };
+	return { name, supports4k: false, siteStatus: 'ok', audio: undefined, versionOf: undefined };
 }
 
 /**

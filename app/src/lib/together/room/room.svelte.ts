@@ -28,7 +28,9 @@ import { m } from '#lib/i18n/messages/messages.js';
 import { formatNameList, formatPlaybackTime } from '#lib/i18n/format.ts';
 import type { NowPlaying } from '#lib/player/now-playing.svelte.ts';
 import type { PlayerState } from '#lib/player/player-state.svelte.ts';
+import { providerLabel } from '#lib/player/provider-labels.ts';
 import { sameMedia } from '#lib/player/watch-item.ts';
+import type { ProviderIdentity } from '#lib/streams/stream-lookup.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import { JOIN_SAMPLES, JOIN_SAMPLE_SPACING_MS, SAMPLE_INTERVAL_MS } from '../clock/clock-offset.ts';
 import { ClockSampler } from '../clock/clock-sampler.ts';
@@ -495,7 +497,8 @@ export class Room {
 	#noticeChange(revised: RevisedState): void {
 		if (!('changedBy' in revised) || revised.changedBy === this.#self) return;
 		const name = this.#nameOf(revised.changedBy);
-		const text = changeNotice(revised.change, name, revised, this.playback.state);
+		const providers = this.#options.player.providers;
+		const text = changeNotice(revised.change, name, revised, this.playback.state, providers);
 		if (text !== undefined) this.#announce(text);
 	}
 
@@ -523,12 +526,16 @@ export class Room {
 	}
 }
 
-/** The notice of `change`, made by `name`, from `previous` to `revised`'s state. */
+/**
+ * The notice of `change`, made by `name`, from `previous` to `revised`'s state, the providers asked
+ * here being `providers`.
+ */
 function changeNotice(
 	change: RoomChangeKind,
 	name: string,
 	revised: RevisedState,
-	previous: RevisedState['state'] | undefined
+	previous: RevisedState['state'] | undefined,
+	providers: readonly ProviderIdentity[]
 ): string | undefined {
 	const { state } = revised;
 	switch (change) {
@@ -543,7 +550,10 @@ function changeNotice(
 				? m.together_notice_speed_normal({ name })
 				: m.together_notice_speed({ name, speed: String(state.speed) });
 		case 'provider':
-			return m.together_notice_provider({ name, provider: state.provider ?? '' });
+			return m.together_notice_provider({
+				name,
+				provider: providerLabel(state.provider ?? '', providers)
+			});
 		case 'media': {
 			const before = previous?.media;
 			const after = state.media;
