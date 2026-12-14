@@ -1,6 +1,6 @@
 /**
  * Subtitles in the player (AGENTS.md, Player, Subtitles): one choice per language, showing its
- * best file (the provider's captions first, else the subtitle service's), rendered as text over
+ * best file (the service's plain file first, then the provider's captions), rendered as text over
  * the picture; a file loaded from the device, and one the player can't read.
  * @module
  */
@@ -30,13 +30,13 @@ test('offers one choice per language, English first, the others behind More', as
 	await expect(subtitles.getByRole('button', { name: 'Off', pressed: true })).toBeVisible();
 });
 
-test("shows a language's best file over the picture, as text: the provider's captions first", async ({
+test("shows a language's best file over the picture, as text: the service's plain file first", async ({
 	page
 }) => {
 	const subtitles = await openSubtitles(page);
 	await subtitles.getByRole('button', { name: 'English' }).click();
 	await expect(subtitles.getByRole('button', { name: 'English', pressed: true })).toBeVisible();
-	await expect(page.getByText("The provider's own caption.")).toBeVisible();
+	await expect(page.getByText(SUBTITLE_TEXT)).toBeVisible();
 });
 
 test("shows the subtitle service's file of a language without captions", async ({ page }) => {
