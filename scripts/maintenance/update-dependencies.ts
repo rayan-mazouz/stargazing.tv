@@ -21,7 +21,7 @@
  *
  * Prints what changed, and writes `breaking-updates=true` or `false` to `$GITHUB_OUTPUT` (when
  * set): whether a dependency moved to a new major version, the case where the workflow retries
- * with `--minor-and-patch` after `just full` fails.
+ * with `--minor-and-patch` after the formatting and tests fail.
  * @module
  */
 

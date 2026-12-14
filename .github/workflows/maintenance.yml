@@ -1,14 +1,15 @@
 # Daily maintenance (AGENTS.md, Daily maintenance; docs/architecture/tooling.md), on Linux only.
 # Every day: telescope's live provider check, the crush.wasm refresh, pnpm audit. Every week: the
 # dependency update. Every job runs on its own: a failing one never stops the others, and fails
-# the run, so GitHub emails the owner. A job that changes main tests its commits with
-# `just full` (without the audit, which has its own job) without write access, and hands them as
-# patches to a job that pushes exactly that tree, or nothing. Once the owner has published the
-# first release, every day ships an unshipped crush.wasm refresh as a hotfix (the published
-# release plus the refresh, on a branch `hotfix/<version>`, deleted once the release has run
-# whatever its outcome), and every week releases main when it holds only maintenance's changes and
-# telescope fixes; each through release.yml, with the update test, which tags `v<version>` as soon
-# as the release is published. See docs/architecture/releases.md.
+# the run, so GitHub emails the owner. A job that changes main tests its commits with `just test`
+# (the owner's decision: `just full`, without the audit, runs only before a release) without
+# write access, and hands them as patches to a job that pushes exactly that tree, or nothing.
+# Once the owner has published the first release, every day ships an unshipped crush.wasm refresh
+# as a hotfix (the published release plus the refresh, on a branch `hotfix/<version>`, deleted
+# once the release has run whatever its outcome), and every week releases main when it holds only
+# maintenance's changes and telescope fixes; each passes `just full` first, then goes through
+# release.yml, with the update test, which tags `v<version>` as soon as the release is published.
+# See docs/architecture/releases.md.
 name: Daily maintenance
 
 on:
@@ -81,7 +82,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          full: 'true'
+          android: 'true'
       # Fails when the site's copy can't be downloaded, or when a provider serving the reference
       # titles with the bundled copy doesn't with the new one (the old copy is then kept).
       - name: Refresh crush.wasm, checked live
@@ -91,9 +92,10 @@ jobs:
         run: |
           if [ -n "$(git status --porcelain)" ]; then changed=true; else changed=false; fi
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
-      - name: just full
+      # A refresh reaches main once the tests pass; `just full` runs before it is released.
+      - name: just test
         if: steps.changes.outputs.changed == 'true'
-        run: just full-without-audit
+        run: just test
         env:
           CI: 'true'
       - name: Commit
@@ -130,7 +132,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-      actions: write
     steps:
       # This job keeps the token in git's configuration: it runs only git and gh, never the
       # workspace's code or its dependencies.
@@ -157,14 +158,18 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          full: 'true'
+          android: 'true'
       - name: Update the dependencies to their latest versions
         id: latest
         run: node scripts/maintenance/update-dependencies.ts --latest
-      - name: just full
+      # The update reaches main once it formats and the tests pass; `just full` runs before it is
+      # released (the weekly release's verification).
+      - name: Format and test
         id: full
         continue-on-error: true
-        run: just full-without-audit
+        run: |
+          just format
+          just test
         env:
           CI: 'true'
       - name: Update the dependencies again, minor and patch updates only
@@ -174,16 +179,18 @@ jobs:
           git reset --quiet --hard "$GITHUB_SHA"
           pnpm install --frozen-lockfile
           node scripts/maintenance/update-dependencies.ts --minor-and-patch
-      - name: just full, minor and patch updates only
+      - name: Format and test, minor and patch updates only
         id: full-retry
         if: steps.minor.outcome == 'success'
-        run: just full-without-audit
+        run: |
+          just format
+          just test
         env:
           CI: 'true'
-      - name: Fail when just full failed
+      - name: Fail when the tests failed
         if: steps.full.outcome == 'failure' && steps.minor.outcome == 'skipped'
         run: |
-          echo '::error::just full failed with the updated dependencies: nothing is pushed.'
+          echo '::error::The tests failed with the updated dependencies: nothing is pushed.'
           exit 1
       - name: Commit
         id: commit
@@ -224,7 +231,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -61,8 +61,9 @@ files: `capacitor.settings.gradle`, `app/capacitor.build.gradle`, the Cordova mo
 `cap sync` (those, and the web build copied into `assets/public`). All of these are generated
 and ignored by git.
 
-CI (`.github/workflows/ci.yml`) and Daily maintenance run `just full`, Android lint, the unit
-tests and the release APK included, on Linux with the runner's Android SDK and JDK 21
+CI (`.github/workflows/ci.yml`) and Daily maintenance's releases run `just full`, Android lint,
+the unit tests and the release APK included (maintenance's other jobs run `just test`, the unit
+tests included), on Linux with the runner's Android SDK and JDK 21
 (`actions/setup-java`, Gradle's caches kept). Kotlin compiles inside Gradle's daemon
 (`gradle.properties`), and in CI each build's daemon stops with it (`--no-daemon`): a daemon
 left running would hold its memory through the rest of `just full` ([Tooling](tooling.md#the-runner)).

@@ -1,7 +1,8 @@
 # Pushes to main the commits a Daily maintenance job tested, handed over as patches: applies them
-# on the commit the run started from, checks the result is exactly the tree that passed
-# `just full`, pushes (refused when main moved since), then runs CI on main, which deploys the
-# website. Pushes made with a workflow's token start no workflow, hence the dispatch.
+# on the commit its caller checked out (the one that job started from), checks the result is
+# exactly the tree that passed the job's tests, and pushes (refused when main moved since). A push
+# made with a workflow's token starts no workflow, and none is started: CI runs on main (and
+# deploys the website) with the owner's next push, or by hand.
 name: Push to main
 description: Apply a maintenance job's tested commits and push them to main
 inputs:
@@ -9,7 +10,7 @@ inputs:
     description: Name of the artifact holding the patches
     required: true
   tree:
-    description: The tree hash that passed just full
+    description: The tree hash that passed the job's tests
     required: true
 runs:
   using: composite
@@ -25,18 +26,14 @@ runs:
       run: |
         git config user.name 'github-actions[bot]'
         git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+        base="$(git rev-parse HEAD)"
         git am --quiet patches/*.patch
         rm -rf patches
-        git log --oneline "$GITHUB_SHA..HEAD"
+        git log --oneline "$base..HEAD"
         if [ "$(git rev-parse 'HEAD^{tree}')" != "$TREE" ]; then
-          echo '::error::The commits do not hold the tree that passed just full: nothing is pushed.'
+          echo '::error::The commits do not hold the tree that passed the tests: nothing is pushed.'
           exit 1
         fi
     - name: Push to main
       shell: bash
       run: git push origin HEAD:refs/heads/main
-    - name: Run CI on main
-      shell: bash
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: gh workflow run ci.yml --ref main

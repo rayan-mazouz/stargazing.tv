@@ -187,13 +187,15 @@ full` passed: `just package-desktop` on an Apple silicon runner, both architectu
    ([Releases and updates](releases.md#the-release-recipe)).
 4. **Deploy**, after a push to `main` passes: `just deploy` (the website) with the
    `CLOUDFLARE_API_TOKEN` secret and the `CLOUDFLARE_ACCOUNT_ID` variable, in the `production`
-   environment, one deploy at a time, and only while the run's commit is still the tip of `main`
-   (read from GitHub's API with the job's token): a run that finishes late ends without
-   deploying, so an older commit never replaces a newer one's deploy.
+   environment, one deploy at a time, and only while the run's commit is still the tip of `main`,
+   or is followed only by Daily maintenance's commits, whose pushes start no run (read from
+   GitHub's API with the job's token): a run that finishes late after the owner's next push ends
+   without deploying, so an older commit never replaces a newer one's deploy.
 
-On `main`, CI also runs when Daily maintenance dispatches it after pushing there (pushes made with
-a workflow's token start no workflow); a dispatched run deploys like a push, and builds no macOS
-package. Every action is pinned to a commit SHA, and checkouts don't keep the job's token. The
+Daily maintenance's pushes to `main` start no CI run (pushes made with a workflow's token start
+no workflow, and none is dispatched, to save CI minutes): CI runs on `main`, and deploys, with the
+owner's next push, or when started by hand (`workflow_dispatch`, which deploys like a push and
+builds no macOS package unless asked). Every action is pinned to a commit SHA, and checkouts don't keep the job's token. The
 shared setup (pnpm, Node, `just`, the dependencies, and when asked Playwright's Chromium, JDK 21,
 and for the desktop suite and packages Electron's downloads cached and, on Linux, its sandbox
 allowed and `fuse3` installed for the AppImage) is the composite action `.github/actions/setup`; a job that runs `just full` asks for
@@ -234,15 +236,15 @@ would repeat the setup and the builds, which costs more minutes than the wall ti
 The repository is private, so its workflows spend GitHub Free's 2,000 minutes a month, where a
 macOS minute counts as ten and a Windows minute as two. Measured or estimated per run:
 
-| Run                                     | Runner         | Minutes | Billed |
-| --------------------------------------- | -------------- | ------- | ------ |
-| `just full` (a pull request's push)     | Linux          | ~32     | 32     |
-| macOS packages (a push to `main`)       | macOS          | ~10     | 100    |
-| Windows installer smoke test (a push)   | Windows        | ~8      | 16     |
-| APK smoke test, phone and TV (a push)   | Linux          | ~12     | 12     |
-| Deploy (a push to `main`)               | Linux          | ~3      | 3      |
-| Daily maintenance's daily jobs          | Linux          | ~8      | 8      |
-| The weekly update, and CI it dispatches | Linux, Windows | ~78     | 98     |
+| Run                                   | Runner  | Minutes | Billed |
+| ------------------------------------- | ------- | ------- | ------ |
+| `just full` (a pull request's push)   | Linux   | ~32     | 32     |
+| macOS packages (a push to `main`)     | macOS   | ~10     | 100    |
+| Windows installer smoke test (a push) | Windows | ~8      | 16     |
+| APK smoke test, phone and TV (a push) | Linux   | ~12     | 12     |
+| Deploy (a push to `main`)             | Linux   | ~3      | 3      |
+| Daily maintenance's daily jobs        | Linux   | ~8      | 8      |
+| The weekly update (tests only)        | Linux   | ~10     | 10     |
 
 `just full`'s minutes, measured on the runner: setup 2 (the toolchains removed, dependencies,
 Chromium, JDK), lint 3.5 (ESLint 1, the audit and the Android lint 2), check 0.5, test 1, the
@@ -252,12 +254,14 @@ both architectures, their check and the packaged app's smoke test, unpacked and 
 of which about 4 for the AppImages and building each Linux package on its own, estimated, not yet
 measured on the runner), the APK 1.5.
 
-A month: Daily maintenance takes about 240 (daily) and 420 (weekly, the smoke tests of the CI
-run it dispatches on `main` included) minutes, and each milestone merged to `main` about 165 (its
+A month: Daily maintenance takes about 240 (daily) and 40 (weekly) minutes, and its releases
+more (below), and each milestone merged to `main` about 165 (its
 push's `just full`, macOS packages, smoke tests and deploy). With four merges a month, that
 leaves about 680 minutes, some 21 pushes to pull requests. Releases come on top, each with its
-smoke tests (about 28 billed minutes), and an automatic one with its update tests. When the
-month runs short, the pushes to pull requests are what to spend less of: push a branch once its
+smoke tests (about 28 billed minutes), and an automatic one with its update tests. Maintenance
+runs `just full` only before it releases (the owner's decision): a `crush.wasm` refresh costs
+its tests (about 5) and a hotfix release with its `just full` and update tests (about 120
+billed minutes). When the month runs short, the pushes to pull requests are what to spend less of: push a branch once its
 local checks pass, and let the cancelled runs of a pull request (each new push cancels the one
 before) save the rest.
 
@@ -278,22 +282,26 @@ Linux only:
 - **Every day**: `just check-providers` (run again five minutes after a failure; only the second
   result counts), `just audit` on `main`, and the `crush.wasm` refresh: `just update-crush-wasm`
   takes the site's new copy only if every verified provider serving the reference titles with
-  the bundled one still serves them with it, then `just full-without-audit` runs and the change
-  is committed as `BUILD: refresh crush.wasm`.
+  the bundled one still serves them with it, then `just test` runs and the change is committed
+  as `BUILD: refresh crush.wasm`.
 - **Every Monday**: `scripts/maintenance/update-dependencies.ts` removes the age exceptions whose
   version has turned 7 days old, updates every dependency but the pinned ones (`horizon-*`,
   `@bbc/tv-lrud-spatial`) to its latest version, and lets through the versions fixing an
-  advisory (grouped under a comment naming the advisories). Once `just full-without-audit` passes,
-  the changes are committed as `BUILD: update dependencies` and, when the new tools formatted
+  advisory (grouped under a comment naming the advisories). Once `just format` has run and
+  `just test` passes, the changes are committed as `BUILD: update dependencies` and, when the new tools formatted
   anything, `STYLE: format with the updated tools`. If it fails with major updates, the update is
   retried with minor and patch updates only; if that fails too, nothing changes.
 
-Each job runs on its own and a failing one fails the run, so GitHub emails the owner. The jobs
+Each job runs on its own and a failing one fails the run, so GitHub emails the owner. Only the
+tests gate maintenance's commits to `main`, by the owner's decision to save CI minutes:
+`just full` (without the audit) runs on the exact tree of every release, the hotfix's and the
+weekly one's, so a commit that breaks the build reaches `main` but never a release, and the run
+that finds it fails. The jobs
 that run the workspace's code have no write access: they hand their commits as patches to a push
 job (`.github/actions/push-to-main`), which runs only when they succeeded and the run wasn't
-cancelled, applies them on the commit the run started from, refuses anything but the tree that
-passed `just full`, and pushes; a push is refused when `main` moved meanwhile. It then dispatches
-CI on `main`, which deploys the website. `workflow_dispatch` runs the daily or the weekly part by
+cancelled, applies them on the commit their job started from, refuses anything but the tree that
+passed the job's tests, and pushes; a push is refused when `main` moved meanwhile.
+`workflow_dispatch` runs the daily or the weekly part by
 hand. Once the owner has published the first release, the daily part ships an unshipped
 `crush.wasm` refresh as a hotfix and the weekly part releases `main` when it holds only
 maintenance's changes; see [Releases and updates](releases.md#daily-maintenances-releases).

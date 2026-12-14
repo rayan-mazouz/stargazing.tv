@@ -1,7 +1,8 @@
 /**
  * Refreshes the bundled copy of the site's `crush.wasm` (`src/crush-wasm.ts`),
  * so the library never downloads code at run time. Daily maintenance runs it
- * every day and commits a change once `just full` passes.
+ * every day and commits a change once `just test` passes (`just full` runs before its hotfix
+ * release).
  *
  *   just update-crush-wasm           rewrites src/crush-wasm.ts from the site, checked live
  *   just update-crush-wasm --check   exits with code 1 when the site's copy differs
