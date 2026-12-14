@@ -44,14 +44,18 @@ describe('parseChapters', () => {
 describe('getChapters', () => {
 	it('fetches the chapters with the playback headers', async () => {
 		const host = fakeStreamHost({ [LIGHT_CHAPTERS]: fixtureText('light-chapters.vtt') });
-		const chapters = await getChapters(LIGHT_CHAPTERS, { fetch: host.fetch });
+		const chapters = await getChapters(LIGHT_CHAPTERS, { headerSet: 'cinejoy', fetch: host.fetch });
 		expect(chapters.ok && chapters.value[2]?.title).toBe('A Paris Architect');
-		expect(host.requests).toStrictEqual([{ url: LIGHT_CHAPTERS, headers: PLAYBACK_HEADERS }]);
+		expect(host.requests).toStrictEqual([
+			{ url: LIGHT_CHAPTERS, headers: PLAYBACK_HEADERS.cinejoy, headerSet: 'cinejoy' }
+		]);
 	});
 
 	it("reports a file that isn't WebVTT", async () => {
 		const host = fakeStreamHost({ [LIGHT_CHAPTERS]: 'Not Found' });
-		expect(await getChapters(LIGHT_CHAPTERS, { fetch: host.fetch })).toStrictEqual({
+		expect(
+			await getChapters(LIGHT_CHAPTERS, { headerSet: 'cinejoy', fetch: host.fetch })
+		).toStrictEqual({
 			ok: false,
 			error: {
 				kind: 'invalidResponse',

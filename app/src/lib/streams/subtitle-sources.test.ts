@@ -17,6 +17,7 @@ import {
 const captions: readonly ProviderCaption[] = [
 	{
 		url: 'https://light.example.com/subtitles/sub-en-sdh.vtt',
+		headerSet: 'cinejoy',
 		language: 'en',
 		label: 'sub-en-sdh',
 		format: 'vtt',
@@ -24,6 +25,7 @@ const captions: readonly ProviderCaption[] = [
 	},
 	{
 		url: 'https://light.example.com/subtitles/sub-xx.vtt',
+		headerSet: 'cinejoy',
 		language: undefined,
 		label: 'sub-xx',
 		format: 'vtt',
@@ -122,14 +124,10 @@ describe('groupByLanguage', () => {
 });
 
 function source(id: string, language: string, hearingImpaired = false): SubtitleSource {
-	return {
-		id,
-		origin: id.startsWith('provider') ? 'provider' : 'service',
-		url: `https://subs.example.com/${id}.srt`,
-		language,
-		format: 'srt',
-		hearingImpaired
-	};
+	const file = { id, url: `https://subs.example.com/${id}.srt`, language, hearingImpaired };
+	return id.startsWith('provider')
+		? { ...file, format: 'srt', origin: 'provider', headerSet: 'cinejoy' }
+		: { ...file, format: 'srt', origin: 'service' };
 }
 
 describe('preferredSources', () => {

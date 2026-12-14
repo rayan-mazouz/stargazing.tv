@@ -30,6 +30,7 @@ import type { NowPlaying } from './now-playing.svelte.ts';
 import { fasterSpeed, slowerSpeed } from './playback-speed.ts';
 import type { PlayerEvent, PlayerState } from './player-state.svelte.ts';
 import { activeSkip, skipKey, skipsAutomatically, type ActiveSkip } from './skip-segments.ts';
+import { automaticSubtitleLanguage } from './subtitles/automatic-subtitles.ts';
 import { SubtitleTrack } from './subtitles/subtitle-track.svelte.ts';
 import { nextTimeDisplayMode, timeDisplay, type TimeDisplay } from './time-display.ts';
 import type { WatchItem } from './watch-item.ts';
@@ -662,22 +663,28 @@ export class PlayerScreen {
 	}
 
 	#autoPickSubtitles(): void {
-		this.subtitles.autoPick(this.player.subtitles, this.settings.subtitles.subtitleLanguage);
+		const preferred = this.settings.subtitles.subtitleLanguage;
+		const language = automaticSubtitleLanguage(preferred, this.player.stream);
+		this.subtitles.autoPick(this.player.subtitles, language);
 	}
 
 	#loadThumbnails(): void {
 		this.#thumbnailsController?.abort();
 		this.#thumbnails = undefined;
-		const indexUrl = this.player.stream?.thumbnailsUrl;
-		if (indexUrl === undefined) return;
+		const stream = this.player.stream;
+		const indexUrl = stream?.thumbnailsUrl;
+		if (stream === undefined || indexUrl === undefined) return;
 		const controller = new AbortController();
 		this.#thumbnailsController = controller;
-		void fetchSeekThumbnails(indexUrl, fetchThroughStreamProxy, controller.signal).then(
-			(result) => {
-				// Without thumbnails, the seek preview shows the time alone.
-				if (!controller.signal.aborted && result.ok) this.#thumbnails = result.value;
-			}
-		);
+		void fetchSeekThumbnails(
+			indexUrl,
+			stream.headerSet,
+			fetchThroughStreamProxy,
+			controller.signal
+		).then((result) => {
+			// Without thumbnails, the seek preview shows the time alone.
+			if (!controller.signal.aborted && result.ok) this.#thumbnails = result.value;
+		});
 	}
 
 	/**

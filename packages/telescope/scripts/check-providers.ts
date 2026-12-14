@@ -1,14 +1,16 @@
 /**
  * Live health check of the services telescope reads, run every day by Daily maintenance
  * (`.github/workflows/maintenance.yml`) and by hand with `just check-providers`. The unit tests
- * never call these services; this, with `update-crush-wasm.ts`, is the one place that does.
+ * never call these services; this, with `update-crush-wasm.ts` and `update-anime-mapping.ts`, is
+ * the one place that does.
  *
- * Looks up reference titles on every provider the site lists, verified or not, and prints a
- * provider × title table (also added to the GitHub Actions job summary). Exits with code 1 when
- * something broke:
- * - a provider verdict of `judgeProviders` (`provider-health.ts`): a verified provider
- *   `outdated`, `blocked`, missing every reference title or no longer listed, a provider outside
- *   the verified list serving them, or a new provider;
+ * Looks up reference titles on every provider the site lists, verified or not, and on Vega's for
+ * the anime ones, and prints a provider × title table (also added to the GitHub Actions job
+ * summary). Exits with code 1 when something broke:
+ * - a provider verdict of `judgeProviders` (`provider-health.ts`): a verified provider or one of
+ *   Vega's `outdated` (MegaPlay's sources no longer decrypt, or its pages changed), `blocked` or
+ *   missing every reference title, a verified provider no longer listed, a provider outside the
+ *   verified list serving them, or a new provider;
  * - the provider list can't be read;
  * - a thumbnail index or chapter list a stream lists can't be read;
  * - a stream's codecs can't be read from its media (`probeVariant`);
@@ -37,6 +39,7 @@ import {
 	getSkipTimes,
 	getSubtitles,
 	getThumbnails,
+	PLAYBACK_HEADERS,
 	probeVariant,
 	unwrapSegment,
 	type Media,
@@ -45,11 +48,11 @@ import {
 	type Stream
 } from '../src/index.ts';
 import { detectSegmentFormat, MEDIA_HEAD_LENGTH } from '../src/segments.ts';
-import { fetchProviders, requestProviderReply, type Provider } from '../src/stream-api.ts';
-import { createStreamLookup } from '../src/streams.ts';
+import { fetchProviders, type Provider } from '../src/stream-api.ts';
+import { isVegaProvider } from '../src/vega.ts';
 import { VERIFIED_PROVIDERS, verifiedProviders } from '../src/verified-providers.ts';
 import { judgeProviders } from './provider-health.ts';
-import { REFERENCE_TITLES } from './reference-titles.ts';
+import { lookUpReferenceTitle, REFERENCE_TITLES, type ReferenceTitle } from './reference-titles.ts';
 
 /** An announced title, and the date it comes out (the first, in the US). */
 interface PlaceholderCandidate {
@@ -110,7 +113,7 @@ const listedProviders = listed.ok ? listed.value : [];
 const reportsByTitle = await Promise.all(
 	REFERENCE_TITLES.map(async (title) => ({
 		title,
-		reports: await collectReports(listedProviders, title.media, title.runtimeSeconds)
+		reports: await collectReports(listedProviders, title)
 	}))
 );
 const allReports = reportsByTitle.flatMap(({ reports }) => reports);
@@ -124,7 +127,7 @@ if (listed.ok) {
 }
 
 for (const report of allReports) {
-	if (report.status !== 'available' || !VERIFIED_PROVIDERS.includes(report.provider)) continue;
+	if (report.status !== 'available' || !isChecked(report.provider)) continue;
 	checkDownloadFacts(report.stream);
 	await checkCodecs(report.stream);
 	await checkFirstSegment(report.stream);
@@ -140,17 +143,18 @@ for (const notice of new Set(notices)) print(`::notice::${notice}`);
 for (const error of new Set(errors)) print(`::error::${error}`);
 process.exitCode = errors.length > 0 ? 1 : 0;
 
-/** Every report of the given providers for one title. */
+/** Whether `provider` is held to the verified providers' standard: verified, or Vega's. */
+function isChecked(provider: string): boolean {
+	return VERIFIED_PROVIDERS.includes(provider) || isVegaProvider(provider);
+}
+
+/** Every report for one title, of the given providers and of Vega's when it is anime. */
 async function collectReports(
 	providers: readonly Provider[],
-	media: Media,
-	runtimeSeconds?: number
+	title: Pick<ReferenceTitle, 'media' | 'runtimeSeconds' | 'absoluteEpisode'>
 ): Promise<ProviderReport[]> {
-	const options = runtimeSeconds === undefined ? {} : { runtimeSeconds };
 	const reports: ProviderReport[] = [];
-	for await (const report of createStreamLookup(providers, media, options, requestProviderReply)) {
-		reports.push(report);
-	}
+	for await (const report of lookUpReferenceTitle(providers, title)) reports.push(report);
 	return reports;
 }
 
@@ -198,7 +202,8 @@ async function checkFirstSegment(stream: Stream): Promise<void> {
 /** What is wrong with a stream's first segment, or `undefined` when nothing is. */
 async function firstSegmentProblem(stream: Stream): Promise<string | undefined> {
 	const mediaPlaylistUrl = stream.variants[0]?.url ?? stream.url;
-	const mediaPlaylist = await (await fetch(mediaPlaylistUrl, { headers: stream.headers })).text();
+	const headers = PLAYBACK_HEADERS[stream.headerSet];
+	const mediaPlaylist = await (await fetch(mediaPlaylistUrl, { headers })).text();
 	const firstSegment = mediaPlaylist
 		.split('\n')
 		.map((line) => line.trim())
@@ -206,7 +211,7 @@ async function firstSegmentProblem(stream: Stream): Promise<string | undefined> 
 	if (firstSegment === undefined) return 'media playlist lists no segments';
 	const range = { Range: `bytes=0-${String(MEDIA_HEAD_LENGTH - 1)}` };
 	const response = await fetch(new URL(firstSegment, mediaPlaylistUrl), {
-		headers: stream.segmentsWrappedInPng ? stream.headers : { ...stream.headers, ...range }
+		headers: stream.segmentsWrappedInPng ? headers : { ...headers, ...range }
 	});
 	const bytes = new Uint8Array(await response.arrayBuffer());
 	const format = detectSegmentFormat(bytes);
@@ -238,8 +243,8 @@ async function checkStreamFiles(stream: Stream): Promise<void> {
 		string | undefined,
 		(url: string) => Promise<Result<readonly unknown[]>>
 	])[] = [
-		['thumbnail index', stream.thumbnailsUrl, (url) => getThumbnails(url)],
-		['chapters', stream.chaptersUrl, (url) => getChapters(url)]
+		['thumbnail index', stream.thumbnailsUrl, (url) => getThumbnails(url, stream)],
+		['chapters', stream.chaptersUrl, (url) => getChapters(url, stream)]
 	];
 	for (const [what, url, read] of files) {
 		if (url === undefined) continue;
@@ -256,7 +261,7 @@ async function checkStreamFiles(stream: Stream): Promise<void> {
 	if (caption === undefined) return;
 	const name = `${stream.provider}'s caption ${caption.label}`;
 	try {
-		const response = await fetch(caption.url, { headers: stream.headers });
+		const response = await fetch(caption.url, { headers: PLAYBACK_HEADERS[stream.headerSet] });
 		const start = (await response.text()).replace(/^\uFEFF/, '').slice(0, 10);
 		const expected = caption.format === 'vtt' ? start.startsWith('WEBVTT') : /^\s*1\s/.test(start);
 		if (!response.ok) warnings.push(`${name}: HTTP ${String(response.status)}`);
@@ -280,6 +285,12 @@ function checkKnownStreamFiles(): void {
 			'Light no longer lists captions, thumbnails and chapters for Inception: update the README'
 		);
 	}
+	const vega = streamOf('Vega', 'One Piece S15E13 (anime)');
+	if (vega && (vega.captions.length === 0 || !vega.thumbnailsUrl || !vega.skipTimes)) {
+		warnings.push(
+			'Vega no longer lists captions, thumbnails and skip times for One Piece: update the README'
+		);
+	}
 	const polaris = streamOf('Polaris', 'Breaking Bad S1E1 (TV)');
 	if (polaris && polaris.captions.length < 10) {
 		const count = String(polaris.captions.length);
@@ -300,7 +311,10 @@ async function checkPlaceholders(providers: readonly Provider[]): Promise<void> 
 	const candidates = PLACEHOLDER_CANDIDATES.filter((candidate) => today < candidate.releaseDate);
 	let recognised = 0;
 	for (const candidate of candidates) {
-		const reports = await collectReports(providers, candidate.media, CANDIDATE_RUNTIME_SECONDS);
+		const reports = await collectReports(providers, {
+			media: candidate.media,
+			runtimeSeconds: CANDIDATE_RUNTIME_SECONDS
+		});
 		for (const report of reports) {
 			if (report.status === 'unreleased') recognised++;
 			if (report.status === 'available') {
@@ -363,7 +377,7 @@ function printTable(): void {
 	};
 	const providers = [...new Set(allReports.map((report) => report.provider))].sort();
 	const rows = providers.map((provider) => {
-		const label = VERIFIED_PROVIDERS.includes(provider) ? provider : `${provider} (not verified)`;
+		const label = isChecked(provider) ? provider : `${provider} (not verified)`;
 		const cells = reportsByTitle.map(({ reports }) =>
 			describe(reports.find((report) => report.provider === provider))
 		);

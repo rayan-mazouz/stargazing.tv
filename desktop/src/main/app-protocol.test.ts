@@ -109,7 +109,9 @@ describe('the app scheme', () => {
 
 	it('routes /stream to the stream proxy, with the security headers', async () => {
 		const target = 'https://cdn.example.com/master.m3u8';
-		const response = await get(`app://stargazing/stream?url=${encodeURIComponent(target)}`);
+		const response = await get(
+			`app://stargazing/stream?url=${encodeURIComponent(target)}&headers=cinejoy`
+		);
 		expect(response.status).toBe(200);
 		expect(await response.text()).toBe('#EXTM3U');
 		expect(response.headers.get('content-security-policy')).toBe(POLICY);

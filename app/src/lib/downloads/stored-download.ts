@@ -43,6 +43,7 @@ const downloadSchema = v.object({
 	episodeName: v.optional(textSchema),
 	posterPath: v.optional(imagePathSchema),
 	runtime: v.optional(v.pipe(v.number(), v.finite(), v.gtValue(0), v.brand('Seconds'))),
+	absoluteEpisode: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
 	subtitleLanguage: v.optional(v.pipe(v.string(), v.regex(/^[a-z]{2,3}$/))),
 	target: textSchema,
 	file: v.optional(textSchema),

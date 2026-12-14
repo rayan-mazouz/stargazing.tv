@@ -491,6 +491,7 @@ export class NowPlaying {
 		this.#player.open({
 			media: item.media,
 			runtime: item.runtime,
+			absoluteEpisode: item.absoluteEpisode,
 			startPosition: position,
 			paused: opening?.paused ?? false
 		});

@@ -36,7 +36,7 @@ test('the built index.html carries the exact production policy', () => {
 		"default-src 'none'",
 		'frame-src https://www.youtube-nocookie.com',
 		"worker-src 'self'",
-		"connect-src 'self' https://api.themoviedb.org https://api2.wing.st https://subs2.wing.st https://api.theintrodb.org https://api.stargazing.tv wss://api.stargazing.tv",
+		"connect-src 'self' https://api.themoviedb.org https://api2.wing.st https://subs2.wing.st https://api.theintrodb.org https://megaplay.buzz https://api.stargazing.tv wss://api.stargazing.tv",
 		"font-src 'self'",
 		"img-src 'self' https://image.tmdb.org",
 		"media-src 'self' blob:",

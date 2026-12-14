@@ -44,11 +44,17 @@ class StreamProxyConformanceTest(
     private val hosts = case["hosts"]?.let { jsonArray(it).map(::jsonObject) } ?: emptyList()
     private val expect = jsonObject(case["expect"])
 
+    /** The header set the request names, `cinejoy` unless the case says. */
+    private val headerSet = request["headerSet"]?.let(::jsonString) ?: "cinejoy"
+
+    /** [value] encoded as the page's encodeURIComponent writes it. */
+    private fun encoded(value: String): String = URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
+
     @Test
     fun conforms() {
         val status = jsonInt(expect["status"])
         val asked = expect["asked"]?.let { jsonArray(it).map { url -> URI(jsonString(url)) } } ?: emptyList()
-        val query = request["url"]?.let { "url=" + URLEncoder.encode(jsonString(it), Charsets.UTF_8).replace("+", "%20") }
+        val query = request["url"]?.let { "url=${encoded(jsonString(it))}&headers=${encoded(headerSet)}" }
             ?: request["query"]?.let(::jsonString)
         val parsed =
             parseStreamProxyRequest(
@@ -101,9 +107,13 @@ class StreamProxyConformanceTest(
         }
     }
 
-    /** The headers every request to a host carries (names lowercased), with [range] if any. */
+    /**
+     * The headers every request to a host carries (names lowercased): the playback headers of the
+     * case's set, with [range] if any.
+     */
     private fun sentHeaders(range: String?): Map<String, String> {
-        val headers = PLAYBACK_HEADERS + ("Accept-Encoding" to ENCODING) + listOfNotNull(range?.let { RANGE_HEADER to it })
+        val playback = PLAYBACK_HEADERS[headerSet] ?: error("a case asking a host names an unknown set: $headerSet")
+        val headers = playback + ("Accept-Encoding" to ENCODING) + listOfNotNull(range?.let { RANGE_HEADER to it })
         return headers.mapKeys { it.key.lowercase() }
     }
 

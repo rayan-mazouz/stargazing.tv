@@ -28,13 +28,19 @@
  *   library reads that playlist and the start of its media (an init segment,
  *   or a segment) to describe the stream. A provider outside the verified list is never asked
  *   until its streams have been checked and it has been added.
+ * - Anime streams also from Vega and Vega Dub (`vega.ts`, which a lookup imports on first use): MegaPlay
+ *   (`megaplay.buzz`), by the MyAnimeList id and episode the bundled anime
+ *   mapping gives (`anime-mapping.json`), read like the others' once its
+ *   sources give the playlist.
  * - Subtitles: `subs2.wing.st/subtitles`.
  * - Skip times: TheIntroDB (`api.theintrodb.org`).
  *
  * Runtime: any environment with `fetch`, `WebAssembly`, `crypto.subtle` and
  * `atob`: Chromium 111 and later (Electron, Android WebView), Node 20 and
- * later. The three APIs allow cross-origin requests; stream hosts need the
- * `PLAYBACK_HEADERS`, which a page can't send (see `StreamHostFetch`).
+ * later. The APIs (the stream API, the subtitle service, TheIntroDB, MegaPlay's
+ * sources) allow cross-origin requests; stream hosts, and MegaPlay's embed
+ * pages, need the headers of their set (`PLAYBACK_HEADERS`), which a page
+ * can't send (see `StreamHostFetch`).
  *
  * @module
  */
@@ -42,6 +48,7 @@
 export type { Media } from './media.ts';
 export type { Result, TelescopeError, TelescopeErrorKind } from './result.ts';
 export type { FailureStatus } from './provider-failure.ts';
+export type { StreamAudio } from './provider-reply.ts';
 export type { Provider } from './stream-api.ts';
 export {
 	groupRendition,
@@ -54,7 +61,13 @@ export {
 export { probeAudioRendition, probeVariant } from './probe.ts';
 export type { Caption } from './captions.ts';
 export type { Container } from './segments.ts';
-export { PLAYBACK_HEADERS, type StreamHostFetch, type StreamHostOptions } from './stream-hosts.ts';
+export {
+	PLAYBACK_HEADER_SETS,
+	PLAYBACK_HEADERS,
+	type PlaybackHeaderSet,
+	type StreamHostFetch,
+	type StreamHostOptions
+} from './stream-hosts.ts';
 export {
 	compareStreams,
 	findStreams,

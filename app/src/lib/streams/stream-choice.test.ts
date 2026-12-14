@@ -11,11 +11,40 @@ import { decideStream, type PendingProvider } from './stream-choice.ts';
 const none: ReadonlySet<string> = new Set();
 
 /** A pending provider. */
-function pending(name: string, supports4k: boolean, unreliable = false): PendingProvider {
-	return { name, supports4k, unreliable };
+function pending(
+	name: string,
+	supports4k: boolean,
+	unreliable = false,
+	dub = false
+): PendingProvider {
+	return { name, supports4k, unreliable, dub };
 }
 
 describe('decideStream', () => {
+	it('starts the original version before the dub of the same quality', () => {
+		const vega = { ...playable('Vega', 1080), audio: 'original' } as const;
+		const dub = {
+			...playable('Vega Dub', 1080, { bandwidth: 9_000_000 }),
+			audio: 'englishDub'
+		} as const;
+		expect(decideStream([dub, vega], [], none)).toEqual({ kind: 'start', stream: vega });
+		// The dub waits for the original version, and starts without it once it can't come.
+		expect(decideStream([dub], [pending('Vega', false)], none)).toEqual({ kind: 'wait' });
+		expect(decideStream([dub], [pending('Vega', false, true)], none)).toEqual({
+			kind: 'start',
+			stream: dub
+		});
+		expect(decideStream([dub], [], new Set(['Vega']))).toEqual({ kind: 'start', stream: dub });
+		// A better quality still comes first, dubbed or not.
+		const nebula = playable('Nebula', 720);
+		expect(decideStream([nebula, dub], [], none)).toEqual({ kind: 'start', stream: dub });
+		// Another dub pending doesn't hold a dub back.
+		expect(decideStream([dub], [pending('Other Dub', false, false, true)], none)).toEqual({
+			kind: 'start',
+			stream: dub
+		});
+	});
+
 	it('waits while nothing playable has arrived, and gives up once nobody is left', () => {
 		expect(decideStream([], [pending('Light', true)], none)).toEqual({ kind: 'wait' });
 		expect(decideStream([], [pending('Light', true, true)], none)).toEqual({ kind: 'wait' });

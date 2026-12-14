@@ -6,7 +6,11 @@
  */
 
 import { getThumbnails, thumbnailAt, type Thumbnail } from '@stargazing/telescope';
-import { streamProxyUrl, type StreamHostFetch } from '#lib/platform/stream-proxy.ts';
+import {
+	streamProxyUrl,
+	type PlaybackHeaderSet,
+	type StreamHostFetch
+} from '#lib/platform/stream-proxy.ts';
 import { failure, success, type Result } from '#lib/result.ts';
 import type { Seconds } from '#lib/seconds.ts';
 import { streamsErrorOf, type StreamsError } from './streams-error.ts';
@@ -32,9 +36,12 @@ export interface SeekThumbnail {
 /** A stream's thumbnails, in time order, and the one for any moment. */
 export class SeekThumbnails {
 	readonly #thumbnails: readonly Thumbnail[];
+	readonly #headerSet: PlaybackHeaderSet;
 
-	constructor(thumbnails: readonly Thumbnail[]) {
+	/** `thumbnails` of a stream whose files need the headers of `headerSet`. */
+	constructor(thumbnails: readonly Thumbnail[], headerSet: PlaybackHeaderSet) {
 		this.#thumbnails = thumbnails;
+		this.#headerSet = headerSet;
 	}
 
 	/**
@@ -44,19 +51,23 @@ export class SeekThumbnails {
 	at(position: Seconds): SeekThumbnail | undefined {
 		const thumbnail = thumbnailAt(this.#thumbnails, position);
 		if (thumbnail === undefined) return undefined;
-		const imageUrl = streamProxyUrl(thumbnail.imageUrl);
+		const imageUrl = streamProxyUrl(thumbnail.imageUrl, this.#headerSet);
 		return imageUrl.ok ? { ...thumbnail, imageUrl: imageUrl.value } : undefined;
 	}
 }
 
-/** Fetches and reads a thumbnail index (`PlayableStream.thumbnailsUrl`) through the proxy. */
+/**
+ * Fetches and reads a thumbnail index (`PlayableStream.thumbnailsUrl`) through the proxy, with the
+ * headers of its stream's set.
+ */
 export async function fetchSeekThumbnails(
 	indexUrl: string,
+	headerSet: PlaybackHeaderSet,
 	fetch: StreamHostFetch,
 	signal: AbortSignal
 ): Promise<Result<SeekThumbnails, StreamsError>> {
-	const thumbnails = await getThumbnails(indexUrl, { fetch, signal });
+	const thumbnails = await getThumbnails(indexUrl, { headerSet, fetch, signal });
 	return thumbnails.ok
-		? success(new SeekThumbnails(thumbnails.value))
+		? success(new SeekThumbnails(thumbnails.value, headerSet))
 		: failure(streamsErrorOf(thumbnails.error));
 }

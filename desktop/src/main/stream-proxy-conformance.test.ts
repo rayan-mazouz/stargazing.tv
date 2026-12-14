@@ -15,7 +15,7 @@ import {
 	type ConformanceCase,
 	type ConformanceHost
 } from '@stargazing/stream-proxy/conformance';
-import { PLAYBACK_HEADERS } from '@stargazing/telescope';
+import { PLAYBACK_HEADER_SETS, PLAYBACK_HEADERS } from '@stargazing/telescope';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FakeMessage, FakeRequest } from './fake-host-request.ts';
 import { createStreamFetch } from './stream-host.ts';
@@ -126,10 +126,15 @@ function pageRequest({ request }: ConformanceCase): Request {
 	return new Request(url, { method: request.method, headers: request.headers });
 }
 
-/** The headers every request to a host must carry, with `range` when there is one. */
-function sentHeaders(range: string | undefined): Record<string, string> {
+/**
+ * The headers every request to a host must carry: the playback headers of the case's set, with
+ * `range` when there is one.
+ */
+function sentHeaders(headerSet: string, range: string | undefined): Record<string, string> {
+	const set = PLAYBACK_HEADER_SETS.find((name) => name === headerSet);
+	if (set === undefined) throw new Error(`a case asking a host names an unknown set: ${headerSet}`);
 	const headers: Record<string, string> = {
-		...PLAYBACK_HEADERS,
+		...PLAYBACK_HEADERS[set],
 		'Accept-Encoding': RULES.encoding
 	};
 	if (range !== undefined) headers[RULES.range.header] = range;
@@ -169,7 +174,9 @@ it.each(CONFORMANCE_CASES)('$name', async (testCase) => {
 
 	expect(response.status).toBe(outcome.status);
 	expect(asked.map(({ url }) => url)).toStrictEqual(outcome.asked);
-	for (const { headers } of asked) expect(headers).toStrictEqual(sentHeaders(outcome.range));
+	for (const { headers } of asked) {
+		expect(headers).toStrictEqual(sentHeaders(testCase.request.headerSet, outcome.range));
+	}
 	expect(Object.fromEntries(response.headers)).toStrictEqual(lowercased(outcome.passed));
 	if (outcome.bodyFails) {
 		expect(await bodyFails(response)).toBe(true);

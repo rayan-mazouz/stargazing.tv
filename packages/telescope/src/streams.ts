@@ -22,7 +22,9 @@ import {
 } from './playlist.ts';
 import { probeGroupRendition, withProbedMedia } from './probe.ts';
 import { providerFailure, type FailureStatus, type ProviderResult } from './provider-failure.ts';
+import type { ProviderReply, RequestReply, StreamAudio } from './provider-reply.ts';
 import { failure, success, type Result } from './result.ts';
+import type { SkipTimes } from './skip-times.ts';
 import {
 	detectSegmentFormat,
 	mediaHeadOf,
@@ -30,18 +32,15 @@ import {
 	type MediaHead,
 	type SegmentFormat
 } from './segments.ts';
-import {
-	fetchProviders,
-	requestProviderReply,
-	type Provider,
-	type ProviderReply
-} from './stream-api.ts';
+import { fetchProviders, requestProviderReply, type Provider } from './stream-api.ts';
 import {
 	fetchFromStreamHost,
 	fetchPlaylist,
-	PLAYBACK_HEADERS,
+	globalStreamHostFetch,
+	type PlaybackHeaderSet,
 	type StreamHostFetch
 } from './stream-hosts.ts';
+import type * as Vega from './vega.ts';
 import { verifiedProviders } from './verified-providers.ts';
 
 /**
@@ -108,7 +107,7 @@ export type ProviderReport =
 
 /** A playable HLS stream, with what a player and a downloader need to know about it. */
 export interface Stream {
-	/** Name of the provider, e.g. "Nebula", "Light", "Polaris". */
+	/** Name of the provider, e.g. "Nebula", "Light", "Polaris", "Vega". */
 	readonly provider: string;
 	/**
 	 * HLS playlist: a master playlist when the provider offers several
@@ -117,8 +116,11 @@ export interface Stream {
 	 * that). The others have no token, but their host domains may change.
 	 */
 	readonly url: string;
-	/** Headers to send with every playlist, key and segment request (`PLAYBACK_HEADERS`). */
-	readonly headers: Readonly<Record<string, string>>;
+	/**
+	 * The headers every playlist, key, segment, caption and thumbnail request needs: those of this
+	 * set (`PLAYBACK_HEADERS`).
+	 */
+	readonly headerSet: PlaybackHeaderSet;
 	/**
 	 * Qualities, best first (see `compareVariants`). A provider without a
 	 * master playlist (Polaris) has a single variant. The best one is probed
@@ -174,6 +176,16 @@ export interface Stream {
 	readonly thumbnailsUrl: string | undefined;
 	/** WebVTT chapter list (read it with `getChapters`), or `undefined` when the provider has none. */
 	readonly chaptersUrl: string | undefined;
+	/**
+	 * The audio in the segments, when the provider says (Vega, Vega Dub); `undefined`
+	 * otherwise. A separate rendition names its own language.
+	 */
+	readonly audio: StreamAudio | undefined;
+	/**
+	 * The intro and outro of this provider's cut, when it gives them (Vega, Vega Dub): use
+	 * them for this stream when TheIntroDB (`getSkipTimes`) has none.
+	 */
+	readonly skipTimes: SkipTimes | undefined;
 }
 
 /** Options of `findStreams`. */
@@ -188,6 +200,13 @@ export interface LookupOptions {
 	 * (see `isPlaceholder`). Leave it out, or pass TMDB's 0, when unknown.
 	 */
 	readonly runtimeSeconds?: number;
+	/**
+	 * For an episode, its number counting every episode of the series' numbered seasons before it
+	 * (season 0 left out) on TMDB: Vega finds the long series that its anime mapping numbers
+	 * across seasons (Naruto, Detective Conan, Gintama, recent seasons of One Piece) by it. Leave
+	 * it out for a special, or when unknown: those episodes are then `notFound` on Vega.
+	 */
+	readonly absoluteEpisode?: number;
 }
 
 /**
@@ -204,19 +223,23 @@ export interface StreamLookup extends AsyncIterable<ProviderReport> {
 }
 
 /**
- * Looks up a movie or episode on every verified provider at once (see
- * `VERIFIED_PROVIDERS`); the others the site lists are never asked.
+ * Looks up a movie or episode on every verified provider of the stream API
+ * at once (see `VERIFIED_PROVIDERS`; the others the site lists are never
+ * asked), and on Vega's (`VEGA_PROVIDERS`) when the anime mapping knows
+ * the title.
  *
- * Fetches the provider list first: that is the only failure returned here
- * (see `TelescopeError`), `invalidResponse` included when the list names none
- * of the verified providers. Then each provider costs four requests (the
- * stream API, the master and media playlists, and the first
- * `MEDIA_HEAD_LENGTH` bytes of the init segment or first segment), two more
- * when the best variant's audio is separate and must be probed, and at most
- * `PROVIDER_TIMEOUT_MS`.
+ * Fetches the stream API's provider list first: its failure is the only one
+ * returned here (see `TelescopeError`), `invalidResponse` included when the
+ * list names none of the verified providers, unless Vega's are asked, which
+ * then are alone. Then each provider costs four requests (the stream API,
+ * the master and media playlists, and the first `MEDIA_HEAD_LENGTH` bytes of
+ * the init segment or first segment; Vega one more, its embed page), two
+ * more when the best variant's audio is separate and must be probed, and at
+ * most `PROVIDER_TIMEOUT_MS`.
  *
- * @throws RangeError when `media` holds an invalid id or number, or
- *   `runtimeSeconds` isn't a non-negative finite number.
+ * @throws RangeError when `media` holds an invalid id or number,
+ *   `runtimeSeconds` isn't a non-negative finite number, or `absoluteEpisode`
+ *   isn't a positive whole number.
  * @example
  * const lookup = await findStreams({ kind: "movie", tmdbId: 27205 }, { fetch: proxyFetch, runtimeSeconds: 148 * 60 });
  * if (lookup.ok) {
@@ -235,13 +258,45 @@ export async function findStreams(
 	if (runtime !== undefined && !(Number.isFinite(runtime) && runtime >= 0)) {
 		throw new RangeError(`runtimeSeconds must be a non-negative number, got ${String(runtime)}`);
 	}
-	const listed = await fetchProviders(options.signal);
-	if (!listed.ok) return listed;
-	const providers = verifiedProviders(listed.value);
-	if (providers.length === 0) {
+	const absolute = options.absoluteEpisode;
+	if (absolute !== undefined && !(Number.isSafeInteger(absolute) && absolute >= 1)) {
+		throw new RangeError(`absoluteEpisode must be a positive integer, got ${String(absolute)}`);
+	}
+	const [vegaModule, listed] = await Promise.all([loadVega(), fetchProviders(options.signal)]);
+	const mapping = vegaModule?.bundledAnimeMapping();
+	const vega =
+		vegaModule === undefined || mapping === undefined
+			? []
+			: vegaModule.vegaProvidersFor(media, mapping);
+	if (!listed.ok && vega.length === 0) return listed;
+	const verified = listed.ok ? verifiedProviders(listed.value) : [];
+	if (verified.length === 0 && vega.length === 0) {
 		return failure('invalidResponse', 'provider list names none of the verified providers');
 	}
-	return { ok: true, value: createStreamLookup(providers, media, options, requestProviderReply) };
+	const request =
+		vegaModule === undefined || mapping === undefined
+			? requestProviderReply
+			: vegaModule.withVega(requestProviderReply, {
+					mapping,
+					fetch: options.fetch ?? globalStreamHostFetch,
+					absoluteEpisode: absolute
+				});
+	return { ok: true, value: createStreamLookup([...verified, ...vega], media, options, request) };
+}
+
+let vegaModule: Promise<typeof Vega | undefined> | undefined;
+
+/**
+ * Vega's module, with the anime mapping, imported on first use: a bundler makes them a chunk of
+ * their own. `undefined` when that chunk can't be loaded (an app offline, or updated since it
+ * started): the lookup then asks the stream API's providers alone, and the next one tries again.
+ */
+function loadVega(): Promise<typeof Vega | undefined> {
+	vegaModule ??= import('./vega.ts').catch(() => {
+		vegaModule = undefined;
+		return undefined;
+	});
+	return vegaModule;
 }
 
 /**
@@ -257,13 +312,13 @@ export function compareStreams(first: Stream, second: Stream): number {
 
 /**
  * Builds the lookup over a known provider list. Separate from `findStreams`
- * so tests can replace the encrypted stream API with `requestReply`.
+ * so tests can replace the providers' services with `requestReply`.
  */
 export function createStreamLookup(
 	providers: readonly Provider[],
 	media: Media,
 	options: LookupOptions,
-	requestReply: typeof requestProviderReply
+	requestReply: RequestReply
 ): StreamLookup {
 	async function* reports(): AsyncGenerator<ProviderReport, void, undefined> {
 		const controller = new AbortController();
@@ -273,7 +328,7 @@ export function createStreamLookup(
 		if (options.signal?.aborted) return;
 		options.signal?.addEventListener('abort', abort, { once: true });
 		try {
-			const streamHostFetch = options.fetch ?? ((url, init) => fetch(url, init));
+			const streamHostFetch = options.fetch ?? globalStreamHostFetch;
 			const pending = new Map(
 				providers.map((provider, index) => [
 					index,
@@ -308,7 +363,7 @@ async function checkProvider(
 	runtime: number | undefined,
 	fetch: StreamHostFetch,
 	signal: AbortSignal,
-	requestReply: typeof requestProviderReply
+	requestReply: RequestReply
 ): Promise<ProviderReport> {
 	const name = provider.name;
 	if (provider.siteStatus !== 'ok') {
@@ -359,8 +414,8 @@ async function inspectStream(
 	fetch: StreamHostFetch,
 	signal: AbortSignal
 ): Promise<ProviderResult<Stream>> {
-	const url = reply.playlistUrl;
-	const playlist = await fetchPlaylist(fetch, url, signal);
+	const { playlistUrl: url, headerSet } = reply;
+	const playlist = await fetchPlaylist(fetch, url, headerSet, signal);
 	if (!playlist.ok) return playlist;
 	const master = isMasterPlaylist(playlist.value)
 		? parseMasterPlaylist(playlist.value, url)
@@ -369,7 +424,8 @@ async function inspectStream(
 	const [best, ...others] = master.value.variants;
 	if (best === undefined) return providerFailure('outdated', 'master playlist lists no variants');
 
-	const mediaPlaylist = best.url === url ? playlist : await fetchPlaylist(fetch, best.url, signal);
+	const mediaPlaylist =
+		best.url === url ? playlist : await fetchPlaylist(fetch, best.url, headerSet, signal);
 	if (!mediaPlaylist.ok) return mediaPlaylist;
 	const media = parseMediaPlaylist(mediaPlaylist.value, best.url);
 	if (!media.ok) return media;
@@ -381,9 +437,13 @@ async function inspectStream(
 	const mediaHead = mediaHeadOf(media.value);
 	const probing = best.codecs === undefined && mediaHead.holdsTracks;
 	const [head, rendition] = await Promise.all([
-		readMediaHead(fetch, mediaHead, signal),
+		readMediaHead(fetch, mediaHead, headerSet, signal),
 		probing
-			? probeGroupRendition(master.value.audioRenditions, best.audioGroup, { fetch, signal })
+			? probeGroupRendition(master.value.audioRenditions, best.audioGroup, {
+					fetch,
+					signal,
+					headerSet
+				})
 			: success(undefined)
 	]);
 	if (!head.ok) return head;
@@ -394,7 +454,7 @@ async function inspectStream(
 		value: {
 			provider,
 			url,
-			headers: { ...PLAYBACK_HEADERS },
+			headerSet,
 			variants: probing
 				? [probeBest(best, head.value, rendition), ...others].sort(compareVariants)
 				: master.value.variants,
@@ -409,7 +469,9 @@ async function inspectStream(
 			byteRangeSegments,
 			captions: reply.captions,
 			thumbnailsUrl: reply.thumbnailsUrl,
-			chaptersUrl: reply.chaptersUrl
+			chaptersUrl: reply.chaptersUrl,
+			audio: reply.audio,
+			skipTimes: reply.skipTimes
 		}
 	};
 }
@@ -421,11 +483,12 @@ async function inspectStream(
 async function readMediaHead(
 	fetch: StreamHostFetch,
 	head: MediaHead,
+	headerSet: PlaybackHeaderSet,
 	signal: AbortSignal
 ): Promise<ProviderResult<SegmentFormat>> {
 	// No `Range`: a host that ignores it answers with the whole file, which a stream proxy must
 	// refuse (a player would take it for the range); `readUpTo` reads the start and cancels.
-	const response = await fetchFromStreamHost(fetch, head.url, signal);
+	const response = await fetchFromStreamHost(fetch, head.url, headerSet, signal);
 	if (!response.ok) return response;
 	return detectSegmentFormat(await readUpTo(response.value, head.length));
 }

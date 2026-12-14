@@ -33,6 +33,7 @@ describe('contentSecurityPolicyDirectives', () => {
 				'https://api2.wing.st',
 				'https://subs2.wing.st',
 				'https://api.theintrodb.org',
+				'https://megaplay.buzz',
 				'https://api.stargazing.tv',
 				'wss://api.stargazing.tv'
 			],
@@ -54,6 +55,7 @@ describe('contentSecurityPolicyDirectives', () => {
 			'https://api2.wing.st',
 			'https://subs2.wing.st',
 			'https://api.theintrodb.org',
+			'https://megaplay.buzz',
 			'http://localhost:8787',
 			'ws://localhost:8787'
 		]);

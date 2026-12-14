@@ -35,9 +35,9 @@ const device: MediaSupport = {
 };
 
 const providers: readonly Provider[] = [
-	{ name: 'Light', supports4k: true, siteStatus: 'ok' },
-	{ name: 'Nebula', supports4k: false, siteStatus: 'ok' },
-	{ name: 'Polaris', supports4k: false, siteStatus: 'ok' }
+	{ name: 'Light', supports4k: true, siteStatus: 'ok', audio: undefined },
+	{ name: 'Nebula', supports4k: false, siteStatus: 'ok', audio: undefined },
+	{ name: 'Polaris', supports4k: false, siteStatus: 'ok', audio: undefined }
 ];
 
 /** Reports the test sends one at a time, as an async iterable ended by `end`. */
@@ -124,7 +124,7 @@ async function start(
 	const result = await lookUpStreams(
 		media,
 		{
-			runtime: seconds(2880),
+			hints: { runtime: seconds(2880), absoluteEpisode: 593 },
 			signal: controller.signal,
 			support: device,
 			history,
@@ -161,7 +161,11 @@ describe('lookUpStreams', () => {
 		const { asked, controller } = await start();
 		expect(asked).toHaveLength(1);
 		expect(asked[0]?.[0]).toEqual({ kind: 'episode', tmdbId: 1396, season: 1, episode: 1 });
-		expect(asked[0]?.[1]).toMatchObject({ signal: controller.signal, runtimeSeconds: 2880 });
+		expect(asked[0]?.[1]).toMatchObject({
+			signal: controller.signal,
+			runtimeSeconds: 2880,
+			absoluteEpisode: 593
+		});
 	});
 
 	it('fails when the provider list can’t be fetched', async () => {
@@ -170,7 +174,7 @@ describe('lookUpStreams', () => {
 		const result = await lookUpStreams(
 			media,
 			{
-				runtime: undefined,
+				hints: { runtime: undefined, absoluteEpisode: undefined },
 				signal: new AbortController().signal,
 				support: device,
 				history: new ProviderHistory(),

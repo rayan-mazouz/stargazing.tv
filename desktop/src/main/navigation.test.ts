@@ -35,7 +35,7 @@ describe('navigationDecision', () => {
 		'javascript:alert(1)',
 		'data:text/html,hi',
 		'stargazing://together/7KQ2M9XD',
-		'app://stargazing/stream?url=https%3A%2F%2Fcdn.example.com%2Fa.ts',
+		'app://stargazing/stream?url=https%3A%2F%2Fcdn.example.com%2Fa.ts&headers=cinejoy',
 		'https://user:secret@example.com/',
 		'not a url'
 	])('refuses %s', (url) => {

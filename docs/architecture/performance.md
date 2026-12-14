@@ -14,7 +14,7 @@ project owner's approval.
 | Budget                                           | Limit           | Checked by                           |
 | ------------------------------------------------ | --------------- | ------------------------------------ |
 | JavaScript for the first screen (gzip)           | 175 KiB at most | `app/scripts/check-bundle-budget.ts` |
-| Largest JavaScript chunk except hls.js (gzip)    | 60 KiB at most  | `app/scripts/check-bundle-budget.ts` |
+| Largest JavaScript chunk except hls.js (gzip)    | 62 KiB at most  | `app/scripts/check-bundle-budget.ts` |
 | hls.js's chunk (gzip)                            | 185 KiB at most | `app/scripts/check-bundle-budget.ts` |
 | Lighthouse performance score, the app's pages    | 60 at least     | `app/scripts/check-lighthouse.ts`    |
 | Lighthouse performance score, the website's      | 90 at least     | `app/scripts/check-lighthouse.ts`    |
@@ -27,8 +27,11 @@ Why these figures (set in M11, once the player, the library, downloads and backu
   among them the tooltip's positioning code, which the kit loaded eagerly then (about 18 KiB;
   on demand since `horizon-design` 3.5.0). Everything else (the player, downloads, backups, a
   watch-together room, dialogs) loads on demand.
-- **Largest chunk, 60 KiB**: no chunk of ours, nor any other dependency's, may grow past it, so
-  code keeps being split by route and feature. The largest today is the downloads worker (59 KiB).
+- **Largest chunk, 62 KiB**: no chunk of ours, nor any other dependency's, may grow past it, so
+  code keeps being split by route and feature. The largest today is the downloads worker (60.5
+  KiB). It was 60 KiB until Vega (anime from MegaPlay) came in, raised by the owner: Vega's
+  code and its anime mapping load on the first lookup, in a chunk of their own (48 KiB), but the
+  worker keeps the part of Valibot both share, and the streams' new fields.
 - **hls.js, 185 KiB**: hls.js is one module of about 174 KiB that can't be split, and it loads
   only with the player. Its light build is smaller but drops alternate audio renditions, which
   some providers' streams need. The build puts it in a chunk of its own, named `hls`

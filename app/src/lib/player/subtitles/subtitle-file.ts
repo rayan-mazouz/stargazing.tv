@@ -103,7 +103,11 @@ async function readCapped(response: Response): Promise<Uint8Array | undefined> {
 /** Sends the request for `source`: through the stream proxy for a provider's, directly otherwise. */
 function request(source: SubtitleSource, signal: AbortSignal): Promise<Response> {
 	if (source.origin === 'provider') {
-		return fetchThroughStreamProxy(source.url, { headers: {}, signal });
+		return fetchThroughStreamProxy(source.url, {
+			headers: {},
+			headerSet: source.headerSet,
+			signal
+		});
 	}
 	return fetch(source.url, { signal, credentials: 'omit' });
 }

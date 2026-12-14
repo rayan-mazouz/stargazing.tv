@@ -1,4 +1,10 @@
 {
-	"Origin": "https://cinejoy.pk",
-	"Referer": "https://cinejoy.pk/"
+	"cinejoy": {
+		"Origin": "https://cinejoy.pk",
+		"Referer": "https://cinejoy.pk/"
+	},
+	"megaplay": {
+		"Origin": "https://megaplay.buzz",
+		"Referer": "https://megaplay.buzz/"
+	}
 }

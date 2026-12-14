@@ -8,6 +8,7 @@
  */
 
 import type { Subtitle } from '@stargazing/telescope';
+import type { PlaybackHeaderSet } from '#lib/platform/stream-proxy.ts';
 import type { ProviderCaption } from './playable-stream.ts';
 import { SUBTITLE_SERVICE_ORIGIN } from './telescope-origins.ts';
 
@@ -21,14 +22,10 @@ export interface ListedSubtitle {
 	readonly name: string;
 }
 
-/**
- * A subtitle file the player offers: from the `provider` (fetched through the stream proxy) or
- * the subtitle `service` (fetched directly).
- */
-export interface SubtitleSource {
+/** What every subtitle file the player offers has. */
+interface SubtitleSourceFile {
 	/** Unique in a list: the key of `{#each}`. */
 	readonly id: string;
-	readonly origin: 'provider' | 'service';
 	readonly url: string;
 	/** ISO 639-1: a file in an unknown language isn't offered. */
 	readonly language: string;
@@ -40,6 +37,14 @@ export interface SubtitleSource {
 	 */
 	readonly name?: string;
 }
+
+/**
+ * A subtitle file the player offers: from the `provider` (fetched through the stream proxy, with
+ * its stream's headers) or the subtitle `service` (fetched directly).
+ */
+export type SubtitleSource =
+	| (SubtitleSourceFile & { readonly origin: 'provider'; readonly headerSet: PlaybackHeaderSet })
+	| (SubtitleSourceFile & { readonly origin: 'service' });
 
 /**
  * The subtitle sources of one language, best first: the provider's captions
@@ -85,6 +90,7 @@ export function subtitleSources(
 		sources.set(id, {
 			id,
 			origin: 'provider',
+			headerSet: caption.headerSet,
 			url: caption.url,
 			language: caption.language,
 			format: caption.format,

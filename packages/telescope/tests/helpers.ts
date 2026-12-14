@@ -6,7 +6,7 @@
  * @module
  */
 import { readFileSync } from 'node:fs';
-import type { StreamHostFetch } from '../src/index.ts';
+import type { PlaybackHeaderSet, StreamHostFetch } from '../src/index.ts';
 
 const FIXTURES = new URL('./fixtures/', import.meta.url);
 
@@ -29,6 +29,7 @@ export function fixtureJson(name: string): unknown {
 export interface RecordedRequest {
 	readonly url: string;
 	readonly headers: Readonly<Record<string, string>>;
+	readonly headerSet: PlaybackHeaderSet;
 }
 
 /**
@@ -39,8 +40,8 @@ export function fakeStreamHost(
 	files: Readonly<Record<string, string | Uint8Array<ArrayBuffer> | number>>
 ): { fetch: StreamHostFetch; requests: RecordedRequest[] } {
 	const requests: RecordedRequest[] = [];
-	const fetch: StreamHostFetch = (url, { headers, signal }) => {
-		requests.push({ url, headers });
+	const fetch: StreamHostFetch = (url, { headers, headerSet, signal }) => {
+		requests.push({ url, headers, headerSet });
 		signal.throwIfAborted();
 		const file = files[url];
 		if (typeof file === 'number') return Promise.resolve(new Response('refused', { status: file }));

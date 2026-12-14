@@ -18,14 +18,8 @@ const SRT = '1\n00:00:01,000 --> 00:00:02,000\nCafé\n';
 
 /** A subtitle source of `origin`. */
 function source(origin: 'provider' | 'service', url: string): SubtitleSource {
-	return {
-		id: url,
-		origin,
-		url,
-		language: 'en',
-		format: 'srt',
-		hearingImpaired: false
-	};
+	const file = { id: url, url, language: 'en', format: 'srt', hearingImpaired: false } as const;
+	return origin === 'provider' ? { ...file, origin, headerSet: 'cinejoy' } : { ...file, origin };
 }
 
 describe('decodeSubtitleText', () => {
@@ -84,7 +78,7 @@ describe('fetchSubtitleFile', () => {
 		await fetchSubtitleFile(source('provider', 'https://light.example.com/sub-en.vtt'), signal);
 		await fetchSubtitleFile(source('service', 'https://subs2.wing.st/file/1.srt'), signal);
 		expect(asked).toEqual([
-			'/stream?url=https%3A%2F%2Flight.example.com%2Fsub-en.vtt',
+			'/stream?url=https%3A%2F%2Flight.example.com%2Fsub-en.vtt&headers=cinejoy',
 			'https://subs2.wing.st/file/1.srt'
 		]);
 	});

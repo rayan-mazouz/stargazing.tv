@@ -32,7 +32,11 @@ import type {
 } from '#lib/platform/picture-in-picture.ts';
 import { finiteSeconds, seconds, type Seconds } from '#lib/seconds.ts';
 import type { PlayableStream, PlayableVariant } from '#lib/streams/playable-stream.ts';
-import { NO_SKIP_SEGMENTS, type SkipSegments } from '#lib/streams/skip-times.ts';
+import {
+	NO_SKIP_SEGMENTS,
+	playingSkipSegments,
+	type SkipSegments
+} from '#lib/streams/skip-times.ts';
 import type { ProviderState } from '#lib/streams/stream-lookup.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
@@ -60,6 +64,8 @@ export interface OpenOptions {
 	readonly media: StreamMedia;
 	/** Its runtime on TMDB, which tells a placeholder from short content. */
 	readonly runtime: Seconds | undefined;
+	/** For an episode, its number across the series' numbered seasons (see `StreamHints`). */
+	readonly absoluteEpisode?: number | undefined;
 	/** Where to start (see `resumePosition`). */
 	readonly startPosition: Seconds;
 	/** Starts paused (a room that is paused, or a participant paused out of sync with it). */
@@ -286,9 +292,12 @@ export class PlayerState {
 	get audioTrack(): number | undefined {
 		return this.#audioTrack;
 	}
-	/** The intro, recap and outro, once known (empty lists until then, or when unknown). */
+	/**
+	 * The intro, recap and outro, once known (empty lists until then, or when unknown): TheIntroDB's,
+	 * or when it has none, those the playing stream's provider gives for its cut.
+	 */
 	get skipSegments(): SkipSegments {
-		return this.#skipSegments;
+		return playingSkipSegments(this.#skipSegments, this.#stream);
 	}
 	/** The subtitle files offered: the provider's captions first, then the service's. */
 	get subtitles(): readonly SubtitleSource[] {
@@ -404,7 +413,11 @@ export class PlayerState {
 	 */
 	open(options: OpenOptions): void {
 		this.close();
-		const session = createPlayerSession(options.media, options.runtime, options.paused ?? false);
+		const session = createPlayerSession(
+			options.media,
+			{ runtime: options.runtime, absoluteEpisode: options.absoluteEpisode },
+			options.paused ?? false
+		);
 		this.#session = session;
 		this.#status = 'loading';
 		this.#media = options.media;
@@ -637,7 +650,7 @@ export class PlayerState {
 			this.#listedSubtitles = result.value;
 			this.#emit({ type: 'subtitlesListed' });
 		});
-		const source = await services.lookUp(media, session.runtime, controller.signal);
+		const source = await services.lookUp(media, session.hints, controller.signal);
 		if (session !== this.#session) return;
 		if (!source.ok) {
 			this.#fail(source.error);

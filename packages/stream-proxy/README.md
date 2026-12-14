@@ -13,9 +13,12 @@ side can drift from the other.
 | `src/conformance.ts` | `CONFORMANCE_CASES`, validated with their defaults applied, and `caseQuery(request)`                                                                                                                     |
 | `src/stream-url.ts`  | `isAllowedStreamUrl(text)`: the URL and host rules, applied to a URL as written; `strictStreamUrl(url)`: a URL the app sends through the proxy, written so the rules accept it                           |
 
-Telescope's playback headers stay in telescope (`packages/telescope/src/playback-headers.json`);
-`rules.json` names that file (`playbackHeaders`), and every request carries them, plus
-`Accept-Encoding` (`encoding`) and the page's `Range` when it sent a valid one.
+Telescope's playback header sets stay in telescope (`packages/telescope/src/playback-headers.json`):
+one `Origin` and `Referer` per family of stream hosts (`cinejoy`, `megaplay`). `rules.json` names
+that file (`playbackHeaders`); the page names a set in its query (`headerSetParameter`, beside the
+file's `url`), and every request carries that set's headers, plus `Accept-Encoding` (`encoding`)
+and the page's `Range` when it sent a valid one. A request naming no set, or one the file doesn't
+hold, is refused.
 
 Patterns are written for both JavaScript's and Java's regular expressions (ASCII, no flags) and
 always match a whole value.

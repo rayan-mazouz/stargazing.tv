@@ -62,7 +62,9 @@ const KOREAN: AudioRendition = {
 describe('probeVariant', () => {
 	it('reads the codecs, real picture size and frame rate of a variant that declares none', async () => {
 		const host = fakeStreamHost(HOSTS);
-		const probed = await probeVariant({ audioRenditions: [] }, NEBULA_720P, { fetch: host.fetch });
+		const probed = await probeVariant({ headerSet: 'cinejoy', audioRenditions: [] }, NEBULA_720P, {
+			fetch: host.fetch
+		});
 		expect(probed).toStrictEqual({
 			ok: true,
 			value: {
@@ -74,8 +76,12 @@ describe('probeVariant', () => {
 			}
 		});
 		expect(host.requests).toStrictEqual([
-			{ url: `${NEBULA}720p/playlist.jpg`, headers: PLAYBACK_HEADERS },
-			{ url: `${NEBULA}720p/init.mp4`, headers: PLAYBACK_HEADERS }
+			{
+				url: `${NEBULA}720p/playlist.jpg`,
+				headers: PLAYBACK_HEADERS.cinejoy,
+				headerSet: 'cinejoy'
+			},
+			{ url: `${NEBULA}720p/init.mp4`, headers: PLAYBACK_HEADERS.cinejoy, headerSet: 'cinejoy' }
 		]);
 	});
 
@@ -105,11 +111,14 @@ describe('probeVariant', () => {
 			url === `${NEBULA}720p/init.mp4`
 				? host.fetch(url, init).then(() => new Response(wholeFile))
 				: host.fetch(url, init);
-		const probed = await probeVariant({ audioRenditions: [] }, NEBULA_720P, { fetch });
+		const probed = await probeVariant({ headerSet: 'cinejoy', audioRenditions: [] }, NEBULA_720P, {
+			fetch
+		});
 		expect(probed.ok && probed.value.codecs).toBe('avc1.4d4020,mp4a.40.2');
 		expect(host.requests[1]).toStrictEqual({
 			url: `${NEBULA}720p/init.mp4`,
-			headers: PLAYBACK_HEADERS
+			headers: PLAYBACK_HEADERS.cinejoy,
+			headerSet: 'cinejoy'
 		});
 		expect(cancelled).toBe(true);
 
@@ -117,7 +126,7 @@ describe('probeVariant', () => {
 			[`${NEBULA}720p/playlist.jpg`]: playlist.replace('1532@0', '1532@4096'),
 			[`${NEBULA}720p/init.mp4`]: file
 		});
-		const unread = await probeVariant({ audioRenditions: [] }, NEBULA_720P, {
+		const unread = await probeVariant({ headerSet: 'cinejoy', audioRenditions: [] }, NEBULA_720P, {
 			fetch: further.fetch
 		});
 		expect(unread.ok || unread.error).toStrictEqual({
@@ -130,7 +139,7 @@ describe('probeVariant', () => {
 
 	it("adds the codec of the group's default rendition when the audio is separate", async () => {
 		const host = fakeStreamHost(HOSTS);
-		const stream = { audioRenditions: [KOREAN, ENGLISH] };
+		const stream = { headerSet: 'cinejoy', audioRenditions: [KOREAN, ENGLISH] } as const;
 		const probed = await probeVariant(stream, SQUID_GAME_1080P, { fetch: host.fetch });
 		expect(probed.ok && probed.value.codecs).toBe('avc1.640028,mp4a.40.2');
 		expect(host.requests.map((request) => request.url)).toStrictEqual([
@@ -144,15 +153,21 @@ describe('probeVariant', () => {
 	it('uses a rendition probed already, and returns a variant with codecs as it is', async () => {
 		const host = fakeStreamHost(HOSTS);
 		const probedEnglish = { ...ENGLISH, codec: 'mp4a.40.5', channels: 2 };
-		const probed = await probeVariant({ audioRenditions: [probedEnglish] }, SQUID_GAME_1080P, {
-			fetch: host.fetch
-		});
+		const probed = await probeVariant(
+			{ headerSet: 'cinejoy', audioRenditions: [probedEnglish] },
+			SQUID_GAME_1080P,
+			{
+				fetch: host.fetch
+			}
+		);
 		expect(probed.ok && probed.value.codecs).toBe('avc1.640028,mp4a.40.5');
 		expect(host.requests).toHaveLength(2);
 
 		const declared = { ...NEBULA_720P, codecs: 'avc1.64001F,mp4a.40.2' };
 		expect(
-			await probeVariant({ audioRenditions: [] }, declared, { fetch: host.fetch })
+			await probeVariant({ headerSet: 'cinejoy', audioRenditions: [] }, declared, {
+				fetch: host.fetch
+			})
 		).toStrictEqual({ ok: true, value: declared });
 		expect(host.requests).toHaveLength(2);
 	});
@@ -163,28 +178,38 @@ describe('probeVariant', () => {
 			[`${SQUID_GAME}audio/1/playlist.jpg`]: 403,
 			[`${NEBULA}720p/init.mp4`]: new TextEncoder().encode('<html>blocked</html>')
 		});
-		const errorOf = async (stream: { audioRenditions: AudioRendition[] }, variant: Variant) => {
+		const errorOf = async (
+			stream: { headerSet: 'cinejoy'; audioRenditions: AudioRendition[] },
+			variant: Variant
+		) => {
 			const result = await probeVariant(stream, variant, { fetch: host.fetch });
 			return result.ok ? undefined : result.error;
 		};
-		expect(await errorOf({ audioRenditions: [ENGLISH] }, SQUID_GAME_1080P)).toStrictEqual({
+		expect(
+			await errorOf({ headerSet: 'cinejoy', audioRenditions: [ENGLISH] }, SQUID_GAME_1080P)
+		).toStrictEqual({
 			kind: 'upstream',
 			message: 'nebula.bright67.online/hls/squid-game/audio/1/playlist.jpg: HTTP 403',
 			status: 403
 		});
-		expect(await errorOf({ audioRenditions: [] }, NEBULA_720P)).toStrictEqual({
-			kind: 'invalidResponse',
-			message:
-				'nebula.bright67.online/hls/inception/720p/init.mp4: segments are in an unknown format'
-		});
+		expect(await errorOf({ headerSet: 'cinejoy', audioRenditions: [] }, NEBULA_720P)).toStrictEqual(
+			{
+				kind: 'invalidResponse',
+				message:
+					'nebula.bright67.online/hls/inception/720p/init.mp4: segments are in an unknown format'
+			}
+		);
 		expect(
-			await errorOf({ audioRenditions: [] }, unknownVariant('https://html.example/playlist.m3u8'))
+			await errorOf(
+				{ headerSet: 'cinejoy', audioRenditions: [] },
+				unknownVariant('https://html.example/playlist.m3u8')
+			)
 		).toStrictEqual({
 			kind: 'invalidResponse',
 			message: 'html.example/playlist.m3u8: not an HLS playlist'
 		});
 		const audioOnly = unknownVariant(ENGLISH.url);
-		const probed = await probeVariant({ audioRenditions: [] }, audioOnly, {
+		const probed = await probeVariant({ headerSet: 'cinejoy', audioRenditions: [] }, audioOnly, {
 			fetch: fakeStreamHost(HOSTS).fetch
 		});
 		expect(probed.ok || probed.error).toStrictEqual({
@@ -201,12 +226,16 @@ describe('probeAudioRendition', () => {
 			[`${SQUID_GAME}audio/0/playlist.jpg`]: fixtureText('nebula-squid-game-audio.m3u8'),
 			[`${SQUID_GAME}audio/0/init.mp4`]: fixtureBytes('nebula-squid-game-audio-init.mp4')
 		});
-		expect(await probeAudioRendition(KOREAN, { fetch: host.fetch })).toStrictEqual({
+		expect(
+			await probeAudioRendition(KOREAN, { headerSet: 'cinejoy', fetch: host.fetch })
+		).toStrictEqual({
 			ok: true,
 			value: { ...KOREAN, codec: 'mp4a.40.2', channels: 2 }
 		});
 		const known = { ...KOREAN, codec: 'mp4a.40.2', channels: 2 };
-		expect(await probeAudioRendition(known, { fetch: host.fetch })).toStrictEqual({
+		expect(
+			await probeAudioRendition(known, { headerSet: 'cinejoy', fetch: host.fetch })
+		).toStrictEqual({
 			ok: true,
 			value: known
 		});
@@ -215,7 +244,10 @@ describe('probeAudioRendition', () => {
 
 	it('fails on media without audio', async () => {
 		const videoOnly = { ...ENGLISH, url: `${SQUID_GAME}1080p/playlist.jpg` };
-		const probed = await probeAudioRendition(videoOnly, { fetch: fakeStreamHost(HOSTS).fetch });
+		const probed = await probeAudioRendition(videoOnly, {
+			headerSet: 'cinejoy',
+			fetch: fakeStreamHost(HOSTS).fetch
+		});
 		expect(probed.ok || probed.error).toStrictEqual({
 			kind: 'invalidResponse',
 			message: 'nebula.bright67.online/hls/squid-game/1080p/playlist.jpg: no audio track'

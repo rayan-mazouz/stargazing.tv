@@ -33,7 +33,8 @@ function movie(id: number): DownloadItem {
 		year: 2010,
 		episodeName: undefined,
 		posterPath: undefined,
-		runtime: seconds(5400)
+		runtime: seconds(5400),
+		absoluteEpisode: undefined
 	};
 }
 

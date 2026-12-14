@@ -6,7 +6,9 @@
  */
 
 import { groupRendition, nominalHeight, type Stream, type Variant } from '@stargazing/telescope';
+import type { PlaybackHeaderSet } from '#lib/platform/stream-proxy.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
+import { skipSegmentsOf, type SkipSegments } from './skip-times.ts';
 
 /** A quality of a stream that this device decodes. */
 export interface PlayableVariant {
@@ -37,6 +39,8 @@ export interface PlayableVariant {
 export interface ProviderCaption {
 	/** On the stream host: fetched through the stream proxy. */
 	readonly url: string;
+	/** The headers its host needs: its stream's. */
+	readonly headerSet: PlaybackHeaderSet;
 	/** ISO 639-1, when known. */
 	readonly language: string | undefined;
 	/** The provider's name for the file (`sub-en-sdh`). */
@@ -45,12 +49,20 @@ export interface ProviderCaption {
 	readonly hearingImpaired: boolean;
 }
 
+/**
+ * The audio in a stream's segments, when its provider says (Vega's): the title's own language
+ * (`original`, never English for an anime) or an English dub. A separate audio track says its own.
+ */
+export type StreamAudio = 'original' | 'englishDub';
+
 /** A provider's stream, as this device can play it. */
 export interface PlayableStream {
-	/** The provider's name ("Light", "Nebula", "Polaris"). */
+	/** The provider's name ("Light", "Nebula", "Polaris", "Vega"). */
 	readonly provider: string;
 	/** The HLS playlist (master or media), on the stream host. */
 	readonly playlistUrl: string;
+	/** The headers every file of the stream needs, by their set: the stream proxy sends them. */
+	readonly headerSet: PlaybackHeaderSet;
 	/** The variants this device decodes, best first; never empty. */
 	readonly variants: readonly PlayableVariant[];
 	/**
@@ -64,6 +76,19 @@ export interface PlayableStream {
 	readonly captions: readonly ProviderCaption[];
 	/** The seek-preview thumbnail index, when the provider has one. */
 	readonly thumbnailsUrl: string | undefined;
+	/** The audio in its segments, when the provider says. */
+	readonly audio: StreamAudio | undefined;
+	/**
+	 * Whether the audio it starts on is English: a dub, or a separate English track (which plays
+	 * first when the stream has one); not when its provider says it is the title's own language
+	 * (an anime's), or its separate track is in another; `undefined` when nothing says.
+	 */
+	readonly englishAudio: boolean | undefined;
+	/**
+	 * The intro and outro of this provider's cut, when it gives them (Vega's): the player uses
+	 * them while this stream plays, when TheIntroDB has none.
+	 */
+	readonly skipSegments: SkipSegments | undefined;
 }
 
 /** The usual resolutions, by picture height, which a quality's name rounds to. */
@@ -96,6 +121,20 @@ function playableVariant(stream: Stream, variant: Variant): PlayableVariant {
 	};
 }
 
+/** Whether `language` (an RFC 5646 tag, or ISO 639-2 as some playlists write it) is English. */
+function isEnglish(language: string): boolean {
+	const primary = language.toLowerCase().split('-')[0];
+	return primary === 'en' || primary === 'eng';
+}
+
+/** See `PlayableStream.englishAudio`: of `stream`, starting at `variant`. */
+function englishAudio(stream: Stream, variant: PlayableVariant): boolean | undefined {
+	if (stream.audio !== undefined) return stream.audio === 'englishDub';
+	// The separate track the variant plays first: an English one, when its group has one.
+	const track = stream.audioRenditions.find(({ url }) => url === variant.audioPlaylistUrl);
+	return track?.language === undefined ? undefined : isEnglish(track.language);
+}
+
 /**
  * Orders variants best first: higher nominal height, then higher bandwidth; an unknown size ranks
  * last.
@@ -121,22 +160,39 @@ export function playableStream(
 		.toSorted(compareVariants);
 	const [best] = variants;
 	if (best === undefined) return undefined;
+	const { headerSet, skipTimes } = stream;
 	return {
 		provider: stream.provider,
 		playlistUrl: stream.url,
+		headerSet,
 		variants,
 		startVariant: best,
 		duration: seconds(stream.duration),
 		segmentsWrappedInPng: stream.segmentsWrappedInPng,
-		captions: stream.captions,
-		thumbnailsUrl: stream.thumbnailsUrl
+		captions: stream.captions.map((caption) => ({ ...caption, headerSet })),
+		thumbnailsUrl: stream.thumbnailsUrl,
+		audio: stream.audio,
+		englishAudio: englishAudio(stream, best),
+		skipSegments: skipTimes === undefined ? undefined : skipSegmentsOf(skipTimes)
 	};
 }
 
+/** How a stream's audio ranks at a given quality: the original version, or unknown, before a dub. */
+function audioRank(stream: PlayableStream): number {
+	return stream.audio === 'englishDub' ? 1 : 0;
+}
+
 /**
- * Orders playable streams best first, by the variant each starts with: higher nominal height,
- * then higher bandwidth; an unknown size ranks last.
+ * Orders playable streams best first, by the variant each starts with: higher quality (the
+ * height its menu names it by), an English dub after the other streams of its quality (the
+ * owner's decision: the original version first), then higher nominal height and bandwidth; an
+ * unknown size ranks last.
  */
 export function comparePlayableStreams(first: PlayableStream, second: PlayableStream): number {
-	return compareVariants(first.startVariant, second.startVariant);
+	const quality = (stream: PlayableStream): number => qualityHeight(stream.startVariant) ?? 0;
+	return (
+		quality(second) - quality(first) ||
+		audioRank(first) - audioRank(second) ||
+		compareVariants(first.startVariant, second.startVariant)
+	);
 }

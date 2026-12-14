@@ -79,7 +79,7 @@ function configurationFor(stream: PlayableStream, startPosition: Seconds): Parti
 		enableWorker: true,
 		workerPath: hlsWorkerUrl,
 		loader: proxyLoaderClass(FetchLoader, {
-			proxyUrl: streamProxyUrl,
+			proxyUrl: (url) => streamProxyUrl(url, stream.headerSet),
 			unwrapSegment: stream.segmentsWrappedInPng ? unwrappedSegment : undefined
 		}),
 		capLevelToPlayerSize: false,

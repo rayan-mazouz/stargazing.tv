@@ -1,7 +1,8 @@
 /**
- * Captions a provider serves with its own stream, read from its stream API
- * reply. Unlike the files `getSubtitles` lists, they are made for that
- * provider's files, so they are timed to the cut that plays.
+ * Captions a provider serves with its own stream, read from its reply (the
+ * stream API's, or Vega's sources). Unlike the files `getSubtitles` lists,
+ * they are made for that provider's files, so they are timed to the cut that
+ * plays.
  *
  * @module
  */
@@ -27,8 +28,10 @@ export interface Caption {
 	/**
 	 * The provider's name for the file: its file name without the extension,
 	 * e.g. "sub-en-sdh" (Light), "sub_eng_2" (Nebula), "portuguese_br"
-	 * (Polaris). Tells apart several files of one language, such as European
-	 * and Brazilian Portuguese; show `language` as the track's name.
+	 * (Polaris), or the label it gives, e.g. "English 2", "Portuguese
+	 * (Portuguese - (Brazilian))" (Vega). Tells apart several files of one
+	 * language, such as European and Brazilian Portuguese; show `language` as
+	 * the track's name.
 	 */
 	readonly label: string;
 	readonly format: SubtitleFormat;
@@ -47,7 +50,7 @@ const CaptionEntrySchema = v.object({
 const LANGUAGE_CODE_PATTERN = /^([a-z]{2})(?:[-_][a-z0-9]{2,8})*$/i;
 
 /** Words of a file name that mark captions for the deaf and hard of hearing. */
-const HEARING_IMPAIRED_WORDS = new Set(['sdh', 'cc']);
+export const HEARING_IMPAIRED_WORDS = new Set(['sdh', 'cc']);
 
 /**
  * ISO 639-1 codes of the English language names Polaris uses in its file
@@ -138,7 +141,8 @@ function languageFromCode(code: unknown): string | undefined {
 	return LANGUAGE_CODE_PATTERN.exec(code)?.[1]?.toLowerCase();
 }
 
-function languageFromWords(words: readonly string[]): string | undefined {
+/** The ISO 639-1 code of the first word of `words` that is an English language name. */
+export function languageFromWords(words: readonly string[]): string | undefined {
 	for (const word of words) {
 		const code = LANGUAGE_CODES_BY_NAME.get(word);
 		if (code !== undefined) return code;

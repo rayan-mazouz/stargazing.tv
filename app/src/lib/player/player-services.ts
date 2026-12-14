@@ -22,7 +22,7 @@ import { ProviderHistory } from '#lib/streams/provider-history.ts';
 import { fetchSkipSegments } from '#lib/streams/fetch-skip-times.ts';
 import { fetchListedSubtitles } from '#lib/streams/fetch-subtitle-list.ts';
 import type { SkipSegments } from '#lib/streams/skip-times.ts';
-import { lookUpStreams, type ProviderState } from '#lib/streams/stream-lookup.ts';
+import { lookUpStreams, type ProviderState, type StreamHints } from '#lib/streams/stream-lookup.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
 import type { ListedSubtitle } from '#lib/streams/subtitle-sources.ts';
@@ -55,7 +55,7 @@ export interface StreamSource {
 export interface PlayerServices {
 	readonly lookUp: (
 		media: StreamMedia,
-		runtime: Seconds | undefined,
+		hints: StreamHints,
 		signal: AbortSignal
 	) => Promise<Result<StreamSource, StreamsError>>;
 	readonly fetchSkipSegments: (
@@ -91,10 +91,10 @@ export function createPlayerServices(): PlayerServices {
 	const history = new ProviderHistory();
 	const support = pageMediaSupport();
 	return {
-		lookUp: async (media, runtime, signal) => {
+		lookUp: async (media, hints, signal) => {
 			if (support === undefined) return failure({ kind: 'unsupported' });
 			return lookUpStreams(media, {
-				runtime,
+				hints,
 				signal,
 				support,
 				history,

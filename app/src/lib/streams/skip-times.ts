@@ -37,6 +37,23 @@ function skipRanges(ranges: readonly TimeRange[]): readonly SkipRange[] {
 		.toSorted((first, second) => first.start - second.start);
 }
 
+/** Whether `segments` know any part of the video. */
+export function hasSkipSegments(segments: SkipSegments): boolean {
+	return segments.intro.length + segments.recap.length + segments.outro.length > 0;
+}
+
+/**
+ * The segments the player skips while `stream` plays: TheIntroDB's (`introDb`), unless it knows
+ * none, then those of the stream's provider, timed to its cut (Vega's), if any.
+ */
+export function playingSkipSegments(
+	introDb: SkipSegments,
+	stream: { readonly skipSegments: SkipSegments | undefined } | undefined
+): SkipSegments {
+	if (hasSkipSegments(introDb)) return introDb;
+	return stream?.skipSegments ?? NO_SKIP_SEGMENTS;
+}
+
 /** telescope's skip times as the player's segments (the preview after the credits isn't used). */
 export function skipSegmentsOf(times: SkipTimes): SkipSegments {
 	return {

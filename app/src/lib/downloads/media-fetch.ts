@@ -57,7 +57,7 @@ function pause(milliseconds: number, signal: AbortSignal): Promise<void> {
 
 /** One try: the body of `file`, or why not, with the status it came with. */
 async function fetchOnce(
-	file: Pick<MediaFile, 'url' | 'byteRange'>,
+	file: Pick<MediaFile, 'url' | 'headerSet' | 'byteRange'>,
 	fetch: StreamHostFetch,
 	signal: AbortSignal
 ): Promise<{ result: Result<Uint8Array<ArrayBuffer>, MediaFetchError>; status?: number }> {
@@ -79,6 +79,7 @@ async function fetchOnce(
 		const range = file.byteRange;
 		const response = await fetch(file.url, {
 			headers: range === undefined ? {} : { Range: rangeHeader(range) },
+			headerSet: file.headerSet,
 			signal: controller.signal
 		});
 		const expected = range === undefined ? response.ok : response.status === 206;
@@ -140,7 +141,7 @@ async function readCapped(
 
 /** Fetches `file` (its byte range, when it has one), trying again after transient failures. */
 export async function fetchMediaFile(
-	file: Pick<MediaFile, 'url' | 'byteRange'>,
+	file: Pick<MediaFile, 'url' | 'headerSet' | 'byteRange'>,
 	fetch: StreamHostFetch,
 	signal: AbortSignal
 ): Promise<Result<Uint8Array<ArrayBuffer>, MediaFetchError>> {

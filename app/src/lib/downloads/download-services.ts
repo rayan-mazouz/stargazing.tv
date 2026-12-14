@@ -21,17 +21,18 @@ export function createDownloadServices(): DownloadServices {
 	const history = new ProviderHistory();
 	const support = workerMediaSupport();
 	return {
-		lookUp: async (media, runtime, signal) => {
+		lookUp: async (media, hints, signal) => {
 			if (support === undefined) return failure({ kind: 'unsupported' });
 			return lookUpStreams(media, {
-				runtime,
+				hints,
 				signal,
 				support,
 				history,
 				fetch: fetchThroughStreamProxy
 			});
 		},
-		fetchMediaSegments: (url, signal) => fetchMediaSegments(url, fetchThroughStreamProxy, signal),
+		fetchMediaSegments: (url, headerSet, signal) =>
+			fetchMediaSegments(url, headerSet, fetchThroughStreamProxy, signal),
 		fetchMediaFile: (file, signal) => fetchMediaFile(file, fetchThroughStreamProxy, signal),
 		fetchListedSubtitles,
 		fetchSubtitleFile

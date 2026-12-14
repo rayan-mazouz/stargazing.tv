@@ -1,9 +1,10 @@
 /**
  * Which stream to play, while providers are still answering (AGENTS.md, Streams): the best
  * playable stream so far starts as soon as no provider still pending could beat it, judged by the
- * resolution that provider can offer; a provider whose last lookups failed doesn't hold the start
- * back, though its answer still counts if it comes first. The same rule picks the next stream
- * when one fails to play. Pure, so it is tested alone; `stream-lookup.ts` feeds it.
+ * resolution that provider can offer, an English dub ranking after the original version at the
+ * same quality (`comparePlayableStreams`); a provider whose last lookups failed doesn't hold the
+ * start back, though its answer still counts if it comes first. The same rule picks the next
+ * stream when one fails to play. Pure, so it is tested alone; `stream-lookup.ts` feeds it.
  * @module
  */
 
@@ -26,6 +27,8 @@ export interface PendingProvider {
 	readonly supports4k: boolean;
 	/** Whether its last lookups failed (see `ProviderHistory`). */
 	readonly unreliable: boolean;
+	/** Whether it serves an English dub (Vega Dub), which ranks after the original version. */
+	readonly dub: boolean;
 }
 
 /** What to do now: start a stream, wait for more answers, or give up (nothing left to try). */
@@ -36,12 +39,15 @@ export type StreamDecision =
 
 /**
  * Whether `provider` could still answer with a stream better than `best`, by quality: the snapped
- * height the quality menu names it by, since a picture's exact size varies with its framing.
+ * height the quality menu names it by, since a picture's exact size varies with its framing. At
+ * the same quality, a provider that isn't a dub's beats a dub.
  */
 function couldBeat(provider: PendingProvider, best: PlayableStream): boolean {
 	const height = qualityHeight(best.startVariant);
 	if (height === undefined) return true;
-	return (provider.supports4k ? HEIGHT_WITH_4K : HEIGHT_WITHOUT_4K) > height;
+	const offered = provider.supports4k ? HEIGHT_WITH_4K : HEIGHT_WITHOUT_4K;
+	if (offered > height) return true;
+	return offered === height && best.audio === 'englishDub' && !provider.dub;
 }
 
 /**

@@ -56,14 +56,19 @@ player state class, never bundles telescope.
   Nebula's 2592×1080, doesn't hold a 1920×1080 back, and a letterboxed 1916×800 is a 1080p too),
   and a stream of unknown size (Polaris, when its media can't be read) can be beaten by anyone. A
   provider whose last two lookups failed (`ProviderHistory`, kept for the session) doesn't hold
-  the start back.
+  the start back. At the same quality, an English dub (Vega Dub's) ranks after the original
+  version (the owner's decision), so a dub waits for Vega while it is pending.
 - **Fallback.** When a stream fails to play, the player asks the same lookup for the best stream
   of the providers not yet failed, under the same rule.
 - **Why nothing plays**, once every provider answered: `playbackFailed` (streams existed, all
   failed), `unsupported` (none decodes here), `notAired` (only placeholders: telescope's
   `unreleased`, never played), `unavailable` (providers failed), `notFound`.
 - Skip times and the subtitle list are fetched in parallel with the lookup; their failure leaves
-  the player without them. The subtitle service's files are kept only on its own origin, which
+  the player without them. When TheIntroDB has no part of an episode, the player uses those the
+  playing stream's provider gives for its cut (Vega's intro and outro), for that stream only.
+- An episode's lookup also carries its number across the series' numbered seasons
+  (`absoluteEpisodeNumber`, from the series' season list), with which telescope's Vega finds the
+  long anime its mapping numbers that way. The subtitle service's files are kept only on its own origin, which
   the content security policy allows.
 
 ## The playback engine
@@ -255,7 +260,9 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   language opens its files to pick one (`selectFile`), the others following when the picked one
   can't be read. Downloads keep the simpler rule: the first of the ranked files that can be read,
   three tried at most (`MAXIMUM_SUBTITLE_TRIES`). The preferred language is
-  picked once per video, unless the user chose; the timing offset is the video's only; the style is a setting, edited in the
+  picked once per video, unless the user chose; without one, English is, when the stream says
+  its audio isn't English (`automaticSubtitleLanguage`: Vega's original version, or a separate
+  track in another language); the timing offset is the video's only; the style is a setting, edited in the
   settings page and in the player's panel (`SubtitleStyleSettings`).
 - **Audio tracks** are named by language, numbered within one: the providers' own names claim
   channel layouts their streams don't have. English plays by default when the stream has it

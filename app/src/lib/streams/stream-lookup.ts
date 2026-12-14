@@ -37,10 +37,20 @@ export type ProviderState =
 	| { readonly name: string; readonly status: 'playable'; readonly stream: PlayableStream }
 	| { readonly name: string; readonly status: 'undecodable' | FailureStatus };
 
+/** What a lookup knows of the movie or episode besides its ids. */
+export interface StreamHints {
+	/** Its runtime on TMDB, which tells a placeholder from short content. */
+	readonly runtime: Seconds | undefined;
+	/**
+	 * For an episode, its number across the series' numbered seasons (`absoluteEpisodeNumber`):
+	 * Vega finds the long anime its mapping numbers that way by it.
+	 */
+	readonly absoluteEpisode: number | undefined;
+}
+
 /** What a lookup needs besides the media. */
 export interface StreamLookupOptions {
-	/** The movie's or episode's runtime on TMDB, which tells a placeholder from short content. */
-	readonly runtime: Seconds | undefined;
+	readonly hints: StreamHints;
 	/** Ends the lookup: pending requests are aborted, and waiting picks fail with `aborted`. */
 	readonly signal: AbortSignal;
 	/** The device's media checks. */
@@ -250,10 +260,11 @@ export class StreamLookup {
 	#pending(): PendingProvider[] {
 		return this.#providers
 			.filter(({ name }) => this.#states.get(name)?.status === 'pending')
-			.map(({ name, supports4k }) => ({
+			.map(({ name, supports4k, audio }) => ({
 				name,
 				supports4k,
-				unreliable: this.#options.history.isUnreliable(name)
+				unreliable: this.#options.history.isUnreliable(name),
+				dub: audio === 'englishDub'
 			}));
 	}
 
@@ -276,10 +287,12 @@ export async function lookUpStreams(
 	find: FindStreams = findStreams,
 	probe: ProbeVariant = probeVariant
 ): Promise<Result<StreamLookup, StreamsError>> {
+	const { runtime, absoluteEpisode } = options.hints;
 	const found: Awaited<ReturnType<FindStreams>> = await find(telescopeMedia(media), {
 		fetch: options.fetch,
 		signal: options.signal,
-		...(options.runtime === undefined ? {} : { runtimeSeconds: options.runtime })
+		...(runtime === undefined ? {} : { runtimeSeconds: runtime }),
+		...(absoluteEpisode === undefined ? {} : { absoluteEpisode })
 	});
 	if (!found.ok) return failure(streamsErrorOf(found.error));
 	const reports: TelescopeLookup = found.value;

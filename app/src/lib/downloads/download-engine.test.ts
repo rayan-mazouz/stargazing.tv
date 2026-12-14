@@ -23,8 +23,20 @@ import type { ResumePoint } from './download-order.ts';
 const SEGMENTS: MediaSegments = {
 	initSegment: undefined,
 	segments: [
-		{ url: 'https://cdn.example.com/0.ts', byteRange: undefined, key: undefined, duration: 6 },
-		{ url: 'https://cdn.example.com/1.ts', byteRange: undefined, key: undefined, duration: 6 }
+		{
+			url: 'https://cdn.example.com/0.ts',
+			headerSet: 'cinejoy',
+			byteRange: undefined,
+			key: undefined,
+			duration: 6
+		},
+		{
+			url: 'https://cdn.example.com/1.ts',
+			headerSet: 'cinejoy',
+			byteRange: undefined,
+			key: undefined,
+			duration: 6
+		}
 	]
 };
 
@@ -97,7 +109,7 @@ async function run(resume: ResumePoint | undefined): Promise<Step[]> {
 	const steps: Step[] = [];
 	const job = {
 		media: { kind: 'movie', id: tmdbId(27205) },
-		runtime: undefined,
+		hints: { runtime: undefined, absoluteEpisode: undefined },
 		subtitleLanguage: undefined,
 		resume
 	} as const;

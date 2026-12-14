@@ -5,44 +5,67 @@
  *
  * @module
  */
-import { describeUrl, getHead, getText, readBody } from './http.ts';
+import { describeUrl, getHead, getText, readBody, type FileRequest } from './http.ts';
 import playbackHeaders from './playback-headers.json' with { type: 'json' };
 import { providerFailure, type ProviderResult } from './provider-failure.ts';
 import type { Result } from './result.ts';
 
 /**
- * Headers every request to a stream host must carry: some hosts (Light's)
- * only serve requests that appear to come from cinejoy.pk, and refuse other
- * origins. A page can't set them; see `StreamHostFetch`. They live in
- * `playback-headers.json`, which Android's stream proxy tests read too.
+ * The sets of headers a stream host's files are requested with, one per family of hosts: each
+ * serves only requests that appear to come from the site it serves (`cinejoy`: the stream API's
+ * hosts, which refuse other origins; `megaplay`: Vega's, which refuse cinejoy's). A stream names
+ * its set (`Stream.headerSet`), and every request for its files carries it. A page can't set these
+ * headers; see `StreamHostFetch`.
  */
-export const PLAYBACK_HEADERS: Readonly<{ Origin: string; Referer: string }> = Object.freeze({
-	Origin: playbackHeaders.Origin,
-	Referer: playbackHeaders.Referer
+export type PlaybackHeaderSet = keyof typeof playbackHeaders;
+
+/** Every header set, by name. */
+export const PLAYBACK_HEADER_SETS: readonly PlaybackHeaderSet[] = Object.freeze([
+	'cinejoy',
+	'megaplay'
+]);
+
+/**
+ * The headers of each set: an `Origin` and a `Referer`. They live in `playback-headers.json`,
+ * which the stream proxies send them from (Android's tests read it too).
+ */
+export const PLAYBACK_HEADERS: Readonly<
+	Record<PlaybackHeaderSet, Readonly<{ Origin: string; Referer: string }>>
+> = Object.freeze({
+	cinejoy: Object.freeze({ ...playbackHeaders.cinejoy }),
+	megaplay: Object.freeze({ ...playbackHeaders.megaplay })
 });
 
 /**
- * The `fetch` the library uses for every request to a stream host. `init`
- * carries `PLAYBACK_HEADERS` and nothing else: the library never sends
- * `Range`, and reads only the part of a body it needs. The global `fetch`
- * fits; in a browser or WebView, which drop the `Origin` and `Referer`
- * headers, pass one that sends the request through a proxy that sets them.
+ * The `fetch` the library uses for every request to a stream host. `init` carries the headers of
+ * `headerSet` (`PLAYBACK_HEADERS`) and nothing else: the library never sends `Range`, and reads
+ * only the part of a body it needs. The global `fetch` fits, sending `headers`; in a browser or
+ * WebView, which drop the `Origin` and `Referer` headers, pass one that sends the request through
+ * a proxy that sets those of `headerSet`.
  *
  * @example
- * // Route through the app's own same-origin proxy, which adds PLAYBACK_HEADERS itself.
- * const proxyFetch: StreamHostFetch = (url, { signal }) =>
- *   fetch(`/stream?url=${encodeURIComponent(url)}`, { signal });
+ * // Route through the app's own same-origin proxy, which adds the set's headers itself.
+ * const proxyFetch: StreamHostFetch = (url, { headerSet, signal }) =>
+ *   fetch(`/stream?url=${encodeURIComponent(url)}&headers=${headerSet}`, { signal });
  */
 export type StreamHostFetch = (
 	url: string,
-	init: { readonly headers: Readonly<Record<string, string>>; readonly signal: AbortSignal }
+	init: {
+		readonly headers: Readonly<Record<string, string>>;
+		readonly headerSet: PlaybackHeaderSet;
+		readonly signal: AbortSignal;
+	}
 ) => Promise<Response>;
+
+/** The global `fetch`, sending the set's headers itself: what Node and servers use. */
+export const globalStreamHostFetch: StreamHostFetch = (url, { headers, signal }) =>
+	fetch(url, { headers, signal });
 
 /** Largest playlist accepted (the longest seen, a three-hour movie in 4-second segments, is about 100 KiB). */
 export const MAX_PLAYLIST_BYTES = 4 * 1024 * 1024;
 
 /**
- * Fetches a file from a stream host with `PLAYBACK_HEADERS`.
+ * Fetches a file from a stream host with the headers of `headerSet`.
  *
  * Fails with "blocked" on 401, 403 or 404: the provider has just handed out
  * this URL, so those mean the host refused the request, not that the file is
@@ -52,9 +75,11 @@ export const MAX_PLAYLIST_BYTES = 4 * 1024 * 1024;
 export async function fetchFromStreamHost(
 	fetch: StreamHostFetch,
 	url: string,
+	headerSet: PlaybackHeaderSet,
 	signal: AbortSignal
 ): Promise<ProviderResult<Response>> {
-	const response = await fetch(url, { headers: { ...PLAYBACK_HEADERS }, signal });
+	const headers = { ...PLAYBACK_HEADERS[headerSet] };
+	const response = await fetch(url, { headers, headerSet, signal });
 	if (response.ok) return { ok: true, value: response };
 	await response.body?.cancel().catch(() => undefined);
 	const status = String(response.status);
@@ -73,9 +98,10 @@ export async function fetchFromStreamHost(
 export async function fetchPlaylist(
 	fetch: StreamHostFetch,
 	url: string,
+	headerSet: PlaybackHeaderSet,
 	signal: AbortSignal
 ): Promise<ProviderResult<string>> {
-	const response = await fetchFromStreamHost(fetch, url, signal);
+	const response = await fetchFromStreamHost(fetch, url, headerSet, signal);
 	if (!response.ok) return response;
 	const body = await readBody(response.value, MAX_PLAYLIST_BYTES);
 	if (!body.ok) return providerFailure('outdated', `${describeUrl(url)}: ${body.message}`);
@@ -87,47 +113,51 @@ export async function fetchPlaylist(
 }
 
 /**
- * Options of the functions that read a file from a stream host (`getThumbnails`,
- * `getChapters`, `probeVariant`, `probeAudioRendition`).
+ * Options of the functions that read a file from a stream host (`getThumbnails`, `getChapters`,
+ * `getSegmentList`, `probeAudioRendition`).
  */
 export interface StreamHostOptions {
+	/** The headers the file's host needs: its stream's `headerSet`. */
+	readonly headerSet: PlaybackHeaderSet;
 	/** Used for the request, as in `findStreams`. Defaults to the global `fetch`. */
 	readonly fetch?: StreamHostFetch;
 	/** Aborts the request. */
 	readonly signal?: AbortSignal;
 }
 
+/** The request of `getText` and `getHead` for a stream host's file, with its set's headers. */
+function streamHostRequest(options: StreamHostOptions, maxBytes: number): FileRequest {
+	const { headerSet, signal } = options;
+	const fetch = options.fetch ?? globalStreamHostFetch;
+	return {
+		fetch: (url, init) => fetch(url, { ...init, headerSet }),
+		headers: { ...PLAYBACK_HEADERS[headerSet] },
+		signal,
+		maxBytes
+	};
+}
+
 /**
- * GETs a text file from a stream host with `PLAYBACK_HEADERS`, a timeout
- * and a size limit (see `getText`). A host that doesn't receive the headers
- * answers 403 or 404 (`upstream` or `notFound`).
+ * GETs a text file from a stream host with its set's headers, a timeout and a size limit (see
+ * `getText`). A host that doesn't receive the headers answers 403 or 404 (`upstream` or
+ * `notFound`).
  */
 export function getStreamHostText(
 	url: string,
 	maxBytes: number,
 	options: StreamHostOptions
 ): Promise<Result<string>> {
-	return getText(url, {
-		...(options.fetch === undefined ? {} : { fetch: options.fetch }),
-		headers: { ...PLAYBACK_HEADERS },
-		signal: options.signal,
-		maxBytes
-	});
+	return getText(url, streamHostRequest(options, maxBytes));
 }
 
 /**
- * GETs the first `length` bytes of a file from a stream host with `PLAYBACK_HEADERS` and a
- * timeout (see `getHead`).
+ * GETs the first `length` bytes of a file from a stream host with its set's headers and a timeout
+ * (see `getHead`).
  */
 export function getStreamHostHead(
 	url: string,
 	length: number,
 	options: StreamHostOptions
 ): Promise<Result<Uint8Array>> {
-	return getHead(url, {
-		...(options.fetch === undefined ? {} : { fetch: options.fetch }),
-		headers: { ...PLAYBACK_HEADERS },
-		signal: options.signal,
-		maxBytes: length
-	});
+	return getHead(url, streamHostRequest(options, length));
 }

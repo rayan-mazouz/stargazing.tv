@@ -26,6 +26,116 @@
 		}
 	},
 	{
+		"name": "the megaplay header set sends MegaPlay's playback headers",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8",
+			"headerSet": "megaplay"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/vnd.apple.mpegurl",
+					"Content-Length": "7"
+				},
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"],
+			"passed": {
+				"Content-Type": "application/vnd.apple.mpegurl",
+				"Content-Length": "7"
+			},
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "the parameters are read in any order",
+		"request": {
+			"query": "headers=megaplay&url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8",
+			"headerSet": "megaplay"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/vnd.apple.mpegurl",
+					"Content-Length": "7"
+				},
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"],
+			"passed": {
+				"Content-Type": "application/vnd.apple.mpegurl",
+				"Content-Length": "7"
+			},
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "an unknown header set is refused",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8",
+			"headerSet": "other"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a header set is named in its own case only",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8",
+			"headerSet": "Cinejoy"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a url without a header set is refused",
+		"request": {
+			"query": "url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "an empty header set is refused",
+		"request": {
+			"query": "url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8&headers="
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a repeated header set is refused",
+		"request": {
+			"query": "url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8&headers=cinejoy&headers=cinejoy"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a header set without a url is refused",
+		"request": {
+			"query": "headers=cinejoy"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
 		"name": "POST is refused",
 		"request": {
 			"method": "POST",
@@ -104,7 +214,7 @@
 	{
 		"name": "an empty url parameter is refused",
 		"request": {
-			"query": "url="
+			"query": "url=&headers=cinejoy"
 		},
 		"expect": {
 			"status": 400
@@ -113,7 +223,7 @@
 	{
 		"name": "a url parameter without a value is refused",
 		"request": {
-			"query": "url"
+			"query": "url&headers=cinejoy"
 		},
 		"expect": {
 			"status": 400
@@ -131,7 +241,7 @@
 	{
 		"name": "a url beside another parameter is refused",
 		"request": {
-			"query": "url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8&cookie=a%3Db"
+			"query": "url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8&headers=cinejoy&cookie=a%3Db"
 		},
 		"expect": {
 			"status": 400
@@ -140,7 +250,7 @@
 	{
 		"name": "a referer parameter is refused",
 		"request": {
-			"query": "url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8&referer=https%3A%2F%2Fcinejoy.pk%2F"
+			"query": "url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8&headers=cinejoy&referer=https%3A%2F%2Fcinejoy.pk%2F"
 		},
 		"expect": {
 			"status": 400
@@ -149,7 +259,7 @@
 	{
 		"name": "a repeated url parameter is refused",
 		"request": {
-			"query": "url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8&url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8"
+			"query": "url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8&url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8&headers=cinejoy"
 		},
 		"expect": {
 			"status": 400
@@ -158,7 +268,7 @@
 	{
 		"name": "empty pairs around the url parameter are skipped",
 		"request": {
-			"query": "&url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8&&"
+			"query": "&url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8&&headers=cinejoy&"
 		},
 		"hosts": [
 			{
@@ -176,7 +286,7 @@
 	{
 		"name": "an escaped parameter name is read",
 		"request": {
-			"query": "%75rl=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8"
+			"query": "%75rl=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8&headers=cinejoy"
 		},
 		"hosts": [
 			{
@@ -194,7 +304,7 @@
 	{
 		"name": "an unescaped URL is read as it is",
 		"request": {
-			"query": "url=https://cdn.example.com/hls/master.m3u8"
+			"query": "url=https://cdn.example.com/hls/master.m3u8&headers=cinejoy"
 		},
 		"hosts": [
 			{
@@ -212,7 +322,7 @@
 	{
 		"name": "a plus in the query is a space, which a URL never holds",
 		"request": {
-			"query": "url=https%3A%2F%2Fcdn.example.com%2Fa+b.ts"
+			"query": "url=https%3A%2F%2Fcdn.example.com%2Fa+b.ts&headers=cinejoy"
 		},
 		"expect": {
 			"status": 400
@@ -221,7 +331,7 @@
 	{
 		"name": "a query that is not UTF-8 is refused",
 		"request": {
-			"query": "url=https%3A%2F%2Fcdn.example.com%2F%E0%A4%A"
+			"query": "url=https%3A%2F%2Fcdn.example.com%2F%E0%A4%A&headers=cinejoy"
 		},
 		"expect": {
 			"status": 400

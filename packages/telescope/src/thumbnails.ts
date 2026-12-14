@@ -53,13 +53,17 @@ export interface Thumbnail {
  * `upstream` when the host refused it: the playback headers didn't reach it).
  *
  * @example
- * const thumbnails = await getThumbnails(stream.thumbnailsUrl, { fetch: proxyFetch, signal });
+ * const thumbnails = await getThumbnails(stream.thumbnailsUrl, {
+ *   headerSet: stream.headerSet,
+ *   fetch: proxyFetch,
+ *   signal
+ * });
  * const thumbnail = thumbnails.ok ? thumbnailAt(thumbnails.value, 754.2) : undefined;
  * // Draw thumbnail.rectangle of thumbnail.imageUrl.
  */
 export async function getThumbnails(
 	url: string,
-	options: StreamHostOptions = {}
+	options: StreamHostOptions
 ): Promise<Result<readonly Thumbnail[]>> {
 	const text = await getStreamHostText(url, MAX_INDEX_BYTES, options);
 	if (!text.ok) return text;

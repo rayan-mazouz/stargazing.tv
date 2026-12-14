@@ -58,6 +58,8 @@ export interface DownloadItem {
 	readonly posterPath: ImagePath | undefined;
 	/** Its runtime on TMDB, which tells a placeholder from short content. */
 	readonly runtime: Seconds | undefined;
+	/** For an episode, its number across the series' numbered seasons (see `StreamHints`). */
+	readonly absoluteEpisode: number | undefined;
 }
 
 /** Why a download couldn't be added: the list is full, or the shell couldn't save there. */
@@ -235,6 +237,7 @@ export class DownloadsState {
 			...(item.episodeName === undefined ? {} : { episodeName: item.episodeName }),
 			...(item.posterPath === undefined ? {} : { posterPath: item.posterPath }),
 			...(item.runtime === undefined ? {} : { runtime: item.runtime }),
+			...(item.absoluteEpisode === undefined ? {} : { absoluteEpisode: item.absoluteEpisode }),
 			...(subtitleLanguage === undefined ? {} : { subtitleLanguage }),
 			target: target.value,
 			status: 'queued',
@@ -348,7 +351,7 @@ export class DownloadsState {
 		this.#update(id, { status: 'running' });
 		const job: DownloadJob = {
 			media: download.media,
-			runtime: download.runtime,
+			hints: { runtime: download.runtime, absoluteEpisode: download.absoluteEpisode },
 			subtitleLanguage: download.subtitleLanguage,
 			resume: download.resume
 		};

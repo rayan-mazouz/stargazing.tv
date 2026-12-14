@@ -15,7 +15,7 @@ function available(provider: string): ProviderReport {
 	const stream: Stream = {
 		provider,
 		url: 'https://host/master.m3u8',
-		headers: {},
+		headerSet: 'cinejoy',
 		variants: [],
 		probedVariantUrl: undefined,
 		audioRenditions: [],
@@ -26,7 +26,9 @@ function available(provider: string): ProviderReport {
 		byteRangeSegments: false,
 		captions: [],
 		thumbnailsUrl: undefined,
-		chaptersUrl: undefined
+		chaptersUrl: undefined,
+		audio: undefined,
+		skipTimes: undefined
 	};
 	return { provider, status: 'available', stream };
 }
@@ -97,13 +99,35 @@ describe('judgeProviders', () => {
 	});
 
 	it('fails when the site lists a new provider, serving or not', () => {
-		const quiet = judgeProviders([...LISTED, 'Vega'], [...HEALTHY, failed('Vega', 'notFound')]);
+		const quiet = judgeProviders([...LISTED, 'Deneb'], [...HEALTHY, failed('Deneb', 'notFound')]);
 		expect(quiet.errors).toStrictEqual([
-			'New provider "Vega": check it, then add it to VERIFIED_PROVIDERS or KNOWN_UNVERIFIED_PROVIDERS'
+			'New provider "Deneb": check it, then add it to VERIFIED_PROVIDERS or KNOWN_UNVERIFIED_PROVIDERS'
 		]);
-		const serving = judgeProviders([...LISTED, 'Vega'], [...HEALTHY, available('Vega')]);
+		const serving = judgeProviders([...LISTED, 'Deneb'], [...HEALTHY, available('Deneb')]);
 		expect(serving.errors).toStrictEqual([
-			"Vega serves the reference titles but isn't verified: check its streams, then add it to VERIFIED_PROVIDERS"
+			"Deneb serves the reference titles but isn't verified: check its streams, then add it to VERIFIED_PROVIDERS"
+		]);
+	});
+
+	it("judges Vega's providers as verified ones the site never lists", () => {
+		const healthy = judgeProviders(LISTED, [...HEALTHY, available('Vega'), available('Vega Dub')]);
+		expect(healthy).toStrictEqual({ errors: [], warnings: [] });
+		const broken = judgeProviders(LISTED, [
+			...HEALTHY,
+			failed('Vega', 'outdated', 'MegaPlay sources did not decrypt'),
+			failed('Vega Dub', 'notFound')
+		]);
+		expect(broken.errors).toStrictEqual([
+			'Vega is outdated: MegaPlay sources did not decrypt',
+			'Vega has none of the reference titles',
+			'Vega Dub has none of the reference titles'
+		]);
+	});
+
+	it("fails when the site lists a provider named like one of Vega's", () => {
+		const clash = judgeProviders([...LISTED, 'Vega'], [...HEALTHY, available('Vega')]);
+		expect(clash.errors).toStrictEqual([
+			'The site lists a provider named "Vega", like one of telescope\'s own: rename telescope\'s in vega.ts'
 		]);
 	});
 

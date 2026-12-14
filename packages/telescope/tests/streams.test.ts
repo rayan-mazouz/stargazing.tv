@@ -20,7 +20,8 @@ import {
 	type ProviderFailure,
 	type ProviderResult
 } from '../src/provider-failure.ts';
-import type { Provider, ProviderReply } from '../src/stream-api.ts';
+import type { ProviderReply } from '../src/provider-reply.ts';
+import type { Provider } from '../src/stream-api.ts';
 import { createStreamLookup, isPlaceholder } from '../src/streams.ts';
 import {
 	deferred,
@@ -61,14 +62,22 @@ afterEach(() => {
 
 /** A provider the site lists, with the given status. */
 function provider(name: string, siteStatus = 'ok'): Provider {
-	return { name, supports4k: false, siteStatus };
+	return { name, supports4k: false, siteStatus, audio: undefined };
 }
 
 /** A successful provider reply with only a playlist. */
 function reply(playlistUrl: string): ProviderResult<ProviderReply> {
 	return {
 		ok: true,
-		value: { playlistUrl, captions: [], thumbnailsUrl: undefined, chaptersUrl: undefined }
+		value: {
+			playlistUrl,
+			headerSet: 'cinejoy',
+			captions: [],
+			thumbnailsUrl: undefined,
+			chaptersUrl: undefined,
+			audio: undefined,
+			skipTimes: undefined
+		}
 	};
 }
 
@@ -113,7 +122,7 @@ describe('stream lookup', () => {
 		const reports = await lookUp([provider('Light')], { Light: `${LIGHT}master.m3u8` });
 		const stream = streamOf(reports.get('Light'));
 		expect(stream.url).toBe(`${LIGHT}master.m3u8`);
-		expect(stream.headers).toStrictEqual(PLAYBACK_HEADERS);
+		expect(stream.headerSet).toBe('cinejoy');
 		expect(stream.variants.map((variant) => variant.height)).toStrictEqual([2160, 1080, 720, 360]);
 		// Declared codecs are kept as they are: Light's are right.
 		expect(stream.variants.map((variant) => variant.codecs)).toStrictEqual([
@@ -242,9 +251,13 @@ describe('stream lookup', () => {
 		);
 		for await (const report of lookup) streamOf(report);
 		expect(host.requests).toStrictEqual([
-			{ url: `${NEBULA}master.m3u8`, headers: PLAYBACK_HEADERS },
-			{ url: `${NEBULA}1080p/playlist.jpg`, headers: PLAYBACK_HEADERS },
-			{ url: `${NEBULA}1080p/init.mp4`, headers: PLAYBACK_HEADERS }
+			{ url: `${NEBULA}master.m3u8`, headers: PLAYBACK_HEADERS.cinejoy, headerSet: 'cinejoy' },
+			{
+				url: `${NEBULA}1080p/playlist.jpg`,
+				headers: PLAYBACK_HEADERS.cinejoy,
+				headerSet: 'cinejoy'
+			},
+			{ url: `${NEBULA}1080p/init.mp4`, headers: PLAYBACK_HEADERS.cinejoy, headerSet: 'cinejoy' }
 		]);
 	});
 
@@ -290,7 +303,8 @@ describe('stream lookup', () => {
 		]);
 		expect(host.requests.at(-1)).toStrictEqual({
 			url: `${NEBULA}1080p/init.mp4`,
-			headers: PLAYBACK_HEADERS
+			headers: PLAYBACK_HEADERS.cinejoy,
+			headerSet: 'cinejoy'
 		});
 	});
 
@@ -327,7 +341,7 @@ describe('stream lookup', () => {
 		expect(await statusWith(60)).toBe('available');
 	});
 
-	it("carries the captions, thumbnails and chapters of the provider's reply", async () => {
+	it("carries the captions, thumbnails, chapters, audio and skip times of the provider's reply", async () => {
 		const caption = {
 			url: `${LIGHT}subtitles/sub-en-sdh.vtt`,
 			language: 'en',
@@ -335,16 +349,22 @@ describe('stream lookup', () => {
 			format: 'vtt',
 			hearingImpaired: true
 		} as const;
+		const skipTimes = { intro: [{ start: 0, end: 90 }], recap: [], outro: [], preview: [] };
 		const answer: ProviderReply = {
 			playlistUrl: `${LIGHT}master.m3u8`,
+			headerSet: 'cinejoy',
 			captions: [caption],
 			thumbnailsUrl: `${LIGHT}thumbnails/thumbnails.vtt`,
-			chaptersUrl: `${LIGHT}chapters.vtt`
+			chaptersUrl: `${LIGHT}chapters.vtt`,
+			audio: 'original',
+			skipTimes
 		};
 		const stream = streamOf((await lookUp([provider('Light')], { Light: answer })).get('Light'));
 		expect(stream.captions).toStrictEqual([caption]);
 		expect(stream.thumbnailsUrl).toBe(`${LIGHT}thumbnails/thumbnails.vtt`);
 		expect(stream.chaptersUrl).toBe(`${LIGHT}chapters.vtt`);
+		expect(stream.audio).toBe('original');
+		expect(stream.skipTimes).toStrictEqual(skipTimes);
 	});
 
 	it('reports each kind of failure', async () => {

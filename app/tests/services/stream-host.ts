@@ -14,6 +14,8 @@
  * - `/episode/index.m3u8`: 14 minutes of PNG-wrapped MPEG-TS, as long as a short episode and
  *   quick to download whole.
  * - `/captions/en.vtt`: the provider's English captions.
+ * - `megaplay.buzz`, asked with MegaPlay's headers (Vega's embed pages): MegaPlay's page for an
+ *   episode it doesn't have, so Vega and Vega Dub find nothing, and no test reaches MegaPlay.
  *
  * `createStreamHost` makes the host, as a function; the Chromium suite reaches it through a
  * route that plays the stream proxy (`stream-proxy-route.ts`), the desktop suite through a real
@@ -178,6 +180,23 @@ function ranged(
 	};
 }
 
+/** MegaPlay's page for an episode it doesn't have, served with a 200 as MegaPlay does. */
+const MEGAPLAY_NOT_FOUND =
+	'<!DOCTYPE html><html><head><title>Error - MegaPlay</title></head></html>';
+
+/** MegaPlay's answer to an embed page: refused without its headers, as the real one does. */
+function megaplayAnswer(headers: Readonly<Record<string, string | undefined>>): HostAnswer {
+	const megaplay = PLAYBACK_HEADERS.megaplay;
+	if (headers['origin'] !== megaplay.Origin || headers['referer'] !== megaplay.Referer) {
+		return { status: 403, headers: {}, body: Buffer.alloc(0) };
+	}
+	return {
+		status: 200,
+		headers: { 'content-type': 'text/html; charset=utf-8' },
+		body: Buffer.from(MEGAPLAY_NOT_FOUND)
+	};
+}
+
 /** The fake host, answering a `GET` of a URL with its headers (lower-case names). */
 export type StreamHost = (
 	url: URL,
@@ -185,7 +204,8 @@ export type StreamHost = (
 ) => HostAnswer;
 
 /**
- * A new fake host. It refuses (403) any request without the playback headers, as the real hosts
+ * A new fake host, serving the stream API's providers' files. It refuses (403) any request without
+ * their playback headers (cinejoy's set), as the real hosts
  * do; `failing.stream.test` remembers the files it served.
  */
 export function createStreamHost(): StreamHost {
@@ -196,7 +216,8 @@ export function createStreamHost(): StreamHost {
 			headers: {},
 			body: Buffer.alloc(0)
 		});
-		const playbackHeaders = Object.entries(PLAYBACK_HEADERS).every(
+		if (url.hostname === 'megaplay.buzz') return megaplayAnswer(headers);
+		const playbackHeaders = Object.entries(PLAYBACK_HEADERS.cinejoy).every(
 			([name, value]) => headers[name.toLowerCase()] === value
 		);
 		if (!playbackHeaders) return empty(403);

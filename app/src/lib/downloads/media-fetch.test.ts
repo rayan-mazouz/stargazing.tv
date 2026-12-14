@@ -6,6 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchMediaFile, MAXIMUM_MEDIA_FILE_BYTES, MEDIA_IDLE_TIMEOUT_MS } from './media-fetch.ts';
+import type { PlaybackHeaderSet } from '#lib/platform/stream-proxy.ts';
 
 beforeEach(() => {
 	vi.useFakeTimers();
@@ -19,15 +20,23 @@ afterEach(() => {
 function host(...responses: (() => Response)[]): {
 	fetch: (
 		url: string,
-		init: { headers: Readonly<Record<string, string>>; signal: AbortSignal }
+		init: {
+			headers: Readonly<Record<string, string>>;
+			headerSet: PlaybackHeaderSet;
+			signal: AbortSignal;
+		}
 	) => Promise<Response>;
-	requests: { url: string; headers: Readonly<Record<string, string>> }[];
+	requests: { url: string; headers: Readonly<Record<string, string>>; headerSet: string }[];
 } {
-	const requests: { url: string; headers: Readonly<Record<string, string>> }[] = [];
+	const requests: {
+		url: string;
+		headers: Readonly<Record<string, string>>;
+		headerSet: string;
+	}[] = [];
 	return {
 		requests,
 		fetch: (url, init) => {
-			requests.push({ url, headers: init.headers });
+			requests.push({ url, headers: init.headers, headerSet: init.headerSet });
 			const next = responses.shift();
 			return next === undefined
 				? Promise.reject(new TypeError('offline'))
@@ -36,7 +45,11 @@ function host(...responses: (() => Response)[]): {
 	};
 }
 
-const FILE = { url: 'https://cdn.example.com/segment-1.ts', byteRange: undefined };
+const FILE = {
+	url: 'https://cdn.example.com/segment-1.ts',
+	headerSet: 'cinejoy',
+	byteRange: undefined
+} as const;
 
 describe('fetchMediaFile', () => {
 	it('reads a whole file', async () => {
@@ -45,11 +58,11 @@ describe('fetchMediaFile', () => {
 			ok: true,
 			value: Uint8Array.of(1, 2, 3)
 		});
-		expect(requests).toEqual([{ url: FILE.url, headers: {} }]);
+		expect(requests).toEqual([{ url: FILE.url, headers: {}, headerSet: 'cinejoy' }]);
 	});
 
 	it('asks for a byte range, and takes only that range back', async () => {
-		const ranged = { url: FILE.url, byteRange: { offset: 100, length: 3 } };
+		const ranged = { ...FILE, byteRange: { offset: 100, length: 3 } };
 		const { fetch, requests } = host(() => new Response(Uint8Array.of(7, 8, 9), { status: 206 }));
 		expect(await fetchMediaFile(ranged, fetch, new AbortController().signal)).toEqual({
 			ok: true,

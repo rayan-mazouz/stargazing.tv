@@ -272,7 +272,8 @@ the plan says `notStarted` and nothing is released). `scripts/maintenance/plan-r
 the commits of `main` no release has shipped (`git cherry v<published> origin/main`, which also
 recognizes a refresh a hotfix already shipped) and `release-plan.ts` decides:
 
-- **Every day, the hotfix**: unshipped `BUILD: refresh crush.wasm` commits are cherry-picked onto
+- **Every day, the hotfix**: unshipped `BUILD: refresh crush.wasm` and
+  `BUILD: refresh the anime mapping` commits are cherry-picked onto
   the published release's tag, tested (`just check-providers`, the live check, and
   `just full-without-audit`), pushed as `hotfix/<version>` exactly as tested, and released (the
   release workflow tags `v<version>`); the branch is then deleted whatever the release's outcome,

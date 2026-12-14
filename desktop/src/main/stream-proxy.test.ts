@@ -17,12 +17,13 @@ import {
 
 const PLAYLIST = 'https://cdn.example.com/hls/master.m3u8';
 
-/** The headers sent with every request: telescope's playback headers, and no compression. */
-const SENT_HEADERS = { ...PLAYBACK_HEADERS, 'Accept-Encoding': 'identity' };
+/** The headers sent with every request naming cinejoy's set: its playback headers, and no compression. */
+const SENT_HEADERS = { ...PLAYBACK_HEADERS.cinejoy, 'Accept-Encoding': 'identity' };
 
-/** A request to the proxy with the query `query`. */
+/** A request to the proxy with the query `query`, naming cinejoy's header set unless it names one. */
 function proxyRequest(query: Record<string, string>, init: RequestInit = {}): Request {
-	return new Request(`app://stargazing/stream?${new URLSearchParams(query).toString()}`, init);
+	const parameters = new URLSearchParams({ headers: 'cinejoy', ...query });
+	return new Request(`app://stargazing/stream?${parameters.toString()}`, init);
 }
 
 /** A request the fake stream host received. */
@@ -74,6 +75,26 @@ describe('parseStreamRequest', () => {
 		});
 	});
 
+	it('sends the playback headers of the set the page names', () => {
+		const result = parseStreamRequest(proxyRequest({ url: PLAYLIST, headers: 'megaplay' }));
+		expect(result).toEqual({
+			ok: true,
+			value: {
+				url: new URL(PLAYLIST),
+				headers: { ...PLAYBACK_HEADERS.megaplay, 'Accept-Encoding': 'identity' }
+			}
+		});
+	});
+
+	it('refuses a header set telescope has none of', () => {
+		for (const headers of ['', 'other', 'Cinejoy', 'constructor']) {
+			expect(parseStreamRequest(proxyRequest({ url: PLAYLIST, headers }))).toEqual({
+				ok: false,
+				error: { reason: 'headerSet', status: 400 }
+			});
+		}
+	});
+
 	it.each(['POST', 'PUT', 'DELETE', 'HEAD', 'OPTIONS'])('refuses %s with 405', (method) => {
 		expect(parseStreamRequest(proxyRequest({ url: PLAYLIST }, { method }))).toEqual({
 			ok: false,
@@ -90,16 +111,16 @@ describe('parseStreamRequest', () => {
 		}
 	});
 
-	it('refuses a missing URL, and any other or repeated parameter: the page chooses no header', () => {
-		const repeated = new Request(
-			`app://stargazing/stream?url=${encodeURIComponent(PLAYLIST)}&url=${encodeURIComponent(PLAYLIST)}`
-		);
+	it('refuses a missing URL or header set, and any other or repeated parameter: the page chooses no header', () => {
+		const url = `url=${encodeURIComponent(PLAYLIST)}`;
 		const refused = [
-			proxyRequest({}),
+			new Request(`app://stargazing/stream?${url}&${url}`),
+			new Request(`app://stargazing/stream?${url}`),
+			new Request(`app://stargazing/stream?${url}&headers=cinejoy&headers=cinejoy`),
 			proxyRequest({ url: PLAYLIST, cookie: 'a=b' }),
 			proxyRequest({ url: PLAYLIST, origin: 'https://cinejoy.pk' }),
 			proxyRequest({ url: PLAYLIST, referer: 'https://cinejoy.pk/' }),
-			repeated
+			proxyRequest({})
 		];
 		for (const request of refused) {
 			expect(parseStreamRequest(request)).toEqual({

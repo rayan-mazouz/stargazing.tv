@@ -1,0 +1,41 @@
+{
+	"tracks": [
+		{
+			"file": "https://mjmff.mysubsplay.com/anime/f899139df5e1059396431415e770c6dd/49eabe593edfbe00d302e469f1807612/subtitles/ara-3.vtt",
+			"label": "Arabic",
+			"kind": "captions"
+		},
+		{
+			"file": "https://mjmff.mysubsplay.com/anime/f899139df5e1059396431415e770c6dd/49eabe593edfbe00d302e469f1807612/subtitles/eng-2.vtt",
+			"label": "English",
+			"kind": "captions",
+			"default": true
+		},
+		{
+			"file": "https://mjmff.mysubsplay.com/anime/f899139df5e1059396431415e770c6dd/49eabe593edfbe00d302e469f1807612/subtitles/por-4.vtt",
+			"label": "Portuguese (Portuguese - (Brazilian))",
+			"kind": "captions"
+		},
+		{
+			"file": "https://mjmff.mysubsplay.com/anime/f899139df5e1059396431415e770c6dd/49eabe593edfbe00d302e469f1807612/subtitles/spa-5.vtt",
+			"label": "Spanish (Spanish - (LA))",
+			"kind": "captions"
+		},
+		{
+			"file": "https://yaf6t.emeralddrift.world/anime/f899139df5e1059396431415e770c6dd/49eabe593edfbe00d302e469f1807612/preview/thumbnails.vtt",
+			"kind": "thumbnails"
+		}
+	],
+	"t": 1,
+	"intro": {
+		"start": 0,
+		"end": 163
+	},
+	"outro": {
+		"start": 1430,
+		"end": 1440
+	},
+	"server": 4,
+	"image": "https://yaf6t.emeralddrift.world/anime/f899139df5e1059396431415e770c6dd/49eabe593edfbe00d302e469f1807612/preview/thumbnail.jpg",
+	"enc": "wdeBruh3qqn_i5wUNnyaPeszCWOSwpWUeahtm-fVxGaONAo29Kt6i_uJ1dReIyqNZniBskPQIqyzU0xlGILvwVeXsT_hW1keNF0q3sxjFX_4g8wPCOBDamqQgcGHGhC-ZEs5GOUz_fd1XtDsiy0vVIb01iV06XvSIiPIGaYb4nk"
+}
