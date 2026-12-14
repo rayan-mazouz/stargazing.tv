@@ -5,9 +5,13 @@
  * time. Daily maintenance runs it every day and ships a change as a hotfix; the output depends
  * only on the lists' content, written in a stable order, so it changes only when a mapping does.
  *
- *   just update-anime-mapping
+ *   just update-anime-mapping                   regenerates src/anime-mapping.json
+ *   just update-anime-mapping --allow-shrink    the same, even when it loses many rows
  *
- * Exits with code 1, writing nothing, when a list can't be downloaded or read.
+ * Exits with code 1, writing nothing, when a list can't be downloaded or read, or when the new
+ * mapping holds fewer than `KEPT_SHARE` of the current one's rows: a list cut short or emptied
+ * upstream must not empty the mapping. When the lists really shrank, check them, then run it by
+ * hand with `--allow-shrink`.
  *
  * - Anime-Lists' `anime-list-master.xml` maps each AniDB entry to a TMDB series (`tmdbtv`), the
  *   season its episodes are in (`tmdbseason`, `a` when TMDB numbers them across seasons) and
@@ -23,16 +27,25 @@
  *
  * @module
  */
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { errorMessage } from '../src/http.ts';
 import { failure, success, type Result } from '../src/result.ts';
-import { mappingJson, mappingRows, readAnimeLists, readMalIds } from './anime-mapping-rows.ts';
+import {
+	mappingJson,
+	mappingRowCount,
+	mappingRows,
+	readAnimeLists,
+	readMalIds
+} from './anime-mapping-rows.ts';
 
 const ANIME_LISTS_URL =
 	'https://raw.githubusercontent.com/Anime-Lists/anime-lists/master/anime-list-master.xml';
 const ANIME_IDS_URL =
 	'https://raw.githubusercontent.com/Kometa-Team/Anime-IDs/master/anime_ids.json';
 const OUTPUT_PATH = new URL('../src/anime-mapping.json', import.meta.url);
+
+/** The share of the current mapping's rows a new one must keep to be written on its own. */
+const KEPT_SHARE = 0.95;
 
 /** Largest list accepted (Anime-Lists' was 3.5 MB in December 2026). */
 const MAX_LIST_BYTES = 64 * 1024 * 1024;
@@ -70,9 +83,20 @@ if (!lists.ok || !ids.ok) {
 	} else {
 		const rows = mappingRows(entries.value, malIds.value);
 		const output = mappingJson(rows);
-		writeFileSync(OUTPUT_PATH, output);
-		process.stdout.write(
-			`Wrote ${OUTPUT_PATH.pathname}: ${String(rows.movies.size)} movies, ${String(rows.seasons.size)} seasons, ${String(rows.absolute.size)} absolute runs, ${String(rows.episodes.size)} episode ranges\n`
-		);
+		const current = existsSync(OUTPUT_PATH)
+			? mappingRowCount(readFileSync(OUTPUT_PATH, 'utf8'))
+			: 0;
+		const count = mappingRowCount(output);
+		if (count < current * KEPT_SHARE && !process.argv.includes('--allow-shrink')) {
+			process.stdout.write(
+				`Not updated: the new mapping has ${String(count)} rows, the current one ${String(current)}. Check the lists, then run with --allow-shrink if they really shrank.\n`
+			);
+			process.exitCode = 1;
+		} else {
+			writeFileSync(OUTPUT_PATH, output);
+			process.stdout.write(
+				`Wrote ${OUTPUT_PATH.pathname}: ${String(rows.movies.size)} movies, ${String(rows.seasons.size)} seasons, ${String(rows.absolute.size)} absolute runs, ${String(rows.episodes.size)} episode ranges\n`
+			);
+		}
 	}
 }

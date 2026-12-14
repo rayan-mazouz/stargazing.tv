@@ -119,7 +119,10 @@ async function start(
 	const asked: Parameters<FindStreams>[] = [];
 	const find: FindStreams = (...parameters) => {
 		asked.push(parameters);
-		return Promise.resolve({ ok: true, value: Object.assign(queue.reports, { providers }) });
+		return Promise.resolve({
+			ok: true,
+			value: Object.assign(queue.reports, { providers, providerListFailure: undefined })
+		});
 	};
 	const result = await lookUpStreams(
 		media,
@@ -376,6 +379,37 @@ describe('lookUpStreams', () => {
 		queue.send({ provider: 'Light', status: 'notFound', reason: '404' });
 		queue.send({ provider: 'Polaris', status: 'failed', reason: 'timeout' });
 		expect(await lookup.pick(new Set())).toEqual({ ok: false, error: { kind: 'notAired' } });
+	});
+
+	it("says the stream API is unavailable when only Vega's providers were asked and had nothing", async () => {
+		const queue = reportQueue();
+		const vega = [
+			{ name: 'Vega', supports4k: false, siteStatus: 'ok', audio: 'original' }
+		] as const;
+		const listFailure = { kind: 'network', message: 'api2.wing.st/servers: offline' } as const;
+		const result = await lookUpStreams(
+			media,
+			{
+				hints: { runtime: undefined, absoluteEpisode: undefined },
+				signal: new AbortController().signal,
+				support: device,
+				history: new ProviderHistory(),
+				fetch: () => Promise.reject(new Error('unused'))
+			},
+			() =>
+				Promise.resolve({
+					ok: true,
+					value: Object.assign(queue.reports, { providers: vega, providerListFailure: listFailure })
+				}),
+			unreadable
+		);
+		if (!result.ok) throw new Error('expected a lookup');
+		queue.send({ provider: 'Vega', status: 'notFound', reason: 'no episode' });
+		queue.end();
+		expect(await result.value.pick(new Set())).toEqual({
+			ok: false,
+			error: { kind: 'unavailable' }
+		});
 	});
 
 	it('names why nothing plays: not found, unsupported, unavailable', async () => {

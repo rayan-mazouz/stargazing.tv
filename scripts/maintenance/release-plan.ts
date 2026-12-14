@@ -5,7 +5,9 @@
  *
  * - Every day, a refresh of telescope's bundled data (its `crush.wasm`, its anime mapping) no
  *   release has shipped is shipped at once as a hotfix: the published release plus the refreshes
- *   only, whatever else `main` holds.
+ *   only, whatever else `main` holds. A refresh whose file the published release holds otherwise
+ *   than the refresh found it (a milestone not released yet changed it, or brought it) can't
+ *   apply there: it waits for a release of `main`, and the other refreshes ship without it.
  * - Every week, `main` is released when every change no release has shipped is maintenance's own
  *   (the refreshes, the dependency update and its formatting) or a fix inside `packages/telescope/`;
  *   anything else (a merged milestone) waits for a release the owner starts.
@@ -31,6 +33,11 @@ export interface UnshippedCommit {
 	readonly subject: string;
 	/** The files it changes, relative to the repository's root. */
 	readonly files: readonly string[];
+	/**
+	 * For a refresh, each file it changes, with the blob it found and the blob it left (`undefined`
+	 * for a file it found missing).
+	 */
+	readonly blobs?: ReadonlyMap<string, { readonly before?: string; readonly after: string }>;
 }
 
 /** What to release. */
@@ -52,12 +59,27 @@ function isTelescopeFix(commit: UnshippedCommit): boolean {
 	);
 }
 
-/** The hotfix of the daily run: the refreshes no release has shipped, oldest first. */
-export function planHotfix(unshipped: readonly UnshippedCommit[]): ReleasePlan {
-	const refreshes = unshipped.filter((commit) => REFRESH_SUBJECTS.has(commit.subject));
-	return refreshes.length === 0
-		? { kind: 'nothing' }
-		: { kind: 'hotfix', commits: refreshes.map((commit) => commit.sha) };
+/**
+ * The hotfix of the daily run: the refreshes no release has shipped, oldest first, that apply to
+ * the published release, whose files' blobs `released` gives (`undefined` for a file it lacks).
+ * Each is checked against the release as the refreshes before it leave it.
+ */
+export function planHotfix(
+	unshipped: readonly UnshippedCommit[],
+	released: (file: string) => string | undefined
+): ReleasePlan {
+	const state = new Map<string, string | undefined>();
+	const blobOf = (file: string): string | undefined =>
+		state.has(file) ? state.get(file) : released(file);
+	const commits: string[] = [];
+	for (const commit of unshipped) {
+		if (!REFRESH_SUBJECTS.has(commit.subject) || commit.blobs === undefined) continue;
+		const blobs = [...commit.blobs];
+		if (!blobs.every(([file, { before }]) => blobOf(file) === before)) continue;
+		for (const [file, { after }] of blobs) state.set(file, after);
+		commits.push(commit.sha);
+	}
+	return commits.length === 0 ? { kind: 'nothing' } : { kind: 'hotfix', commits };
 }
 
 /** The weekly run's release of `main`. */

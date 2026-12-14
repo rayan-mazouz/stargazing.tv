@@ -12,6 +12,5 @@ it('picks the preferred language, else English over audio in another language', 
 	expect(automaticSubtitleLanguage('fr', { englishAudio: true })).toBe('fr');
 	expect(automaticSubtitleLanguage(undefined, original)).toBe('en');
 	expect(automaticSubtitleLanguage(undefined, { englishAudio: true })).toBeUndefined();
-	expect(automaticSubtitleLanguage(undefined, { englishAudio: undefined })).toBeUndefined();
 	expect(automaticSubtitleLanguage(undefined, undefined)).toBeUndefined();
 });

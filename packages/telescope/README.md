@@ -75,7 +75,7 @@ type Result<Value> = { ok: true; value: Value } | { ok: false; error: TelescopeE
 // error.kind: "network" | "timeout" | "aborted" | "notFound" | "upstream" (with error.status) | "invalidResponse"
 ```
 
-`findStreams` only fails when the stream API's provider list can't be fetched or names none of the [verified providers](#verified-providers), and [Vega's](#vega) aren't asked; each provider's own outcome is in its report.
+`findStreams` only fails when the stream API's provider list can't be fetched or names none of the [verified providers](#verified-providers), and [Vega's](#vega) aren't asked; each provider's own outcome is in its report. When the list can't be fetched but Vega's are asked, they are asked alone and `StreamLookup.providerListFailure` says why the others weren't.
 
 ### Provider reports
 

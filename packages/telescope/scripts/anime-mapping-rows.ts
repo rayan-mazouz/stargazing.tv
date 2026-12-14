@@ -83,8 +83,8 @@ function decodeEntities(value: string): string {
  * rather than an XML parser (none is in the workspace).
  */
 export function readAnimeLists(text: string): Result<readonly AnimeListEntry[]> {
-	if (!text.includes('<anime-list>')) {
-		return failure('invalidResponse', 'anime-list-master.xml has no <anime-list>');
+	if (!text.includes('<anime-list>') || !text.trimEnd().endsWith('</anime-list>')) {
+		return failure('invalidResponse', 'anime-list-master.xml is not a whole <anime-list>');
 	}
 	const entries: AnimeListEntry[] = [];
 	for (const [, tag = '', body = ''] of text.matchAll(
@@ -230,6 +230,11 @@ function unambiguous<Key>(
 		if (malIds.size === 1 && malId !== undefined) rows.push([...numbers(key), malId]);
 	}
 	return rows.sort(compareRows);
+}
+
+/** How many rows a mapping's JSON (`mappingJson`'s output) holds: one a line. */
+export function mappingRowCount(json: string): number {
+	return json.split('\n').filter((line) => line.startsWith('\t\t[')).length;
 }
 
 /** The mapping as JSON, one row a line, as Prettier writes it. */

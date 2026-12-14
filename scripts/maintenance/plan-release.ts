@@ -23,10 +23,24 @@ import { publishedVersions } from '@stargazing/releases/published-release';
 import { nextReleaseVersion } from '@stargazing/releases/version';
 import { productionVariable } from '../production-configuration.ts';
 import { maskAppPathInErrors } from '../release/masked-errors.ts';
-import { planHotfix, planWeeklyRelease, type UnshippedCommit } from './release-plan.ts';
+import {
+	planHotfix,
+	planWeeklyRelease,
+	REFRESH_SUBJECTS,
+	type UnshippedCommit
+} from './release-plan.ts';
 
 function git(argumentsList: readonly string[]): string {
 	return execFileSync('git', argumentsList, { encoding: 'utf8' }).trim();
+}
+
+/** The blob of `file` at `revision`, or `undefined` when it has none there. */
+function blobAt(revision: string, file: string): string | undefined {
+	try {
+		return git(['rev-parse', '--quiet', '--verify', `${revision}:${file}`]);
+	} catch {
+		return undefined;
+	}
 }
 
 function output(values: Readonly<Record<string, string>>): void {
@@ -70,14 +84,25 @@ if (release === undefined || highest === undefined) {
 	const unshipped: UnshippedCommit[] = git(['rev-list', '--reverse', `${tag}..origin/main`])
 		.split('\n')
 		.filter((sha) => notShipped.has(sha))
-		.map((sha) => ({
-			sha,
-			subject: git(['log', '-1', '--format=%s', sha]),
-			files: git(['diff-tree', '--no-commit-id', '--name-only', '-r', sha])
+		.map((sha) => {
+			const subject = git(['log', '-1', '--format=%s', sha]);
+			const files = git(['diff-tree', '--no-commit-id', '--name-only', '-r', sha])
 				.split('\n')
-				.filter(Boolean)
-		}));
-	const plan = mode === 'hotfix' ? planHotfix(unshipped) : planWeeklyRelease(unshipped);
+				.filter(Boolean);
+			if (!REFRESH_SUBJECTS.has(subject)) return { sha, subject, files };
+			const blobs = new Map(
+				files.map((file) => {
+					const before = blobAt(`${sha}^`, file);
+					const after = blobAt(sha, file) ?? '';
+					return [file, before === undefined ? { after } : { before, after }];
+				})
+			);
+			return { sha, subject, files, blobs };
+		});
+	const plan =
+		mode === 'hotfix'
+			? planHotfix(unshipped, (file) => blobAt(tag, file))
+			: planWeeklyRelease(unshipped);
 	// The day the run makes its release on, in UTC: the version reads as its date.
 	const now = new Date();
 	const version = nextReleaseVersion(

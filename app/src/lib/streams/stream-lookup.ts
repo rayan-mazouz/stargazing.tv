@@ -74,14 +74,20 @@ export type FindStreams = typeof findStreams;
 /** telescope's `probeVariant`, replaced in tests. */
 export type ProbeVariant = typeof probeVariant;
 
-/** The error once nothing is left to try, from every provider's final state. */
-function exhaustedError(states: readonly ProviderState[]): StreamsError {
+/**
+ * The error once nothing is left to try, from every provider's final state, and whether the stream
+ * API's providers couldn't be listed (only Vega's were asked): like a provider that failed.
+ */
+function exhaustedError(
+	states: readonly ProviderState[],
+	providerListFailed: boolean
+): StreamsError {
 	const has = (status: ProviderState['status']): boolean =>
 		states.some((state) => state.status === status);
 	if (has('playable')) return { kind: 'playbackFailed' };
 	if (has('undecodable')) return { kind: 'unsupported' };
 	if (has('unreleased')) return { kind: 'notAired' };
-	if (has('failed') || has('blocked') || has('outdated') || has('pending')) {
+	if (providerListFailed || has('failed') || has('blocked') || has('outdated') || has('pending')) {
 		return { kind: 'unavailable' };
 	}
 	return { kind: 'notFound' };
@@ -90,18 +96,25 @@ function exhaustedError(states: readonly ProviderState[]): StreamsError {
 /** One lookup's providers and their states, and the streams it hands out. */
 export class StreamLookup {
 	readonly #providers: readonly Provider[];
+	readonly #providerListFailed: boolean;
 	readonly #options: StreamLookupOptions;
 	readonly #probe: ProbeVariant;
 	readonly #states = new Map<string, ProviderState>();
 	readonly #listeners = new Set<() => void>();
 	/** Each waiting pick, which resolves itself and returns `true` once it is decided. */
 	readonly #waiting = new Set<() => boolean>();
+	/**
+	 * A lookup of `providers`; `providerListFailed` when the stream API's couldn't be listed (see
+	 * telescope's `StreamLookup.providerListFailure`).
+	 */
 	constructor(
 		providers: readonly Provider[],
 		options: StreamLookupOptions,
-		probe: ProbeVariant = probeVariant
+		probe: ProbeVariant = probeVariant,
+		providerListFailed = false
 	) {
 		this.#providers = providers;
+		this.#providerListFailed = providerListFailed;
 		this.#options = options;
 		this.#probe = probe;
 		for (const { name } of providers) this.#states.set(name, { name, status: 'pending' });
@@ -142,7 +155,7 @@ export class StreamLookup {
 						resolve(success(decision.stream));
 						return true;
 					case 'exhausted':
-						resolve(failure(exhaustedError(this.providers)));
+						resolve(failure(exhaustedError(this.providers, this.#providerListFailed)));
 						return true;
 					case 'wait':
 						return false;
@@ -296,7 +309,8 @@ export async function lookUpStreams(
 	});
 	if (!found.ok) return failure(streamsErrorOf(found.error));
 	const reports: TelescopeLookup = found.value;
-	const lookup = new StreamLookup(reports.providers, options, probe);
+	const listFailed = reports.providerListFailure !== undefined;
+	const lookup = new StreamLookup(reports.providers, options, probe, listFailed);
 	void lookup.consume(reports);
 	return success(lookup);
 }

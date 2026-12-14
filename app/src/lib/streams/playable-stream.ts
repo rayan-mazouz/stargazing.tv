@@ -79,11 +79,11 @@ export interface PlayableStream {
 	/** The audio in its segments, when the provider says. */
 	readonly audio: StreamAudio | undefined;
 	/**
-	 * Whether the audio it starts on is English: a dub, or a separate English track (which plays
-	 * first when the stream has one); not when its provider says it is the title's own language
-	 * (an anime's), or its separate track is in another; `undefined` when nothing says.
+	 * Whether the audio it starts on counts as English (the owner's decision): Vega's original
+	 * version doesn't (Japanese), Vega Dub's does; another provider's does, unless the separate
+	 * track it starts on names another language (English plays first when the stream has it).
 	 */
-	readonly englishAudio: boolean | undefined;
+	readonly englishAudio: boolean;
 	/**
 	 * The intro and outro of this provider's cut, when it gives them (Vega's): the player uses
 	 * them while this stream plays, when TheIntroDB has none.
@@ -121,18 +121,26 @@ function playableVariant(stream: Stream, variant: Variant): PlayableVariant {
 	};
 }
 
-/** Whether `language` (an RFC 5646 tag, or ISO 639-2 as some playlists write it) is English. */
-function isEnglish(language: string): boolean {
-	const primary = language.toLowerCase().split('-')[0];
+/** ISO 639-2's codes that name no language: undetermined, several, none, uncoded. */
+const NO_LANGUAGE_CODES: ReadonlySet<string> = new Set(['und', 'mul', 'zxx', 'mis']);
+
+/**
+ * Whether `language` (an RFC 5646 tag, or ISO 639-2 as some playlists write it) is English;
+ * `undefined` for a code that names no language.
+ */
+function isEnglish(language: string): boolean | undefined {
+	const primary = language.toLowerCase().split('-')[0] ?? '';
+	if (NO_LANGUAGE_CODES.has(primary)) return undefined;
 	return primary === 'en' || primary === 'eng';
 }
 
 /** See `PlayableStream.englishAudio`: of `stream`, starting at `variant`. */
-function englishAudio(stream: Stream, variant: PlayableVariant): boolean | undefined {
+function englishAudio(stream: Stream, variant: PlayableVariant): boolean {
 	if (stream.audio !== undefined) return stream.audio === 'englishDub';
-	// The separate track the variant plays first: an English one, when its group has one.
+	// The separate track the variant plays first: an English one, when its group has one. One in
+	// no named language (undetermined, or none given) counts as English.
 	const track = stream.audioRenditions.find(({ url }) => url === variant.audioPlaylistUrl);
-	return track?.language === undefined ? undefined : isEnglish(track.language);
+	return track?.language === undefined || isEnglish(track.language) !== false;
 }
 
 /**

@@ -79,7 +79,7 @@ export function playable(
 		captions: [],
 		thumbnailsUrl: undefined,
 		audio: undefined,
-		englishAudio: undefined,
+		englishAudio: true,
 		skipSegments: undefined
 	};
 }

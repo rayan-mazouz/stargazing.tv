@@ -1,8 +1,8 @@
 /**
  * The subtitles of the video playing: which file shows (off, one of the list, or a file the user
  * opened), its cues once read, and the timing offset, all for the current video only. The
- * preferred language from the settings is picked automatically once per video, unless the user
- * chose first. A language's files are read whole, the same-cues ones merged into one and the
+ * preferred language from the settings, or English over audio in another, is picked
+ * automatically, and follows the stream that plays, unless the user chose first. A language's files are read whole, the same-cues ones merged into one and the
  * rest in rank order, the first showing; when a file can't be read, the
  * language's other files are tried, and when none can, the subtitles stay off with the error,
  * never touching playback.
@@ -163,9 +163,20 @@ export class SubtitleTrack {
 		if (first !== undefined) this.select(first.language, first.sources);
 	}
 
-	/** Picks the preferred language among `sources`, unless the user chose or one shows. */
+	/**
+	 * Shows `language`'s files among `sources`, picked automatically (the preferred language, or
+	 * English over audio in another: see `automaticSubtitleLanguage`), unless the user chose for
+	 * this video. What showed until then was picked automatically too: it gives way to `language`,
+	 * and goes off when there is none (the stream playing now has English audio).
+	 */
 	autoPick(sources: readonly SubtitleSource[], language: string | undefined): void {
-		if (this.#chosenByUser || this.#choice.kind !== 'off') return;
+		if (this.#chosenByUser) return;
+		const current = this.#choice;
+		if (language === undefined) {
+			if (current.kind !== 'off') this.#clear();
+			return;
+		}
+		if (current.kind === 'language' && current.language === language) return;
 		const preferred = preferredSources(sources, language);
 		const [best] = preferred;
 		if (best !== undefined) this.#showLanguage(best.language, preferred);

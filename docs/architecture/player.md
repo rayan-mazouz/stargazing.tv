@@ -65,11 +65,12 @@ player state class, never bundles telescope.
   `unreleased`, never played), `unavailable` (providers failed), `notFound`.
 - Skip times and the subtitle list are fetched in parallel with the lookup; their failure leaves
   the player without them. When TheIntroDB has no part of an episode, the player uses those the
-  playing stream's provider gives for its cut (Vega's intro and outro), for that stream only.
+  playing stream's provider gives for its cut (Vega's intro and outro), for that stream only. The
+  subtitle service's files are kept only on its own origin, which the content security policy
+  allows.
 - An episode's lookup also carries its number across the series' numbered seasons
   (`absoluteEpisodeNumber`, from the series' season list), with which telescope's Vega finds the
-  long anime its mapping numbers that way. The subtitle service's files are kept only on its own origin, which
-  the content security policy allows.
+  long anime its mapping numbers that way.
 
 ## The playback engine
 
@@ -260,9 +261,11 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   language opens its files to pick one (`selectFile`), the others following when the picked one
   can't be read. Downloads keep the simpler rule: the first of the ranked files that can be read,
   three tried at most (`MAXIMUM_SUBTITLE_TRIES`). The preferred language is
-  picked once per video, unless the user chose; without one, English is, when the stream says
-  its audio isn't English (`automaticSubtitleLanguage`: Vega's original version, or a separate
-  track in another language); the timing offset is the video's only; the style is a setting, edited in the
+  picked automatically, unless the user chose for the video; without one, English is, when the
+  stream's audio doesn't count as English (`automaticSubtitleLanguage`, the owner's rule: Vega's
+  original version counts as Japanese, the other providers' audio as English unless the track
+  it starts on names another language). The automatic pick
+  follows the stream that plays: a fallback to an English dub turns it off; the timing offset is the video's only; the style is a setting, edited in the
   settings page and in the player's panel (`SubtitleStyleSettings`).
 - **Audio tracks** are named by language, numbered within one: the providers' own names claim
   channel layouts their streams don't have. English plays by default when the stream has it

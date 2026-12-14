@@ -7,7 +7,7 @@
  */
 import * as v from 'valibot';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PLAYBACK_HEADERS, type ProviderReport, type Stream } from '../src/index.ts';
+import { findStreams, PLAYBACK_HEADERS, type ProviderReport, type Stream } from '../src/index.ts';
 import { readEmbedPage, readSources } from '../src/megaplay.ts';
 import { providerFailure } from '../src/provider-failure.ts';
 import type { RequestReply } from '../src/provider-reply.ts';
@@ -276,5 +276,17 @@ describe('Vega in a lookup', () => {
 			}
 		]);
 		expect(host.requests).toStrictEqual([]);
+	});
+
+	it("keeps the stream API's outage when it asks Vega's providers alone", async () => {
+		vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
+		const host = fakeStreamHost({ [SUB_PAGE]: fixtureText('vega-embed-not-found.html') });
+		const lookup = await findStreams(ONE_PIECE_593, { fetch: host.fetch });
+		if (!lookup.ok) expect.unreachable('Vega must be asked');
+		expect(lookup.value.providers.map(({ name }) => name)).toStrictEqual(['Vega', 'Vega Dub']);
+		expect(lookup.value.providerListFailure?.kind).toBe('network');
+		const statuses: string[] = [];
+		for await (const report of lookup.value) statuses.push(`${report.provider}: ${report.status}`);
+		expect([...statuses].sort()).toStrictEqual(['Vega Dub: blocked', 'Vega: notFound']);
 	});
 });

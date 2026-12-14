@@ -11,10 +11,20 @@ function commit(sha: string, subject: string, files: readonly string[]): Unshipp
 	return { sha, subject, files };
 }
 
-const REFRESH = commit('a1', 'BUILD: refresh crush.wasm', ['packages/telescope/src/crush-wasm.ts']);
-const MAPPING = commit('a2', 'BUILD: refresh the anime mapping', [
-	'packages/telescope/src/anime-mapping.json'
-]);
+const CRUSH = 'packages/telescope/src/crush-wasm.ts';
+const MAPPING_FILE = 'packages/telescope/src/anime-mapping.json';
+
+/** A refresh of `file`, from the blob `before` to the blob `after`. */
+function refresh(sha: string, subject: string, file: string, before: string, after: string) {
+	return { ...commit(sha, subject, [file]), blobs: new Map([[file, { before, after }]]) };
+}
+
+const REFRESH = refresh('a1', 'BUILD: refresh crush.wasm', CRUSH, 'crush-1', 'crush-2');
+const MAPPING = refresh('a2', 'BUILD: refresh the anime mapping', MAPPING_FILE, 'map-1', 'map-2');
+
+/** The published release's blobs: its crush.wasm and anime mapping as the refreshes found them. */
+const RELEASED: Readonly<Record<string, string>> = { [CRUSH]: 'crush-1', [MAPPING_FILE]: 'map-1' };
+const released = (file: string): string | undefined => RELEASED[file];
 const DEPENDENCIES = commit('b2', 'BUILD: update dependencies', ['pnpm-lock.yaml', 'package.json']);
 const FORMAT = commit('c3', 'STYLE: format with the updated tools', ['app/src/lib/clock.ts']);
 const TELESCOPE_FIX = commit('d4', 'FIX: read Nebula’s new playlist', [
@@ -24,16 +34,28 @@ const MILESTONE = commit('e5', 'FEAT: watch together (#9)', ['backend/src/index.
 
 describe('planHotfix', () => {
 	it('ships every unshipped refresh, oldest first, and nothing else', () => {
-		const second = commit('f6', REFRESH.subject, REFRESH.files);
-		expect(planHotfix([REFRESH, MILESTONE, MAPPING, second])).toEqual({
+		const second = refresh('f6', REFRESH.subject, CRUSH, 'crush-2', 'crush-3');
+		expect(planHotfix([REFRESH, MILESTONE, MAPPING, second], released)).toEqual({
 			kind: 'hotfix',
 			commits: ['a1', 'a2', 'f6']
 		});
 	});
 
+	it('leaves out a refresh that does not apply to the published release, and ships the rest', () => {
+		// A milestone not released yet brought the mapping: the release lacks it.
+		const lacking = (file: string): string | undefined => (file === CRUSH ? 'crush-1' : undefined);
+		expect(planHotfix([MAPPING, REFRESH], lacking)).toEqual({ kind: 'hotfix', commits: ['a1'] });
+		// A milestone not released yet changed it.
+		const changed = refresh('b3', MAPPING.subject, MAPPING_FILE, 'map-milestone', 'map-3');
+		expect(planHotfix([changed], released)).toEqual({ kind: 'nothing' });
+		// A refresh after one left out doesn't apply either: it found the file the first left.
+		const next = refresh('b4', MAPPING.subject, MAPPING_FILE, 'map-3', 'map-4');
+		expect(planHotfix([changed, next], released)).toEqual({ kind: 'nothing' });
+	});
+
 	it('ships nothing without an unshipped refresh', () => {
-		expect(planHotfix([DEPENDENCIES, MILESTONE])).toEqual({ kind: 'nothing' });
-		expect(planHotfix([])).toEqual({ kind: 'nothing' });
+		expect(planHotfix([DEPENDENCIES, MILESTONE], released)).toEqual({ kind: 'nothing' });
+		expect(planHotfix([], released)).toEqual({ kind: 'nothing' });
 	});
 });
 

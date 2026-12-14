@@ -54,7 +54,7 @@ describe('playableStream', () => {
 		expect(playableStream(dub, dub.variants)?.skipSegments).toBeUndefined();
 	});
 
-	it('tells whether the separate track it starts on is English', () => {
+	it('counts the audio as English unless a track names another language', () => {
 		const rendition = (language: string | undefined, url: string) => ({
 			url,
 			name: language ?? 'Track',
@@ -72,8 +72,11 @@ describe('playableStream', () => {
 		expect(withTracks(rendition('ja', 'https/ja'), rendition('en-US', 'https/en'))).toBe(true);
 		expect(withTracks(rendition('eng', 'https/en'))).toBe(true);
 		expect(withTracks(rendition('ja', 'https/ja'))).toBe(false);
-		expect(withTracks(rendition(undefined, 'https/unknown'))).toBeUndefined();
-		expect(playableStream(stream, [telescopeVariant(1080)])?.englishAudio).toBeUndefined();
+		// The stream API's providers count as English unless a track names another language.
+		expect(withTracks(rendition(undefined, 'https/unknown'))).toBe(true);
+		expect(withTracks(rendition('und', 'https/und'))).toBe(true);
+		expect(withTracks(rendition('mul', 'https/mul'))).toBe(true);
+		expect(playableStream(stream, [telescopeVariant(1080)])?.englishAudio).toBe(true);
 	});
 
 	it('ranks the variants as probed, by nominal height', () => {

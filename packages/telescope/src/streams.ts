@@ -23,7 +23,7 @@ import {
 import { probeGroupRendition, withProbedMedia } from './probe.ts';
 import { providerFailure, type FailureStatus, type ProviderResult } from './provider-failure.ts';
 import type { ProviderReply, RequestReply, StreamAudio } from './provider-reply.ts';
-import { failure, success, type Result } from './result.ts';
+import { failure, success, type Result, type TelescopeError } from './result.ts';
 import type { SkipTimes } from './skip-times.ts';
 import {
 	detectSegmentFormat,
@@ -218,8 +218,17 @@ export interface LookupOptions {
  * loop early, which aborts the pending requests.
  */
 export interface StreamLookup extends AsyncIterable<ProviderReport> {
-	/** Every provider asked (the verified ones the site lists), in the site's order. */
+	/**
+	 * Every provider asked: the verified ones the site lists, in the site's order, then Vega's when
+	 * the anime mapping knows the title.
+	 */
 	readonly providers: readonly Provider[];
+	/**
+	 * Why the stream API's providers couldn't be listed, when Vega's were asked alone; `undefined`
+	 * otherwise. When none of Vega's has the title either, the stream API's outage, not their
+	 * answer, is why nothing plays.
+	 */
+	readonly providerListFailure: TelescopeError | undefined;
 }
 
 /**
@@ -281,7 +290,11 @@ export async function findStreams(
 					fetch: options.fetch ?? globalStreamHostFetch,
 					absoluteEpisode: absolute
 				});
-	return { ok: true, value: createStreamLookup([...verified, ...vega], media, options, request) };
+	const listFailure = listed.ok ? undefined : listed.error;
+	return {
+		ok: true,
+		value: createStreamLookup([...verified, ...vega], media, options, request, listFailure)
+	};
 }
 
 let vegaModule: Promise<typeof Vega | undefined> | undefined;
@@ -318,7 +331,8 @@ export function createStreamLookup(
 	providers: readonly Provider[],
 	media: Media,
 	options: LookupOptions,
-	requestReply: RequestReply
+	requestReply: RequestReply,
+	providerListFailure?: TelescopeError
 ): StreamLookup {
 	async function* reports(): AsyncGenerator<ProviderReport, void, undefined> {
 		const controller = new AbortController();
@@ -353,7 +367,7 @@ export function createStreamLookup(
 			controller.abort();
 		}
 	}
-	return Object.assign(reports(), { providers });
+	return Object.assign(reports(), { providers, providerListFailure });
 }
 
 /** Runs every check for one provider and turns the outcome into its report. Never rejects. */

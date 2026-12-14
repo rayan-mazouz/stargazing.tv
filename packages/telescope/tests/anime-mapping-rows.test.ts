@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	mappingJson,
+	mappingRowCount,
 	mappingRows,
 	readAnimeLists,
 	readMalIds
@@ -106,6 +107,10 @@ describe('mappingJson', () => {
 		);
 	});
 
+	it('counts its rows', () => {
+		expect(mappingRowCount(mappingJson(rows()))).toBe(10);
+	});
+
 	it('writes what the lookup reads', () => {
 		const mapping = createAnimeMapping(JSON.parse(mappingJson(rows())));
 		expect(mapping.movies.get(372058)).toBe(32281);
@@ -116,6 +121,10 @@ describe('reading the lists', () => {
 	it('refuses lists that aren’t theirs', () => {
 		expect(readAnimeLists('<html></html>').ok).toBe(false);
 		expect(readAnimeLists('<anime-list></anime-list>').ok).toBe(false);
+		// Cut short: the closing tag is missing.
+		expect(readAnimeLists(ANIME_LISTS.slice(0, ANIME_LISTS.indexOf('</anime-list>'))).ok).toBe(
+			false
+		);
 		expect(readMalIds('not json').ok).toBe(false);
 		expect(readMalIds('{"x": {}}').ok).toBe(false);
 	});
