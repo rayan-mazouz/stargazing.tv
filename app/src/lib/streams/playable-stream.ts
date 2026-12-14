@@ -221,10 +221,10 @@ export function audioRank(audio: StreamAudio | undefined, preferred: StreamAudio
 
 /**
  * Orders playable streams best first: a preferred provider's (Vega's, the owner's decision) before
- * any other; then by the variant each starts with: higher quality (the height its menu names it
- * by), then a version in the audio the user picked for Vega (`preferred`, the original by default,
- * the owner's decision) before the other, then higher nominal height and bandwidth; an unknown
- * size ranks last.
+ * any other, and between Vega's versions, the one in the audio the user picked (`preferred`, the
+ * "Anime audio" setting, the original by default) first, whatever their quality; then by the
+ * variant each starts with: higher quality (the height its menu names it by), then higher nominal
+ * height and bandwidth; an unknown size ranks last.
  */
 export function comparePlayableStreams(
 	first: PlayableStream,
@@ -234,8 +234,8 @@ export function comparePlayableStreams(
 	const quality = (stream: PlayableStream): number => qualityHeight(stream.startVariant) ?? 0;
 	return (
 		Number(second.preferred) - Number(first.preferred) ||
-		quality(second) - quality(first) ||
 		audioRank(first.audio, preferred) - audioRank(second.audio, preferred) ||
+		quality(second) - quality(first) ||
 		compareVariants(first.startVariant, second.startVariant)
 	);
 }

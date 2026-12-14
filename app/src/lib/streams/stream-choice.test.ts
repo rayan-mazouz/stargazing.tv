@@ -22,7 +22,7 @@ function pending(
 }
 
 describe('decideStream', () => {
-	it('starts Vega’s version in the audio picked before the other of the same quality', () => {
+	it('starts Vega’s version in the audio picked before the other, whatever their quality', () => {
 		const vega = { ...playable('Vega', 1080), preferred: true, audio: 'original' } as const;
 		const dub = {
 			...playable('Vega Dub', 1080, { bandwidth: 9_000_000 }),
@@ -55,8 +55,14 @@ describe('decideStream', () => {
 		});
 		const dubbing = pending('Vega Dub', false, false, 'englishDub');
 		expect(decideStream([vega], [dubbing], none, 'englishDub')).toEqual({ kind: 'wait' });
-		// A better quality still comes first, in either audio.
-		const nebula = playable('Nebula', 720);
+		// The audio picked decides between Vega's versions, whatever their quality.
+		const dubIn720 = { ...dub, startVariant: playable('Vega Dub', 720).startVariant } as const;
+		expect(decideStream([vega, dubIn720], [], none, 'englishDub')).toEqual({
+			kind: 'start',
+			stream: dubIn720
+		});
+		// Another provider's better quality never beats Vega.
+		const nebula = playable('Nebula', 2160);
 		expect(decideStream([nebula, dub], [], none, 'original')).toEqual({
 			kind: 'start',
 			stream: dub

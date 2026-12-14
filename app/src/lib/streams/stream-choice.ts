@@ -1,10 +1,10 @@
 /**
  * Which stream to play, while providers are still answering (AGENTS.md, Streams): the best
  * playable stream so far starts as soon as no provider still pending could beat it, Vega first
- * whenever it has a stream (the owner's decision), then judged by the resolution a provider can
- * offer, Vega's version in the audio the user picked ranking before
- * the other at the same quality (`comparePlayableStreams`); a provider whose last lookups failed doesn't hold the
- * start back, though its answer still counts if it comes first. The same rule picks the next
+ * whenever it has a stream (the owner's decision), its version in the audio the user picked before
+ * the other, then judged by the resolution a provider can offer (`comparePlayableStreams`); a
+ * provider whose last lookups failed doesn't hold the start back, though its answer still counts
+ * if it comes first. The same rule picks the next
  * stream when one fails to play. Pure, so it is tested alone; `stream-lookup.ts` feeds it.
  * @module
  */
@@ -63,9 +63,10 @@ export type StreamDecision =
 
 /**
  * Whether `provider` could still answer with a stream better than `best`: a preferred provider
- * beats any other's, and loses to one; then by quality, the snapped height the quality menu names
- * it by, since a picture's exact size varies with its framing. At the same quality, a provider
- * whose audio ranks before `best`'s (see `audioRank`) beats it.
+ * beats any other's, and loses to one; one whose audio ranks before `best`'s (see `audioRank`:
+ * Vega's version in the audio picked) beats it, and loses to one ranking after; then by quality,
+ * the snapped height the quality menu names it by, since a picture's exact size varies with its
+ * framing.
  */
 function couldBeat(
 	provider: PendingProvider,
@@ -73,13 +74,11 @@ function couldBeat(
 	preferred: StreamAudio
 ): boolean {
 	if (provider.preferred !== best.preferred) return provider.preferred;
+	const audio = audioRank(provider.audio, preferred) - audioRank(best.audio, preferred);
+	if (audio !== 0) return audio < 0;
 	const height = qualityHeight(best.startVariant);
 	if (height === undefined) return true;
-	const offered = provider.supports4k ? HEIGHT_WITH_4K : HEIGHT_WITHOUT_4K;
-	if (offered > height) return true;
-	return (
-		offered === height && audioRank(provider.audio, preferred) < audioRank(best.audio, preferred)
-	);
+	return (provider.supports4k ? HEIGHT_WITH_4K : HEIGHT_WITHOUT_4K) > height;
 }
 
 /**

@@ -59,6 +59,7 @@ function season(number: number, audience: TitleAudience = 'browsing'): Season {
 		seriesId,
 		seasonNumber: seasonNumber(number),
 		name: `Season ${String(number)}`,
+		firstEpisodeNumber: episodeNumber(1),
 		episodes: numbers.map((each) => ({
 			seriesId,
 			seasonNumber: seasonNumber(number),

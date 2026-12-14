@@ -7,8 +7,8 @@
  * @module
  */
 
-import type { EpisodeNumber, SeasonNumber } from './ids.ts';
-import type { Episode } from './season.ts';
+import type { Season } from './season.ts';
+import type { EpisodeNumber } from './ids.ts';
 import type { SeriesDetails } from './series-details.ts';
 
 /** Where an episode stands among its series' numbered seasons. */
@@ -25,8 +25,9 @@ export interface EpisodePlace {
 
 /**
  * The place of episode `episode` of `season` among `series`' numbered seasons, counted from the
- * season's first episode numbered 1 or more; `undefined` for a special (season 0), an episode 0,
- * or one before its season's first.
+ * season's first episode on TMDB (`Season.firstEpisodeNumber`, its hidden episodes included, so a
+ * place is the same alone and in a room); `undefined` for a special (season 0), an episode 0, or
+ * one before its season's first.
  *
  * @example
  * // One Piece's season 15 follows 580 episodes, and TMDB numbers it from 581.
@@ -34,14 +35,11 @@ export interface EpisodePlace {
  */
 export function episodePlace(
 	series: Pick<SeriesDetails, 'seasons'>,
-	season: {
-		readonly seasonNumber: SeasonNumber;
-		readonly episodes: readonly Pick<Episode, 'episodeNumber'>[];
-	},
+	season: Pick<Season, 'seasonNumber' | 'firstEpisodeNumber'>,
 	episode: EpisodeNumber
 ): EpisodePlace | undefined {
 	if (season.seasonNumber < 1 || episode < 1) return undefined;
-	const first = season.episodes.find(({ episodeNumber }) => episodeNumber >= 1)?.episodeNumber;
+	const first = season.firstEpisodeNumber;
 	if (first === undefined || episode < first) return undefined;
 	const inSeason = episode - first + 1;
 	let before = 0;

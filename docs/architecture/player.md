@@ -53,14 +53,15 @@ player state class, never bundles telescope.
 - **Early start** (`decideStream`). The best playable stream so far starts once no pending
   provider could beat it. Vega (either version: `isPreferredProvider`) beats every other
   provider whenever it has a stream, whatever quality the others offer (the owner's decision),
-  so another provider's stream waits for Vega while it is pending; otherwise, by quality (`qualityHeight`, the snapped height the menu names it by):
+  so another provider's stream waits for Vega while it is pending; between Vega's versions, the
+  one in the "Anime audio" setting's language (the original by default) beats the other whatever
+  their quality, as picking Vega in the provider menu does (`versionToPlay`), so the other waits
+  for it while it is pending; otherwise, by quality (`qualityHeight`, the snapped height the menu names it by):
   a provider whose site claims 4K could offer 2160p, any other 1080p (a wider 1080p, such as
   Nebula's 2592×1080, doesn't hold a 1920×1080 back, and a letterboxed 1916×800 is a 1080p too),
   and a stream of unknown size (Polaris, when its media can't be read) can be beaten by anyone. A
   provider whose last two lookups failed (`ProviderHistory`, kept for the session) doesn't hold
-  the start back. At the same quality, Vega's version in the "Anime audio" setting's language
-  (the original by default, the owner's decision) ranks before the other, so the other waits
-  for it while it is pending.
+  the start back.
 - **Vega's versions** (`provider-versions.ts`). Vega's English dub is a provider of its own
   underneath (telescope's `versionOf`), since its cut differs from the original's by a few
   seconds, but the provider menu shows Vega once, as the version to play, and the audio menu

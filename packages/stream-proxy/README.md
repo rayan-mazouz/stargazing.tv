@@ -14,7 +14,8 @@ side can drift from the other.
 | `src/stream-url.ts`  | `isAllowedStreamUrl(text)`: the URL and host rules, applied to a URL as written; `strictStreamUrl(url)`: a URL the app sends through the proxy, written so the rules accept it                           |
 
 Telescope's playback header sets stay in telescope (`packages/telescope/src/playback-headers.json`):
-one `Origin` and `Referer` per family of stream hosts (`cinejoy`, `megaplay`). `rules.json` names
+one `Origin` and `Referer` per family of stream hosts (`cinejoy`, `megaplay`), and for `megaplay`
+the `X-Requested-With` MegaPlay's sources require. `rules.json` names
 that file (`playbackHeaders`); the page names a set in its query (`headerSetParameter`, beside the
 file's `url`), and every request carries that set's headers, plus `Accept-Encoding` (`encoding`)
 and the page's `Range` when it sent a valid one. A request naming no set, or one the file doesn't

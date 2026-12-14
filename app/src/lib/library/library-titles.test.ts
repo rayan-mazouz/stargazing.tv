@@ -165,6 +165,7 @@ function season(number: number, audience: TitleAudience = 'browsing'): CatalogRe
 		seriesId: tmdbId(1396),
 		seasonNumber: seasonNumber(number),
 		name: `Season ${String(number)}`,
+		firstEpisodeNumber: episodeNumber(1),
 		episodes: numbers.map((each) => ({
 			seriesId: tmdbId(1396),
 			seasonNumber: seasonNumber(number),
