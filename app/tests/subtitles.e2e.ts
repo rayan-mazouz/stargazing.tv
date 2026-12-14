@@ -50,11 +50,14 @@ test("shows the subtitle service's file of a language without captions", async (
 test('a chosen language offers its files to pick from, and one picked shows', async ({ page }) => {
 	const subtitles = await openSubtitles(page);
 	await subtitles.getByRole('button', { name: 'English' }).click();
-	// The language's files under it: the provider's captions showing, then the service's two.
-	const files = subtitles.getByRole('button', { pressed: true }).filter({
-		hasText: /Captions|\.srt|\.vtt/
+	// The gear beside the language opens its files: the provider's captions showing, then the
+	// service's, the same-cues ones one file.
+	await subtitles.getByRole('button', { name: 'Choose the subtitle file' }).click();
+	const providerCaptions = subtitles.getByRole('button', {
+		name: 'Captions from the stream',
+		pressed: true
 	});
-	await expect(files).toHaveCount(1);
+	await expect(providerCaptions).toBeVisible();
 	const serviceFile = subtitles.getByRole('button', {
 		name: 'Spirited.Away.2001.1080p.BluRay.srt'
 	});
@@ -63,6 +66,19 @@ test('a chosen language offers its files to pick from, and one picked shows', as
 		subtitles.getByRole('button', { name: 'Spirited.Away.2001.1080p.BluRay.srt', pressed: true })
 	).toBeVisible();
 	await expect(page.getByText(SUBTITLE_TEXT)).toBeVisible();
+});
+
+test("the arrows reach a language's gear and come back", async ({ page }) => {
+	const subtitles = await openSubtitles(page);
+	const english = subtitles.getByRole('button', { name: 'English', exact: true });
+	await english.focus();
+	await page.keyboard.press('ArrowRight');
+	const gear = subtitles.getByRole('button', { name: 'Choose the subtitle file' }).first();
+	await expect(gear).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(gear).toHaveAttribute('aria-expanded', 'true');
+	await page.keyboard.press('ArrowLeft');
+	await expect(english).toBeFocused();
 });
 
 test('loads a file from the device', async ({ page }) => {

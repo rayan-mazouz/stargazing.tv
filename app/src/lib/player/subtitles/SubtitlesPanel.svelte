@@ -3,18 +3,20 @@
 The player's subtitles (AGENTS.md, Player): off, or one choice per language offered (English,
 the preferred language and the one chosen; the others behind "More languages"), which shows
 that language's best file (the provider's captions first, timed to its cut; see
-`subtitle-sources`); once a language is chosen, its files show under it, each picked by name,
-the one showing marked; "Load a file…" opens an SRT or WebVTT file from the device. In the list,
-right leaves it for what follows and left reaches the close button. The panel opens
-with the focus on the current choice (`data-autofocus`), not on the style's first field.
-Below: whether the file loads or why it can't be read, the timing offset for a file out of sync
-(steps of 0.1 s, for this video), and the subtitle style.
+`subtitle-sources`); a gear beside a language opens its files to pick from, the one showing
+marked; "Load a file…" opens an SRT or WebVTT file from the device. In the list, right on a
+language reaches its gear and left comes back; right from a gear or a file leaves the list for
+what follows, and left reaches the close button. The panel opens with the focus on the
+current choice (`data-autofocus`), not on the style's first field. Below: whether the file loads
+or why it can't be read, the timing offset for a file out of sync (steps of 0.1 s, for this
+video), and the subtitle style.
 -->
 <script lang="ts">
 	import { Button, iconButtonVariants, IconButton, Sheet } from 'horizon-design';
 	import { tick } from 'svelte';
 	import EarlierIcon from '~icons/mingcute/subtract-line';
 	import LaterIcon from '~icons/mingcute/add-line';
+	import PickFileIcon from '~icons/mingcute/settings-3-line';
 	import SubtitlesIcon from '~icons/mingcute/subtitle-line';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getInput } from '#lib/input/input-controller.ts';
@@ -33,6 +35,17 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 	const track = $derived(screen.subtitles);
 	const groups = $derived(groupByLanguage(screen.player.subtitles));
 	const choice = $derived(track.choice);
+
+	/** The language whose files the gear shows, one at a time. */
+	let expandedLanguage = $state<string | undefined>();
+
+	/**
+	 * The files the gear's expansion lists: the merged, presence-ordered ones while that language
+	 * shows (duplicates gone), or the language's own otherwise (they merge when it shows).
+	 */
+	function fileChoices(group: { language: string; sources: (typeof groups)[number]['sources'] }) {
+		return track.offering?.language === group.language ? track.offering.sources : group.sources;
+	}
 
 	/**
 	 * Whether every language shows, rather than the few most wanted ones: from "More languages",
@@ -80,7 +93,18 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 			moveFocus(target);
 			return true;
 		};
+		/** The language row the focus is in, when it is on its language or its gear. */
+		const focusedRow = (): HTMLElement | undefined => {
+			const row = document.activeElement?.closest('[data-language-row]');
+			return row instanceof HTMLElement && list.contains(row) ? row : undefined;
+		};
 		const stopRight = input.handle('right', () => {
+			// On a language, right reaches its gear before it leaves the list.
+			const gear = focusedRow()?.querySelector('[data-pick-file]');
+			if (gear instanceof HTMLElement && gear !== document.activeElement) {
+				moveFocus(gear);
+				return true;
+			}
 			const scope = panel();
 			const after = scope === null ? [] : focusables(scope);
 			return leave(
@@ -92,6 +116,12 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 			);
 		});
 		const stopLeft = input.handle('left', () => {
+			// On a gear, left goes back to its language.
+			const language = focusedRow()?.querySelector('[data-language]');
+			if (language instanceof HTMLElement && language !== document.activeElement) {
+				moveFocus(language);
+				return true;
+			}
 			const close = panel()?.querySelector(
 				'[data-part="close-trigger"], [data-slot="sheet-close"]'
 			);
@@ -170,25 +200,39 @@ Below: whether the file loads or why it can't be read, the timing offset for a f
 					{m.subtitles_off()}
 				</button>
 				{#each shownGroups as group (group.language)}
-					<button
-						type="button"
-						class={option}
-						data-language={group.language}
-						aria-pressed={choice.kind === 'language' && choice.language === group.language}
-						data-autofocus={choice.kind === 'language' && choice.language === group.language
-							? ''
-							: undefined}
-						onclick={() => {
-							track.select(group.language, group.sources);
-						}}
-					>
-						{subtitleLanguageName(group.language)}
-					</button>
-					{#if choice.kind === 'language' && choice.language === group.language}
-						{#each group.sources as source (source.id)}
+					<div class="flex w-full items-center" data-language-row>
+						<button
+							type="button"
+							class={[option, 'min-w-0 flex-1']}
+							data-language={group.language}
+							aria-pressed={choice.kind === 'language' && choice.language === group.language}
+							data-autofocus={choice.kind === 'language' && choice.language === group.language
+								? ''
+								: undefined}
+							onclick={() => {
+								track.select(group.language, group.sources);
+							}}
+						>
+							{subtitleLanguageName(group.language)}
+						</button>
+						<IconButton
+							label={m.subtitles_pick_file()}
+							variant="ghost"
+							size="md"
+							data-pick-file
+							aria-expanded={expandedLanguage === group.language}
+							onclick={() => {
+								expandedLanguage = expandedLanguage === group.language ? undefined : group.language;
+							}}
+						>
+							<PickFileIcon />
+						</IconButton>
+					</div>
+					{#if expandedLanguage === group.language}
+						{#each fileChoices(group) as source (source.id)}
 							<button
 								type="button"
-								class={[option, 'ps-8 text-sm']}
+								class={[option, 'ps-10 text-sm']}
 								aria-pressed={track.showingSource?.id === source.id}
 								onclick={() => {
 									track.selectFile(source, group.sources);

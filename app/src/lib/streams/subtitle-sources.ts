@@ -54,6 +54,12 @@ export interface SubtitleLanguage {
 export const MAXIMUM_SUBTITLE_TRIES = 3;
 
 /**
+ * How many files of one language the player reads to merge and order them: the list is the
+ * service's and the providers', small enough that reading these is quick.
+ */
+export const MAXIMUM_SUBTITLE_READS = 8;
+
+/**
  * The service's files, keeping only those on its own origin: they are fetched directly, and the
  * content security policy allows no other.
  */

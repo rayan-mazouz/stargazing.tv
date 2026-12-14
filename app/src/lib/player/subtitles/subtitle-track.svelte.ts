@@ -2,17 +2,18 @@
  * The subtitles of the video playing: which file shows (off, one of the list, or a file the user
  * opened), its cues once read, and the timing offset, all for the current video only. The
  * preferred language from the settings is picked automatically once per video, unless the user
- * chose first. A language shows its best file; when a file can't be read, the next files of the
- * language are tried, and when none can, the subtitles stay off with the error, never touching
- * playback.
+ * chose first. A language's files are read whole, the same-cues ones merged into one and the
+ * rest ordered by the time they present, the best showing; when a file can't be read, the
+ * language's other files are tried, and when none can, the subtitles stay off with the error,
+ * never touching playback.
  * @module
  */
 
-import { failure } from '#lib/result.ts';
+import { failure, success } from '#lib/result.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
 import {
 	groupByLanguage,
-	MAXIMUM_SUBTITLE_TRIES,
+	MAXIMUM_SUBTITLE_READS,
 	preferredSources,
 	type SubtitleSource
 } from '#lib/streams/subtitle-sources.ts';
@@ -23,6 +24,7 @@ import {
 	type SubtitleFileError,
 	type SubtitleFileResult
 } from './subtitle-file.ts';
+import { mergeSubtitleFiles, type ReadSubtitleFile } from './subtitle-merge.ts';
 import { shiftSubtitleOffset, SubtitleTimeline } from './subtitle-timing.ts';
 
 /**
@@ -55,6 +57,11 @@ export class SubtitleTrack {
 	#offset = $state(seconds(0));
 	/** The file showing, when it is one of the offered ones (a device's file hasn't an id's source). */
 	#showingSource = $state.raw<SubtitleSource | undefined>();
+	/**
+	 * The chosen language's files, merged and ordered by the time they present: the panel's file
+	 * list reads it, so duplicates are gone and the most present file stands first.
+	 */
+	#offering = $state.raw<{ language: string; sources: readonly SubtitleSource[] } | undefined>();
 	/** The last file shown, which the subtitles shortcut turns back on. */
 	#lastChoice: SubtitleChoice = OFF;
 	/** Whether the user chose for this video, which ends automatic picking. */
@@ -70,6 +77,10 @@ export class SubtitleTrack {
 	/** The file showing, when it is one of the offered ones: the panel marks it chosen. */
 	get showingSource(): SubtitleSource | undefined {
 		return this.#showingSource;
+	}
+	/** The chosen language's files, merged and ordered by presence: the panel's file list. */
+	get offering(): { language: string; sources: readonly SubtitleSource[] } | undefined {
+		return this.#offering;
 	}
 	/** The timing offset: positive shows the cues later. */
 	get offset(): Seconds {
@@ -89,12 +100,31 @@ export class SubtitleTrack {
 
 	/**
 	 * Shows `source`, the user's pick among its language's files: the language's other files
-	 * follow as the fallbacks, when the picked one can't be read.
+	 * follow, merged and most present first, when the picked one can't be read.
 	 */
 	selectFile(source: SubtitleSource, sources: readonly SubtitleSource[]): void {
 		this.#chosenByUser = true;
 		const others = sources.filter((candidate) => candidate.id !== source.id);
-		this.#showLanguage(source.language, [source, ...others]);
+		this.#show(
+			{ kind: 'language', language: source.language, sources: [source, ...others] },
+			async (signal) => {
+				const picked = await fetchSubtitleFile(source, signal);
+				if (picked.ok) {
+					this.#showingSource = source;
+					return picked;
+				}
+				if (signal.aborted) return picked;
+				const merged = await this.#mergedFiles(others, signal);
+				this.#offering = {
+					language: source.language,
+					sources: [source, ...merged.map((file) => file.source)]
+				};
+				const best = merged[0];
+				if (best === undefined) return picked;
+				this.#showingSource = best.source;
+				return success(best.cues);
+			}
+		);
 	}
 
 	/** Shows a file the user opened from the device. */
@@ -163,17 +193,34 @@ export class SubtitleTrack {
 		this.#controller?.abort();
 	}
 
-	/** Shows the first of `sources` that can be read, {@link MAXIMUM_SUBTITLE_TRIES} tried at most. */
+	/** Shows the language's files merged and ordered by the time they present, the best first. */
 	#showLanguage(language: string, sources: readonly SubtitleSource[]): void {
 		this.#show({ kind: 'language', language, sources }, async (signal) => {
-			let result: SubtitleFileResult = failure({ kind: 'invalid' });
-			for (const source of sources.slice(0, MAXIMUM_SUBTITLE_TRIES)) {
-				result = await fetchSubtitleFile(source, signal);
-				if (result.ok) this.#showingSource = source;
-				if (result.ok || signal.aborted) return result;
-			}
-			return result;
+			const merged = await this.#mergedFiles(sources, signal);
+			this.#offering = { language, sources: merged.map((file) => file.source) };
+			const best = merged[0];
+			if (best === undefined) return failure({ kind: 'invalid' });
+			this.#showingSource = best.source;
+			return success(best.cues);
 		});
+	}
+
+	/** Reads the language's files, merges them: the same-cues ones one, most present first. */
+	async #mergedFiles(
+		sources: readonly SubtitleSource[],
+		signal: AbortSignal
+	): Promise<readonly ReadSubtitleFile[]> {
+		const reads = await Promise.all(
+			sources.slice(0, MAXIMUM_SUBTITLE_READS).map(async (source) => ({
+				source,
+				result: await fetchSubtitleFile(source, signal)
+			}))
+		);
+		const files: ReadSubtitleFile[] = [];
+		for (const read of reads) {
+			if (read.result.ok) files.push({ source: read.source, cues: read.result.value });
+		}
+		return mergeSubtitleFiles(files);
 	}
 
 	#show(choice: SubtitleChoice, read: (signal: AbortSignal) => Promise<SubtitleFileResult>): void {
@@ -184,6 +231,7 @@ export class SubtitleTrack {
 		this.#lastChoice = choice;
 		this.#timeline = undefined;
 		this.#showingSource = undefined;
+		this.#offering = undefined;
 		this.#status = { kind: 'loading' };
 		void read(controller.signal).then((result) => {
 			if (controller.signal.aborted) return;
@@ -202,6 +250,7 @@ export class SubtitleTrack {
 		this.#choice = OFF;
 		this.#timeline = undefined;
 		this.#showingSource = undefined;
+		this.#offering = undefined;
 		this.#status = { kind: 'off' };
 	}
 }

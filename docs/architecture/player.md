@@ -247,10 +247,14 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   preview, releasing or `select` seeks, `back` cancels, so a remote previews before it seeks.
 - **Next episode** (`NextEpisodeCard`): from the credits (or 30 s before the end), a 10 s
   countdown when "Autoplay next episode" is on; any input stops it, the card stays.
-- **Subtitles** (`SubtitleTrack`): one choice per language, its files ranked best first
+- **Subtitles** (`SubtitleTrack`): one choice per language, its files ranked first by origin
   (`groupByLanguage`: the provider's captions, those for the hearing impaired after the others,
-  then the service's files in its order); a choice shows the first of its files that can be read,
-  three tried at most (`MAXIMUM_SUBTITLE_TRIES`, shared with downloads). The preferred language is
+  then the service's files in its order). A choice reads the language's files
+  (`MAXIMUM_SUBTITLE_READS`), merges those whose cues are exactly the same, and orders the rest
+  by the time they caption, most first (`subtitle-merge.ts`); the first shows. A gear beside each
+  language opens its files to pick one (`selectFile`), the others following when the picked one
+  can't be read. Downloads keep the simpler rule: the first of the ranked files that can be read,
+  three tried at most (`MAXIMUM_SUBTITLE_TRIES`). The preferred language is
   picked once per video, unless the user chose; the timing offset is the video's only; the style is a setting, edited in the
   settings page and in the player's panel (`SubtitleStyleSettings`).
 - **Audio tracks** are named by language, numbered within one: the providers' own names claim

@@ -204,6 +204,7 @@
 	"player_speed_normal": "Normal",
 	"subtitles_off": "Off",
 	"subtitles_load_file": "Load a file…",
+	"subtitles_pick_file": "Choose the subtitle file",
 	"subtitles_provider_captions": "Captions from the stream",
 	"subtitles_hearing_impaired": "For the hearing impaired",
 	"subtitles_loading": "Loading subtitles…",
