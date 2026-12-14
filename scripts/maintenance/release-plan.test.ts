@@ -12,6 +12,9 @@ function commit(sha: string, subject: string, files: readonly string[]): Unshipp
 }
 
 const REFRESH = commit('a1', 'BUILD: refresh crush.wasm', ['packages/telescope/src/crush-wasm.ts']);
+const MAPPING = commit('a2', 'BUILD: refresh the anime mapping', [
+	'packages/telescope/src/anime-mapping.json'
+]);
 const DEPENDENCIES = commit('b2', 'BUILD: update dependencies', ['pnpm-lock.yaml', 'package.json']);
 const FORMAT = commit('c3', 'STYLE: format with the updated tools', ['app/src/lib/clock.ts']);
 const TELESCOPE_FIX = commit('d4', 'FIX: read Nebula’s new playlist', [
@@ -22,9 +25,9 @@ const MILESTONE = commit('e5', 'FEAT: watch together (#9)', ['backend/src/index.
 describe('planHotfix', () => {
 	it('ships every unshipped refresh, oldest first, and nothing else', () => {
 		const second = commit('f6', REFRESH.subject, REFRESH.files);
-		expect(planHotfix([REFRESH, MILESTONE, second])).toEqual({
+		expect(planHotfix([REFRESH, MILESTONE, MAPPING, second])).toEqual({
 			kind: 'hotfix',
-			commits: ['a1', 'f6']
+			commits: ['a1', 'a2', 'f6']
 		});
 	});
 
@@ -36,7 +39,7 @@ describe('planHotfix', () => {
 
 describe('planWeeklyRelease', () => {
 	it("releases main when it holds only maintenance's changes and telescope fixes", () => {
-		expect(planWeeklyRelease([DEPENDENCIES, FORMAT, REFRESH, TELESCOPE_FIX])).toEqual({
+		expect(planWeeklyRelease([DEPENDENCIES, FORMAT, REFRESH, MAPPING, TELESCOPE_FIX])).toEqual({
 			kind: 'main'
 		});
 	});

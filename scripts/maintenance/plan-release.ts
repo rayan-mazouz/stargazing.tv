@@ -1,7 +1,7 @@
 /**
  * Plans Daily maintenance's release (`.github/workflows/maintenance.yml`):
  *
- *   node scripts/maintenance/plan-release.ts hotfix   the daily crush.wasm hotfix
+ *   node scripts/maintenance/plan-release.ts hotfix   the daily hotfix of telescope's refreshed data
  *   node scripts/maintenance/plan-release.ts weekly   the weekly release of main
  *
  * Reads the published release from the bucket (`DOWNLOAD_APP_PATH`) and lists the commits of
