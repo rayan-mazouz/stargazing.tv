@@ -110,13 +110,36 @@ function startGroup(command: string, args: readonly string[]): ChildProcess {
 	return spawn(command, args, { stdio: 'ignore', detached: true });
 }
 
-function stopGroup(child: ChildProcess): void {
-	if (child.pid === undefined || child.exitCode !== null) return;
+/** How long a stopped group has to exit before it is killed. */
+const STOP_TIMEOUT_MS = 5000;
+
+/** Sends `signal` to the group `child` leads. */
+function signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+	if (child.pid === undefined) return;
 	try {
-		process.kill(-child.pid);
+		process.kill(-child.pid, signal);
 	} catch {
 		// Already gone.
 	}
+}
+
+/**
+ * Stops the group `child` leads and waits for it to exit (killed past `STOP_TIMEOUT_MS`): Chromium
+ * writes to its profile while it shuts down, so the profile can be removed only then.
+ */
+async function stopGroup(child: ChildProcess): Promise<void> {
+	if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+	const exited = new Promise<void>((resolve) => {
+		child.once('exit', () => {
+			resolve();
+		});
+	});
+	signalGroup(child, 'SIGTERM');
+	const timer = setTimeout(() => {
+		signalGroup(child, 'SIGKILL');
+	}, STOP_TIMEOUT_MS);
+	await exited;
+	clearTimeout(timer);
 }
 
 /** Lists the audits that lost points in any run, so a failure says what to look at. */
@@ -318,7 +341,8 @@ try {
 	);
 	process.exitCode = 1;
 } finally {
-	stopGroup(browser);
-	rmSync(profile, { recursive: true, force: true });
+	await stopGroup(browser);
+	// A child process of Chromium's may still let go of a file a moment after it exited.
+	rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 if (!passed) process.exitCode = 1;
