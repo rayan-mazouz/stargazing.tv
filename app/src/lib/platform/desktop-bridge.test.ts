@@ -77,7 +77,8 @@ function fakeDesktop(
 		},
 		installUpdate() {
 			installs += 1;
-		}
+		},
+		setWindowBackground: () => undefined
 	};
 	return {
 		host: { stargazingDesktop: bridge },
@@ -286,7 +287,8 @@ describe('listenToAppClosing', () => {
 				checkForUpdate: () => Promise.resolve(undefined),
 				downloadUpdate: () => Promise.resolve(undefined),
 				listenToUpdateProgress: () => () => undefined,
-				installUpdate: () => undefined
+				installUpdate: () => undefined,
+				setWindowBackground: () => undefined
 			}
 		};
 		const stop = desktopShell(host)?.listenToAppClosing(() => Promise.resolve());

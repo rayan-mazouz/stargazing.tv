@@ -1,13 +1,15 @@
 /**
  * The settings: their values, defaults and stored formats. The settings belong to the library
  * and go into backups; the device settings belong to this installation only and never leave it
- * (AGENTS.md, Device-local settings). The theme isn't here: `horizon-design`'s theme controller
- * keeps it on the device, where the pre-paint script can read it before the first frame.
+ * (AGENTS.md, Device-local settings). The light or dark theme isn't here: `horizon-design`'s theme
+ * controller keeps it on the device, where the pre-paint script can read it before the first
+ * frame. The colour theme is, and the page keeps a copy of it for that script (`colour-themes/`).
  * @module
  */
 
 import { displayNameSchema, type DisplayName } from '@stargazing/room-protocol';
 import * as v from 'valibot';
+import { COLOUR_THEMES, type ColourTheme } from '#lib/colour-themes/colour-themes.ts';
 import { DEFAULT_CONTENT_FILTERS, type ContentFilters } from '#lib/catalog/content-rules.ts';
 import {
 	DEFAULT_PLAYER_SETTINGS,
@@ -27,6 +29,8 @@ export type VisualEffectsChoice = 'automatic' | 'full' | 'reduced';
 /** The settings of the library. */
 export interface Settings extends ContentFilters, PlayerSettings, SubtitleSettings {
 	readonly visualEffects: VisualEffectsChoice;
+	/** The palette over horizon-design's colours, for the dark and the light theme alike. */
+	readonly colourTheme: ColourTheme;
 	/** What the user is called in watch-together rooms, once they picked a name. */
 	readonly displayName?: DisplayName | undefined;
 	/** Whether updates are downloaded and installed on their own, or only announced. */
@@ -75,6 +79,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	...DEFAULT_PLAYER_SETTINGS,
 	...DEFAULT_SUBTITLE_SETTINGS,
 	visualEffects: 'automatic',
+	colourTheme: 'default',
 	installUpdatesAutomatically: true
 };
 
@@ -93,6 +98,7 @@ export const settingsSchema = v.object({
 	showSoftcore: v.boolean(),
 	showSpecials: v.boolean(),
 	visualEffects: v.picklist(['automatic', 'full', 'reduced']),
+	colourTheme: v.picklist(COLOUR_THEMES),
 	displayName: v.optional(displayNameSchema),
 	...PLAYER_SETTINGS_ENTRIES,
 	...SUBTITLE_SETTINGS_ENTRIES,

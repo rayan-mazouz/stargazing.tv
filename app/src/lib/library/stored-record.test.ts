@@ -34,6 +34,7 @@ describe('readStoredRecord', () => {
 					position: 'bottom-4'
 				},
 				visualEffects: 'automatic',
+				colourTheme: 'default',
 				installUpdatesAutomatically: true
 			}
 		});

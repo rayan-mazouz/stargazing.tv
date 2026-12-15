@@ -1,7 +1,8 @@
 /**
  * The contract between the app and the desktop shell: the bridge's version, the name under which
  * the preload exposes it to the app, its shape, and the IPC channels the preload and the main
- * process talk over (deep links, the trailer player's data, downloads, the backup folder, closing). The app, the preload and the main process all import it, so none of them
+ * process talk over (deep links, the trailer player's data, downloads, the backup folder, closing,
+ * updates, the window's background). The app, the preload and the main process all import it, so none of them
  * can drift from the others.
  * @module
  */
@@ -59,7 +60,9 @@ export const CHANNELS = {
 	/** Main to preload: the release download's progress ({@link UpdateProgressMessage}). */
 	updateProgress: 'updates:progress',
 	/** Preload to main: restart into the downloaded release ({@link InstallUpdateMessage}). */
-	installUpdate: 'updates:install'
+	installUpdate: 'updates:install',
+	/** Preload to main: the page's background colour ({@link WindowBackgroundMessage}). */
+	windowBackground: 'window:background'
 } as const;
 
 /** Validates a message's `version` against {@link BRIDGE_VERSION}, naming both on a mismatch. */
@@ -89,7 +92,8 @@ export const desktopBridgeSchema = v.object({
 	checkForUpdate: v.function(),
 	downloadUpdate: v.function(),
 	listenToUpdateProgress: v.function(),
-	installUpdate: v.function()
+	installUpdate: v.function(),
+	setWindowBackground: v.function()
 });
 
 /** An operation on the backup folder, as the app asks it: a {@link BackupMessage} without its version. */
@@ -168,4 +172,9 @@ export interface DesktopBridge {
 	readonly listenToUpdateProgress: (listener: (fraction: number) => void) => () => void;
 	/** Quits the app, installs the downloaded release and starts it ("Restart now"). */
 	readonly installUpdate: () => void;
+	/**
+	 * Paints the window's background in `colour` (`#rrggbb`), the page background in effect, so
+	 * the window matches the page while it resizes.
+	 */
+	readonly setWindowBackground: (colour: string) => void;
 }

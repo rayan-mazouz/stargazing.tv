@@ -75,6 +75,7 @@ export class SettingsState {
 	showSoftcore = $state(DEFAULT_SETTINGS.showSoftcore);
 	showSpecials = $state(DEFAULT_SETTINGS.showSpecials);
 	visualEffects = $state(DEFAULT_SETTINGS.visualEffects);
+	colourTheme = $state(DEFAULT_SETTINGS.colourTheme);
 	/** The name for watch-together rooms, once picked: change it with {@link SettingsState.update}. */
 	displayName = $state<DisplayName | undefined>();
 	/** The player's settings: change them with {@link SettingsState.update}. */
@@ -215,6 +216,7 @@ export class SettingsState {
 			...this.player,
 			...this.subtitles,
 			visualEffects: this.visualEffects,
+			colourTheme: this.colourTheme,
 			displayName: this.displayName,
 			installUpdatesAutomatically: this.installUpdatesAutomatically
 		};
@@ -225,6 +227,7 @@ export class SettingsState {
 		this.showSoftcore = settings.showSoftcore;
 		this.showSpecials = settings.showSpecials;
 		this.visualEffects = settings.visualEffects;
+		this.colourTheme = settings.colourTheme;
 		this.displayName = settings.displayName;
 		this.player = playerSettingsOf(settings);
 		this.subtitles = subtitleSettingsOf(settings);

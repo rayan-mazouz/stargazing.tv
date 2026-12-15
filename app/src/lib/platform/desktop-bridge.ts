@@ -41,6 +41,8 @@ export interface DesktopShell {
 	readonly listenToAppClosing: (listener: () => Promise<void>) => () => void;
 	/** The shell's updater: electron-updater, installing when the app quits or restarts. */
 	readonly updates: UpdateShell;
+	/** Paints the window's background in `colour` (`#rrggbb`), the page's. Best effort. */
+	readonly setWindowBackground: (colour: string) => void;
 }
 
 /** What the app makes of a reply its own shell shouldn't have sent. */
@@ -98,6 +100,13 @@ export function desktopShell(host: object): DesktopShell | undefined {
 				return reply;
 			} catch {
 				return undefined;
+			}
+		},
+		setWindowBackground(colour) {
+			try {
+				bridge.setWindowBackground(colour);
+			} catch {
+				// The window keeps the system theme's background, which only shows while it resizes.
 			}
 		},
 		listenToAppClosing(listener) {

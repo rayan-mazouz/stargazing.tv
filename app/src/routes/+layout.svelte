@@ -54,6 +54,7 @@ once.
 	import AppFrame from '#lib/shell/AppFrame.svelte';
 	import { startDestinationPrefetch } from '#lib/shell/destination-prefetch.ts';
 	import SearchField from '#lib/search/SearchField.svelte';
+	import { attachColourTheme } from '#lib/colour-themes/colour-theme-attachment.ts';
 	import { attachDensity } from '#lib/shell/density.ts';
 	import { ScreenBorder, setScreenBorder } from '#lib/shell/screen-border.svelte.ts';
 	import TitlePreviewLayer from '#lib/title/TitlePreviewLayer.svelte';
@@ -199,6 +200,7 @@ once.
 <div
 	class="contents"
 	{@attach () => theme.initialize()}
+	{@attach attachColourTheme(services.settings)}
 	{@attach recorder.attach}
 	{@attach attachDensity}
 	{@attach visualEffects.attach}

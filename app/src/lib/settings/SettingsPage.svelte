@@ -2,12 +2,12 @@
 @component
 The settings that exist so far (AGENTS.md, What the interface shows): playback (autoplay next
 episode, skipping intros and outros, the seek step), subtitles (the preferred language and the
-style), content (specials, adult and softcore titles), appearance (the theme, the visual
+style), content (specials, adult and softcore titles), appearance (the theme, the colour theme, the visual
 effects, the screen border and its setup), watch together (the display name for rooms), backups
 (`BackupSettings`), the library (clearing it, after a confirmation), and updates (the version,
 "Install updates automatically", "Check for updates"). Each change applies at once and is saved
 on the device. Every control is one a remote reaches and drives: switches, segmented controls,
-sliders, and `horizon-design` selects, whose list opens on `select`.
+sliders, radio groups, and `horizon-design` selects, whose list opens on `select`.
 -->
 <script lang="ts">
 	import {
@@ -19,6 +19,7 @@ sliders, and `horizon-design` selects, whose list opens on `select`.
 		Switch,
 		ThemeSwitch
 	} from 'horizon-design';
+	import ColourThemeSetting from '#lib/colour-themes/ColourThemeSetting.svelte';
 	import { getVisualEffects } from '#lib/effects/visual-effects.svelte.ts';
 	import BackupSettings from '#lib/library/backup/BackupSettings.svelte';
 	import { formatLanguage } from '#lib/i18n/format.ts';
@@ -202,6 +203,7 @@ sliders, and `horizon-design` selects, whose list opens on `select`.
 					}}
 				/>
 			</div>
+			<ColourThemeSetting />
 			<div class="flex flex-col gap-2">
 				<div class="flex flex-wrap items-center justify-between gap-4">
 					<span class="text-md font-medium">{m.settings_effects()}</span>

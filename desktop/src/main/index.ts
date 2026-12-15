@@ -37,7 +37,7 @@ import { filterAppRequests } from './request-filter.ts';
 import { createStreamFetch, streamRequestOptions } from './stream-host.ts';
 import { logError, logWarning } from './log.ts';
 import { WINDOW_ICON_FILE } from './window-icon.ts';
-import { createMainWindow } from './main-window.ts';
+import { createMainWindow, followPageBackground } from './main-window.ts';
 import { lockNavigation } from './navigation.ts';
 import { APP_ORIGIN, APP_SCHEME } from './page-origin.ts';
 import { receivePageMessages } from './page-messages.ts';
@@ -228,6 +228,9 @@ function openMainWindow(downloads: DownloadFiles): void {
 		downloadUpdate: (onProgress) => desktopUpdates().download(onProgress),
 		installUpdate: () => {
 			desktopUpdates().install();
+		},
+		windowBackground: (colour) => {
+			followPageBackground(window, colour);
 		}
 	});
 	contents.on('did-start-navigation', (details) => {

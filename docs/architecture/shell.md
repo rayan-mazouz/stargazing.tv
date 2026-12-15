@@ -43,7 +43,7 @@ functions run in the browser only.
   pointing device ([Input, focus and the TV layout](input.md)).
 - The storage notice (`StorageNotice.svelte`), in a live region, while settings aren't saved, and
   the failing-backups banner (`BackupFailingBanner.svelte`, see [Backups](backups.md)).
-- `<meta name="theme-color">`, kept in step with the theme in effect.
+- `<meta name="theme-color">`, kept in step with the colour theme and the theme in effect.
 
 Errors render `app/src/lib/shell/ErrorPage.svelte`: "Page not found" for a 404 (an unknown path,
 a parameter the matchers in `app/src/params.ts` refuse, or a title the catalog's rules hide), the
@@ -145,8 +145,37 @@ the theme in effect as `data-theme` on `<html>`, following the OS while the choi
   the layout's root element so its listeners are removed with it).
 - The choice is made in Settings with `horizon-design`'s `ThemeSwitch`, which calls the
   controller: the theme lives in the controller's storage (where the pre-paint script reads it),
-  not in the library's settings. Colours always come from `horizon-design`'s tokens; a colour
-  needed outside CSS (here, `theme-color`) is read from `horizon-design/tokens`.
+  not in the library's settings.
+
+### Colour themes
+
+The "Colour theme" setting (Settings > Appearance, `app/src/lib/colour-themes/`) lays a palette
+over `horizon-design`'s colours: Default (the kit's own), Ocean, Sunset, Forest, Orchid and
+Graphite. A palette replaces only the colour tokens of the page, its surfaces, its text and its
+primary colour (`background` to `faint`, the `primary` family, `scrim`), each for the dark and the
+light theme, so the light/dark/system switch works on top of it; spacing, radii, type, motion and
+the status colours stay the kit's.
+
+- `colour-themes.css` holds the palettes, as rules on `[data-colour-theme='…'][data-theme='…']`,
+  which outrank the kit's `[data-theme='…']`. It is the one stylesheet that writes colours, and
+  only as `oklch()` values of custom properties: the colour check
+  (`scripts/check-colour-literals.ts`) allows exactly those lines of that file. Each palette keeps
+  the kit's lightness ladder, changing hue and chroma, so its contrast stays the kit's.
+- `colour-palettes.ts` reads the palettes from the stylesheet itself (imported as text), so it is
+  their one source. Their unit test checks every palette, dark and light: every replaced token
+  present and inside sRGB, text (`fg`, `fg-2`, `muted`, `faint`) at 4.5:1 on every surface, text on
+  the primary colour and the primary colour as text at 4.5:1, and the focus ring (the primary
+  colour) at 3:1 on every surface, hover and active fills included.
+- The setting belongs to the library (it is backed up). The root layout applies it as
+  `data-colour-theme` on `<html>` and keeps a copy under `stargazing-colour-theme` in
+  `localStorage`, which `theme.js` applies before the first paint, so the next start never
+  flashes the default colours before the library database is read.
+- Colours needed outside CSS follow it: `theme-color` and the desktop window's background (sent
+  through the bridge's `setWindowBackground`, after which the window no longer follows the
+  system's theme) are the page background of the colour theme and theme in effect, converted
+  from OKLCH (`oklch.ts`), or `horizon-design/tokens`' value for the default theme.
+- The settings' swatches preview each theme by setting `data-colour-theme` and `data-theme` on
+  the swatch itself, which draws the theme's own tokens.
 
 ## Settings
 
