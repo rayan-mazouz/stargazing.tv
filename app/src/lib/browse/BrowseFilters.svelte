@@ -141,7 +141,7 @@ new list and keeps it on going back.
 	/>
 	{#if category === 'anime'}
 		<SegmentGroup
-			class="col-span-2 sm:col-span-1"
+			class="col-span-2 justify-self-end sm:ms-auto"
 			aria-label={m.browse_kind_label()}
 			size="lg"
 			value={filters.kind}
