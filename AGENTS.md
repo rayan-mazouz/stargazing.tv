@@ -495,7 +495,7 @@ Everything a viewer wants to know, without clutter, in a modern look: `horizon-d
 
 ## Formats
 
-- Every format we define and store or publish (IndexedDB records, backup files, the release manifest, the invite pointer, the Android update feed) and every protocol we define (the room socket's messages, the desktop bridge) carries a format name (or a `type`, for messages) and a version, starting at `0`; the backend's routes carry their version in their path. A reader refuses any version other than the one it writes, with a clear error naming both. In the app, a stored-data error is shown to the user with an action to clear the data or restore a backup; a protocol mismatch tells them to update the app (until the first public release; see Quality bar).
+- Every format we define and store or publish (IndexedDB records, backup files, the release manifest, the invite pointer, the Android update feed) and every protocol we define (the room socket's messages, the desktop bridge) carries a format name (or a `type`, for messages) and a version, starting at `0`; the backend's routes carry their version in their path. A reader refuses any version other than the one it writes, with a clear error naming both. In the app, a stored-data error is shown to the user with an action to clear the data or restore a backup, except the settings and the backup settings, which are reset to their defaults without a notice (the owner's decision; new backup settings draw a new device id); a protocol mismatch tells them to update the app (until the first public release; see Quality bar).
 - Times are ISO 8601 strings in UTC on the device and in backups, milliseconds since the Unix epoch on the wire; durations and positions are in seconds.
 
 ## Security

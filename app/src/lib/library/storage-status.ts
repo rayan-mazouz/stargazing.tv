@@ -1,8 +1,9 @@
 /**
  * Whether a part of the library (the settings, or the watch progress and the watchlist) is being
  * saved, and why not when it isn't (AGENTS.md, Library): the storage notice says which. Stored data
- * that couldn't be read is never overwritten: nothing is written until it is read again, or the
- * user resets it.
+ * storage failed to read is never overwritten: nothing is written until it is read again. Invalid
+ * watch progress and watchlist wait for the user to clear them; invalid settings are reset as they
+ * are read, so settings never are `unreadable` ({@link SettingsStorageStatus}).
  * @module
  */
 
@@ -20,6 +21,9 @@ export type StorageStatus =
 	| { readonly kind: 'unread' }
 	/** The stored data is invalid; nothing is saved until the user resets it. */
 	| { readonly kind: 'unreadable'; readonly error: StoredDataError };
+
+/** Whether the settings (or the backup settings) are saved: never `unreadable`, see the module. */
+export type SettingsStorageStatus = Exclude<StorageStatus, { readonly kind: 'unreadable' }>;
 
 /** Whether stored data may be overwritten: only once it was read. */
 export function mayWrite(status: StorageStatus): boolean {

@@ -3,9 +3,10 @@
 The notice that the library isn't being saved (AGENTS.md, Library): no storage on this device (with
 a Reload action once storage is ready after the app went on without it), or,
 for the settings and for the watch progress and watchlist apart, the last write failed or what was
-stored couldn't be read, with the actions that read it again (after a storage failure) or start
-afresh: reset the settings, or clear the library (after a confirmation, loaded on demand). It sits
-under the header, in a live region, so it is announced when it appears.
+stored couldn't be read, with the actions that read it again (after a storage failure) or, for
+the library, start afresh by clearing it (after a confirmation, loaded on demand). Settings that
+can't be read are reset without a notice (see `settings-state`). It sits under the header, in a
+live region, so it is announced when it appears.
 -->
 <script lang="ts">
 	import { Alert, Button } from 'horizon-design';
@@ -13,7 +14,7 @@ under the header, in a live region, so it is announced when it appears.
 	import { getLibrary } from '#lib/library/library-state.svelte.ts';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
 	import { getStorageRecovery } from '#lib/library/storage-recovery.svelte.ts';
-	import type { StorageStatus } from '#lib/library/storage-status.ts';
+	import type { SettingsStorageStatus, StorageStatus } from '#lib/library/storage-status.ts';
 
 	const settings = getSettings();
 	const library = getLibrary();
@@ -26,11 +27,22 @@ under the header, in a live region, so it is announced when it appears.
 		readonly otherVersion: (versions: { found: string; expected: string }) => string;
 	}
 
-	const SETTINGS_MESSAGES: UnreadMessages = {
-		unread: m.storage_unread,
-		unreadable: m.storage_unreadable,
-		otherVersion: m.storage_other_version
-	};
+	/** Why the settings aren't saving, or `undefined` while they are (no storage is told apart). */
+	function describeSettings(status: SettingsStorageStatus): string | undefined {
+		switch (status.kind) {
+			case 'saving':
+			case 'unavailable':
+				return undefined;
+			case 'failing':
+				return status.error.kind === 'full' ? m.storage_full() : m.storage_failing();
+			case 'unread':
+				return m.storage_unread();
+			default: {
+				const unknownKind: never = status;
+				return unknownKind;
+			}
+		}
+	}
 
 	const LIBRARY_MESSAGES: UnreadMessages = {
 		unread: m.library_storage_unread,
@@ -66,7 +78,7 @@ under the header, in a live region, so it is announced when it appears.
 	const unavailable = $derived(
 		settings.storage.kind === 'unavailable' || library.storage.kind === 'unavailable'
 	);
-	const settingsDescription = $derived(describe(settings.storage, SETTINGS_MESSAGES));
+	const settingsDescription = $derived(describeSettings(settings.storage));
 	const libraryDescription = $derived(describe(library.storage, LIBRARY_MESSAGES));
 
 	const shown = $derived(
@@ -102,29 +114,17 @@ under the header, in a live region, so it is announced when it appears.
 	{/if}
 	{#if settingsDescription !== undefined}
 		<Alert variant="warning" title={m.storage_notice_title()} description={settingsDescription}>
-			{#if isUnread(settings.storage)}
-				<div class="mt-2 flex flex-wrap gap-2">
-					{#if settings.storage.kind === 'unread'}
-						<Button
-							variant="tint"
-							size="md"
-							onclick={() => {
-								void settings.readAgain();
-							}}
-						>
-							{m.action_retry()}
-						</Button>
-					{/if}
-					<Button
-						variant="tint"
-						size="md"
-						onclick={() => {
-							settings.reset();
-						}}
-					>
-						{m.storage_reset()}
-					</Button>
-				</div>
+			{#if settings.storage.kind === 'unread'}
+				<Button
+					variant="tint"
+					size="md"
+					class="mt-2"
+					onclick={() => {
+						void settings.readAgain();
+					}}
+				>
+					{m.action_retry()}
+				</Button>
 			{/if}
 		</Alert>
 	{/if}

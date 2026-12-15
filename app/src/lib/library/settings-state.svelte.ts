@@ -2,10 +2,10 @@
  * The settings as the interface sees them: a state class read from the library database when the
  * app starts, saving every change. Storage failures never stop the app: the settings then live in
  * memory, and {@link SettingsState.storage} tells the shell which notice to show (AGENTS.md,
- * Library). Stored settings that couldn't be read are never overwritten: nothing is written until
- * they are read again ({@link SettingsState.readAgain}) or the user resets them, so a passing
- * storage failure, or settings stored by another version of the app, never lose the user's
- * settings.
+ * Library). Settings that storage failed to read are never overwritten: nothing is written until
+ * they are read again ({@link SettingsState.readAgain}), so a passing storage failure never loses
+ * the user's settings. A stored record that can't be read (damaged, or written by another version
+ * of the app) is replaced by the defaults at once, without asking the user.
  * @module
  */
 
@@ -27,13 +27,8 @@ import {
 	type ScreenEdge,
 	type Settings
 } from './settings.ts';
-import { mayWrite, type StorageStatus } from './storage-status.ts';
-import {
-	readStoredRecord,
-	storedRecord,
-	type RecordFormat,
-	type StoredDataError
-} from './stored-record.ts';
+import { mayWrite, type SettingsStorageStatus } from './storage-status.ts';
+import { readStoredRecord, storedRecord, type RecordFormat } from './stored-record.ts';
 
 /** The storage the settings are kept in: the library database, or a fake one in tests. */
 export interface SettingsStore {
@@ -45,7 +40,7 @@ export interface SettingsStore {
 type Loaded<Value> =
 	| { readonly kind: 'value'; readonly value: Value }
 	| { readonly kind: 'storageError' }
-	| { readonly kind: 'unreadable'; readonly error: StoredDataError };
+	| { readonly kind: 'unreadable' };
 
 async function load<Value>(
 	database: SettingsStore,
@@ -57,9 +52,7 @@ async function load<Value>(
 	if (!read.ok) return { kind: 'storageError' };
 	if (read.value === undefined) return { kind: 'value', value: defaults };
 	const record = readStoredRecord(format, read.value);
-	return record.ok
-		? { kind: 'value', value: record.value }
-		: { kind: 'unreadable', error: record.error };
+	return record.ok ? { kind: 'value', value: record.value } : { kind: 'unreadable' };
 }
 
 /** What reading both stored records gave. */
@@ -96,7 +89,7 @@ export class SettingsState {
 	/** The player's volume on this device: change it with {@link SettingsState.rememberVolume}. */
 	volume = $state(DEFAULT_DEVICE_SETTINGS.volume);
 	muted = $state(DEFAULT_DEVICE_SETTINGS.muted);
-	storage: StorageStatus = $state({ kind: 'saving' });
+	storage: SettingsStorageStatus = $state({ kind: 'saving' });
 
 	readonly #database: SettingsStore | undefined;
 	#listeners: readonly (() => void)[] = [];
@@ -193,33 +186,27 @@ export class SettingsState {
 		if (this.storage === storage) this.#receive(records);
 	}
 
-	/**
-	 * Puts every setting back to its default and saves them, replacing settings that couldn't be
-	 * read.
-	 */
-	reset(): void {
-		this.#apply(DEFAULT_SETTINGS);
-		this.#applyDevice(DEFAULT_DEVICE_SETTINGS);
-		this.#changed();
-		if (this.storage.kind === 'unread' || this.storage.kind === 'unreadable') {
-			this.storage = { kind: 'saving' };
-		}
-		this.#save();
-	}
-
 	#changed(): void {
 		for (const listener of this.#listeners) listener();
 	}
 
-	/** Applies each stored record read; any record not read stops saving. */
+	/**
+	 * Applies each stored record read, and the defaults in place of one that can't be read, which
+	 * are saved at once; a record storage failed to read stops saving.
+	 */
 	#receive({ settings, device }: StoredRecords): void {
-		if (settings.kind === 'value') this.#apply(settings.value);
-		if (device.kind === 'value') this.#applyDevice(device.value);
-		if (settings.kind === 'unreadable') this.storage = settings;
-		else if (device.kind === 'unreadable') this.storage = device;
-		else if (settings.kind === 'storageError' || device.kind === 'storageError') {
+		if (settings.kind !== 'storageError') {
+			this.#apply(settings.kind === 'value' ? settings.value : DEFAULT_SETTINGS);
+		}
+		if (device.kind !== 'storageError') {
+			this.#applyDevice(device.kind === 'value' ? device.value : DEFAULT_DEVICE_SETTINGS);
+		}
+		if (settings.kind === 'storageError' || device.kind === 'storageError') {
 			this.storage = { kind: 'unread' };
-		} else this.storage = { kind: 'saving' };
+			return;
+		}
+		this.storage = { kind: 'saving' };
+		if (settings.kind === 'unreadable' || device.kind === 'unreadable') this.#save();
 	}
 
 	#settings(): Settings {

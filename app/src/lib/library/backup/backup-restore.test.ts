@@ -219,11 +219,9 @@ describe('restoreBackup', () => {
 
 	it('refuses while the settings couldn’t be read', async () => {
 		const database = new MemoryDatabase();
-		database.records.set('settings', { format: 'stargazing.settings', version: 9 });
-		const [library, settings] = await Promise.all([
-			LibraryState.open(success(database)),
-			SettingsState.open(success(database))
-		]);
+		const library = await LibraryState.open(success(database));
+		database.failReads = true;
+		const settings = await SettingsState.open(success(database));
 		const context = {
 			library,
 			settings,

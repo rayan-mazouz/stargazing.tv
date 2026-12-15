@@ -103,35 +103,18 @@ made or failing, a restore, a deletion are announced. The section's id, `backups
 	<div class="flex flex-col gap-6 rounded-xl border border-border bg-surface p-4">
 		<p class="text-sm text-muted">{m.backups_hint()}</p>
 
-		{#if backupSettings.storage.kind === 'unread' || backupSettings.storage.kind === 'unreadable'}
-			<Alert
-				variant="warning"
-				description={backupSettings.storage.kind === 'unread'
-					? m.backups_settings_unread()
-					: m.backups_settings_unreadable()}
-			>
-				<div class="mt-2 flex flex-wrap gap-2">
-					{#if backupSettings.storage.kind === 'unread'}
-						<Button
-							variant="tint"
-							size="md"
-							onclick={() => {
-								void backupSettings.readAgain();
-							}}
-						>
-							{m.action_retry()}
-						</Button>
-					{/if}
-					<Button
-						variant="tint"
-						size="md"
-						onclick={() => {
-							backupSettings.reset();
-						}}
-					>
-						{m.backups_settings_reset()}
-					</Button>
-				</div>
+		{#if backupSettings.storage.kind === 'unread'}
+			<Alert variant="warning" description={m.backups_settings_unread()}>
+				<Button
+					variant="tint"
+					size="md"
+					class="mt-2"
+					onclick={() => {
+						void backupSettings.readAgain();
+					}}
+				>
+					{m.action_retry()}
+				</Button>
 			</Alert>
 		{/if}
 

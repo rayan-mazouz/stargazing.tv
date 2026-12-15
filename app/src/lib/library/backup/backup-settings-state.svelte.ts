@@ -2,16 +2,18 @@
  * The backup settings and status of this installation as the interface and the scheduler see them
  * (`backup-settings.ts`): read from the settings store when the app starts, saved on each change.
  * A new installation draws its device id and saves it at once. As with the rest of the library,
- * storage failures never stop the app, and a stored record that couldn't be read is never
- * overwritten until it is read again or the user resets it: until then, no backup is made, since
- * this device's id, and so its backups, would be unknown.
+ * storage failures never stop the app, and a record storage failed to read is never overwritten
+ * until it is read again: until then, no backup is made, since this device's id, and so its
+ * backups, would be unknown. A stored record that can't be read (damaged, or written by another
+ * version of the app) is replaced at once by new settings and a new device id: this device's
+ * earlier backups then count as another device's, and rotation never deletes them.
  * @module
  */
 
 import type { Result } from '#lib/result.ts';
 import type { StorageError } from '../library-database.ts';
 import type { SettingsStore } from '../settings-state.svelte.ts';
-import { mayWrite, type StorageStatus } from '../storage-status.ts';
+import { mayWrite, type SettingsStorageStatus } from '../storage-status.ts';
 import { readStoredRecord, storedRecord } from '../stored-record.ts';
 import {
 	BACKUP_SETTINGS_FORMAT,
@@ -27,14 +29,12 @@ const KEY = 'backups';
 export class BackupSettingsState {
 	/** The settings and status: change them with {@link BackupSettingsState.update}. */
 	current: BackupSettings = $state.raw(defaultBackupSettings());
-	storage: StorageStatus = $state({ kind: 'saving' });
+	storage: SettingsStorageStatus = $state({ kind: 'saving' });
 
 	readonly #store: SettingsStore | undefined;
-	readonly #random: RandomBytes | undefined;
 
 	private constructor(store: SettingsStore | undefined, random: RandomBytes | undefined) {
 		this.#store = store;
-		this.#random = random;
 		this.current = defaultBackupSettings(random);
 	}
 
@@ -80,35 +80,21 @@ export class BackupSettingsState {
 		await this.#read(store);
 	}
 
-	/**
-	 * Replaces the stored record, which couldn't be read, with new settings and a new device id:
-	 * this device's earlier backups then count as another device's, and rotation never deletes
-	 * them.
-	 */
-	reset(): void {
-		this.current = defaultBackupSettings(this.#random);
-		if (!mayWrite(this.storage)) this.storage = { kind: 'saving' };
-		this.#save();
-	}
-
 	async #read(store: SettingsStore): Promise<void> {
 		const read = await store.readSettings(KEY);
 		if (!read.ok) {
 			this.storage = { kind: 'unread' };
 			return;
 		}
-		if (read.value === undefined) {
-			this.storage = { kind: 'saving' };
-			this.#save();
-			return;
-		}
-		const record = readStoredRecord(BACKUP_SETTINGS_FORMAT, read.value);
-		if (!record.ok) {
-			this.storage = { kind: 'unreadable', error: record.error };
-			return;
-		}
-		this.current = record.value;
+		const record =
+			read.value === undefined ? undefined : readStoredRecord(BACKUP_SETTINGS_FORMAT, read.value);
 		this.storage = { kind: 'saving' };
+		if (record?.ok === true) {
+			this.current = record.value;
+			return;
+		}
+		// The settings drawn when the state was created replace a record that can't be read.
+		this.#save();
 	}
 
 	#save(): void {
