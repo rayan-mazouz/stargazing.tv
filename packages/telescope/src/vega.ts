@@ -165,7 +165,8 @@ function thumbnailsUrlOf(tracks: unknown): string | undefined {
 /** MegaPlay's parts as skip times. */
 function skipTimesOf(intro: MegaplayPart | undefined, outro: MegaplayPart | undefined): SkipTimes {
 	const ranges = (part: MegaplayPart | undefined): readonly TimeRange[] =>
-		part === undefined ? [] : [{ start: part.start, end: part.end }];
+		// An unknown part is reported as 0/0: no part at all.
+		part === undefined || part.end <= part.start ? [] : [{ start: part.start, end: part.end }];
 	return { intro: ranges(intro), recap: [], outro: ranges(outro), preview: [] };
 }
 

@@ -35,7 +35,10 @@ export interface SeasonEpisodes {
  */
 export function nextEpisodeCardStart(duration: Seconds, outro: readonly SkipRange[]): Seconds {
 	const credits = outro.at(-1);
-	if (credits !== undefined && credits.start < duration) return credits.start;
+	// The credits never start at the very beginning: an unknown part read as 0 is no part.
+	if (credits !== undefined && credits.start > 0 && credits.start < duration) {
+		return credits.start;
+	}
 	return seconds(Math.max(0, duration - NEXT_EPISODE_LEAD));
 }
 

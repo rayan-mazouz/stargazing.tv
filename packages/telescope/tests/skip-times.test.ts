@@ -33,6 +33,24 @@ describe('parseSkipTimes', () => {
 		});
 	});
 
+	it('drops parts of no length (an unknown part reads 0/0)', () => {
+		const parsed = parseSkipTimes({
+			intro: [{ start_ms: 0, end_ms: 38000 }],
+			recap: [{ start_ms: 5000, end_ms: 5000 }],
+			credits: [{ start_ms: 0, end_ms: 0 }],
+			preview: null
+		});
+		expect(parsed).toStrictEqual({
+			ok: true,
+			value: {
+				intro: [{ start: 0, end: 38 }],
+				recap: [],
+				outro: [],
+				preview: []
+			}
+		});
+	});
+
 	it('refuses malformed ranges', () => {
 		for (const reply of [
 			null,

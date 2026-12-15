@@ -57,7 +57,9 @@ export class NextEpisodeCard {
 	/** The position moved: shows the card at its moment, hides it before. */
 	update(moment: CardMoment, hasNext: boolean, rules: NextEpisodeRules): void {
 		const { position, duration, outro } = moment;
-		if (!hasNext || duration === undefined) {
+		// A video whose length isn't known yet (the element reports 0 before its metadata) has no
+		// end to be near: the card waits.
+		if (!hasNext || duration === undefined || duration <= 0) {
 			this.#hide();
 			return;
 		}

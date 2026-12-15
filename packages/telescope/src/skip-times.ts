@@ -113,6 +113,14 @@ export function parseSkipTimes(reply: unknown): Result<SkipTimes> {
 		const reason = describeIssues(parsed.issues);
 		return failure('invalidResponse', `skip times have an unexpected shape: ${reason}`);
 	}
+	// A part of no length (both ends the same, as TheIntroDB reports an unknown part) is no part.
+	const real = (ranges: readonly TimeRange[]): readonly TimeRange[] =>
+		ranges.filter((range) => range.end === undefined || range.end > range.start);
 	const { intro, recap, credits, preview } = parsed.output;
-	return success({ intro, recap, outro: credits, preview });
+	return success({
+		intro: real(intro),
+		recap: real(recap),
+		outro: real(credits),
+		preview: real(preview)
+	});
 }

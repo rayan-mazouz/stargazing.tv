@@ -44,6 +44,11 @@ describe('nextEpisodeCardStart', () => {
 		expect(nextEpisodeCardStart(seconds(2800), [])).toBe(2770);
 		expect(nextEpisodeCardStart(seconds(20), [])).toBe(0);
 	});
+	it('ignores an unknown credits (0/0) and falls back before the end', () => {
+		expect(nextEpisodeCardStart(seconds(1440), [{ start: seconds(0), end: seconds(0) }])).toBe(
+			seconds(1410)
+		);
+	});
 });
 
 describe('nextEpisode', () => {
