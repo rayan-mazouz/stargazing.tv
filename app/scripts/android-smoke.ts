@@ -437,6 +437,29 @@ const NOT_RESPONDING_WAIT =
 	/<node [^>]*resource-id="android:id\/aerr_wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/;
 
 /**
+ * Taps the centre of `tree`'s node whose text is `text`, a button of the app's own: the welcome
+ * screen's "Start watching", which a fresh installation shows over every page, and which only a
+ * press ends (see `WelcomeScreen.svelte`).
+ */
+function tapButton(device: Device, tree: string, text: string): boolean {
+	const pattern = new RegExp(
+		`<node [^>]*text="${text.replaceAll(' ', ' ')}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`
+	);
+	const bounds = pattern.exec(tree)?.slice(1).map(Number);
+	if (bounds === undefined) return false;
+	const [left = 0, top = 0, right = 0, bottom = 0] = bounds;
+	adbIfReady(
+		device.port,
+		'shell',
+		'input',
+		'tap',
+		String(Math.round((left + right) / 2)),
+		String(Math.round((top + bottom) / 2))
+	);
+	return true;
+}
+
+/**
  * Presses "Wait" when `tree` is a "… isn't responding" dialog. On a busy machine, System UI
  * answers late and Android puts this dialog in front of the app (even with `hide_error_dialogs`
  * set), where `uiautomator`, which reads only the window in front, sees it instead of the app.
@@ -528,6 +551,9 @@ async function tryApp(device: Device, apk: string): Promise<void> {
 	await waitFor(`the home page on the ${device.name}`, HOME_TIMEOUT, () => {
 		const tree = screenTree(device.port);
 		if (HOME_ENTRY.test(tree)) return true;
+		// The welcome screen of a fresh installation (this release's data reset included) covers
+		// everything and leaves the navigation inert, so the Home entry waits behind it.
+		if (tapButton(device, tree, 'Start watching')) return false;
 		dismissNotResponding(device, tree);
 		return false;
 	});
