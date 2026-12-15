@@ -40,7 +40,7 @@ export function readPalettes(css: string): ReadonlyMap<string, Palette> {
 
 const palettes = readPalettes(stylesheet);
 
-/** The palette of `colourTheme` for `mode`; `undefined` for the default theme, the kit's own. */
+/** The palette of `colourTheme` for `mode`; `undefined` for Cobalt, the kit's own colours. */
 export function paletteOf(colourTheme: ColourTheme, mode: Theme): Palette | undefined {
 	return palettes.get(paletteKey(colourTheme, mode));
 }

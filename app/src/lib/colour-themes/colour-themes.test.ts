@@ -37,7 +37,7 @@ const PAGE_TOKENS = ['background', 'sunken', 'surface', 'raised'];
 const TEXT_CONTRAST = 4.5;
 const NON_TEXT_CONTRAST = 3;
 
-const THEMED = COLOUR_THEMES.filter((colourTheme) => colourTheme !== 'default');
+const THEMED = COLOUR_THEMES.filter((colourTheme) => colourTheme !== 'cobalt');
 
 function colour(
 	colourTheme: (typeof THEMED)[number],
@@ -50,10 +50,10 @@ function colour(
 }
 
 describe('the colour themes', () => {
-	it('leave the default theme to the kit', () => {
-		expect(paletteOf('default', 'dark')).toBeUndefined();
-		expect(paletteOf('default', 'light')).toBeUndefined();
-		expect(THEMED).toHaveLength(5);
+	it('leave Cobalt to the kit', () => {
+		expect(paletteOf('cobalt', 'dark')).toBeUndefined();
+		expect(paletteOf('cobalt', 'light')).toBeUndefined();
+		expect(THEMED).toHaveLength(11);
 	});
 
 	for (const colourTheme of THEMED) {
@@ -106,9 +106,9 @@ describe('the colour themes', () => {
 });
 
 describe('pageBackground', () => {
-	it("is the kit's background for the default theme", () => {
-		expect(pageBackground('default', 'dark')).toBe(tokenValues.dark.background.hex);
-		expect(pageBackground('default', 'light')).toBe(tokenValues.light.background.hex);
+	it("is the kit's background for Cobalt", () => {
+		expect(pageBackground('cobalt', 'dark')).toBe(tokenValues.dark.background.hex);
+		expect(pageBackground('cobalt', 'light')).toBe(tokenValues.light.background.hex);
 	});
 
 	it("is a theme's own background otherwise", () => {

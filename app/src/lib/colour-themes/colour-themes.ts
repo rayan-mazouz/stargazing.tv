@@ -4,14 +4,23 @@
  * @module
  */
 
-/** The colour themes, in the order the settings offer them. */
+/**
+ * The colour themes, in the order the settings offer them: each accented theme followed by its softer
+ * companion, starting with Cobalt, horizon-design's own colours and the default.
+ */
 export const COLOUR_THEMES = [
-	'default',
+	'cobalt',
+	'dusk',
 	'ocean',
+	'lagoon',
 	'sunset',
+	'dune',
 	'forest',
+	'sage',
 	'orchid',
-	'graphite'
+	'sakura',
+	'graphite',
+	'fog'
 ] as const;
 
 export type ColourTheme = (typeof COLOUR_THEMES)[number];
