@@ -31,7 +31,7 @@ export const FIRST_YEAR = 1900;
 
 /** A browse page's filters and sort. */
 export interface BrowseFilters {
-	/** Movies, series, or both on the All page; only the Anime page offers a choice. */
+	/** Movies, series, or both on the All page; only the Anime page offers a choice of the three. */
 	readonly kind: DiscoverKind;
 	readonly genre?: GenreId | undefined;
 	readonly year?: number | undefined;
@@ -76,7 +76,7 @@ export function readBrowseFilters(
 ): BrowseFilters {
 	const kindText = search.get('kind');
 	const kind =
-		category === 'anime' && (kindText === 'movie' || kindText === 'tv')
+		category === 'anime' && (kindText === 'movie' || kindText === 'tv' || kindText === 'all')
 			? kindText
 			: defaultKind(category);
 	const genre = v.safeParse(genreIdSchema, integerOf(search.get('genre')));

@@ -36,6 +36,8 @@ describe('readBrowseFilters', () => {
 		expect(readBrowseFilters('all', new URLSearchParams('kind=movie'), 2026).kind).toBe('all');
 		expect(readBrowseFilters('movies', none, 2026).kind).toBe('movie');
 		expect(readBrowseFilters('anime', none, 2026).kind).toBe('tv');
+		expect(readBrowseFilters('anime', new URLSearchParams('kind=all'), 2026).kind).toBe('all');
+		expect(readBrowseFilters('series', new URLSearchParams('kind=all'), 2026).kind).toBe('tv');
 	});
 });
 

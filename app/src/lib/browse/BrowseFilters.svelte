@@ -1,7 +1,7 @@
 <!--
 @component
-The filters and sort of a browse page: movies or series (on the Anime page), genre, year, minimum
-rating, and sort. Each is a `horizon-design` select, whose list every input (a remote and a
+The filters and sort of a browse page: genre, year, minimum rating and sort, then, on the Anime
+page, series, movies or both. Each filter is a `horizon-design` select, whose list every input (a remote and a
 controller included) opens and moves through. A change goes into the page's URL, which loads the
 new list and keeps it on going back.
 -->
@@ -78,23 +78,6 @@ new list and keeps it on going back.
 </script>
 
 <div class="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
-	{#if category === 'anime'}
-		<SegmentGroup
-			class="col-span-2 sm:col-span-1"
-			aria-label={m.browse_kind_label()}
-			size="lg"
-			value={filters.kind}
-			items={[
-				{ value: 'tv', label: m.navigation_series() },
-				{ value: 'movie', label: m.navigation_movies() }
-			]}
-			onValueChange={(details) => {
-				if (details.value === 'tv' || details.value === 'movie') {
-					onchange({ kind: details.value, sort: filters.sort });
-				}
-			}}
-		/>
-	{/if}
 	<Select
 		class="min-w-0 sm:w-48"
 		size="lg"
@@ -137,4 +120,22 @@ new list and keeps it on going back.
 			if (sort !== undefined) onchange({ ...filters, sort });
 		}}
 	/>
+	{#if category === 'anime'}
+		<SegmentGroup
+			class="col-span-2 sm:col-span-1"
+			aria-label={m.browse_kind_label()}
+			size="lg"
+			value={filters.kind}
+			items={[
+				{ value: 'tv', label: m.navigation_series() },
+				{ value: 'movie', label: m.navigation_movies() },
+				{ value: 'all', label: m.browse_kind_both() }
+			]}
+			onValueChange={(details) => {
+				if (details.value === 'tv' || details.value === 'movie' || details.value === 'all') {
+					onchange({ kind: details.value, sort: filters.sort });
+				}
+			}}
+		/>
+	{/if}
 </div>
