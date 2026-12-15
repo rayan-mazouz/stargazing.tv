@@ -771,6 +771,9 @@ export class PlayerState {
 		session.pausedBySystem = false;
 		session.engine?.destroy();
 		this.#pauses.reset();
+		// The element is empty until the new stream's first frame: hide it, so the engine's own
+		// placeholder (the "video" logo) never shows over the loading screen.
+		this.#pictureShown = false;
 		this.#replacingSource = true;
 		this.#stream = stream;
 		this.#qualities = [];
