@@ -36,6 +36,7 @@ import { DOWNLOAD_CONFIGURATION_FILE, updateFeedBase } from './download-origin.t
 import { filterAppRequests } from './request-filter.ts';
 import { createStreamFetch, streamRequestOptions } from './stream-host.ts';
 import { logError, logWarning } from './log.ts';
+import { WINDOW_ICON_FILE } from './window-icon.ts';
 import { createMainWindow } from './main-window.ts';
 import { lockNavigation } from './navigation.ts';
 import { APP_ORIGIN, APP_SCHEME } from './page-origin.ts';
@@ -187,7 +188,9 @@ function openMainWindow(downloads: DownloadFiles): void {
 	const window = createMainWindow({
 		preloadPath: join(import.meta.dirname, '../preload/index.cjs'),
 		dataFolder: app.getPath('userData'),
-		devTools: !app.isPackaged
+		devTools: !app.isPackaged,
+		iconPath:
+			process.platform === 'linux' ? join(import.meta.dirname, '..', WINDOW_ICON_FILE) : undefined
 	});
 	mainWindow = window;
 	const contents = window.webContents;

@@ -25,6 +25,8 @@ export interface MainWindowOptions {
 	readonly dataFolder: string;
 	/** Whether DevTools may open (unpackaged runs only). */
 	readonly devTools: boolean;
+	/** The window's icon file, on Linux only (see `window-icon`). */
+	readonly iconPath: string | undefined;
 }
 
 /** Creates the window, hidden until the page it loads has painted. */
@@ -43,6 +45,7 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
 		show: false,
 		backgroundColor: windowBackgroundColour(nativeTheme.shouldUseDarkColors),
 		autoHideMenuBar: true,
+		...(options.iconPath === undefined ? {} : { icon: options.iconPath }),
 		webPreferences: {
 			preload: options.preloadPath,
 			contextIsolation: true,

@@ -1,7 +1,8 @@
 /**
  * Bundles the shell's own code into `dist/`: the main process (an ES module) and the preload
  * (CommonJS, the only format a sandboxed preload can be), each by Vite with its dependencies,
- * and the `package.json` Electron and electron-builder read, with the app's version. With
+ * the `package.json` Electron and electron-builder read, with the app's version, and the window's
+ * icon (`icon.png`, which Linux shows where no installed launcher names the window). With
  * `DOWNLOAD_APP_PATH` set (the release's build), it also writes the app path, validated, into
  * `download.json`, where the updater finds its feeds (`src/main/download-origin.ts`); a build
  * without it has no updates. `build.ts` adds the app's files for a build; `dev.ts`
@@ -9,8 +10,9 @@
  * @module
  */
 
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { WINDOW_ICON_FILE } from '../src/main/window-icon.ts';
 import { appPathSchema } from '@stargazing/releases/app-path';
 import { versionSchema } from '@stargazing/releases/version';
 import * as v from 'valibot';
@@ -70,8 +72,8 @@ function bundle(
 }
 
 /**
- * Empties `target` (`dist/` by default) and bundles the main process, the preload and the
- * `package.json` into it.
+ * Empties `target` (`dist/` by default) and bundles the main process, the preload, the
+ * `package.json` and the window's icon into it.
  */
 export async function bundleShell(target = distFolder): Promise<void> {
 	rmSync(target, { recursive: true, force: true });
@@ -96,6 +98,7 @@ export async function bundleShell(target = distFolder): Promise<void> {
 	};
 	mkdirSync(target, { recursive: true });
 	writeFileSync(`${target}package.json`, `${JSON.stringify(packageJson, null, '\t')}\n`);
+	copyFileSync(`${desktopFolder}build-resources/icon.png`, `${target}${WINDOW_ICON_FILE}`);
 	const appPath = process.env['DOWNLOAD_APP_PATH'];
 	if (appPath !== undefined && appPath !== '') {
 		// Never v.parse: its error would print the secret it refused.
