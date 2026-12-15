@@ -16,14 +16,13 @@ navigation bar, and the bottom navigation's surface reaches the screen's bottom 
 padding keeps its items above the navigation bar), but stays above the screen border. The skip link, which Tab reaches, stays out of spatial
 navigation; entering the navigation with the arrows focuses the current page's link, and Left
 stays on its first link. The frame also keeps the browser's `theme-color` in step with the colour
-theme and the light or dark theme in effect (the page background, see `colour-palettes`). On the player's page (`immersive`), the player covers the window: the header,
+theme and the light or dark theme in effect (the page background, see `page-background`). On the player's page (`immersive`), the player covers the window: the header,
 the notice and the navigation are hidden.
 -->
 <script lang="ts">
 	import {
 		BottomNavigation,
 		buttonVariants,
-		IconButton,
 		iconButtonVariants,
 		SkipNav,
 		theme,
@@ -33,7 +32,6 @@ the notice and the navigation are hidden.
 	import type { HTMLAttributes } from 'svelte/elements';
 	import { MediaQuery } from 'svelte/reactivity';
 	import AllIcon from '~icons/mingcute/grid-line';
-	import BackIcon from '~icons/mingcute/arrow-left-line';
 	import AnimeIcon from '~icons/mingcute/planet-line';
 	import DownloadsIcon from '~icons/mingcute/download-2-line';
 	import HomeIcon from '~icons/mingcute/home-4-line';
@@ -42,11 +40,10 @@ the notice and the navigation are hidden.
 	import SeriesIcon from '~icons/mingcute/tv-2-line';
 	import SettingsIcon from '~icons/mingcute/settings-3-line';
 	import TogetherIcon from '~icons/mingcute/group-line';
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { ResolvedPathname } from '$app/types';
 	import { page } from '$app/state';
-	import { pageBackground } from '#lib/colour-themes/colour-palettes.ts';
+	import { pageBackground } from '#lib/colour-themes/page-background.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
 	import { NOT_NAVIGABLE } from '#lib/input/spatial-navigation.ts';
@@ -128,16 +125,6 @@ the notice and the navigation are hidden.
 			DETAIL_ROUTES.some((route) => page.route.id?.startsWith(route) === true)
 	);
 
-	function goBack(): void {
-		// Back in history restores the page left: its URL (search, filters, sort), its loaded lists
-		// and its scroll position. With nothing behind (the app opened on this page), home.
-		if (navigation.canGoBack) {
-			history.back();
-			return;
-		}
-		void goto(resolve('/'));
-	}
-
 	function isCurrent(href: string): boolean {
 		return page.url.pathname === href;
 	}
@@ -204,9 +191,10 @@ the notice and the navigation are hidden.
 		{@attach measureHeader}
 	>
 		{#if backShown}
-			<IconButton label={m.action_back()} variant="ghost" size="lg" onclick={goBack}>
-				<BackIcon />
-			</IconButton>
+			<!-- Loaded on demand: the first screen, home, has no Back button. -->
+			{#await import('./BackButton.svelte') then { default: BackButton }}
+				<BackButton />
+			{/await}
 		{/if}
 		{#if wordmarkShown}
 			<!-- Branding only: Home is in the navigation. Its text names the app once to assistive technology. -->

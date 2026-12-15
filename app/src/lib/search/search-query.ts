@@ -15,10 +15,15 @@ export const SCOPE_PARAMETER = 'in';
 
 const SCOPES: readonly SearchScope[] = ['all', 'movies', 'series', 'anime'];
 
+/** Whether `text` names a scope (the browse pages' categories are the scopes). */
+export function isSearchScope(text: string | null | undefined): text is SearchScope {
+	return SCOPES.some((scope) => scope === text);
+}
+
 /** The scope in `search` (a URL's parameters): `all` when missing or unknown. */
 export function readScope(search: Pick<URLSearchParams, 'get'>): SearchScope {
 	const text = search.get(SCOPE_PARAMETER);
-	return SCOPES.find((scope) => scope === text) ?? 'all';
+	return isSearchScope(text) ? text : 'all';
 }
 
 /** What the search page's `load` function depends on: invalidating it searches again. */

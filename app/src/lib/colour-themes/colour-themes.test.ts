@@ -7,7 +7,7 @@
 
 import { tokenValues } from 'horizon-design/tokens';
 import { describe, expect, it } from 'vitest';
-import { pageBackground, paletteOf } from './colour-palettes.ts';
+import { paletteOf } from './colour-palettes.ts';
 import { COLOUR_THEMES } from './colour-themes.ts';
 import { contrastRatio, isInSrgb, parseOklch, toHex, type Oklch } from './oklch.ts';
 
@@ -103,18 +103,6 @@ describe('the colour themes', () => {
 			});
 		}
 	}
-});
-
-describe('pageBackground', () => {
-	it("is the kit's background for Cobalt", () => {
-		expect(pageBackground('cobalt', 'dark')).toBe(tokenValues.dark.background.hex);
-		expect(pageBackground('cobalt', 'light')).toBe(tokenValues.light.background.hex);
-	});
-
-	it("is a theme's own background otherwise", () => {
-		expect(pageBackground('graphite', 'light')).toMatch(/^#[0-9a-f]{6}$/);
-		expect(pageBackground('ocean', 'dark')).not.toBe(tokenValues.dark.background.hex);
-	});
 });
 
 describe('oklch', () => {

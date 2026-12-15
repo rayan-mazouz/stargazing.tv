@@ -9,7 +9,7 @@
 import { theme } from 'horizon-design';
 import type { SettingsState } from '#lib/library/settings-state.svelte.ts';
 import { desktopShell } from '#lib/platform/desktop-bridge.ts';
-import { pageBackground } from './colour-palettes.ts';
+import { pageBackground } from './page-background.ts';
 import { COLOUR_THEME_STORAGE_KEY } from './colour-themes.ts';
 
 /**

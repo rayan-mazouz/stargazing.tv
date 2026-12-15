@@ -1,15 +1,13 @@
 /**
  * The colour themes' palettes, read from `colour-themes.css` itself, so the stylesheet is their
- * one source: the contrast test checks them, and the page background of each theme reaches what
- * takes a colour outside CSS (the `theme-color` meta tag, the desktop window's background).
+ * one source, for the contrast test (the app reads only a page background, see `page-background`).
  * @module
  */
 
 import type { Theme } from 'horizon-design';
-import { tokenValues } from 'horizon-design/tokens';
 import stylesheet from './colour-themes.css?raw';
 import type { ColourTheme } from './colour-themes.ts';
-import { parseOklch, toHex, type Oklch } from './oklch.ts';
+import { parseOklch, type Oklch } from './oklch.ts';
 
 /** One theme's colour tokens for the dark or the light theme, by token name (without `--`). */
 export type Palette = ReadonlyMap<string, Oklch>;
@@ -43,10 +41,4 @@ const palettes = readPalettes(stylesheet);
 /** The palette of `colourTheme` for `mode`; `undefined` for Cobalt, the kit's own colours. */
 export function paletteOf(colourTheme: ColourTheme, mode: Theme): Palette | undefined {
 	return palettes.get(paletteKey(colourTheme, mode));
-}
-
-/** The page background (`#rrggbb`) of `colourTheme` in the dark or the light theme. */
-export function pageBackground(colourTheme: ColourTheme, mode: Theme): string {
-	const background = paletteOf(colourTheme, mode)?.get('background');
-	return background === undefined ? tokenValues[mode].background.hex : toHex(background);
 }

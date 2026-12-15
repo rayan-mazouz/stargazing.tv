@@ -16,13 +16,13 @@ another page drops a search not sent yet.
 	import { afterNavigate, beforeNavigate, goto, type NavigationTarget } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { isBrowseCategory } from '#lib/browse/browse-query.ts';
 	import type { SearchScope } from '#lib/catalog/search.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import {
 		MAXIMUM_QUERY_LENGTH,
 		querySearch,
 		readQuery,
+		isSearchScope,
 		readScope,
 		SEARCH_DEBOUNCE_MS
 	} from './search-query.ts';
@@ -42,7 +42,7 @@ another page drops a search not sent yet.
 	const scope: SearchScope = $derived.by(() => {
 		if (onSearchPage) return readScope(page.url.searchParams);
 		const category = page.params.category;
-		return category !== undefined && isBrowseCategory(category) ? category : 'all';
+		return isSearchScope(category) ? category : 'all';
 	});
 
 	const LABELS: Readonly<Record<SearchScope, () => string>> = {
