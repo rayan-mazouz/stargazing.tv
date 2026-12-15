@@ -79,7 +79,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	...DEFAULT_PLAYER_SETTINGS,
 	...DEFAULT_SUBTITLE_SETTINGS,
 	visualEffects: 'automatic',
-	colourTheme: 'default',
+	colourTheme: 'cobalt',
 	installUpdatesAutomatically: true
 };
 

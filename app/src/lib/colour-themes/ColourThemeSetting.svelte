@@ -1,7 +1,7 @@
 <!--
 @component
-The "Colour theme" setting, in Settings > Appearance: one radio button per colour theme, each
-named and shown by a swatch of its page, surface, primary and text colours in the light or dark
+The "Colour theme" setting, in Settings > Appearance: one radio button per colour theme (each softer theme beside
+its accented companion), each named and shown by a swatch of its page, surface, primary and text colours in the light or dark
 theme in effect. The swatch draws the theme's own tokens, previewed on the swatch itself through
 `data-colour-theme` and `data-theme`, so it writes no colour.
 -->
@@ -15,22 +15,34 @@ theme in effect. The swatch draws the theme's own tokens, previewed on the swatc
 	const settings = getSettings();
 
 	const NAMES: Readonly<Record<ColourTheme, () => string>> = {
-		default: m.settings_colour_theme_default,
+		cobalt: m.settings_colour_theme_cobalt,
+		dusk: m.settings_colour_theme_dusk,
 		ocean: m.settings_colour_theme_ocean,
+		lagoon: m.settings_colour_theme_lagoon,
 		sunset: m.settings_colour_theme_sunset,
+		dune: m.settings_colour_theme_dune,
 		forest: m.settings_colour_theme_forest,
+		sage: m.settings_colour_theme_sage,
 		orchid: m.settings_colour_theme_orchid,
-		graphite: m.settings_colour_theme_graphite
+		sakura: m.settings_colour_theme_sakura,
+		graphite: m.settings_colour_theme_graphite,
+		fog: m.settings_colour_theme_fog
 	};
 
 	// The kit's radio group takes a label snippet without arguments: one per theme.
 	const LABELS: Readonly<Record<ColourTheme, Snippet>> = {
-		default: defaultLabel,
+		cobalt: cobaltLabel,
+		dusk: duskLabel,
 		ocean: oceanLabel,
+		lagoon: lagoonLabel,
 		sunset: sunsetLabel,
+		dune: duneLabel,
 		forest: forestLabel,
+		sage: sageLabel,
 		orchid: orchidLabel,
-		graphite: graphiteLabel
+		sakura: sakuraLabel,
+		graphite: graphiteLabel,
+		fog: fogLabel
 	};
 </script>
 
@@ -49,12 +61,18 @@ theme in effect. The swatch draws the theme's own tokens, previewed on the swatc
 	</span>
 {/snippet}
 
-{#snippet defaultLabel()}{@render swatch('default')}{/snippet}
+{#snippet cobaltLabel()}{@render swatch('cobalt')}{/snippet}
+{#snippet duskLabel()}{@render swatch('dusk')}{/snippet}
 {#snippet oceanLabel()}{@render swatch('ocean')}{/snippet}
+{#snippet lagoonLabel()}{@render swatch('lagoon')}{/snippet}
 {#snippet sunsetLabel()}{@render swatch('sunset')}{/snippet}
+{#snippet duneLabel()}{@render swatch('dune')}{/snippet}
 {#snippet forestLabel()}{@render swatch('forest')}{/snippet}
+{#snippet sageLabel()}{@render swatch('sage')}{/snippet}
 {#snippet orchidLabel()}{@render swatch('orchid')}{/snippet}
+{#snippet sakuraLabel()}{@render swatch('sakura')}{/snippet}
 {#snippet graphiteLabel()}{@render swatch('graphite')}{/snippet}
+{#snippet fogLabel()}{@render swatch('fog')}{/snippet}
 
 <RadioGroup
 	label={m.settings_colour_theme()}
