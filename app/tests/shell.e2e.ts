@@ -47,6 +47,24 @@ test('a chosen theme overrides the OS before the first paint', async ({ page }) 
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
 
+test.describe('on the first start', () => {
+	test.use({ welcomed: false });
+
+	test('the welcome screen chooses the look, then starts, and stays gone', async ({ page }) => {
+		await page.goto('/');
+		const welcome = page.getByRole('dialog', { name: 'Welcome' });
+		await expect(welcome).toBeVisible();
+		await welcome.getByText('Sakura', { exact: true }).click();
+		await expect(page.locator('html')).toHaveAttribute('data-colour-theme', 'sakura');
+		await welcome.getByRole('button', { name: 'Start watching' }).click();
+		await expect(welcome).toHaveCount(0);
+		await page.reload();
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home');
+		await expect(page.getByRole('dialog', { name: 'Welcome' })).toHaveCount(0);
+		await expect(page.locator('html')).toHaveAttribute('data-colour-theme', 'sakura');
+	});
+});
+
 test('the not-found page leads back home', async ({ page }) => {
 	await page.goto('/no-such-page');
 	await page.getByRole('link', { name: 'Go to the home page' }).click();
