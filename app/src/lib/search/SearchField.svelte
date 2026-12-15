@@ -2,7 +2,8 @@
 @component
 The search field, above the browse pages (All, Movies, Series, Anime) and the search page, in the
 root layout so it stays the same field from one to the other: what is typed shows the search
-page's results (movies, series and people) after a short pause, or at once on the keyboard's
+page's results after a short pause, among the page's own titles (movies, series, anime; from All,
+movies, series and people), a scope the search page keeps, or at once on the keyboard's
 search key (a TV's on-screen keyboard included). The first search from a browse page opens the
 search page as a new history entry, at its top, so Back returns to that page; the next ones
 replace it. The field keeps the focus and what the user typed meanwhile. It shows the query of
@@ -15,11 +16,14 @@ another page drops a search not sent yet.
 	import { afterNavigate, beforeNavigate, goto, type NavigationTarget } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import type { SearchScope } from '#lib/catalog/search.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import {
 		MAXIMUM_QUERY_LENGTH,
 		querySearch,
 		readQuery,
+		isSearchScope,
+		readScope,
 		SEARCH_DEBOUNCE_MS
 	} from './search-query.ts';
 
@@ -33,6 +37,20 @@ another page drops a search not sent yet.
 	let pending: ReturnType<typeof setTimeout> | undefined;
 
 	const onSearchPage = $derived(page.route.id === SEARCH_ROUTE);
+
+	/** What the field searches among: the browse page's titles, or the search page's scope. */
+	const scope: SearchScope = $derived.by(() => {
+		if (onSearchPage) return readScope(page.url.searchParams);
+		const category = page.params.category;
+		return isSearchScope(category) ? category : 'all';
+	});
+
+	const LABELS: Readonly<Record<SearchScope, () => string>> = {
+		all: m.search_label,
+		movies: m.search_label_movies,
+		series: m.search_label_series,
+		anime: m.search_label_anime
+	};
 
 	/** Whether `target` is the search this field started. */
 	function isSent(target: NavigationTarget | null): boolean {
@@ -78,9 +96,9 @@ another page drops a search not sent yet.
 	}
 
 	async function search(): Promise<void> {
-		const query = querySearch(text);
+		const query = querySearch(text, scope);
 		// A blank query empties the search page; elsewhere it has nothing to search.
-		if (query === '' && !onSearchPage) return;
+		if (text.trim() === '' && !onSearchPage) return;
 		const opening = !onSearchPage;
 		sent = readQuery(new URLSearchParams(query));
 		await goto(query === '' ? resolve('/search') : resolve(`/search?${query}`), {
@@ -109,8 +127,8 @@ another page drops a search not sent yet.
 		size="lg"
 		bind:value={text}
 		maxlength={MAXIMUM_QUERY_LENGTH}
-		aria-label={m.search_label()}
-		placeholder={m.search_placeholder()}
+		aria-label={LABELS[scope]()}
+		placeholder={LABELS[scope]()}
 		autocomplete="off"
 		enterkeyhint="search"
 		oninput={follow}

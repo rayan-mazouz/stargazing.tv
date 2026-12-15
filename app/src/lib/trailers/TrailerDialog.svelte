@@ -5,7 +5,8 @@ The trailer dialog (AGENTS.md, Trailers): YouTube's embedded player, from
 only while the dialog is open, so closing it stops the video and unloads the player. The shell
 clears what the player left (cookies, storage) when the dialog opens, before the frame loads (in
 case the closing player of an earlier trailer wrote more after its clearing), and once the frame
-is gone. A spinner shows until the frame has loaded. Focus stays in our document for remotes and controllers: spatial navigation never enters
+is gone. A spinner shows until the frame has loaded, never while the dialog closes. The close
+button draws above the frame, so its focus ring shows whole. Focus stays in our document for remotes and controllers: spatial navigation never enters
 the frame, and Back closes the dialog. The dialog keeps within the screen border.
 -->
 <script lang="ts">
@@ -62,12 +63,12 @@ the frame, and Back closes the dialog. The dialog keeps within the screen border
 	bind:open
 	title={m.trailer_dialog_title({ title: titleName })}
 	closeLabel={m.action_close()}
-	class="w-[min(64rem,calc(100vw-2rem-var(--screen-border-left)-var(--screen-border-right)))] max-w-none"
+	class="w-[min(64rem,calc(100vw-2rem-var(--screen-border-left)-var(--screen-border-right)))] max-w-none [&_[data-slot=dialog-close]]:z-10"
 	lazyMount
 	unmountOnExit
 >
 	<div class="relative aspect-video w-full overflow-hidden rounded-lg bg-sunken">
-		{#if !loaded}
+		{#if open && !loaded}
 			<div class="absolute inset-0 grid place-items-center">
 				<Spinner size="xl" label={m.trailer_loading()} />
 			</div>

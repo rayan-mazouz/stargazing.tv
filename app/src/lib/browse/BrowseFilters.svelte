@@ -1,12 +1,14 @@
 <!--
 @component
-The filters and sort of a browse page: movies or series (on the Anime page), genre, year, minimum
-rating, and sort. Each is a `horizon-design` select, whose list every input (a remote and a
+The filters and sort of a browse page: genre (the Anime page's own, see `anime-genres.ts`), year, minimum rating and sort, then, on the Anime
+page, series, movies or both. Each filter is a `horizon-design` select, whose list every input (a remote and a
 controller included) opens and moves through. A change goes into the page's URL, which loads the
 new list and keeps it on going back.
 -->
 <script lang="ts">
 	import { SegmentGroup, Select } from 'horizon-design';
+	import { ANIME_GENRE_LIST, animeGenreShown, isAnimeGenre } from '#lib/catalog/anime-genres.ts';
+	import { getSettings } from '#lib/library/settings-state.svelte.ts';
 	import type { Genre } from '#lib/catalog/genres.ts';
 	import type { DiscoverSort } from '#lib/catalog/title-lists.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
@@ -17,6 +19,7 @@ new list and keeps it on going back.
 		type BrowseCategory,
 		type BrowseFilters
 	} from './browse-query.ts';
+	import { ANIME_GENRE_NAMES } from './anime-genre-names.ts';
 
 	let {
 		category,
@@ -42,9 +45,17 @@ new list and keeps it on going back.
 		releaseDate: m.browse_sort_release_date
 	};
 
+	const settings = getSettings();
+	const anime = $derived(category === 'anime');
+
+	// The Anime page's genres are its own (see `anime-genres.ts`), sorted by name.
 	const genreItems = $derived([
 		{ value: ANY, label: m.browse_any_genre() },
-		...genres.map((genre) => ({ value: String(genre.id), label: genre.name }))
+		...(anime
+			? ANIME_GENRE_LIST.filter((genre) => animeGenreShown(genre, settings.contentFilters))
+					.map((genre) => ({ value: genre, label: ANIME_GENRE_NAMES[genre]() }))
+					.sort((first, second) => first.label.localeCompare(second.label))
+			: genres.map((genre) => ({ value: String(genre.id), label: genre.name })))
 	]);
 
 	const yearItems = $derived([
@@ -77,36 +88,28 @@ new list and keeps it on going back.
 	}
 </script>
 
-<div class="flex flex-wrap items-end gap-3">
-	{#if category === 'anime'}
-		<SegmentGroup
-			aria-label={m.browse_kind_label()}
-			size="lg"
-			value={filters.kind}
-			items={[
-				{ value: 'tv', label: m.navigation_series() },
-				{ value: 'movie', label: m.navigation_movies() }
-			]}
-			onValueChange={(details) => {
-				if (details.value === 'tv' || details.value === 'movie') {
-					onchange({ kind: details.value, sort: filters.sort });
-				}
-			}}
-		/>
-	{/if}
+<div class="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
 	<Select
-		class="w-full sm:w-48"
+		class="min-w-0 sm:w-48"
 		size="lg"
 		label={m.browse_genre()}
 		items={genreItems}
-		value={valueOf(filters.genre)}
+		value={anime ? [filters.animeGenre ?? ANY] : valueOf(filters.genre)}
 		onValueChange={(details) => {
-			const genre = genres.find((entry) => String(entry.id) === details.value[0]);
+			const chosen = details.value[0];
+			if (anime) {
+				onchange({
+					...filters,
+					animeGenre: chosen !== undefined && isAnimeGenre(chosen) ? chosen : undefined
+				});
+				return;
+			}
+			const genre = genres.find((entry) => String(entry.id) === chosen);
 			onchange({ ...filters, genre: genre?.id });
 		}}
 	/>
 	<Select
-		class="w-full sm:w-48"
+		class="min-w-0 sm:w-48"
 		size="lg"
 		label={m.browse_year()}
 		items={yearItems}
@@ -116,7 +119,7 @@ new list and keeps it on going back.
 		}}
 	/>
 	<Select
-		class="w-full sm:w-48"
+		class="min-w-0 sm:w-48"
 		size="lg"
 		label={m.browse_rating()}
 		items={ratingItems}
@@ -126,7 +129,7 @@ new list and keeps it on going back.
 		}}
 	/>
 	<Select
-		class="w-full sm:w-48"
+		class="min-w-0 sm:w-48"
 		size="lg"
 		label={m.browse_sort()}
 		items={sortItems}
@@ -136,4 +139,22 @@ new list and keeps it on going back.
 			if (sort !== undefined) onchange({ ...filters, sort });
 		}}
 	/>
+	{#if category === 'anime'}
+		<SegmentGroup
+			class="col-span-2 sm:col-span-1"
+			aria-label={m.browse_kind_label()}
+			size="lg"
+			value={filters.kind}
+			items={[
+				{ value: 'tv', label: m.navigation_series() },
+				{ value: 'movie', label: m.navigation_movies() },
+				{ value: 'all', label: m.browse_kind_both() }
+			]}
+			onValueChange={(details) => {
+				if (details.value === 'tv' || details.value === 'movie' || details.value === 'all') {
+					onchange({ kind: details.value, sort: filters.sort, animeGenre: filters.animeGenre });
+				}
+			}}
+		/>
+	{/if}
 </div>

@@ -9,6 +9,7 @@
 
 import { test as base, expect, type Page } from '@playwright/test';
 import { routeTmdbFixtures } from './tmdb-fixtures.ts';
+import { skipWelcome } from './welcome.ts';
 
 /**
  * Whether a failed request is one a test provokes: a path the app doesn't know (a 404 document
@@ -61,8 +62,19 @@ export async function watchPage(page: Page): Promise<PageHealth> {
 	return { problems };
 }
 
-/** Playwright's `test`, with every page watched for policy violations and errors. */
-export const test = base.extend<{ health: PageHealth }>({
+/**
+ * Playwright's `test`, with every page watched for policy violations and errors, and started as an
+ * installation that has seen the welcome screen unless a test sets `welcomed` to `false`.
+ */
+export const test = base.extend<{ health: PageHealth; welcomed: boolean; welcome: undefined }>({
+	welcomed: [true, { option: true }],
+	welcome: [
+		async ({ page, welcomed }, use) => {
+			if (welcomed) await skipWelcome(page);
+			await use(undefined);
+		},
+		{ auto: true }
+	],
 	health: [
 		async ({ page }, use) => {
 			const health = await watchPage(page);

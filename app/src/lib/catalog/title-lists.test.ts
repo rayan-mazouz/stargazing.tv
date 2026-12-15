@@ -72,6 +72,16 @@ describe('discoverRequest', () => {
 		});
 	});
 
+	it('asks for anime of an anime genre, with both keywords', () => {
+		expect(
+			discoverRequest(
+				{ kind: 'tv', anime: true, animeGenre: 'isekai', sort: 'popularity' },
+				content,
+				1
+			).parameters
+		).toMatchObject({ with_genres: '16', with_keywords: '210024,237451' });
+	});
+
 	it('includes adult titles when asked to', () => {
 		expect(
 			discoverRequest(

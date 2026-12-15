@@ -47,6 +47,7 @@ import {
 	type DownloadUpdateMessage,
 	type InstallUpdateMessage
 } from '@stargazing/bridge/updates';
+import type { WindowBackgroundMessage } from '@stargazing/bridge/window-background';
 import { contextBridge, ipcRenderer } from 'electron';
 import * as v from 'valibot';
 
@@ -209,6 +210,14 @@ const bridge: DesktopBridge = {
 	installUpdate() {
 		const message: InstallUpdateMessage = { type: 'installUpdate', version: BRIDGE_VERSION };
 		ipcRenderer.send(CHANNELS.installUpdate, message);
+	},
+	setWindowBackground(colour) {
+		const message: WindowBackgroundMessage = {
+			type: 'windowBackground',
+			version: BRIDGE_VERSION,
+			colour
+		};
+		ipcRenderer.send(CHANNELS.windowBackground, message);
 	}
 };
 

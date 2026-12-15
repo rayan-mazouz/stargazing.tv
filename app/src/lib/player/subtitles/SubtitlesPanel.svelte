@@ -14,7 +14,7 @@ video), and the subtitle style.
 <script lang="ts">
 	import { Button, iconButtonVariants, IconButton, Sheet } from 'horizon-design';
 	import { tick } from 'svelte';
-	import EarlierIcon from '~icons/mingcute/subtract-line';
+	import EarlierIcon from '~icons/mingcute/minimize-line';
 	import LaterIcon from '~icons/mingcute/add-line';
 	import PickFileIcon from '~icons/mingcute/settings-3-line';
 	import SubtitlesIcon from '~icons/mingcute/subtitle-line';

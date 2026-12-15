@@ -37,7 +37,14 @@ import {
 	type MovieDetails
 } from './movie-details.ts';
 import { personDetails, personRequest, personSchema, type PersonDetails } from './person.ts';
-import { searchPageSchema, searchRequest, searchResult, type SearchResult } from './search.ts';
+import {
+	inScope,
+	searchPageSchema,
+	searchRequest,
+	searchResult,
+	type SearchResult,
+	type SearchScope
+} from './search.ts';
 import { season, seasonRequest, seasonSchema, type Season } from './season.ts';
 import {
 	seriesDetails,
@@ -209,8 +216,15 @@ export class CatalogClient {
 		return mergedFirstPage(lists, context);
 	}
 
-	/** The first page of the movies, series and people matching `query`; none for a blank one. */
-	async search(query: string, context: CatalogContext): Promise<CatalogResult<Page<SearchResult>>> {
+	/**
+	 * The first page of what matches `query` among `scope` (movies, series and people for `all`);
+	 * none for a blank query.
+	 */
+	async search(
+		query: string,
+		context: CatalogContext,
+		scope: SearchScope = 'all'
+	): Promise<CatalogResult<Page<SearchResult>>> {
 		const text = query.trim();
 		if (text === '') return success({ items: [] });
 		const includeAdult = this.rules().filters.showAdult;
@@ -220,7 +234,9 @@ export class CatalogClient {
 			if (!result.ok) return result;
 			const rules = this.rules();
 			return success({
-				items: summaries(result.value.results, (item) => searchResult(item, rules)),
+				items: summaries(result.value.results, (item) => searchResult(item, rules)).filter(
+					(found) => inScope(found, scope)
+				),
 				totalPages: result.value.total_pages
 			});
 		}, context);

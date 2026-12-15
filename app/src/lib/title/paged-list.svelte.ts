@@ -27,8 +27,6 @@ type PageLoader<Item extends ListItem> = (
 export class PagedList<Item extends ListItem> {
 	items: readonly Item[] = $state.raw([]);
 	status: PagedListStatus = $state.raw({ kind: 'idle' });
-	/** How far a row of the list is scrolled sideways, so going back shows it where it was. */
-	scrollPosition = 0;
 
 	#next: PageLoader<Item> | undefined;
 	/** The signal of the element the list is attached to: none while the list isn't shown. */

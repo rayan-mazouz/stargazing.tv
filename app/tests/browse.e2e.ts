@@ -160,15 +160,24 @@ test('the All page lists movies and series together', async ({ page }) => {
 
 test('the search field shows results as the user types, and Back returns', async ({ page }) => {
 	await page.goto('/movies');
-	const field = page.getByRole('searchbox', { name: 'Search movies, series and people' });
+	const field = page.getByRole('searchbox', { name: 'Search movies' });
 	await field.fill('dune');
-	await expect(page).toHaveURL('/search?query=dune');
+	await expect(page).toHaveURL('/search?query=dune&in=movies');
 	await expect(page.getByRole('link', { name: /^Dune: Part Two/ }).first()).toBeVisible();
 	await expect(field).toBeFocused();
 	await expect(field).toHaveValue('dune');
 	await page.goBack();
 	await expect(page).toHaveURL('/movies');
 	await expect(field).toHaveValue('');
+});
+
+test("a title's Back button returns to the browse page as it was left", async ({ page }) => {
+	await page.goto('/movies');
+	await page.getByRole('link', { name: /^Clayface 2026/ }).click();
+	await expect(page).toHaveURL(/\/movie\/\d+$/);
+	await page.getByRole('button', { name: 'Back' }).click();
+	await expect(page).toHaveURL('/movies');
+	await expect(page.getByRole('link', { name: /^Clayface 2026/ })).toBeVisible();
 });
 
 test("a movie's page shows what a viewer wants to know", async ({ page }) => {

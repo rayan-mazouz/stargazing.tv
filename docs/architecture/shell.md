@@ -13,7 +13,9 @@ functions run in the browser only.
 
 - A "Skip to content" link (`horizon-design`'s `SkipNav`), first in the tab order, that moves
   focus to `<main id="content">`.
-- The header, a translucent `glass` surface that stays at the top: the wordmark (branding only: not
+- The header, a translucent `glass` surface that stays at the top: a Back button on a title's or a
+  person's page and on the search page (back in history, which shows the page left as it was, its
+  search, filters and sort included; home when the app opened on that page), the wordmark (branding only: not
   a link, not focusable, not selectable), the main navigation (Home, All, Movies, Series, Anime,
   Library), whose current entry carries `aria-current="page"`, and Watch together, Downloads and
   Settings. Below the `md` breakpoint
@@ -24,16 +26,32 @@ functions run in the browser only.
   whatever its CSS width, which media queries can't see. The navigation's links show their names
   only on a wide header (otherwise their icons, each with a tooltip), and the wordmark only where
   it fits.
+- The welcome screen (`WelcomeScreen.svelte`), over the app on the first start until the user
+  starts (the device setting `welcomed`): light, dark or the system's theme and a colour theme,
+  applied live; Back starts too. It shows only while the settings are saved, so it never comes
+  back at every start.
 - The search field (`SearchField.svelte`) sits at the top of the browse pages (All, Movies, Series,
   Anime) and of the search page, rendered by the root layout so it stays the same field between
-  them. It searches as the user types: after a short pause it opens the search page (`/search?query=…`) as a new history entry, then replaces it as the query changes,
-  keeping the focus and the text in the field; Back returns to the page the search started from.
-  The field shows the search page's query, and is empty on a browse page.
+  them. It searches among the page's own titles (Movies, Series, Anime; from All, movies, series and
+  people), a scope the search page keeps in its URL (`/search?query=…&in=movies`): TMDB's multi
+  search, filtered to the scope (anime by TMDB's Animation genre, since search results carry no
+  keywords). It searches as the user types: after a short pause it opens the search page as a new
+  history entry, then replaces it as the query changes, keeping the focus and the text in the
+  field; Back returns to the page the search started from. The field shows the search page's
+  query, and is empty on a browse page.
+- The Anime page's genre filter lists its own genres (`anime-genres.ts`): TMDB's genres are the
+  same broad ones for every title, so each anime genre is a TMDB keyword (isekai, shounen,
+  mecha…), compiled from the keywords of TMDB's 1,000 most popular anime, ANDed with the
+  "anime" keyword in discover.
+- Every list of cards wraps onto as many lines as it needs (`card-grid.ts`): a section of titles
+  (home, a title's recommendations and collection) shows its list's first page, the library's
+  lists and the browse and search grids load more as the user reaches their end, and a cast shows
+  its first two lines until "Show all"; nothing scrolls sideways.
 - The frame keeps within the screen border, and the TV layout scales it on a screen with no
   pointing device ([Input, focus and the TV layout](input.md)).
 - The storage notice (`StorageNotice.svelte`), in a live region, while settings aren't saved, and
   the failing-backups banner (`BackupFailingBanner.svelte`, see [Backups](backups.md)).
-- `<meta name="theme-color">`, kept in step with the theme in effect.
+- `<meta name="theme-color">`, kept in step with the colour theme and the theme in effect.
 
 Errors render `app/src/lib/shell/ErrorPage.svelte`: "Page not found" for a 404 (an unknown path,
 a parameter the matchers in `app/src/params.ts` refuse, or a title the catalog's rules hide), the
@@ -61,7 +79,7 @@ is shown again.
 ## Going back
 
 Going back to a page of lists (home, browse, search) shows it as the user left it: every page
-each list had loaded, each row scrolled sideways where it was, and the page scrolled where it was
+each list had loaded, and the page scrolled where it was
 (`list-place.svelte.ts`). SvelteKit's `snapshot` keeps, in the history entry, the page's scroll
 position and the id its lists are kept under: lists hold cursors, which can't be serialized, so
 each page keeps them in a `KeptPlaces` of its own (its `<script module>`), the last 20 places at
@@ -135,8 +153,40 @@ the theme in effect as `data-theme` on `<html>`, following the OS while the choi
   the layout's root element so its listeners are removed with it).
 - The choice is made in Settings with `horizon-design`'s `ThemeSwitch`, which calls the
   controller: the theme lives in the controller's storage (where the pre-paint script reads it),
-  not in the library's settings. Colours always come from `horizon-design`'s tokens; a colour
-  needed outside CSS (here, `theme-color`) is read from `horizon-design/tokens`.
+  not in the library's settings.
+
+### Colour themes
+
+The "Colour theme" setting (Settings > Appearance, `app/src/lib/colour-themes/`) lays a palette
+over `horizon-design`'s colours: six accented themes, each followed by a softer companion of a nearby hue, with
+calmer accents and gentler surfaces: Cobalt (the kit's own colours, the default) and Dusk, Ocean and Lagoon, Sunset and Dune, Forest and Sage, Orchid
+and Sakura, Graphite and Fog. A palette replaces only the colour tokens of the page, its surfaces, its text and its
+primary colour (`background` to `faint`, the `primary` family, `scrim`), each for the dark and the
+light theme, so the light/dark/system switch works on top of it; spacing, radii, type, motion and
+the status colours stay the kit's.
+
+- `colour-themes.css` holds the palettes, as rules on `[data-colour-theme='…'][data-theme='…']`,
+  which outrank the kit's `[data-theme='…']`. It is the one stylesheet that writes colours, and
+  only as `oklch()` values of custom properties: the colour check
+  (`scripts/check-colour-literals.ts`) allows exactly those lines of that file. Each palette keeps
+  the kit's lightness ladder, changing hue and chroma, so its contrast stays the kit's; in the
+  light theme, the page and its surfaces carry a little of the theme's hue (Graphite's stay
+  neutral grey), so each theme is recognisable in light mode too.
+- `colour-palettes.ts` reads the palettes from the stylesheet itself (imported as text), so it is
+  their one source. Their unit test checks every palette, dark and light: every replaced token
+  present and inside sRGB, text (`fg`, `fg-2`, `muted`, `faint`) at 4.5:1 on every surface, text on
+  the primary colour and the primary colour as text at 4.5:1, and the focus ring (the primary
+  colour) at 3:1 on every surface, hover and active fills included.
+- The setting belongs to the library (it is backed up). The root layout applies it as
+  `data-colour-theme` on `<html>` and keeps a copy under `stargazing-colour-theme` in
+  `localStorage`, which `theme.js` applies before the first paint, so the next start never
+  flashes the default colours before the library database is read.
+- Colours needed outside CSS follow it: `theme-color` and the desktop window's background (sent
+  through the bridge's `setWindowBackground`, after which the window no longer follows the
+  system's theme) are the page background of the colour theme and theme in effect, converted
+  from OKLCH (`oklch.ts`), or `horizon-design/tokens`' value for Cobalt.
+- The settings' swatches preview each theme by setting `data-colour-theme` and `data-theme` on
+  the swatch itself, which draws the theme's own tokens.
 
 ## Settings
 
@@ -145,8 +195,9 @@ effects, the player's) and the device settings (what the frame watch found, the 
 the player's volume and mute), read from the library's IndexedDB
 database (`library-database.ts`, through `idb`) when the app starts and saved on every change.
 Each is one record in a format with a name and a version (`stored-record.ts`); a record of
-another version, or one that fails its schema, isn't overwritten: the settings fall back to their
-defaults and the storage notice offers to reset them. Without storage (no IndexedDB, a blocked or
+another version, or one that fails its schema, is replaced by the defaults at once, without a
+notice (the backup settings likewise, with a new device id); one storage failed to read isn't
+overwritten, and the storage notice offers to read it again. Without storage (no IndexedDB, a blocked or
 corrupted profile, an open blocked by another connection for 3 s, or still pending after 15 s,
 during which the app shows its start-up loading state: a slow device can recover its database
 after a power cut) the settings live in memory and the notice says so. A database that opens after

@@ -10,8 +10,8 @@ import { browseSearch, discoverQuery, readBrowseFilters } from './browse-query.t
 describe('readBrowseFilters', () => {
 	it('reads every filter', () => {
 		const search = new URLSearchParams('kind=movie&genre=18&year=2024&rating=7&sort=rating');
-		expect(readBrowseFilters('anime', search, 2026)).toEqual({
-			kind: 'movie',
+		expect(readBrowseFilters('series', search, 2026)).toEqual({
+			kind: 'tv',
 			genre: 18,
 			year: 2024,
 			minimumRating: 7,
@@ -36,6 +36,22 @@ describe('readBrowseFilters', () => {
 		expect(readBrowseFilters('all', new URLSearchParams('kind=movie'), 2026).kind).toBe('all');
 		expect(readBrowseFilters('movies', none, 2026).kind).toBe('movie');
 		expect(readBrowseFilters('anime', none, 2026).kind).toBe('tv');
+		expect(readBrowseFilters('anime', new URLSearchParams('kind=all'), 2026).kind).toBe('all');
+		expect(readBrowseFilters('series', new URLSearchParams('kind=all'), 2026).kind).toBe('tv');
+	});
+});
+
+describe('anime genres', () => {
+	it('reads an anime genre on the Anime page only, and writes it back', () => {
+		const search = new URLSearchParams('kind=movie&genre=isekai');
+		const anime = readBrowseFilters('anime', search, 2026);
+		expect(anime).toMatchObject({ kind: 'movie', animeGenre: 'isekai', genre: undefined });
+		expect(browseSearch('anime', anime).toString()).toBe('kind=movie&genre=isekai');
+		expect(readBrowseFilters('series', search, 2026).animeGenre).toBeUndefined();
+		expect(readBrowseFilters('anime', new URLSearchParams('genre=18'), 2026)).toMatchObject({
+			genre: undefined,
+			animeGenre: undefined
+		});
 	});
 });
 

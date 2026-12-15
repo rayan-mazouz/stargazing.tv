@@ -90,6 +90,24 @@ const HISTORY_BACK: BackRules = {
 	leavesApp: () => false
 };
 
+/** The enabled radio buttons of `radio`'s group, in document order. */
+function radioGroup(radio: HTMLInputElement): HTMLInputElement[] {
+	return [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')].filter(
+		(other) => sameGroup(other, radio) && !other.disabled
+	);
+}
+
+function stepOf(direction: Direction): -1 | 1 {
+	return direction === 'left' || direction === 'up' ? -1 : 1;
+}
+
+/** Whether `element` is a radio button with no other in its group `direction`'s way. */
+function radioGroupEnd(element: HTMLElement, direction: Direction): boolean {
+	if (!(element instanceof HTMLInputElement) || element.type !== 'radio') return false;
+	const group = radioGroup(element);
+	return group[group.indexOf(element) + stepOf(direction)] === undefined;
+}
+
 /** Dispatches a key press of `key` to `target`, for controls that read keys themselves. */
 function sendKey(target: Element, key: string): boolean {
 	return target.dispatchEvent(
@@ -451,10 +469,12 @@ export class InputController {
 			return start !== undefined;
 		}
 		const control = describeControl(focused);
+		// A row of radio buttons never wraps around: past its last choice, the arrow leaves it.
+		const atEnd = radioGroupEnd(focused, direction);
 		// A controller sends a control the arrow it reads; text fields and select fields get no
 		// arrows from a controller, which moves focus out of them.
 		if (control.kind === 'choice' || control.kind === 'list') {
-			if (keepsDirection(control, direction)) {
+			if (keepsDirection(control, direction) && !atEnd) {
 				if (source === 'gamepad') this.#sendArrow(focused, direction);
 				return source === 'gamepad';
 			}
@@ -465,7 +485,9 @@ export class InputController {
 		if (next !== undefined) moveFocus(next);
 		// A select field's own arrows would change its value unseen, and those of a control that
 		// adjusts on `select` would change it before it is adjusted.
-		return next !== undefined || control.kind === 'select' || control.kind === 'adjustable';
+		return (
+			next !== undefined || atEnd || control.kind === 'select' || control.kind === 'adjustable'
+		);
 	}
 
 	/**
@@ -475,11 +497,8 @@ export class InputController {
 	#sendArrow(control: HTMLElement, direction: Direction): void {
 		if (!sendKey(control, ARROW_KEYS[direction])) return;
 		if (!(control instanceof HTMLInputElement) || control.type !== 'radio') return;
-		const group = [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')].filter(
-			(radio) => sameGroup(radio, control) && !radio.disabled
-		);
-		const step = direction === 'left' || direction === 'up' ? -1 : 1;
-		const next = group[(group.indexOf(control) + step + group.length) % group.length];
+		const group = radioGroup(control);
+		const next = group[group.indexOf(control) + stepOf(direction)];
 		if (next === undefined || next === control) return;
 		next.focus({ focusVisible: true });
 		next.click();

@@ -4,7 +4,8 @@
  * Playwright drives Electron's main process with, which is their purpose. Each launch gets its own
  * data folder. No request reaches a live service: every host name but the fake stream host's
  * (`*.stream.test`, mapped to this machine) fails to resolve, and TMDB and telescope's services
- * are answered by the app suite's fakes (`app/tests/`), after which the window loads again.
+ * are answered by the app suite's fakes (`app/tests/`), after which the window loads again, past
+ * the welcome screen (`app/tests/welcome.ts`).
  * @module
  */
 
@@ -16,6 +17,7 @@ import {
 	type StreamServices
 } from '../../app/tests/services/stream-services.ts';
 import { routeTmdbFixtures } from '../../app/tests/tmdb-fixtures.ts';
+import { skipWelcome } from '../../app/tests/welcome.ts';
 
 /** The app the suite launches. */
 export const APP = fileURLToPath(new URL('../dist-e2e', import.meta.url));
@@ -64,6 +66,7 @@ export async function launchApp(
 	const page = await application.firstWindow();
 	// The window's page routes; Electron's browser context doesn't.
 	await routeTmdbFixtures(page);
+	await skipWelcome(page);
 	await routeStreamServices(page, services);
 	await page.reload();
 	return { application, page };

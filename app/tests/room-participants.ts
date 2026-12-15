@@ -11,6 +11,7 @@ import { devices, type Page } from '@playwright/test';
 import { expect, fakeServices, test as appTest } from './app-test.ts';
 import { watchPage, type PageHealth } from './page-health.ts';
 import { routeRoomCreation, testNetwork } from './services/backend.ts';
+import { skipWelcome } from './welcome.ts';
 
 /** The fixtures this suite adds. */
 interface RoomFixtures {
@@ -40,6 +41,7 @@ export const test = appTest.extend<RoomFixtures>({
 			});
 			const page = await context.newPage();
 			const health = await watchPage(page);
+			await skipWelcome(page);
 			await fakeServices(page, streamServices);
 			await routeRoomCreation(context, network);
 			opened.push({ page, health });

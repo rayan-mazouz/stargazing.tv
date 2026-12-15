@@ -36,6 +36,7 @@ const STORED_SETTINGS = {
 			position: 'top-2'
 		},
 		visualEffects: 'full',
+		colourTheme: 'forest',
 		installUpdatesAutomatically: false
 	}
 };
@@ -47,6 +48,7 @@ const STORED_DEVICE = {
 		visualEffectsReducedByWatch: false,
 		screenBorder: { top: 3, bottom: 2, left: 1, right: 0 },
 		screenBorderChecked: true,
+		welcomed: true,
 		volume: 0.5,
 		muted: true
 	}
@@ -104,13 +106,15 @@ describe('SettingsState', () => {
 		expect(reopened.displayName).toBe('Zoé');
 	});
 
-	it("refuses stored settings whose display name isn't one", async () => {
+	it("resets stored settings whose display name isn't one", async () => {
 		const stored = {
 			...STORED_SETTINGS,
 			value: { ...STORED_SETTINGS.value, displayName: '\u200B' }
 		};
 		const settings = await openWith(new FakeStore({ settings: stored, device: STORED_DEVICE }));
-		expect(settings.storage.kind).toBe('unreadable');
+		expect(settings.storage).toEqual({ kind: 'saving' });
+		expect(settings.displayName).toBeUndefined();
+		expect(settings.screenBorder).toEqual({ top: 3, bottom: 2, left: 1, right: 0 });
 	});
 
 	it('reads the stored settings and saves changes', async () => {
@@ -177,12 +181,9 @@ describe('SettingsState', () => {
 		expect(store.writes).toEqual(['settings', 'device']);
 	});
 
-	it('saves the defaults once the user resets the settings after a failed read', async () => {
-		const store = new FakeStore({ settings: STORED_SETTINGS });
-		store.failReads = true;
+	it('replaces settings of another version with the defaults, and saves them', async () => {
+		const store = new FakeStore({ settings: { ...STORED_SETTINGS, version: 1 } });
 		const settings = await openWith(store);
-
-		settings.reset();
 		await settle();
 		expect(settings.storage).toEqual({ kind: 'saving' });
 		expect(store.records.get('settings')).toEqual({
@@ -208,25 +209,10 @@ describe('SettingsState', () => {
 					position: 'bottom-4'
 				},
 				visualEffects: 'automatic',
+				colourTheme: 'cobalt',
 				installUpdatesAutomatically: true
 			}
 		});
-	});
-
-	it('writes nothing over settings of another version until the user resets them', async () => {
-		const otherVersion = { ...STORED_SETTINGS, version: 1 };
-		const store = new FakeStore({ settings: otherVersion });
-		const settings = await openWith(store);
-		expect(settings.storage).toEqual({
-			kind: 'unreadable',
-			error: { kind: 'unsupportedVersion', found: 1, expected: 0 }
-		});
-
-		settings.update({ showAdult: true });
-		settings.rememberReducedVisualEffects();
-		await settle();
-		expect(store.writes).toEqual([]);
-		expect(store.records.get('settings')).toEqual(otherVersion);
 	});
 
 	it('keeps each edge’s screen border on the device, in whole percents from 0 to 10', async () => {
@@ -269,6 +255,7 @@ describe('SettingsState', () => {
 				visualEffectsReducedByWatch: false,
 				screenBorder: { top: 0, right: 0, bottom: 0, left: 0 },
 				screenBorderChecked: true,
+				welcomed: false,
 				volume: 1,
 				muted: false
 			}

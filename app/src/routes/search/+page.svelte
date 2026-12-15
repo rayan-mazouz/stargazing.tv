@@ -1,7 +1,8 @@
 <!--
 @component
-The search page: the results (movies, series and people) of the query in its URL, which the
-search field above it (`SearchField`) writes as the user types. Titles and people are listed
+The search page: the results of the query in its URL among its scope (movies, series and people,
+or one browse page's titles), which the search field above it (`SearchField`) writes as the user
+types. Titles and people are listed
 apart, and more results load as the user reaches the end; going back to the page shows every page loaded, scrolled
 where the user was (see `list-place`).
 -->
@@ -17,8 +18,11 @@ where the user was (see `list-place`).
 	import { Button } from 'horizon-design';
 	import { invalidate } from '$app/navigation';
 	import type { TitleSummary } from '#lib/catalog/title-summary.ts';
+	import SearchIcon from '~icons/mingcute/search-line';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import EmptyState from '#lib/shell/EmptyState.svelte';
 	import PersonCard from '#lib/person/PersonCard.svelte';
+	import { PERSON_GRID_CLASS, TITLE_GRID_CLASS, TITLE_GRID_SIZES } from '#lib/title/card-grid.ts';
 	import { SEARCH_DEPENDENCY } from '#lib/search/search-query.ts';
 	import { FOCUS_GROUP } from '#lib/input/spatial-navigation.ts';
 	import { catalogErrorMessage } from '#lib/shell/catalog-error-message.ts';
@@ -53,8 +57,12 @@ where the user was (see `list-place`).
 		(results?.items ?? []).flatMap((item) => (item.kind === 'person' ? [item] : []))
 	);
 
-	const SIZES =
-		'(min-width: 96rem) 12rem, (min-width: 64rem) 11rem, (min-width: 40rem) 10rem, 45vw';
+	const TITLES_HEADINGS = {
+		all: m.search_titles,
+		movies: m.navigation_movies,
+		series: m.navigation_series,
+		anime: m.navigation_anime
+	} as const;
 </script>
 
 <svelte:head>
@@ -83,18 +91,16 @@ where the user was (see `list-place`).
 		<p class="text-lg text-fg-2">{m.search_prompt()}</p>
 	{:else if results !== undefined}
 		{#if results.isEmpty && results.status.kind === 'complete'}
-			<p class="text-lg text-fg-2" role="status">{m.search_empty({ query: data.query })}</p>
+			<EmptyState heading={m.search_empty({ query: data.query })} text={m.search_empty_hint()}>
+				{#snippet icon()}<SearchIcon aria-hidden="true" />{/snippet}
+			</EmptyState>
 		{/if}
 		{#if people.length > 0}
-			<section class="flex flex-col gap-1" aria-labelledby="people-heading">
+			<section class="flex flex-col gap-4" aria-labelledby="people-heading">
 				<h2 id="people-heading" class="text-xl font-semibold">{m.search_people()}</h2>
-				<!-- The row scrolls, so it clips what overflows it: its padding leaves room on every side
-				for a focused card's ring and its lift. -->
-				<ul
-					class="-mx-4 flex scroll-px-4 [scrollbar-width:none] gap-4 overflow-x-auto px-4 py-4 pointer-coarse:snap-x"
-				>
+				<ul class={PERSON_GRID_CLASS}>
 					{#each people as person (person.id)}
-						<li class="w-28 shrink-0 snap-start lg:w-36">
+						<li>
 							<PersonCard
 								elementId={`${resultsId}-person-${String(person.id)}`}
 								id={person.id}
@@ -107,14 +113,16 @@ where the user was (see `list-place`).
 				</ul>
 			</section>
 		{/if}
-		<section class="flex flex-col gap-3" aria-labelledby="titles-heading">
+		<section class="flex flex-col gap-4" aria-labelledby="titles-heading">
 			{#if titles.length > 0}
-				<h2 id="titles-heading" class="text-xl font-semibold">{m.search_titles()}</h2>
+				<h2 id="titles-heading" class="text-xl font-semibold">
+					{TITLES_HEADINGS[data.scope]()}
+				</h2>
 			{/if}
 			<ul
 				aria-labelledby="titles-heading"
 				data-block-exit={blocksDown(results) ? 'down' : undefined}
-				class="{FOCUS_GROUP} grid grid-cols-[repeat(auto-fill,minmax(min(9rem,40vw),1fr))] gap-x-4 gap-y-6 lg:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] 2xl:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]"
+				class={[FOCUS_GROUP, TITLE_GRID_CLASS]}
 				{@attach results.attach}
 			>
 				{#each titles as title (`${title.kind}:${String(title.id)}`)}
@@ -122,7 +130,7 @@ where the user was (see `list-place`).
 						<TitleCard
 							elementId={`${resultsId}-${title.kind}-${String(title.id)}`}
 							{title}
-							sizes={SIZES}
+							sizes={TITLE_GRID_SIZES}
 						/>
 					</li>
 				{/each}

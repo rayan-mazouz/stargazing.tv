@@ -5,7 +5,8 @@
  * and, waiting for the answer, asks to clear the trailer player's data, to write its downloads
  * (and whether a finished one's file is still there) and for operations on the backup folder (a
  * refused download or backup message is answered as failed). It asks to check for an update and to download it (each answered with its outcome,
- * the download's progress sent as it goes), and to restart into the downloaded update.
+ * the download's progress sent as it goes), and to restart into the downloaded update. It says
+ * which background colour the window should paint, as the page's theme changes.
  * @module
  */
 
@@ -41,6 +42,7 @@ import {
 	type UpdateDownloadReply,
 	type UpdateProgressMessage
 } from '@stargazing/bridge/updates';
+import { windowBackgroundMessageSchema } from '@stargazing/bridge/window-background';
 import type { IpcMain, IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron';
 import * as v from 'valibot';
 import { BRIDGE_VERSION, CHANNELS } from '@stargazing/bridge/contract';
@@ -106,6 +108,8 @@ export interface PageMessageHandlers {
 	) => Promise<UpdateDownloadReply['result']>;
 	/** Restart into the downloaded release. */
 	readonly installUpdate: () => void;
+	/** Paint the window's background in `colour` (`#rrggbb`), the page's background. */
+	readonly windowBackground: (colour: string) => void;
 }
 
 /** The answer to a download message that was refused. */
@@ -178,8 +182,19 @@ export function receivePageMessages(
 		);
 		if (install !== undefined) handlers.installUpdate();
 	};
+	const onWindowBackground = (event: IpcMainEvent, message: unknown): void => {
+		const background = accepted(
+			CHANNELS.windowBackground,
+			windowBackgroundMessageSchema,
+			expected,
+			event,
+			message
+		);
+		if (background !== undefined) handlers.windowBackground(background.colour);
+	};
 	ipc.on(CHANNELS.deepLinksReady, onDeepLinksReady);
 	ipc.on(CHANNELS.installUpdate, onInstallUpdate);
+	ipc.on(CHANNELS.windowBackground, onWindowBackground);
 	const onReadyToClose = (event: IpcMainEvent, message: unknown): void => {
 		const ready = accepted(
 			CHANNELS.readyToClose,
@@ -289,6 +304,7 @@ export function receivePageMessages(
 		ipc.off(CHANNELS.deepLinksReady, onDeepLinksReady);
 		ipc.off(CHANNELS.readyToClose, onReadyToClose);
 		ipc.off(CHANNELS.installUpdate, onInstallUpdate);
+		ipc.off(CHANNELS.windowBackground, onWindowBackground);
 		for (const channel of [
 			CHANNELS.clearTrailerData,
 			CHANNELS.backups,

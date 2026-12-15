@@ -1,6 +1,9 @@
 <!--
 @component
-The app's frame around every page: a link that skips to the content, the header with the wordmark
+The app's frame around every page: a link that skips to the content, the header with a Back
+button on a title's or a person's page and on the search page (back in history, to the page the user came from as they
+left it, its search, filters and sort included; home when the app opened on that page), the
+wordmark
 (plain branding, neither a link nor focusable), the main navigation (home, the browse pages and
 the Library page; a bar at the bottom on narrow screens) and the links to watch together and the Downloads and Settings pages, the storage notice, the
 failing-backups banner and the update banner, and the page in `<main>`. The header is a
@@ -12,9 +15,8 @@ platform that draws edge to edge: the header and the page never sit under the st
 navigation bar, and the bottom navigation's surface reaches the screen's bottom edge (its own
 padding keeps its items above the navigation bar), but stays above the screen border. The skip link, which Tab reaches, stays out of spatial
 navigation; entering the navigation with the arrows focuses the current page's link, and Left
-stays on its first link. The frame also keeps the browser's `theme-color` in step with the theme
-in effect, from horizon-design's
-token values. On the player's page (`immersive`), the player covers the window: the header,
+stays on its first link. The frame also keeps the browser's `theme-color` in step with the colour
+theme and the light or dark theme in effect (the page background, see `page-background`). On the player's page (`immersive`), the player covers the window: the header,
 the notice and the navigation are hidden.
 -->
 <script lang="ts">
@@ -26,7 +28,6 @@ the notice and the navigation are hidden.
 		theme,
 		Tooltip
 	} from 'horizon-design';
-	import { tokenValues } from 'horizon-design/tokens';
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -42,7 +43,9 @@ the notice and the navigation are hidden.
 	import { resolve } from '$app/paths';
 	import type { ResolvedPathname } from '$app/types';
 	import { page } from '$app/state';
+	import { pageBackground } from '#lib/colour-themes/page-background.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { getSettings } from '#lib/library/settings-state.svelte.ts';
 	import { NOT_NAVIGABLE } from '#lib/input/spatial-navigation.ts';
 	import { DESTINATION_HREFS } from './destinations.ts';
 	import UpdateBanner from '#lib/updates/UpdateBanner.svelte';
@@ -58,7 +61,8 @@ the notice and the navigation are hidden.
 		children: Snippet;
 	} = $props();
 
-	const themeColor = $derived(tokenValues[theme.resolved].background.hex);
+	const settings = getSettings();
+	const themeColor = $derived(pageBackground(settings.colourTheme, theme.resolved));
 
 	const navigationId = $props.id();
 
@@ -110,6 +114,17 @@ the notice and the navigation are hidden.
 	const downloadsHref = resolve('/downloads');
 	const togetherHref = resolve('/together');
 
+	/**
+	 * The pages a Back button leads away from: a title's (its seasons included), a person's, and
+	 * the search page, which the first search opened.
+	 */
+	const DETAIL_ROUTES = ['/movie/', '/series/', '/person/'];
+
+	const backShown = $derived(
+		page.route.id === '/search' ||
+			DETAIL_ROUTES.some((route) => page.route.id?.startsWith(route) === true)
+	);
+
 	function isCurrent(href: string): boolean {
 		return page.url.pathname === href;
 	}
@@ -130,12 +145,15 @@ the notice and the navigation are hidden.
 	const LABELS_WIDTH = 64;
 	const WORDMARK_WITH_NAVIGATION_WIDTH = 46;
 	const WORDMARK_ALONE_WIDTH = 22;
+	/** The room the Back button takes, in rem, when it shows. */
+	const BACK_WIDTH = 3.5;
 
 	let headerWidth = $state(0);
-	const labelsShown = $derived(navigationInHeader.current && headerWidth >= LABELS_WIDTH);
+	/** The header's width left for the rest once the Back button has its place. */
+	const roomLeft = $derived(headerWidth - (backShown ? BACK_WIDTH : 0));
+	const labelsShown = $derived(navigationInHeader.current && roomLeft >= LABELS_WIDTH);
 	const wordmarkShown = $derived(
-		headerWidth >=
-			(navigationInHeader.current ? WORDMARK_WITH_NAVIGATION_WIDTH : WORDMARK_ALONE_WIDTH)
+		roomLeft >= (navigationInHeader.current ? WORDMARK_WITH_NAVIGATION_WIDTH : WORDMARK_ALONE_WIDTH)
 	);
 
 	/** Keeps {@link headerWidth} in step with the header's, in rem (the root font size's). */
@@ -172,6 +190,12 @@ the notice and the navigation are hidden.
 		class="sticky top-[calc(env(safe-area-inset-top)+var(--screen-border-top))] z-30 flex h-16 items-center gap-2 border-b border-border glass px-4 before:absolute before:inset-x-0 before:bottom-full before:h-(--screen-border-top) before:bg-background sm:gap-4 sm:px-8"
 		{@attach measureHeader}
 	>
+		{#if backShown}
+			<!-- Loaded on demand: the first screen, home, has no Back button. -->
+			{#await import('./BackButton.svelte') then { default: BackButton }}
+				<BackButton />
+			{/await}
+		{/if}
 		{#if wordmarkShown}
 			<!-- Branding only: Home is in the navigation. Its text names the app once to assistive technology. -->
 			<span class="shrink-0 cursor-default px-2 select-none">

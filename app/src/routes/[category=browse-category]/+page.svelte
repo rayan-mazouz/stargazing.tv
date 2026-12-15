@@ -17,7 +17,9 @@ was (see `list-place`).
 	import BrowseFilters from '#lib/browse/BrowseFilters.svelte';
 	import { browseHref } from '#lib/browse/browse-links.ts';
 	import type { BrowseCategory, BrowseFilters as Filters } from '#lib/browse/browse-query.ts';
+	import FilterIcon from '~icons/mingcute/filter-line';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import EmptyState from '#lib/shell/EmptyState.svelte';
 	import { ListPlace } from '#lib/title/list-place.svelte.ts';
 	import { PagedList } from '#lib/title/paged-list.svelte.ts';
 	import TitleGrid from '#lib/title/TitleGrid.svelte';
@@ -61,7 +63,9 @@ was (see `list-place`).
 		}}
 	/>
 	{#if titles.isEmpty && titles.status.kind === 'complete'}
-		<p class="py-12 text-lg text-fg-2">{m.browse_empty()}</p>
+		<EmptyState heading={m.browse_empty()} text={m.browse_empty_hint()}>
+			{#snippet icon()}<FilterIcon aria-hidden="true" />{/snippet}
+		</EmptyState>
 	{:else}
 		<TitleGrid list={titles} label={m.browse_results({ category: heading })} />
 	{/if}

@@ -11,7 +11,7 @@
  */
 
 import { createContext } from 'svelte';
-import type { TitleKey } from '#lib/catalog/ids.ts';
+import type { SeasonNumber, TitleKey, TmdbId } from '#lib/catalog/ids.ts';
 import { systemClock, type Clock } from '#lib/clock.ts';
 import type { Result } from '#lib/result.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
@@ -190,6 +190,27 @@ export class LibraryState {
 	/** The progress of `media`, if any. */
 	progressOf(media: StreamMedia): ProgressEntry | undefined {
 		return this.#progress.get(progressKey(media));
+	}
+
+	/**
+	 * How many episodes of season `season` of the series `seriesId` are watched, an episode 0 left
+	 * out as a season's episode count leaves it out.
+	 */
+	watchedEpisodes(seriesId: TmdbId, season: SeasonNumber): number {
+		let count = 0;
+		for (const entry of this.#progress.values()) {
+			const media = entry.media;
+			if (
+				entry.watched &&
+				media.kind === 'episode' &&
+				media.seriesId === seriesId &&
+				media.season === season &&
+				media.episode !== 0
+			) {
+				count++;
+			}
+		}
+		return count;
 	}
 
 	/** Where `media` resumes, when it is started (see `savedPosition`). */

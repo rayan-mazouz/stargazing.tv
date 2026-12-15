@@ -1,13 +1,15 @@
 /**
  * The settings: their values, defaults and stored formats. The settings belong to the library
  * and go into backups; the device settings belong to this installation only and never leave it
- * (AGENTS.md, Device-local settings). The theme isn't here: `horizon-design`'s theme controller
- * keeps it on the device, where the pre-paint script can read it before the first frame.
+ * (AGENTS.md, Device-local settings). The light or dark theme isn't here: `horizon-design`'s theme
+ * controller keeps it on the device, where the pre-paint script can read it before the first
+ * frame. The colour theme is, and the page keeps a copy of it for that script (`colour-themes/`).
  * @module
  */
 
 import { displayNameSchema, type DisplayName } from '@stargazing/room-protocol';
 import * as v from 'valibot';
+import { COLOUR_THEMES, type ColourTheme } from '#lib/colour-themes/colour-themes.ts';
 import { DEFAULT_CONTENT_FILTERS, type ContentFilters } from '#lib/catalog/content-rules.ts';
 import {
 	DEFAULT_PLAYER_SETTINGS,
@@ -27,6 +29,8 @@ export type VisualEffectsChoice = 'automatic' | 'full' | 'reduced';
 /** The settings of the library. */
 export interface Settings extends ContentFilters, PlayerSettings, SubtitleSettings {
 	readonly visualEffects: VisualEffectsChoice;
+	/** The palette over horizon-design's colours, for the dark and the light theme alike. */
+	readonly colourTheme: ColourTheme;
 	/** What the user is called in watch-together rooms, once they picked a name. */
 	readonly displayName?: DisplayName | undefined;
 	/** Whether updates are downloaded and installed on their own, or only announced. */
@@ -44,6 +48,8 @@ export interface DeviceSettings {
 	 * input showed it wasn't needed.
 	 */
 	readonly screenBorderChecked: boolean;
+	/** Whether the first start's welcome screen (choosing the app's look) is done. */
+	readonly welcomed: boolean;
 	/** The player's last volume, from 0 to 1: each device keeps its own, as its speakers differ. */
 	readonly volume: number;
 	readonly muted: boolean;
@@ -75,6 +81,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	...DEFAULT_PLAYER_SETTINGS,
 	...DEFAULT_SUBTITLE_SETTINGS,
 	visualEffects: 'automatic',
+	colourTheme: 'cobalt',
 	installUpdatesAutomatically: true
 };
 
@@ -83,6 +90,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
 	visualEffectsReducedByWatch: false,
 	screenBorder: { top: 0, right: 0, bottom: 0, left: 0 },
 	screenBorderChecked: false,
+	welcomed: false,
 	volume: 1,
 	muted: false
 };
@@ -93,6 +101,7 @@ export const settingsSchema = v.object({
 	showSoftcore: v.boolean(),
 	showSpecials: v.boolean(),
 	visualEffects: v.picklist(['automatic', 'full', 'reduced']),
+	colourTheme: v.picklist(COLOUR_THEMES),
 	displayName: v.optional(displayNameSchema),
 	...PLAYER_SETTINGS_ENTRIES,
 	...SUBTITLE_SETTINGS_ENTRIES,
@@ -119,6 +128,7 @@ export const DEVICE_SETTINGS_FORMAT: RecordFormat<DeviceSettings> = {
 			left: screenBorderPercent
 		}),
 		screenBorderChecked: v.boolean(),
+		welcomed: v.boolean(),
 		volume: v.pipe(v.number(), v.minValue(0), v.maxValue(1)),
 		muted: v.boolean()
 	})

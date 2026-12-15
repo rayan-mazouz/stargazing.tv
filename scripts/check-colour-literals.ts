@@ -2,7 +2,7 @@
  * Checks that no colour is hardcoded (AGENTS.md, Styling and design): no hex colour, no colour
  * function (`rgb()`, `hsl()`, `oklch()`, …), no named colour as a CSS value, and no class of
  * Tailwind's default palette, in TypeScript, JavaScript, Svelte, CSS and HTML. Colours come from
- * horizon-design's tokens, even in the artwork (`website/scripts/generate-artwork.ts` renders it from
+ * horizon-design's tokens, or the colour themes' palettes over them, even in the artwork (`website/scripts/generate-artwork.ts` renders it from
  * them); images aren't scanned. Exits with an error and every offending line when one is found.
  * @module
  */
@@ -23,6 +23,24 @@ const ALLOWED = {
 	file: 'app/src/lib/shell/app.css',
 	line: '--color-video-backdrop: oklch(0 0 0);'
 };
+
+/**
+ * The colour themes' palettes, the one place colours are written (AGENTS.md, Styling and design):
+ * in their stylesheet, and only as a custom property's `oklch()` value.
+ */
+const PALETTES = {
+	file: 'app/src/lib/colour-themes/colour-themes.css',
+	line: /^--[a-z0-9-]+: oklch\([\d. /]+\);$/
+};
+
+/** Whether `line` of `file` is a colour the rules above allow. */
+function isAllowed(file: string, line: string): boolean {
+	const trimmed = line.trim();
+	return (
+		(file === ALLOWED.file && trimmed === ALLOWED.line) ||
+		(file === PALETTES.file && PALETTES.line.test(trimmed))
+	);
+}
 
 /** A rule: what it finds, and what to tell whoever wrote it. */
 interface Rule {
@@ -57,7 +75,7 @@ const findings = sourceFiles(['.ts', '.js', '.svelte', '.css', '.html'])
 		readFileSync(file, 'utf8')
 			.split('\n')
 			.flatMap((line, index) =>
-				(file === ALLOWED.file && line.trim() === ALLOWED.line ? [] : RULES)
+				(isAllowed(file, line) ? [] : RULES)
 					.filter((rule) => rule.pattern.test(line))
 					.map((rule) => `${file}:${String(index + 1)}: ${rule.message}: ${line.trim()}`)
 			)

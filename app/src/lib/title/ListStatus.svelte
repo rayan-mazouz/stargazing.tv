@@ -1,8 +1,8 @@
 <!--
 @component
 The end of a paged list: skeletons while a page loads, the error with a retry action when one
-fails, and the element that loads the next page as it comes near the screen. Every list of titles
-ends with it.
+fails, and the element that loads the list's next page (or a section's first) as it comes near
+the screen. Every list of titles ends with it.
 -->
 <script lang="ts">
 	import { Button } from 'horizon-design';
@@ -16,21 +16,19 @@ ends with it.
 	let {
 		list,
 		skeletons,
-		nearness,
-		itemClass = ''
+		nearness
 	}: {
 		list: PagedList<ListItem>;
 		/** How many skeleton cards stand for a loading page. */
 		skeletons: number;
-		nearness: Nearness;
-		/** The classes each skeleton takes, as the list's items do. */
-		itemClass?: string;
+		/** How near the screen the next page starts loading: a screenful ahead by default. */
+		nearness?: Nearness | undefined;
 	} = $props();
 </script>
 
 {#if list.status.kind === 'loading'}
 	{#each { length: skeletons }, index (index)}
-		<li class={itemClass}><TitleCardSkeleton /></li>
+		<li><TitleCardSkeleton /></li>
 	{/each}
 {:else if list.status.kind === 'failed'}
 	{@const status = list.status}
