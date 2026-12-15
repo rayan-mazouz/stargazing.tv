@@ -8,6 +8,7 @@
 
 import * as v from 'valibot';
 import { genreIdSchema, type GenreId } from '#lib/catalog/ids.ts';
+import { isAnimeGenre, type AnimeGenre } from '#lib/catalog/anime-genres.ts';
 import type { DiscoverKind, DiscoverQuery, DiscoverSort } from '#lib/catalog/title-lists.ts';
 
 /** The browse pages: all titles (movies and series), movies, series, and anime (movies or series). */
@@ -33,7 +34,10 @@ export const FIRST_YEAR = 1900;
 export interface BrowseFilters {
 	/** Movies, series, or both on the All page; only the Anime page offers a choice of the three. */
 	readonly kind: DiscoverKind;
+	/** TMDB's genre, on every page but Anime's. */
 	readonly genre?: GenreId | undefined;
+	/** The anime genre, on the Anime page (see `anime-genres.ts`). */
+	readonly animeGenre?: AnimeGenre | undefined;
 	readonly year?: number | undefined;
 	readonly minimumRating?: number | undefined;
 	readonly sort: DiscoverSort;
@@ -79,12 +83,15 @@ export function readBrowseFilters(
 		category === 'anime' && (kindText === 'movie' || kindText === 'tv' || kindText === 'all')
 			? kindText
 			: defaultKind(category);
-	const genre = v.safeParse(genreIdSchema, integerOf(search.get('genre')));
+	const genreText = search.get('genre');
+	const genre = v.safeParse(genreIdSchema, integerOf(genreText));
+	const anime = category === 'anime';
 	const year = integerOf(search.get('year'));
 	const rating = integerOf(search.get('rating'));
 	return {
 		kind,
-		genre: genre.success ? genre.output : undefined,
+		genre: !anime && genre.success ? genre.output : undefined,
+		animeGenre: anime && genreText !== null && isAnimeGenre(genreText) ? genreText : undefined,
 		year: year !== undefined && year >= FIRST_YEAR && year <= currentYear ? year : undefined,
 		minimumRating: rating !== undefined && MINIMUM_RATINGS.includes(rating) ? rating : undefined,
 		sort: sortOf(search.get('sort'))
@@ -96,6 +103,7 @@ export function browseSearch(category: BrowseCategory, filters: BrowseFilters): 
 	const search = new URLSearchParams();
 	if (filters.kind !== defaultKind(category)) search.set('kind', filters.kind);
 	if (filters.genre !== undefined) search.set('genre', String(filters.genre));
+	if (filters.animeGenre !== undefined) search.set('genre', filters.animeGenre);
 	if (filters.year !== undefined) search.set('year', String(filters.year));
 	if (filters.minimumRating !== undefined) search.set('rating', String(filters.minimumRating));
 	if (filters.sort !== 'popularity') search.set('sort', filters.sort);
@@ -108,6 +116,7 @@ export function discoverQuery(category: BrowseCategory, filters: BrowseFilters):
 		kind: filters.kind,
 		anime: category === 'anime',
 		genre: filters.genre,
+		animeGenre: filters.animeGenre,
 		year: filters.year,
 		minimumRating: filters.minimumRating,
 		sort: filters.sort

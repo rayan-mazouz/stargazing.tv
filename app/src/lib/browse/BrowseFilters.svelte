@@ -1,12 +1,13 @@
 <!--
 @component
-The filters and sort of a browse page: genre, year, minimum rating and sort, then, on the Anime
+The filters and sort of a browse page: genre (the Anime page's own, see `anime-genres.ts`), year, minimum rating and sort, then, on the Anime
 page, series, movies or both. Each filter is a `horizon-design` select, whose list every input (a remote and a
 controller included) opens and moves through. A change goes into the page's URL, which loads the
 new list and keeps it on going back.
 -->
 <script lang="ts">
 	import { SegmentGroup, Select } from 'horizon-design';
+	import { ANIME_GENRE_LIST, isAnimeGenre } from '#lib/catalog/anime-genres.ts';
 	import type { Genre } from '#lib/catalog/genres.ts';
 	import type { DiscoverSort } from '#lib/catalog/title-lists.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
@@ -17,6 +18,7 @@ new list and keeps it on going back.
 		type BrowseCategory,
 		type BrowseFilters
 	} from './browse-query.ts';
+	import { ANIME_GENRE_NAMES } from './anime-genre-names.ts';
 
 	let {
 		category,
@@ -42,9 +44,16 @@ new list and keeps it on going back.
 		releaseDate: m.browse_sort_release_date
 	};
 
+	const anime = $derived(category === 'anime');
+
+	// The Anime page's genres are its own (see `anime-genres.ts`), sorted by name.
 	const genreItems = $derived([
 		{ value: ANY, label: m.browse_any_genre() },
-		...genres.map((genre) => ({ value: String(genre.id), label: genre.name }))
+		...(anime
+			? ANIME_GENRE_LIST.map((genre) => ({ value: genre, label: ANIME_GENRE_NAMES[genre]() })).sort(
+					(first, second) => first.label.localeCompare(second.label)
+				)
+			: genres.map((genre) => ({ value: String(genre.id), label: genre.name })))
 	]);
 
 	const yearItems = $derived([
@@ -83,9 +92,17 @@ new list and keeps it on going back.
 		size="lg"
 		label={m.browse_genre()}
 		items={genreItems}
-		value={valueOf(filters.genre)}
+		value={anime ? [filters.animeGenre ?? ANY] : valueOf(filters.genre)}
 		onValueChange={(details) => {
-			const genre = genres.find((entry) => String(entry.id) === details.value[0]);
+			const chosen = details.value[0];
+			if (anime) {
+				onchange({
+					...filters,
+					animeGenre: chosen !== undefined && isAnimeGenre(chosen) ? chosen : undefined
+				});
+				return;
+			}
+			const genre = genres.find((entry) => String(entry.id) === chosen);
 			onchange({ ...filters, genre: genre?.id });
 		}}
 	/>
@@ -133,7 +150,7 @@ new list and keeps it on going back.
 			]}
 			onValueChange={(details) => {
 				if (details.value === 'tv' || details.value === 'movie' || details.value === 'all') {
-					onchange({ kind: details.value, sort: filters.sort });
+					onchange({ kind: details.value, sort: filters.sort, animeGenre: filters.animeGenre });
 				}
 			}}
 		/>

@@ -14,6 +14,7 @@
 
 import * as v from 'valibot';
 import { ANIMATION_GENRE_ID, ANIME_KEYWORD_ID } from './anime.ts';
+import { ANIME_GENRES, type AnimeGenre } from './anime-genres.ts';
 import type { CalendarDate } from './calendar-date.ts';
 import type { GenreId, TitleKind } from './ids.ts';
 import { movieItemEntries, seriesItemEntries, type TitleSummary } from './title-summary.ts';
@@ -33,6 +34,8 @@ export interface DiscoverQuery {
 	readonly anime?: boolean | undefined;
 	/** Only titles of this genre. */
 	readonly genre?: GenreId | undefined;
+	/** Only anime of this genre (see `anime-genres.ts`); with `anime` only. */
+	readonly animeGenre?: AnimeGenre | undefined;
 	/** Only titles released (movies) or first aired (series) this year. */
 	readonly year?: number | undefined;
 	/** Only titles rated this or higher, from 0 to 10. */
@@ -103,7 +106,12 @@ export function discoverRequest(
 	if (query.genre !== undefined) genres.add(query.genre);
 	// A comma joins the genres with AND: an anime of the chosen genre.
 	if (genres.size > 0) parameters['with_genres'] = [...genres].join(',');
-	if (query.anime === true) parameters['with_keywords'] = String(ANIME_KEYWORD_ID);
+	if (query.anime === true) {
+		// A comma joins the keywords with AND: an anime of the chosen anime genre.
+		const keywords = [ANIME_KEYWORD_ID];
+		if (query.animeGenre !== undefined) keywords.push(ANIME_GENRES[query.animeGenre]);
+		parameters['with_keywords'] = keywords.join(',');
+	}
 	if (query.minimumRating !== undefined) {
 		parameters['vote_average.gte'] = String(query.minimumRating);
 	}

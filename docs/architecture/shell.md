@@ -35,6 +35,10 @@ functions run in the browser only.
   history entry, then replaces it as the query changes, keeping the focus and the text in the
   field; Back returns to the page the search started from. The field shows the search page's
   query, and is empty on a browse page.
+- The Anime page's genre filter lists its own genres (`anime-genres.ts`): TMDB's genres are the
+  same broad ones for every title, so each anime genre is a TMDB keyword (isekai, shounen,
+  mecha…), compiled from the keywords of TMDB's 1,000 most popular anime, ANDed with the
+  "anime" keyword in discover.
 - Every list of cards wraps onto as many lines as it needs (`card-grid.ts`): a section of titles
   (home, a title's recommendations and collection) shows its list's first page, the library's
   lists and the browse and search grids load more as the user reaches their end, and a cast shows
