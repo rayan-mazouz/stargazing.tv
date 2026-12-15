@@ -26,6 +26,10 @@ functions run in the browser only.
   whatever its CSS width, which media queries can't see. The navigation's links show their names
   only on a wide header (otherwise their icons, each with a tooltip), and the wordmark only where
   it fits.
+- The welcome screen (`WelcomeScreen.svelte`), over the app on the first start until the user
+  starts (the device setting `welcomed`): light, dark or the system's theme and a colour theme,
+  applied live; Back starts too. It shows only while the settings are saved, so it never comes
+  back at every start.
 - The search field (`SearchField.svelte`) sits at the top of the browse pages (All, Movies, Series,
   Anime) and of the search page, rendered by the root layout so it stays the same field between
   them. It searches among the page's own titles (Movies, Series, Anime; from All, movies, series and

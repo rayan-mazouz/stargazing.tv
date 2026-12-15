@@ -57,5 +57,7 @@ export async function resetData(): Promise<void> {
 	} catch {
 		return;
 	}
+	// A deletion still blocked after its timeout goes on in the background: IndexedDB queues the
+	// library's opening behind it, so the app opens the database once it is gone.
 	if (typeof indexedDB !== 'undefined') await deleteDatabase(LIBRARY_DATABASE_NAME);
 }
