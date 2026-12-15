@@ -13,7 +13,9 @@ functions run in the browser only.
 
 - A "Skip to content" link (`horizon-design`'s `SkipNav`), first in the tab order, that moves
   focus to `<main id="content">`.
-- The header, a translucent `glass` surface that stays at the top: the wordmark (branding only: not
+- The header, a translucent `glass` surface that stays at the top: a Back button on a title's or a
+  person's page and on the search page (back in history, which shows the page left as it was, its
+  search, filters and sort included; home when the app opened on that page), the wordmark (branding only: not
   a link, not focusable, not selectable), the main navigation (Home, All, Movies, Series, Anime,
   Library), whose current entry carries `aria-current="page"`, and Watch together, Downloads and
   Settings. Below the `md` breakpoint
@@ -26,9 +28,17 @@ functions run in the browser only.
   it fits.
 - The search field (`SearchField.svelte`) sits at the top of the browse pages (All, Movies, Series,
   Anime) and of the search page, rendered by the root layout so it stays the same field between
-  them. It searches as the user types: after a short pause it opens the search page (`/search?query=…`) as a new history entry, then replaces it as the query changes,
-  keeping the focus and the text in the field; Back returns to the page the search started from.
-  The field shows the search page's query, and is empty on a browse page.
+  them. It searches among the page's own titles (Movies, Series, Anime; from All, movies, series and
+  people), a scope the search page keeps in its URL (`/search?query=…&in=movies`): TMDB's multi
+  search, filtered to the scope (anime by TMDB's Animation genre, since search results carry no
+  keywords). It searches as the user types: after a short pause it opens the search page as a new
+  history entry, then replaces it as the query changes, keeping the focus and the text in the
+  field; Back returns to the page the search started from. The field shows the search page's
+  query, and is empty on a browse page.
+- Every list of cards wraps onto as many lines as it needs (`card-grid.ts`): a section of titles
+  (home, a title's recommendations and collection) shows its list's first page, the library's
+  lists and the browse and search grids load more as the user reaches their end, and a cast shows
+  its first two lines until "Show all"; nothing scrolls sideways.
 - The frame keeps within the screen border, and the TV layout scales it on a screen with no
   pointing device ([Input, focus and the TV layout](input.md)).
 - The storage notice (`StorageNotice.svelte`), in a live region, while settings aren't saved, and
@@ -61,7 +71,7 @@ is shown again.
 ## Going back
 
 Going back to a page of lists (home, browse, search) shows it as the user left it: every page
-each list had loaded, each row scrolled sideways where it was, and the page scrolled where it was
+each list had loaded, and the page scrolled where it was
 (`list-place.svelte.ts`). SvelteKit's `snapshot` keeps, in the history entry, the page's scroll
 position and the id its lists are kept under: lists hold cursors, which can't be serialized, so
 each page keeps them in a `KeptPlaces` of its own (its `<script module>`), the last 20 places at
@@ -145,8 +155,9 @@ effects, the player's) and the device settings (what the frame watch found, the 
 the player's volume and mute), read from the library's IndexedDB
 database (`library-database.ts`, through `idb`) when the app starts and saved on every change.
 Each is one record in a format with a name and a version (`stored-record.ts`); a record of
-another version, or one that fails its schema, isn't overwritten: the settings fall back to their
-defaults and the storage notice offers to reset them. Without storage (no IndexedDB, a blocked or
+another version, or one that fails its schema, is replaced by the defaults at once, without a
+notice (the backup settings likewise, with a new device id); one storage failed to read isn't
+overwritten, and the storage notice offers to read it again. Without storage (no IndexedDB, a blocked or
 corrupted profile, an open blocked by another connection for 3 s, or still pending after 15 s,
 during which the app shows its start-up loading state: a slow device can recover its database
 after a power cut) the settings live in memory and the notice says so. A database that opens after

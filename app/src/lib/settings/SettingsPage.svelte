@@ -220,7 +220,11 @@ sliders, and `horizon-design` selects, whose list opens on `select`.
 					<p class="text-sm text-muted" role="status">{effectsStatus}</p>
 				{/if}
 			</div>
-			<div role="group" aria-labelledby="screen-border-label" class="flex flex-col gap-4">
+			<div
+				role="group"
+				aria-labelledby="screen-border-label"
+				class="flex flex-wrap items-center justify-between gap-4"
+			>
 				<span class="flex flex-col gap-1">
 					<span id="screen-border-label" class="text-md font-medium">
 						{m.settings_screen_border()}
@@ -230,7 +234,6 @@ sliders, and `horizon-design` selects, whose list opens on `select`.
 				<Button
 					variant="tint"
 					size="lg"
-					class="self-start"
 					onclick={() => {
 						screenBorder.openSetup();
 					}}
@@ -241,9 +244,13 @@ sliders, and `horizon-design` selects, whose list opens on `select`.
 		</div>
 	</section>
 
-	<section class="flex max-w-md flex-col gap-4" aria-labelledby="together-heading">
+	<section class="flex flex-col gap-4" aria-labelledby="together-heading">
 		<h2 id="together-heading" class="text-xl font-semibold">{m.settings_together()}</h2>
-		<DisplayNameField bind:value={displayName} />
+		<div class="rounded-xl border border-border bg-surface p-4">
+			<div class="max-w-md">
+				<DisplayNameField bind:value={displayName} />
+			</div>
+		</div>
 	</section>
 
 	<BackupSettings />

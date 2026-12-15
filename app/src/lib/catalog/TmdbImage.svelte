@@ -3,8 +3,9 @@
 An image from TMDB: its URL and `srcset` built by the catalog from a validated path, with its
 intrinsic size (at the image's own aspect ratio when TMDB gives it, as for logos), so the layout
 never shifts while it loads, and `decoding="async"`. Images below the
-fold load lazily; the first screen's pass `loading="eager"`. Renders nothing without a path: the
-caller shows its own placeholder.
+fold load lazily; the first screen's pass `loading="eager"`. An image still loading fades in once
+it has arrived, rather than painting in pieces (unless motion or the effects are reduced). Renders
+nothing without a path: the caller shows its own placeholder.
 -->
 <script lang="ts" generics="Kind extends ImageKind">
 	import {
@@ -51,6 +52,21 @@ caller shows its own placeholder.
 		const [width, height] = DIMENSIONS[kind];
 		return aspectRatio === undefined ? [width, height] : [Math.round(height * aspectRatio), height];
 	});
+	/** Hides the image until it has loaded, so it fades in whole. */
+	function fadeIn(image: HTMLImageElement): () => void {
+		if (image.complete) return () => undefined;
+		image.dataset['loading'] = '';
+		const shown = (): void => {
+			delete image.dataset['loading'];
+		};
+		image.addEventListener('load', shown, { once: true });
+		image.addEventListener('error', shown, { once: true });
+		return () => {
+			image.removeEventListener('load', shown);
+			image.removeEventListener('error', shown);
+		};
+	}
+
 	/** The fallback `src`, for engines that ignore `srcset`: the middle size. */
 	const fallbackSize = $derived(IMAGE_SIZES[kind][Math.floor(IMAGE_SIZES[kind].length / 2)]);
 </script>
@@ -66,6 +82,10 @@ caller shows its own placeholder.
 		{loading}
 		{fetchpriority}
 		decoding="async"
-		class={className}
+		class={[
+			'transition-opacity duration-(--duration-base) ease-standard data-loading:opacity-0 motion-reduce:transition-none effects-reduced:transition-none',
+			className
+		]}
+		{@attach fadeIn}
 	/>
 {/if}

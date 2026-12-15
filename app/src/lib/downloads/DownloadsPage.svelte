@@ -11,11 +11,13 @@ ready after the app went on without it), or some of it couldn't be read.
 <script lang="ts">
 	import { Alert, AlertDialog, Button, buttonVariants, Progress } from 'horizon-design';
 	import CloseIcon from '~icons/mingcute/close-line';
+	import DownloadsIcon from '~icons/mingcute/download-2-line';
 	import PauseIcon from '~icons/mingcute/pause-line';
 	import PlayIcon from '~icons/mingcute/play-line';
 	import RefreshIcon from '~icons/mingcute/refresh-2-line';
 	import TmdbImage from '#lib/catalog/TmdbImage.svelte';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import EmptyState from '#lib/shell/EmptyState.svelte';
 	import { getStorageRecovery } from '#lib/library/storage-recovery.svelte.ts';
 	import { titleHref } from '#lib/title/title-links.ts';
 	import { canPause, canResume } from './download-queue.ts';
@@ -68,7 +70,9 @@ ready after the app went on without it), or some of it couldn't be read.
 	{#if !downloads.available}
 		<p class="max-w-prose text-lg text-fg-2">{m.downloads_unavailable()}</p>
 	{:else if downloads.downloads.length === 0}
-		<p class="max-w-prose text-lg text-fg-2">{m.downloads_empty()}</p>
+		<EmptyState heading={m.downloads_empty()} text={m.downloads_empty_hint()}>
+			{#snippet icon()}<DownloadsIcon aria-hidden="true" />{/snippet}
+		</EmptyState>
 	{:else}
 		<ul class="grid gap-4 lg:grid-cols-2">
 			{#each downloads.downloads as download (download.id)}

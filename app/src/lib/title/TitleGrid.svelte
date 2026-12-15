@@ -8,6 +8,7 @@ down stays in it rather than jumping past the titles still to load.
 <script lang="ts">
 	import type { TitleSummary } from '#lib/catalog/title-summary.ts';
 	import { FOCUS_GROUP } from '#lib/input/spatial-navigation.ts';
+	import { TITLE_GRID_CLASS, TITLE_GRID_SIZES } from './card-grid.ts';
 	import { blocksDown } from './list-focus.ts';
 	import ListStatus from './ListStatus.svelte';
 	import TitleCard from './TitleCard.svelte';
@@ -25,17 +26,11 @@ down stays in it rather than jumping past the titles still to load.
 	} = $props();
 
 	const gridId = $props.id();
-
-	const SIZES =
-		'(min-width: 96rem) 12rem, (min-width: 64rem) 11rem, (min-width: 40rem) 10rem, 45vw';
 </script>
 
 <ul
 	aria-label={label}
-	class={[
-		FOCUS_GROUP,
-		'grid grid-cols-[repeat(auto-fill,minmax(min(9rem,40vw),1fr))] gap-x-4 gap-y-6 lg:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] 2xl:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]'
-	]}
+	class={[FOCUS_GROUP, TITLE_GRID_CLASS]}
 	data-block-exit={blocksDown(list) ? 'down' : undefined}
 	{@attach list.attach}
 >
@@ -45,7 +40,7 @@ down stays in it rather than jumping past the titles still to load.
 				elementId={`${gridId}-${title.kind}-${String(title.id)}`}
 				{title}
 				note={note?.(title)}
-				sizes={SIZES}
+				sizes={TITLE_GRID_SIZES}
 				loading={index < 12 ? 'eager' : 'lazy'}
 			/>
 		</li>

@@ -1,9 +1,9 @@
 <!--
 @component
 A title's page (AGENTS.md, What the interface shows): the hero with the trailer, who directed or
-created it, the cast, the seasons and episodes of a series (`children`), the movies of the
-collection a movie belongs to (loaded as the row nears the screen, oldest first, this one marked),
-the key crew, and recommendations. Sections without data are left out, and so is a collection
+created it, the seasons and episodes of a series (`children`) or the movies of the collection a
+movie belongs to (loaded as the section nears the screen, oldest first, this one marked), what
+to watch first, then the cast, the key crew, and recommendations. Sections without data are left out, and so is a collection
 that holds no other movie the user can see. The library's actions come first (see
 `TitleLibraryActions`), then a movie's Download (a series' episodes each have theirs), the trailer,
 and Watch together (outside a room: it starts one and opens the player; in a room, playing the
@@ -149,14 +149,14 @@ title makes it the room's).
 		</dl>
 	{/if}
 
-	{#if cast.length > 0}
-		<PersonRow heading={m.title_cast()} people={cast} />
-	{/if}
-
 	{@render children?.()}
 
 	{#if collection !== undefined && collectionShown}
 		<TitleRow heading={collection.name} list={collection.list} note={markCurrent} />
+	{/if}
+
+	{#if cast.length > 0}
+		<PersonRow heading={m.title_cast()} people={cast} />
 	{/if}
 
 	{#if details.crew.length > 0}

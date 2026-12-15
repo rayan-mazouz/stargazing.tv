@@ -77,9 +77,10 @@ new list and keeps it on going back.
 	}
 </script>
 
-<div class="flex flex-wrap items-end gap-3">
+<div class="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
 	{#if category === 'anime'}
 		<SegmentGroup
+			class="col-span-2 sm:col-span-1"
 			aria-label={m.browse_kind_label()}
 			size="lg"
 			value={filters.kind}
@@ -95,7 +96,7 @@ new list and keeps it on going back.
 		/>
 	{/if}
 	<Select
-		class="w-full sm:w-48"
+		class="min-w-0 sm:w-48"
 		size="lg"
 		label={m.browse_genre()}
 		items={genreItems}
@@ -106,7 +107,7 @@ new list and keeps it on going back.
 		}}
 	/>
 	<Select
-		class="w-full sm:w-48"
+		class="min-w-0 sm:w-48"
 		size="lg"
 		label={m.browse_year()}
 		items={yearItems}
@@ -116,7 +117,7 @@ new list and keeps it on going back.
 		}}
 	/>
 	<Select
-		class="w-full sm:w-48"
+		class="min-w-0 sm:w-48"
 		size="lg"
 		label={m.browse_rating()}
 		items={ratingItems}
@@ -126,7 +127,7 @@ new list and keeps it on going back.
 		}}
 	/>
 	<Select
-		class="w-full sm:w-48"
+		class="min-w-0 sm:w-48"
 		size="lg"
 		label={m.browse_sort()}
 		items={sortItems}

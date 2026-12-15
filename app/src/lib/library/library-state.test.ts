@@ -4,7 +4,10 @@
  * @module
  */
 
+import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
+import { seasonNumberSchema, type SeasonNumber } from '#lib/catalog/ids.ts';
+import { tmdbId } from '#lib/catalog/fixtures/values.ts';
 import { fixedClock, type Clock } from '#lib/clock.ts';
 import { failure, success, type Result } from '#lib/result.ts';
 import { seconds } from '#lib/seconds.ts';
@@ -143,6 +146,15 @@ describe('LibraryState', () => {
 			['episode:9:1:1', 'episode:9:1:2'],
 			['episode:9:1:1']
 		]);
+	});
+
+	it('counts the watched episodes of a season, without its episode 0', async () => {
+		const library = await openWith(new FakeStore([]));
+		library.mark([episode(9, 1, 0), episode(9, 1, 1), episode(9, 1, 2), episode(9, 2, 1)], true);
+		library.mark([episode(8, 1, 1)], true);
+		const seasonNumber = (number: number): SeasonNumber => v.parse(seasonNumberSchema, number);
+		expect(library.watchedEpisodes(tmdbId(9), seasonNumber(1))).toBe(2);
+		expect(library.watchedEpisodes(tmdbId(9), seasonNumber(2))).toBe(1);
 	});
 
 	it('takes a title out of continue watching until it plays again', async () => {
