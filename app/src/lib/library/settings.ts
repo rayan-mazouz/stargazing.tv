@@ -48,6 +48,8 @@ export interface DeviceSettings {
 	 * input showed it wasn't needed.
 	 */
 	readonly screenBorderChecked: boolean;
+	/** Whether the first start's welcome screen (choosing the app's look) is done. */
+	readonly welcomed: boolean;
 	/** The player's last volume, from 0 to 1: each device keeps its own, as its speakers differ. */
 	readonly volume: number;
 	readonly muted: boolean;
@@ -88,6 +90,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
 	visualEffectsReducedByWatch: false,
 	screenBorder: { top: 0, right: 0, bottom: 0, left: 0 },
 	screenBorderChecked: false,
+	welcomed: false,
 	volume: 1,
 	muted: false
 };
@@ -125,6 +128,7 @@ export const DEVICE_SETTINGS_FORMAT: RecordFormat<DeviceSettings> = {
 			left: screenBorderPercent
 		}),
 		screenBorderChecked: v.boolean(),
+		welcomed: v.boolean(),
 		volume: v.pipe(v.number(), v.minValue(0), v.maxValue(1)),
 		muted: v.boolean()
 	})

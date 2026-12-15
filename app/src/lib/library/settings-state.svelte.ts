@@ -87,6 +87,7 @@ export class SettingsState {
 	/** The screen border of each edge: change it with {@link SettingsState.setScreenBorder}. */
 	screenBorder: ScreenBorderInsets = $state.raw(DEFAULT_DEVICE_SETTINGS.screenBorder);
 	screenBorderChecked = $state(DEFAULT_DEVICE_SETTINGS.screenBorderChecked);
+	welcomed = $state(DEFAULT_DEVICE_SETTINGS.welcomed);
 	/** The player's volume on this device: change it with {@link SettingsState.rememberVolume}. */
 	volume = $state(DEFAULT_DEVICE_SETTINGS.volume);
 	muted = $state(DEFAULT_DEVICE_SETTINGS.muted);
@@ -167,6 +168,13 @@ export class SettingsState {
 		this.#save();
 	}
 
+	/** Remembers that the first start's welcome screen is done. */
+	welcome(): void {
+		if (this.welcomed) return;
+		this.welcomed = true;
+		this.#save();
+	}
+
 	/** Remembers the player's volume (from 0 to 1) and mute on this device. */
 	rememberVolume(volume: number, muted: boolean): void {
 		this.volume = Math.min(1, Math.max(0, volume));
@@ -238,6 +246,7 @@ export class SettingsState {
 		this.visualEffectsReducedByWatch = device.visualEffectsReducedByWatch;
 		this.screenBorder = device.screenBorder;
 		this.screenBorderChecked = device.screenBorderChecked;
+		this.welcomed = device.welcomed;
 		this.volume = device.volume;
 		this.muted = device.muted;
 	}
@@ -247,6 +256,7 @@ export class SettingsState {
 			visualEffectsReducedByWatch: this.visualEffectsReducedByWatch,
 			screenBorder: this.screenBorder,
 			screenBorderChecked: this.screenBorderChecked,
+			welcomed: this.welcomed,
 			volume: this.volume,
 			muted: this.muted
 		};

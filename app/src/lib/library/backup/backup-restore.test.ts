@@ -52,6 +52,7 @@ async function thisDevice() {
 	settings.setScreenBorder('top', 4);
 	settings.setScreenBorder('left', 2);
 	settings.checkScreenBorder();
+	settings.welcome();
 	settings.rememberVolume(0.3, true);
 	settings.rememberReducedVisualEffects();
 	backupSettings.update({ automatic: true, frequency: 'weekly', keep: 3 });
@@ -74,6 +75,7 @@ function deviceLocal({ settings, backupSettings }: Awaited<ReturnType<typeof thi
 	return {
 		screenBorder: settings.screenBorder,
 		screenBorderChecked: settings.screenBorderChecked,
+		welcomed: settings.welcomed,
 		volume: settings.volume,
 		muted: settings.muted,
 		visualEffectsReducedByWatch: settings.visualEffectsReducedByWatch,
@@ -84,6 +86,7 @@ function deviceLocal({ settings, backupSettings }: Awaited<ReturnType<typeof thi
 const DEVICE_LOCAL = {
 	screenBorder: { top: 4, bottom: 0, left: 2, right: 0 },
 	screenBorderChecked: true,
+	welcomed: true,
 	volume: 0.3,
 	muted: true,
 	visualEffectsReducedByWatch: true

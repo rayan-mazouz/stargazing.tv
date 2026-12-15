@@ -48,6 +48,7 @@ const STORED_DEVICE = {
 		visualEffectsReducedByWatch: false,
 		screenBorder: { top: 3, bottom: 2, left: 1, right: 0 },
 		screenBorderChecked: true,
+		welcomed: true,
 		volume: 0.5,
 		muted: true
 	}
@@ -254,6 +255,7 @@ describe('SettingsState', () => {
 				visualEffectsReducedByWatch: false,
 				screenBorder: { top: 0, right: 0, bottom: 0, left: 0 },
 				screenBorderChecked: true,
+				welcomed: false,
 				volume: 1,
 				muted: false
 			}

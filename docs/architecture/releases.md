@@ -28,6 +28,16 @@ second, `26.12.139` the tenth. The release refuses a version whose month isn't 1
 last part isn't the day with its release digit (10 to 319). A day has ten releases; past them,
 the release waits for the next day (`nextReleaseVersion` returns nothing and the plan fails).
 
+## Resetting every installation's data
+
+A release can make every installation start afresh: with the flag `DATA_RESET.enabled` on
+(`app/src/lib/shell/data-reset.ts`), each installation's first start on that version drops its
+library database (watch progress, watchlist, settings, device and backup settings) and its
+`localStorage` (the theme), and shows the welcome screen; the downloads list is kept. Each
+installation resets once per version, marked in `localStorage` with the version. Turn the flag on
+in the commit the tag goes on, and off again in a commit right after the tag is pushed, so no
+later release (Daily maintenance's included) resets again.
+
 ## The bucket: unlisted downloads
 
 The R2 bucket `stargazing-downloads`, served at `https://download.stargazing.tv`, holds the

@@ -21,6 +21,7 @@ import { DownloadsState } from '#lib/downloads/downloads-state.svelte.ts';
 import { BackupSettingsState } from '#lib/library/backup/backup-settings-state.svelte.ts';
 import { Backups } from '#lib/library/backup/backups.svelte.ts';
 import { LibraryDatabase } from '#lib/library/library-database.ts';
+import { resetData } from './data-reset.ts';
 import { LibraryState } from '#lib/library/library-state.svelte.ts';
 import { SettingsState } from '#lib/library/settings-state.svelte.ts';
 import { StorageRecovery } from '#lib/library/storage-recovery.svelte.ts';
@@ -47,6 +48,7 @@ export interface AppServices {
 
 /** Creates the app's services, reading the library from the device. */
 export async function createAppServices(): Promise<AppServices> {
+	await resetData();
 	const storageRecovery = new StorageRecovery();
 	const [database, downloadDatabase, files] = await Promise.all([
 		LibraryDatabase.open(storageRecovery.markRecoverable),
