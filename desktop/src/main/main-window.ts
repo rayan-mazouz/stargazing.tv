@@ -1,8 +1,8 @@
 /**
  * The app's one window: created with the secure web preferences (`AGENTS.md`, Desktop), the
- * remembered size, position and maximized state, the theme's background colour, and a minimum
- * size. It shows once the page has painted, so it never flashes empty, and saves its state as it
- * closes.
+ * remembered size, position and maximized state, the system theme's background colour until the
+ * page names its own (its colour theme and light or dark theme), and a minimum size. It shows once
+ * the page has painted, so it never flashes empty, and saves its state as it closes.
  * @module
  */
 
@@ -16,6 +16,15 @@ import {
 	placeWindow,
 	saveWindowState
 } from './window-state.ts';
+
+/** The windows whose page has named its background: the system's theme no longer decides it. */
+const pageBackgrounds = new WeakSet<BrowserWindow>();
+
+/** Paints `window`'s background in the page's background `colour`, from now on the page's to set. */
+export function followPageBackground(window: BrowserWindow, colour: string): void {
+	pageBackgrounds.add(window);
+	window.setBackgroundColor(colour);
+}
 
 /** What the window needs. */
 export interface MainWindowOptions {
@@ -68,6 +77,7 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
 		window.show();
 	});
 	const onThemeUpdated = (): void => {
+		if (pageBackgrounds.has(window)) return;
 		window.setBackgroundColor(windowBackgroundColour(nativeTheme.shouldUseDarkColors));
 	};
 	nativeTheme.on('updated', onThemeUpdated);

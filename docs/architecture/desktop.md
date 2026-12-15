@@ -183,8 +183,10 @@ invite page's code in the app.
 
 The main process holds the newest link until the page says it is ready, and the preload holds it
 until the app listens. The bridge (`window.stargazingDesktop`: its version, `listenToDeepLinks`,
-`clearTrailerData`, the download writer's functions, `backups`, `listenToAppClosing` and the
-updater's functions) is validated by the app as any input, and every link and every answer again
+`clearTrailerData`, the download writer's functions, `backups`, `listenToAppClosing`, the
+updater's functions and `setWindowBackground`, which paints the window in the page background of
+the colour theme in effect, a `#rrggbb` the main process checks, see
+[Colour themes](shell.md#colour-themes)) is validated by the app as any input, and every link and every answer again
 (`app/src/lib/platform/desktop-bridge.ts`); a missing or invalid bridge means the app isn't in the
 desktop shell. The app opens `/together/{code}` exactly as for Android's invite links
 (`open-room-page.ts`), where Join joins the room.

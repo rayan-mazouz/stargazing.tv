@@ -73,7 +73,9 @@ export default defineConfig(({ mode }) => {
 		test: {
 			expect: { requireAssertions: true },
 			environment: 'node',
-			include: ['src/**/*.test.ts']
+			include: ['src/**/*.test.ts'],
+			// Vitest empties stylesheets by default; the colour themes' palettes are read from theirs.
+			css: { include: [/colour-themes\.css/] }
 		}
 	};
 });

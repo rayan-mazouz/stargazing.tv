@@ -1,6 +1,7 @@
 /*
  * The app's root stylesheet: Tailwind, then horizon-design's fonts, tokens, theme and base
- * styles. Every colour, size and motion in the app comes from these tokens. It adds the app's
+ * styles, and the colour themes over its colour tokens (see `lib/colour-themes/`). Every colour,
+ * size and motion in the app comes from these tokens. It adds the app's
  * visual-effects layer: `glass`, the translucent, blurred surface over artwork, and the
  * `effects-reduced:` variant, both following `data-effects` on `<html>` (see `lib/effects/`).
  * It also sets the screen border's insets, the room kept around a focused element, and the TV
@@ -9,6 +10,7 @@
  */
 @import 'tailwindcss';
 @import 'horizon-design/horizon-design.css';
+@import '../colour-themes/colour-themes.css';
 
 /* Black behind the video, as in any player, whatever the theme: the one colour that isn't one of
    horizon-design's tokens, by the owner's decision (AGENTS.md, Styling and design). */

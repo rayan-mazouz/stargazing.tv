@@ -15,9 +15,8 @@ platform that draws edge to edge: the header and the page never sit under the st
 navigation bar, and the bottom navigation's surface reaches the screen's bottom edge (its own
 padding keeps its items above the navigation bar), but stays above the screen border. The skip link, which Tab reaches, stays out of spatial
 navigation; entering the navigation with the arrows focuses the current page's link, and Left
-stays on its first link. The frame also keeps the browser's `theme-color` in step with the theme
-in effect, from horizon-design's
-token values. On the player's page (`immersive`), the player covers the window: the header,
+stays on its first link. The frame also keeps the browser's `theme-color` in step with the colour
+theme and the light or dark theme in effect (the page background, see `colour-palettes`). On the player's page (`immersive`), the player covers the window: the header,
 the notice and the navigation are hidden.
 -->
 <script lang="ts">
@@ -30,7 +29,6 @@ the notice and the navigation are hidden.
 		theme,
 		Tooltip
 	} from 'horizon-design';
-	import { tokenValues } from 'horizon-design/tokens';
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -48,7 +46,9 @@ the notice and the navigation are hidden.
 	import { resolve } from '$app/paths';
 	import type { ResolvedPathname } from '$app/types';
 	import { page } from '$app/state';
+	import { pageBackground } from '#lib/colour-themes/colour-palettes.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { getSettings } from '#lib/library/settings-state.svelte.ts';
 	import { NOT_NAVIGABLE } from '#lib/input/spatial-navigation.ts';
 	import { DESTINATION_HREFS } from './destinations.ts';
 	import UpdateBanner from '#lib/updates/UpdateBanner.svelte';
@@ -64,7 +64,8 @@ the notice and the navigation are hidden.
 		children: Snippet;
 	} = $props();
 
-	const themeColor = $derived(tokenValues[theme.resolved].background.hex);
+	const settings = getSettings();
+	const themeColor = $derived(pageBackground(settings.colourTheme, theme.resolved));
 
 	const navigationId = $props.id();
 

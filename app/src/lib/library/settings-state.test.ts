@@ -36,6 +36,7 @@ const STORED_SETTINGS = {
 			position: 'top-2'
 		},
 		visualEffects: 'full',
+		colourTheme: 'forest',
 		installUpdatesAutomatically: false
 	}
 };
@@ -207,6 +208,7 @@ describe('SettingsState', () => {
 					position: 'bottom-4'
 				},
 				visualEffects: 'automatic',
+				colourTheme: 'default',
 				installUpdatesAutomatically: true
 			}
 		});
