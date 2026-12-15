@@ -24,6 +24,7 @@ export const ANIME_GENRE_NAMES: Readonly<Record<AnimeGenre, () => string>> = {
 	romance: m.anime_genre_romance,
 	romanticComedy: m.anime_genre_romantic_comedy,
 	harem: m.anime_genre_harem,
+	ecchi: m.anime_genre_ecchi,
 	sliceOfLife: m.anime_genre_slice_of_life,
 	iyashikei: m.anime_genre_iyashikei,
 	school: m.anime_genre_school,

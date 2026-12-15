@@ -7,7 +7,8 @@ new list and keeps it on going back.
 -->
 <script lang="ts">
 	import { SegmentGroup, Select } from 'horizon-design';
-	import { ANIME_GENRE_LIST, isAnimeGenre } from '#lib/catalog/anime-genres.ts';
+	import { ANIME_GENRE_LIST, animeGenreShown, isAnimeGenre } from '#lib/catalog/anime-genres.ts';
+	import { getSettings } from '#lib/library/settings-state.svelte.ts';
 	import type { Genre } from '#lib/catalog/genres.ts';
 	import type { DiscoverSort } from '#lib/catalog/title-lists.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
@@ -44,15 +45,16 @@ new list and keeps it on going back.
 		releaseDate: m.browse_sort_release_date
 	};
 
+	const settings = getSettings();
 	const anime = $derived(category === 'anime');
 
 	// The Anime page's genres are its own (see `anime-genres.ts`), sorted by name.
 	const genreItems = $derived([
 		{ value: ANY, label: m.browse_any_genre() },
 		...(anime
-			? ANIME_GENRE_LIST.map((genre) => ({ value: genre, label: ANIME_GENRE_NAMES[genre]() })).sort(
-					(first, second) => first.label.localeCompare(second.label)
-				)
+			? ANIME_GENRE_LIST.filter((genre) => animeGenreShown(genre, settings.contentFilters))
+					.map((genre) => ({ value: genre, label: ANIME_GENRE_NAMES[genre]() }))
+					.sort((first, second) => first.label.localeCompare(second.label))
 			: genres.map((genre) => ({ value: String(genre.id), label: genre.name })))
 	]);
 

@@ -4,8 +4,11 @@
  * compiled from the keywords of TMDB's 1,000 most popular anime (series and movies, December 2026):
  * the genres anime viewers know (shounen, isekai, mecha…) that tag enough of them to fill a page,
  * each with the one keyword that names it. A genre is a keyword ANDed with the "anime" one.
+ * Ecchi is offered only while adult or sexually suggestive titles are shown.
  * @module
  */
+
+import type { ContentFilters } from './content-rules.ts';
 
 /** The genres, in the order the filter lists them, with their TMDB keyword ids. */
 export const ANIME_GENRES = {
@@ -25,6 +28,7 @@ export const ANIME_GENRES = {
 	romance: 9840,
 	romanticComedy: 9799,
 	harem: 9194,
+	ecchi: 195669,
 	sliceOfLife: 9914,
 	iyashikei: 291483,
 	school: 10873,
@@ -53,6 +57,14 @@ export type AnimeGenre = keyof typeof ANIME_GENRES;
 export const ANIME_GENRE_LIST: readonly AnimeGenre[] = Object.keys(ANIME_GENRES).filter(
 	(name): name is AnimeGenre => name in ANIME_GENRES
 );
+
+/** Genres shown only while sexual content is (adult or sexually suggestive titles). */
+const SEXUAL_GENRES: ReadonlySet<AnimeGenre> = new Set(['ecchi']);
+
+/** Whether `genre` is offered under `filters`. */
+export function animeGenreShown(genre: AnimeGenre, filters: ContentFilters): boolean {
+	return !SEXUAL_GENRES.has(genre) || filters.showAdult || filters.showSoftcore;
+}
 
 /** Whether `text` names one of the Anime page's genres. */
 export function isAnimeGenre(text: string): text is AnimeGenre {
