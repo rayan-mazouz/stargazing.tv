@@ -137,12 +137,14 @@ e2e-desktop: build-desktop-e2e
 # between runs; XZ_OPT lets xz use every core. Signed, the Windows certificate comes from
 # signing/, which the mounted checkout holds. The image is public, so it is pulled without any
 # Docker login (an empty configuration): Docker Hub refuses a pull whose stored login it rejects,
-# as it does for GitHub's runners at times.
+# as it does for GitHub's runners at times. The current context's daemon is kept by its address,
+# since the empty configuration knows only the default one.
 [private]
 [linux]
 package-desktop *flags: build-desktop
     rm -rf desktop/release
     mkdir -p "$HOME/.cache/stargazing-packaging" "$HOME/.cache/stargazing-docker"
+    DOCKER_HOST="${DOCKER_HOST:-$(docker context inspect --format '{{ "{{" }}.Endpoints.docker.Host{{ "}}" }}')}" \
     DOCKER_CONFIG="$HOME/.cache/stargazing-docker" docker run --rm --user "$(id -u):$(id -g)" \
         --env HOME=/home/builder --env XZ_OPT=-T0 \
         --volume "$HOME/.cache/stargazing-packaging:/home/builder" \
