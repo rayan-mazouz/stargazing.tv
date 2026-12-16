@@ -1,7 +1,8 @@
 /**
  * The home page's recommendation lists, made on the device from the library (see
  * `docs/architecture/recommendations.md`): "Top picks for you", and "Because you watched" each of
- * the two titles viewed most recently. Each is one page, loaded as its row nears the screen. The
+ * the two titles viewed most recently. Each is one page, loaded as its row nears the screen, with
+ * the code that loads and scores it (`recommendation-pages`), kept off the first screen. The
  * lists are made again only when the titles they are made from change (the sources, or the
  * library's titles they leave out), not each time progress is saved, so a row on screen keeps
  * its cards while a video plays in picture-in-picture.
@@ -14,12 +15,7 @@ import { remembered } from '#lib/library/library-lists.svelte.ts';
 import type { LibraryState } from '#lib/library/library-state.svelte.ts';
 import { titleKey } from '#lib/library/watch-progress.ts';
 import { PagedList } from '#lib/title/paged-list.svelte.ts';
-import {
-	becausePage,
-	topPicksPage,
-	type RecommendationCatalog,
-	type RecommendationPage
-} from './recommendation-pages.ts';
+import type { RecommendationCatalog, RecommendationPage } from './recommendation-pages.ts';
 import {
 	excludedTitles,
 	recommendationSources,
@@ -65,7 +61,10 @@ export class RecommendedList extends PagedList<TitleSummary> {
 		sources: readonly RecommendationSource[],
 		excluded: ReadonlySet<string>
 	): RecommendedList {
-		return new RecommendedList(basis, topPicksPage(catalog, sources, excluded));
+		return new RecommendedList(basis, async (context) => {
+			const { topPicksPage } = await import('./recommendation-pages.ts');
+			return topPicksPage(catalog, sources, excluded)(context);
+		});
 	}
 
 	/** "Because you watched" `source`. */
@@ -76,9 +75,12 @@ export class RecommendedList extends PagedList<TitleSummary> {
 		excluded: ReadonlySet<string>
 	): RecommendedList {
 		const name = new SourceName();
-		const load = becausePage(catalog, source, excluded, (loaded) => {
-			name.value = loaded;
-		});
+		const load: RecommendationPage = async (context) => {
+			const { becausePage } = await import('./recommendation-pages.ts');
+			return becausePage(catalog, source, excluded, (loaded) => {
+				name.value = loaded;
+			})(context);
+		};
 		return new RecommendedList(basis, load, { title: source, name });
 	}
 
