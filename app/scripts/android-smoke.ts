@@ -432,6 +432,9 @@ const HOME_ENTRY = new RegExp(
 	`<node [^>]*text="Home"[^>]*package="${PACKAGE.replaceAll('.', '\\.')}"`
 );
 
+/** The screen's width and height: the bounds of `uiautomator`'s first node, the whole screen. */
+const SCREEN_BOUNDS = /<node [^>]*bounds="\[0,0\]\[(\d+),(\d+)\]"/;
+
 /** The "Wait" button of a "… isn't responding" dialog, with its bounds, in `uiautomator`'s dump. */
 const NOT_RESPONDING_WAIT =
 	/<node [^>]*resource-id="android:id\/aerr_wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/;
@@ -439,7 +442,9 @@ const NOT_RESPONDING_WAIT =
 /**
  * Taps the centre of `tree`'s node whose text is `text`, a button of the app's own: the welcome
  * screen's "Start watching", which a fresh installation shows over every page, and which only a
- * press ends (see `WelcomeScreen.svelte`).
+ * press ends (see `WelcomeScreen.svelte`). A button below the screen's lower edge (the bounds of
+ * the tree's first node, the screen), which the tree gives no height or places past that edge, is
+ * scrolled into view first (a swipe up over the screen), and tapped the next time.
  */
 function tapButton(device: Device, tree: string, text: string): boolean {
 	const pattern = new RegExp(
@@ -448,14 +453,17 @@ function tapButton(device: Device, tree: string, text: string): boolean {
 	const bounds = pattern.exec(tree)?.slice(1).map(Number);
 	if (bounds === undefined) return false;
 	const [left = 0, top = 0, right = 0, bottom = 0] = bounds;
-	adbIfReady(
-		device.port,
-		'shell',
-		'input',
-		'tap',
-		String(Math.round((left + right) / 2)),
-		String(Math.round((top + bottom) / 2))
-	);
+	const screen = SCREEN_BOUNDS.exec(tree)?.slice(1).map(Number);
+	const [screenWidth = 0, screenHeight = 0] = screen ?? [];
+	if (bottom <= top || top >= screenHeight) {
+		const x = String(Math.round(screenWidth / 2));
+		const from = String(Math.round(screenHeight * 0.8));
+		const to = String(Math.round(screenHeight * 0.3));
+		adbIfReady(device.port, 'shell', 'input', 'swipe', x, from, x, to);
+		return true;
+	}
+	const x = String(Math.round((left + right) / 2));
+	adbIfReady(device.port, 'shell', 'input', 'tap', x, String(Math.round((top + bottom) / 2)));
 	return true;
 }
 
