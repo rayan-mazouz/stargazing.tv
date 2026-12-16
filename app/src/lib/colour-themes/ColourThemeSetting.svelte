@@ -1,9 +1,10 @@
 <!--
 @component
-The "Colour theme" setting, in Settings > Appearance: one radio button per colour theme (in
-pairs, each theme beside its companion), laid out two to a row, a theme beside its
-companion (one to a row on the narrowest screens); each named and shown by a swatch of its page, surface, primary and text colours in the light or dark
-theme in effect. The swatch draws the theme's own tokens, previewed on the swatch itself through
+The "Colour theme" setting, in Settings > Appearance and on the welcome screen: one radio button
+per colour theme, in pairs, two to a row, a theme beside its companion; each named and shown by a
+swatch of its page, surface, primary and text colours in the light or dark theme in effect (the
+swatch above the name where a row is too narrow for both side by side, as on a phone, so the
+list stays six rows long and the welcome screen's button stays in sight). The swatch draws the theme's own tokens, previewed on the swatch itself through
 `data-colour-theme` and `data-theme`, so it writes no colour.
 -->
 <script lang="ts">
@@ -16,14 +17,14 @@ theme in effect. The swatch draws the theme's own tokens, previewed on the swatc
 	const settings = getSettings();
 
 	/**
-	 * An option's label width, so that two options fill a row of the setting's container, a theme
-	 * beside its companion; one per row when the container is too narrow for two names and their
-	 * swatches (21rem). From the row width, it takes the kit's gap between options (1.25rem) and
-	 * each option's radio circle and its gap (1.75rem at the large size), and 1px for rounding.
+	 * An option's label: as wide as two options fill a row of the setting's container, a theme
+	 * beside its companion (from the row width, it takes the kit's gap between options, 1.25rem,
+	 * each option's radio circle and its gap, 1.75rem at the large size, and 1px for rounding);
+	 * its swatch beside its name from 21rem on, above it below, where both don't fit side by side.
 	 */
-	const OPTION_WIDTH = [
-		'w-[calc(100cqw-1.75rem-1px)]',
-		'@min-[21rem]:w-[calc((100cqw-1.25rem)/2-1.75rem-1px)]'
+	const OPTION_LABEL = [
+		'flex w-[calc((100cqw-1.25rem)/2-1.75rem-1px)] flex-col items-start gap-1',
+		'@min-[21rem]:flex-row @min-[21rem]:items-center @min-[21rem]:gap-3'
 	];
 
 	const NAMES: Readonly<Record<ColourTheme, () => string>> = {
@@ -59,7 +60,7 @@ theme in effect. The swatch draws the theme's own tokens, previewed on the swatc
 </script>
 
 {#snippet swatch(colourTheme: ColourTheme)}
-	<span class={['flex items-center gap-3', OPTION_WIDTH]}>
+	<span class={OPTION_LABEL}>
 		<span
 			data-colour-theme={colourTheme}
 			data-theme={theme.resolved}

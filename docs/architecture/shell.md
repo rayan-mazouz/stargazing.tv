@@ -191,8 +191,9 @@ the status colours stay the kit's.
   system's theme) are the page background of the colour theme and theme in effect, converted
   from OKLCH (`oklch.ts`), or `horizon-design/tokens`' value for Cobalt.
 - The setting lays its options out two to a row, a theme beside its companion (each label sized
-  from the container's width, `cqw`), and one to a row when the container is too narrow for two
-  (21rem).
+  from the container's width, `cqw`), each swatch beside its name, or above it where the row is
+  too narrow for both (under 21rem, as on a phone), so the list stays six rows long and the
+  welcome screen's "Start watching" stays in sight.
 - The settings' swatches preview each theme by setting `data-colour-theme` and `data-theme` on
   the swatch itself, which draws the theme's own tokens.
 
