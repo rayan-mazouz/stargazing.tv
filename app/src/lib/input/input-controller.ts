@@ -22,6 +22,8 @@
  */
 
 import { createContext } from 'svelte';
+import { goto } from '$app/navigation';
+import { resolve } from '$app/paths';
 import {
 	isDirection,
 	keyAction,
@@ -82,10 +84,17 @@ export interface BackRules {
 	readonly leavesApp: () => boolean;
 }
 
-/** What `back` does by default, when nothing takes it: back in history, never out of the app. */
+/**
+ * What `back` does by default, when nothing takes it: back to the latest page that is neither
+ * the one shown nor a player's page (see `history-back`, loaded on the first Back, off the first
+ * screen), or home when there is none, never out of the app.
+ */
 const HISTORY_BACK: BackRules = {
 	goBack: () => {
-		history.back();
+		void import('#lib/shell/history-back.ts').then(({ goBackInHistory }) => {
+			const home = resolve('/');
+			if (!goBackInHistory() && location.pathname !== home) void goto(home, { replace: true });
+		});
 	},
 	leavesApp: () => false
 };

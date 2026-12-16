@@ -67,7 +67,9 @@ setup), then to its default:
   before then cancels it.
 - **`back`** closes the open `horizon-design` dialog, menu or list (Escape reaches it by itself;
   other Backs send it the Escape it closes on), then lets a handler close its layer, then goes
-  back in history. Escape in a search field with text clears it instead. On Android, the system's
+  back to the latest page of the history that is neither the page shown nor a player's page
+  (`shell/history-back.ts`, through the Navigation API's entries), so Back never brings a stream
+  back; home when there is none. Escape in a search field with text clears it instead. On Android, the system's
   Back arrives from the shell as a `back` key press (`systemBack`), and when nothing takes it the
   shell's rules replace going back in history (`goBackWith`: leave the app from the home page;
   see [the Android app](android.md)).

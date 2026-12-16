@@ -14,8 +14,9 @@ functions run in the browser only.
 - A "Skip to content" link (`horizon-design`'s `SkipNav`), first in the tab order, that moves
   focus to `<main id="content">`.
 - The header, a translucent `glass` surface that stays at the top: a Back button on a title's or a
-  person's page and on the search page (back in history, which shows the page left as it was, its
-  search, filters and sort included; home when the app opened on that page), the wordmark (branding only: not
+  person's page and on the search page (back to the latest page of the history that is neither
+  this one nor a player's page, as every Back goes, see `history-back.ts`, shown as it was left,
+  its search, filters and sort included; home when there is none), the wordmark (branding only: not
   a link, not focusable, not selectable), the main navigation (Home, All, Movies, Series, Anime,
   Library), whose current entry carries `aria-current="page"`, and Watch together, Downloads and
   Settings. Below the `md` breakpoint

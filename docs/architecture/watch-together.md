@@ -162,8 +162,8 @@ estimate.
   counts as the room's while that request is on its way, so the others' changes made before it
   don't switch the player back. Only a choice asks, with one exception: a player's page reached
   otherwise while the room plays nothing loads, and asks the room to play it. A player's page
-  reached otherwise (Back or Forward to a page the room has left, which picture-in-picture or a
-  failed switch leaves in the history) while the room plays another redirects, before its `load`
+  reached otherwise (Forward to a page the room has left, which picture-in-picture or a failed
+  switch leaves in the history; Back never goes to a player's page, see `history-back.ts`) while the room plays another redirects, before its `load`
   function loads anything (`watch-redirect.ts`), to the page of the one the user asked the room
   for, while that request is on its way, otherwise of the room's movie or episode, and the player
   plays on. The page the room has left never loads: it would load as the user browses, and their
@@ -175,8 +175,8 @@ estimate.
   navigation that starts while another is under way, so history is also told as the browser
   traverses it (a capturing `popstate` listener, for Back pressed twice quickly), and a link
   clicked meanwhile is known as one when its navigation ends (`afterNavigate`'s type, which a
-  redirect keeps, so a page history gave way to stays no choice). A redirect during Back or
-  Forward leaves that history entry at its own address (SvelteKit writes the redirect's address
+  redirect keeps, so a page history gave way to stays no choice). A redirect during Forward
+  leaves that history entry at its own address (SvelteKit writes the redirect's address
   only into a new or replaced entry): reached through history again, it redirects again while the
   room plays another; scroll and focus are what SvelteKit restores for that entry. A room's title
   and episode load whatever the user's content filters, "Show specials" and the unaired rule

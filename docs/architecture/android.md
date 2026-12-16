@@ -405,8 +405,9 @@ counts once:
 1. An open dialog, menu or list closes, then a title's preview or the screen-border setup.
 2. When nothing in the app took it, `backAction` (`android-navigation.ts`) decides, in place of
    going back in history (`InputController.goBackWith`): on the home page, the app exits
-   (`App.exitApp`), as TV and phone apps do; elsewhere, back in history (`navigation.canGoBack`),
-   or to the home page when the page was opened with no history (from an invite link).
+   (`App.exitApp`), as TV and phone apps do; elsewhere, back to the latest page of the history
+   that is neither the page shown nor a player's page (`history-back.ts`), or to the home page
+   when there is none (a page opened from an invite link).
 
 The player and a room add their own steps, as handlers of the `back` action: in a room, the Back
 that would leave the player's page, or exit the app from the home page, asks first
