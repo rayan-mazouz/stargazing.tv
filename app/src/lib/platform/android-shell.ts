@@ -17,6 +17,7 @@ import { page } from '$app/state';
 import type { InputController } from '#lib/input/input-controller.ts';
 import { backAction, inviteLinkCode, type BackAction } from './android-navigation.ts';
 import { openRoomPage } from './open-room-page.ts';
+import { goBackInHistory, hasPageBehind } from '#lib/shell/history-back.ts';
 
 /**
  * Connects the app to the Android shell for as long as the element it is attached to lives (the
@@ -76,7 +77,7 @@ async function connect(input: InputController): Promise<(() => void) | undefined
 
 /** What Back does now, once nothing in the app takes it. */
 function currentBackAction(): BackAction {
-	return backAction({ atHome: page.route.id === '/', canGoBack: navigation.canGoBack });
+	return backAction({ atHome: page.route.id === '/', canGoBack: hasPageBehind() });
 }
 
 /** Goes back as `backAction` decides, once nothing in the app took Back; `exit` leaves the app. */
@@ -84,7 +85,7 @@ function goBack(exit: () => void): void {
 	const action = currentBackAction();
 	switch (action) {
 		case 'historyBack':
-			history.back();
+			goBackInHistory();
 			return;
 		case 'goHome':
 			void goto(resolve('/'), { replace: true });

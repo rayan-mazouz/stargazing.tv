@@ -49,6 +49,7 @@ import {
 	sameGroup,
 	startElement
 } from './spatial-navigation.ts';
+import { goBackInHistory } from '#lib/shell/history-back.ts';
 
 /** An action's handler: whether it did something with it, which ends the action. */
 export type ActionHandler = () => boolean;
@@ -82,11 +83,12 @@ export interface BackRules {
 	readonly leavesApp: () => boolean;
 }
 
-/** What `back` does by default, when nothing takes it: back in history, never out of the app. */
+/**
+ * What `back` does by default, when nothing takes it: back to the latest page that is neither
+ * the one shown nor a player's page (see `history-back`), never out of the app.
+ */
 const HISTORY_BACK: BackRules = {
-	goBack: () => {
-		history.back();
-	},
+	goBack: goBackInHistory,
 	leavesApp: () => false
 };
 
