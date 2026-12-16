@@ -59,6 +59,10 @@ overrides:
   # wrangler's miniflare pins ws 8.21.0: GHSA-37g9-w4hg-h9qr, fixed in 8.23.0, whose API it uses
   # unchanged. Remove once wrangler's miniflare depends on a fixed ws.
   ws@>=8.0.0 <8.23.0: 8.23.1
+  # electron-builder (app-builder-lib, @electron/rebuild, global-agent) and electron-updater depend
+  # on semver 7.7.4: GHSA-rfgr-cjwv-66j6, fixed in 7.8.6, whose API they use unchanged. Remove once
+  # both depend on semver 7.8.6 or later.
+  semver@>=7.0.0 <7.8.6: 7.8.6
 
 # Advisories accepted, each with its reason.
 auditConfig:
