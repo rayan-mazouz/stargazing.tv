@@ -36,6 +36,8 @@ export interface TitleSummary {
 	readonly releaseDate: CalendarDate;
 	readonly rating?: Rating | undefined;
 	readonly genreIds: readonly GenreId[];
+	/** The language the title was made in, as TMDB gives it (an ISO 639-1 code: `ja`). */
+	readonly originalLanguage?: string | undefined;
 }
 
 /** A required name: trimmed, not empty. */
@@ -49,6 +51,7 @@ const commonEntries = {
 	vote_average: optionalCountField,
 	vote_count: optionalCountField,
 	genre_ids: listOf(genreIdSchema),
+	original_language: optionalTextField,
 	adult: flagField,
 	softcore: flagField
 };
@@ -95,7 +98,8 @@ export function movieSummary(item: MovieItem, rules: CatalogRules): TitleSummary
 		backdropPath: item.backdrop_path,
 		releaseDate,
 		rating: ratingOf(item.vote_average, item.vote_count),
-		genreIds: item.genre_ids
+		genreIds: item.genre_ids,
+		originalLanguage: item.original_language
 	};
 }
 
@@ -115,6 +119,7 @@ export function seriesSummary(item: SeriesItem, rules: CatalogRules): TitleSumma
 		backdropPath: item.backdrop_path,
 		releaseDate,
 		rating: ratingOf(item.vote_average, item.vote_count),
-		genreIds: item.genre_ids
+		genreIds: item.genre_ids,
+		originalLanguage: item.original_language
 	};
 }

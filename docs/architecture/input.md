@@ -103,8 +103,7 @@ module that imports it. It moves real DOM focus, and components configure it wit
   from one row lands on the next row's cards, and up from the cards reaches the row's "See all".
   Cards therefore carry element ids unique in the page.
 - `data-block-exit` keeps focus in a group in some directions: a grid whose next page is coming
-  keeps `down` (`title/list-focus.ts`), the hero's actions keep `left` and `right`, and the
-  header's navigation keeps `left`, so Left stays on its first link (`shell/AppFrame.svelte`).
+  keeps `down` (`title/list-focus.ts`), and the hero's actions keep `left` and `right`.
 - `WHOLE_AREA` measures a group by its whole box: a slider, whose thumb alone is small.
 - `NOT_NAVIGABLE` (`lrud-ignore`) takes an element out: the skip link, which Tab still reaches.
 - The library counts links, buttons, inputs and elements with a `tabindex`.
@@ -112,7 +111,9 @@ module that imports it. It moves real DOM focus, and components configure it wit
 From the page's content, a direction prefers the page's own elements (even scrolled away above,
 a banner's buttons), and from the header the header's own: only up and down cross between them,
 so going up a page reaches its top before the header, and right along the header stops at its
-end (Settings). An element scrolled out of sight in a list the focus isn't in is never a candidate: its place past
+end. The sidebar (`SIDE_NAVIGATION`) keeps its own too: Left from the page or the header, once
+they have nothing that way, enters it at the current page's link; Right leaves it for the nearest
+of the two; up and down stay in it. An element scrolled out of sight in a list the focus isn't in is never a candidate: its place past
 the list's edge could be nearer than what shows (the button under the player's scrolled list of
 subtitle languages). Within its own list it is, and focusing it scrolls to it, as in a row of
 cards. A group of radio buttons is entered at its checked one. In a column of radio buttons (the

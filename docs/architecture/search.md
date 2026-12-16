@@ -39,8 +39,7 @@ discover filtered by genres (AND), keyword groups (AND between phrases, OR withi
 and languages (OR), people (movies only: discover ignores people for series), the period and the
 order, with at least 20 votes so the thousands of unseen titles TMDB tags in bulk stay out. Series
 lack some movie genres; TMDB's keywords stand in (Horror: "horror"; Romance: "romance"). The kinds
-listed are the search scope's, else the query's ("movies"), else its concepts' ("k drama": series),
-else both.
+listed are the query's ("movies"), else its concepts' ("k drama": series), else both.
 
 The page interleaves up to three lists, one title from each in turn, each title once
 (`positionRanked` and `mergedFirstPageOf` in `merged-list`):
@@ -56,6 +55,22 @@ A query with a phrase nobody places has no topic: it is most likely a name, and 
 alone. So is a query whose phrases TMDB can't be asked about (offline, an error): search falls
 back to the name search rather than failing. A phrase TMDB placed doesn't make the query a
 description either: "dune" is also a keyword, and every name match stays.
+
+## The search field and the page
+
+The search field (`SearchField`) is in the header, on every page but the player's (the navigation
+is in a sidebar beside it, see [the shell](shell.md)), and always searches movies, series, anime and people together. Its results follow the
+query after a short pause; the keyboard's search key (a TV's on-screen keyboard included) and the
+search button inside the field's right end search at once and move the focus to that button, which closes
+an on-screen keyboard and leaves a remote's focus one press above the results. The first search
+from another page opens the search page as a new history entry, so Back returns to that page.
+
+The search page splits the results into sections by category (`search-categories`): movies,
+series, anime and people, each in the results' order, the sections in the order their first
+result comes, so the category of the best match leads. Search results carry no keywords, so the
+Anime section's rule (Animation and the "anime" keyword, see `catalog.md`) can't apply: among
+results, an anime is an animated title made in Japanese, a movie or a series. More results load as
+the user reaches the end of the page, each joining its section.
 
 ## Cost on a cheap device
 

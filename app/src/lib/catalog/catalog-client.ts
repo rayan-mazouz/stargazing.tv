@@ -39,15 +39,13 @@ import {
 } from './movie-details.ts';
 import { personDetails, personRequest, personSchema, type PersonDetails } from './person.ts';
 import {
-	inScope,
 	personSearchRequest,
 	personSearchSchema,
 	searchPageSchema,
 	searchRequest,
 	searchResult,
 	type FoundPerson,
-	type SearchResult,
-	type SearchScope
+	type SearchResult
 } from './search.ts';
 import { season, seasonRequest, seasonSchema, type Season } from './season.ts';
 import {
@@ -228,13 +226,12 @@ export class CatalogClient {
 	}
 
 	/**
-	 * The first page of what matches `query` by name among `scope` (movies, series and people for
-	 * `all`), only the results `keep` keeps; none for a blank query.
+	 * The first page of what matches `query` by name (movies, series and people), only the results
+	 * `keep` keeps; none for a blank query.
 	 */
 	async search(
 		query: string,
 		context: CatalogContext,
-		scope: SearchScope = 'all',
 		keep: (result: SearchResult) => boolean = () => true
 	): Promise<CatalogResult<Page<SearchResult>>> {
 		const text = query.trim();
@@ -246,9 +243,7 @@ export class CatalogClient {
 			if (!result.ok) return result;
 			const rules = this.rules();
 			return success({
-				items: summaries(result.value.results, (item) => searchResult(item, rules)).filter(
-					(found) => inScope(found, scope) && keep(found)
-				),
+				items: summaries(result.value.results, (item) => searchResult(item, rules)).filter(keep),
 				totalPages: result.value.total_pages
 			});
 		}, context);

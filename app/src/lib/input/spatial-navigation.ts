@@ -17,11 +17,14 @@
  *   scrolls to it.
  * - From the page's content (`<main>`), a direction prefers the page's own elements, even scrolled
  *   away: the header, always in view, is reached only when the page has nothing that way. From
- *   the header, likewise, the header's own elements come first.
+ *   the header, likewise, the header's own elements come first. The sidebar, marked by
+ *   {@link SIDE_NAVIGATION}, keeps its own: left from the page or the header, once they have
+ *   nothing that way, enters it at the current page's link; right leaves it for the nearest of
+ *   the two; up and down stay in it, and the page and the header never cross into it that way.
  * - {@link NAVIGATION_ROW} on a bar of controls makes left and right step through its elements
  *   in document order, whatever their places: a bar that wraps onto two rows (the player's, in a
  *   narrow window) is still one row to the arrows. Up and down stay spatial.
- * - `data-always-in-view` marks a sticky bar (the header), whose elements are never scrolled to:
+ * - `data-always-in-view` marks a sticky bar (the header, the sidebar), whose elements are never scrolled to:
  *   the page would scroll for nothing.
  *
  * The library counts links, buttons, inputs and elements with a `tabindex` as focusable.
@@ -55,6 +58,11 @@ const NAVIGATION_ROW_ATTRIBUTE = 'data-navigation-row';
 
 /** The attributes of a bar the arrows go through in document order (see the module). */
 export const NAVIGATION_ROW = { [NAVIGATION_ROW_ATTRIBUTE]: '' } as const;
+
+const SIDE_NAVIGATION_ATTRIBUTE = 'data-side-navigation';
+
+/** The attributes of the app's sidebar (see the module). */
+export const SIDE_NAVIGATION = { [SIDE_NAVIGATION_ATTRIBUTE]: '' } as const;
 
 /** The library's types take the directions as key codes, which it maps to directions. */
 const DIRECTION_CODES: Readonly<Record<Direction, number>> = {
@@ -118,14 +126,40 @@ export function nextFocus(
 	// The region's own elements come first. From the page, the header, always in view, would be
 	// nearer than what the page has scrolled away above (a banner's buttons), and is reached only
 	// past the page's top; from the header, the page below would be nearer than the header's far
-	// end (Downloads, Settings), and is reached only going down.
-	const region = [scope.querySelector('main'), scope.querySelector('header')].find(
+	// end, and is reached only going down.
+	const sidebar = scope.querySelector<HTMLElement>(`[${SIDE_NAVIGATION_ATTRIBUTE}]`) ?? undefined;
+	const region = [scope.querySelector('main'), scope.querySelector('header'), sidebar].find(
 		(candidate) => candidate?.contains(from) === true
 	);
 	if (region === undefined || region === null) return finish(find(scope));
 	const within = find(region);
-	// Only up and down cross between the header and the page: left and right stop at its ends.
-	return finish(within ?? (direction === 'up' || direction === 'down' ? find(scope) : undefined));
+	if (within !== undefined) return finish(within);
+	// The sidebar is left only to the right; the rest of the window is entered from it the same way.
+	const outside = (): HTMLElement | undefined =>
+		sidebar === undefined ? find(scope) : withoutElement(sidebar, () => find(scope));
+	if (region === sidebar) return direction === 'right' ? finish(outside()) : undefined;
+	if (direction === 'left') return sidebar === undefined ? undefined : enteredSidebar(sidebar);
+	// Only up and down cross between the header and the page.
+	return direction === 'right' ? undefined : finish(outside());
+}
+
+/** The sidebar's link to the current page, where entering it starts, else its first element. */
+function enteredSidebar(sidebar: HTMLElement): HTMLElement | undefined {
+	const links = focusables(sidebar);
+	return links.find((link) => link.getAttribute('aria-current') === 'page') ?? links[0];
+}
+
+/** What `find` gives while `element`, and what it holds, are out of navigation. */
+function withoutElement(
+	element: HTMLElement,
+	find: () => HTMLElement | undefined
+): HTMLElement | undefined {
+	element.classList.add(NOT_NAVIGABLE);
+	try {
+		return find();
+	} finally {
+		element.classList.remove(NOT_NAVIGABLE);
+	}
 }
 
 /** How many scrolled lists a direction may look past before it gives up. */

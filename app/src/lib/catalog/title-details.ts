@@ -30,6 +30,8 @@ export interface TitleDetailsBase extends ContentFlags {
 	/** The title's logo, in English or without text. */
 	readonly logo?: Logo | undefined;
 	readonly genres: readonly Genre[];
+	/** The language the title was made in, as TMDB gives it (an ISO 639-1 code: `ja`). */
+	readonly originalLanguage?: string | undefined;
 	/** The content rating in the United States, the one the app shows to everyone. */
 	readonly contentRating?: string | undefined;
 	readonly rating?: Rating | undefined;
@@ -61,6 +63,7 @@ export function titleSummaryOf(details: TitleDetails): TitleSummary | undefined 
 		backdropPath: details.backdropPath,
 		releaseDate,
 		rating: details.rating,
-		genreIds: details.genres.map((genre) => genre.id)
+		genreIds: details.genres.map((genre) => genre.id),
+		originalLanguage: details.originalLanguage
 	};
 }

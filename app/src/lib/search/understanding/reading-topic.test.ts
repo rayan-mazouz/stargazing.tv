@@ -1,5 +1,5 @@
 /**
- * Tests of a reading's topic: kinds by scope, words and concepts; parts merged; phrases TMDB
+ * Tests of a reading's topic: kinds by words and concepts; parts merged; phrases TMDB
  * placed; no topic with an unplaced phrase or nothing understood.
  * @module
  */
@@ -26,8 +26,7 @@ describe('readingTopic', () => {
 			[
 				{ kind: 'person', id: tmdbId(500) },
 				{ kind: 'keywords', ids: [9] }
-			],
-			'all'
+			]
 		);
 		expect(topic).toEqual({
 			kinds: ['movie', 'tv'],
@@ -42,23 +41,22 @@ describe('readingTopic', () => {
 		});
 	});
 
-	it('lists the scope’s kinds, else the words’, else the concepts’', () => {
+	it('lists the words’ kinds, else the concepts’, else both', () => {
 		const korean = reading({ kinds: ['movie'], concepts: [{ impliedKind: 'tv' }] });
-		expect(readingTopic(korean, [], 'series')?.kinds).toEqual(['tv']);
-		expect(readingTopic(korean, [], 'all')?.kinds).toEqual(['movie']);
+		expect(readingTopic(korean, [])?.kinds).toEqual(['movie']);
 		const kDrama = reading({ concepts: [{ impliedKind: 'tv', originCountries: ['KR'] }] });
-		expect(readingTopic(kDrama, [], 'all')?.kinds).toEqual(['tv']);
-		expect(readingTopic(kDrama, [], 'anime')?.anime).toBe(true);
+		expect(readingTopic(kDrama, [])?.kinds).toEqual(['tv']);
+		expect(readingTopic(kDrama, [])?.anime).toBe(false);
+		const korea = reading({ concepts: [{ originCountries: ['KR'] }] });
+		expect(readingTopic(korea, [])?.kinds).toEqual(['movie', 'tv']);
 	});
 
 	it('has no topic with an unplaced phrase, nothing understood, or only the shape of a like', () => {
 		const korean = reading({ concepts: [{ originCountries: ['KR'] }] });
-		expect(readingTopic(korean, [{ kind: 'unknown' }], 'all')).toBeUndefined();
-		expect(readingTopic(reading({}), [], 'all')).toBeUndefined();
+		expect(readingTopic(korean, [{ kind: 'unknown' }])).toBeUndefined();
+		expect(readingTopic(reading({}), [])).toBeUndefined();
 		const moviesLike = reading({ kinds: ['movie'], sort: 'rating', likeTitle: 'inception' });
-		expect(readingTopic(moviesLike, [], 'all')).toBeUndefined();
-		expect(readingTopic({ ...moviesLike, likeTitle: undefined }, [], 'all')?.kinds).toEqual([
-			'movie'
-		]);
+		expect(readingTopic(moviesLike, [])).toBeUndefined();
+		expect(readingTopic({ ...moviesLike, likeTitle: undefined }, [])?.kinds).toEqual(['movie']);
 	});
 });
