@@ -13,7 +13,7 @@ project owner's approval.
 
 | Budget                                           | Limit           | Checked by                           |
 | ------------------------------------------------ | --------------- | ------------------------------------ |
-| JavaScript for the first screen (gzip)           | 177 KiB at most | `app/scripts/check-bundle-budget.ts` |
+| JavaScript for the first screen (gzip)           | 180 KiB at most | `app/scripts/check-bundle-budget.ts` |
 | Largest JavaScript chunk except hls.js (gzip)    | 62 KiB at most  | `app/scripts/check-bundle-budget.ts` |
 | hls.js's chunk (gzip)                            | 185 KiB at most | `app/scripts/check-bundle-budget.ts` |
 | Lighthouse performance score, the app's pages    | 60 at least     | `app/scripts/check-lighthouse.ts`    |
@@ -22,10 +22,13 @@ project owner's approval.
 
 Why these figures (set in M11, once the player, the library, downloads and backups existed):
 
-- **First screen, 177 KiB**: what the home page needs today (176 KiB) with a little room. It was
-  175 KiB until Vega's versions came in (one provider with an audio menu, the "Anime audio"
-  setting, an episode's place), raised by the owner: the player state, which they extend, lives
-  in the root layout so picture-in-picture outlives the player's page. It holds
+- **First screen, 180 KiB**: what the home page needs today (179.8 KiB). It was 175 KiB until
+  Vega's versions came in (one provider with an audio menu, the "Anime audio" setting, an
+  episode's place), raised by the owner: the player state, which they extend, lives in the root
+  layout so picture-in-picture outlives the player's page; then 177 KiB until search by
+  description and the home page's recommendations, raised by the owner again: the catalog's
+  topic, keyword and person requests live in the catalog client the root layout creates, and the
+  recommendation rows in the home page (their loading and scoring load on demand). It holds
   the shell, the catalog, the library, input and focus, i18n, and `horizon-design`'s components,
   among them the tooltip's positioning code, which the kit loaded eagerly then (about 18 KiB;
   on demand since `horizon-design` 3.5.0). Everything else (the player, downloads, backups, a
