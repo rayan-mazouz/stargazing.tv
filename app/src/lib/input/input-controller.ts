@@ -22,6 +22,8 @@
  */
 
 import { createContext } from 'svelte';
+import { goto } from '$app/navigation';
+import { resolve } from '$app/paths';
 import {
 	isDirection,
 	keyAction,
@@ -49,7 +51,6 @@ import {
 	sameGroup,
 	startElement
 } from './spatial-navigation.ts';
-import { goBackInHistory } from '#lib/shell/history-back.ts';
 
 /** An action's handler: whether it did something with it, which ends the action. */
 export type ActionHandler = () => boolean;
@@ -85,10 +86,16 @@ export interface BackRules {
 
 /**
  * What `back` does by default, when nothing takes it: back to the latest page that is neither
- * the one shown nor a player's page (see `history-back`), never out of the app.
+ * the one shown nor a player's page (see `history-back`, loaded on the first Back, off the first
+ * screen), or home when there is none, never out of the app.
  */
 const HISTORY_BACK: BackRules = {
-	goBack: goBackInHistory,
+	goBack: () => {
+		void import('#lib/shell/history-back.ts').then(({ goBackInHistory }) => {
+			const home = resolve('/');
+			if (!goBackInHistory() && location.pathname !== home) void goto(home, { replace: true });
+		});
+	},
 	leavesApp: () => false
 };
 

@@ -8,10 +8,16 @@ position), or home when there is none.
 <script lang="ts">
 	import { IconButton } from 'horizon-design';
 	import BackIcon from '~icons/mingcute/arrow-left-line';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { goBackInHistory } from './history-back.ts';
+
+	function goBack(): void {
+		if (!goBackInHistory()) void goto(resolve('/'), { replace: true });
+	}
 </script>
 
-<IconButton label={m.action_back()} variant="ghost" size="lg" onclick={goBackInHistory}>
+<IconButton label={m.action_back()} variant="ghost" size="lg" onclick={goBack}>
 	<BackIcon />
 </IconButton>

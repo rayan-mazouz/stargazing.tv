@@ -4,16 +4,13 @@
  * page again nor a player's page, so Back never brings a stream back. A player's page is left
  * behind as the user goes on: the player closed with it (or plays on in picture-in-picture,
  * which "Back to tab" leads back to). With no such page in the history (an invite link, the app's
- * start), Back goes home. The history's entries come from the Navigation API, which Chromium has
+ * start), Back goes home: each caller's own step, so this module imports nothing of SvelteKit's
+ * and loads on demand without moving any shared code onto the first screen. The history's entries come from the Navigation API, which Chromium has
  * had since 102, and Back goes to the entry it chose by its key, not by a count of steps: a second
  * Back pressed before the first one's page arrives goes to the same entry, never past it to a
  * player's page.
  * @module
  */
-
-import { goto } from '$app/navigation';
-import { resolve } from '$app/paths';
-import { page } from '$app/state';
 
 /** The start of the address of every player's page (`/watch/movie/…`, `/watch/series/…`). */
 const PLAYER_PAGE_PREFIX = '/watch/';
@@ -68,16 +65,17 @@ export function hasPageBehind(): boolean {
 	return backEntry() !== undefined;
 }
 
-/** Goes back to the page Back leads to, or home when there is none (and nothing on the home page). */
-export function goBackInHistory(): void {
+/**
+ * Goes back to the page Back leads to; `false`, going nowhere, when there is none (the caller
+ * then goes home).
+ */
+export function goBackInHistory(): boolean {
 	const entry = backEntry();
-	if (entry !== undefined) {
-		const { committed, finished } = navigation.traverseTo(entry.key);
-		// A traversal another navigation interrupts (SvelteKit's own, or the next Back) rejects:
-		// the newer navigation decides where the user goes.
-		committed?.catch(() => undefined);
-		finished?.catch(() => undefined);
-		return;
-	}
-	if (page.route.id !== '/') void goto(resolve('/'), { replace: true });
+	if (entry === undefined) return false;
+	const { committed, finished } = navigation.traverseTo(entry.key);
+	// A traversal another navigation interrupts (SvelteKit's own, or the next Back) rejects: the
+	// newer navigation decides where the user goes.
+	committed?.catch(() => undefined);
+	finished?.catch(() => undefined);
+	return true;
 }
