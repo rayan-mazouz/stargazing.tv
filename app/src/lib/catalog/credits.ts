@@ -137,13 +137,15 @@ function keyCrew(entries: readonly CrewEntry[]): readonly CrewCredit[] {
 		.map(({ credit }) => credit);
 }
 
+/** The first `limit` of `entries` in billing order, TMDB's order on a tie. */
 function inBillingOrder<Entry extends { readonly order: number }>(
-	entries: readonly Entry[]
+	entries: readonly Entry[],
+	limit = CAST_LIMIT
 ): readonly Entry[] {
 	return entries
 		.map((entry, index) => ({ entry, index }))
 		.sort((first, second) => first.entry.order - second.entry.order || first.index - second.index)
-		.slice(0, CAST_LIMIT)
+		.slice(0, limit)
 		.map(({ entry }) => entry);
 }
 
@@ -155,6 +157,26 @@ const movieCastSchema = v.object({
 
 const movieCrewSchema = v.object({ ...personEntries, job: v.string() });
 
+/**
+ * A movie's cast in billing order, each person once: TMDB lists an actor once per character
+ * (Mike Myers three times in Austin Powers in Goldmember), so a person keeps their first billing
+ * and all their characters. A series' aggregate credits list each person once already.
+ */
+function movieCast(entries: readonly v.InferOutput<typeof movieCastSchema>[]): CastCredit[] {
+	const byPerson = new Map<TmdbId, CastCredit>();
+	for (const member of inBillingOrder(entries, entries.length)) {
+		const characters = member.character === undefined ? [] : [member.character];
+		const known = byPerson.get(member.id);
+		byPerson.set(
+			member.id,
+			known === undefined
+				? { id: member.id, name: member.name, profilePath: member.profile_path, characters }
+				: { ...known, characters: [...known.characters, ...characters] }
+		);
+	}
+	return [...byPerson.values()].slice(0, CAST_LIMIT);
+}
+
 /** Validates a movie's `credits` into its {@link Credits} and its directors. */
 export const movieCreditsSchema = v.pipe(
 	v.object({ cast: listOf(movieCastSchema), crew: listOf(movieCrewSchema) }),
@@ -164,12 +186,7 @@ export const movieCreditsSchema = v.pipe(
 			jobs: [member.job]
 		}));
 		return {
-			cast: inBillingOrder(credits.cast).map((member) => ({
-				id: member.id,
-				name: member.name,
-				profilePath: member.profile_path,
-				characters: member.character === undefined ? [] : [member.character]
-			})),
+			cast: movieCast(credits.cast),
 			crew: keyCrew(crew),
 			directors: [
 				...new Map(
