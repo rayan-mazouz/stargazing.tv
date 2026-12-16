@@ -1,5 +1,5 @@
 /**
- * Tests of credits: billing order and its cap, the key crew grouped by person and sorted, on the
+ * Tests of credits: billing order and its cap, an actor of several characters once, the key crew grouped by person and sorted, on the
  * recorded aggregate credits of Cyberpunk: Edgerunners and on hand-written credits.
  * @module
  */
@@ -26,6 +26,27 @@ describe('movieCreditsSchema', () => {
 			profilePath: undefined,
 			characters: [`Role ${String(CAST_LIMIT + 5)}`]
 		});
+	});
+
+	it('lists an actor of several characters once, at their first billing', () => {
+		const credits = v.parse(movieCreditsSchema, {
+			cast: [
+				person(7, { character: 'Dr. Evil', order: 2 }),
+				person(5, { character: 'Foxxy Cleopatra', order: 1 }),
+				person(7, { character: 'Austin Powers', order: 0 }),
+				person(7, { character: '', order: 3 })
+			],
+			crew: []
+		});
+		expect(credits.cast).toEqual([
+			{
+				id: 7,
+				name: 'Person 7',
+				profilePath: undefined,
+				characters: ['Austin Powers', 'Dr. Evil']
+			},
+			{ id: 5, name: 'Person 5', profilePath: undefined, characters: ['Foxxy Cleopatra'] }
+		]);
 	});
 
 	it('keeps the key crew, each person once, and the directors', () => {
