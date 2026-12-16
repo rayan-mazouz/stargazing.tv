@@ -8,7 +8,8 @@ search key (a TV's on-screen keyboard included). The first search from a browse 
 search page as a new history entry, at its top, so Back returns to that page; the next ones
 replace it. The field keeps the focus and what the user typed meanwhile. It shows the query of
 the search page's URL (going back or forward to it), and is empty on a browse page; leaving for
-another page drops a search not sent yet.
+another page drops a search not sent yet. Focusing it starts loading the search's understanding
+(see `search-understanding`), so the first search doesn't wait for it.
 -->
 <script lang="ts">
 	import { Input } from 'horizon-design';
@@ -18,6 +19,7 @@ another page drops a search not sent yet.
 	import { page } from '$app/state';
 	import type { SearchScope } from '#lib/catalog/search.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import type { SearchUnderstanding } from './understanding/search-understanding.ts';
 	import {
 		MAXIMUM_QUERY_LENGTH,
 		querySearch,
@@ -27,7 +29,10 @@ another page drops a search not sent yet.
 		SEARCH_DEBOUNCE_MS
 	} from './search-query.ts';
 
-	let { class: className = '' }: { class?: string } = $props();
+	let {
+		understanding,
+		class: className = ''
+	}: { understanding: Pick<SearchUnderstanding, 'index'>; class?: string } = $props();
 
 	const SEARCH_ROUTE = '/search';
 
@@ -113,6 +118,9 @@ another page drops a search not sent yet.
 	role="search"
 	class={className}
 	{@attach stopPending}
+	onfocusin={() => {
+		void understanding.index();
+	}}
 	onsubmit={(event) => {
 		event.preventDefault();
 		// The search key searches at once, unless the results shown are the field's already.

@@ -303,3 +303,13 @@ test-media:
 [private]
 record-fixtures:
     node app/scripts/record-tmdb-fixtures.ts
+
+# Make search understanding's embedding model from Model2Vec's potion-base-4M (the output is committed)
+[private]
+generate-search-model:
+    node app/scripts/generate-search-model.ts
+
+# Make search understanding's TMDB keyword list from TMDB's live API (the output is committed)
+[private]
+generate-search-keywords:
+    node app/scripts/generate-search-keywords.ts

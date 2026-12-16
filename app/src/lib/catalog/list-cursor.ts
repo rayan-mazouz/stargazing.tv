@@ -45,6 +45,11 @@ export type PageSource<Item> = (
 	context: CatalogContext
 ) => Promise<CatalogResult<SourcePage<Item>>>;
 
+/** Loads one page of a list: its first, or the one a cursor points to. */
+export type PageLoader<Item extends ListItem> = (
+	context: CatalogContext
+) => Promise<CatalogResult<Page<Item>>>;
+
 /** An opaque position in a list: where its next page starts. */
 export interface ListCursor<Item extends ListItem> {
 	/** Loads the page this cursor points to. Loading the same cursor again loads the same page. */

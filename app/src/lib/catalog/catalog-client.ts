@@ -28,6 +28,7 @@ import { collectionMovies, collectionRequest, collectionSchema } from './collect
 import type { CatalogRules, ContentFilters, TitleAudience } from './content-rules.ts';
 import { genreListSchema, type Genre } from './genres.ts';
 import type { SeasonNumber, TitleKind, TmdbId } from './ids.ts';
+import { keywordSearchRequest, keywordSearchSchema, type Keyword } from './keywords.ts';
 import { firstPage, type ListItem, type Page, type PageSource } from './list-cursor.ts';
 import { mergedFirstPage, ranked, type Ranked } from './merged-list.ts';
 import {
@@ -39,9 +40,12 @@ import {
 import { personDetails, personRequest, personSchema, type PersonDetails } from './person.ts';
 import {
 	inScope,
+	personSearchRequest,
+	personSearchSchema,
 	searchPageSchema,
 	searchRequest,
 	searchResult,
+	type FoundPerson,
 	type SearchResult,
 	type SearchScope
 } from './search.ts';
@@ -65,6 +69,7 @@ import {
 	type RankFields
 } from './title-lists.ts';
 import { movieSummary, seriesSummary, type TitleSummary } from './title-summary.ts';
+import { topicKinds, topicRequest, type TitleTopic } from './topic-lists.ts';
 import { TmdbEndpoint, type CachePolicy, type CatalogContext } from './tmdb-endpoint.ts';
 import { pageOf } from './tmdb-fields.ts';
 import type { TmdbRequest } from './tmdb-request.ts';
@@ -91,6 +96,7 @@ function asListed(title: TitleSummary): TitleSummary {
  * - Lists (trending, discover) shift during the day: 15 minutes, enough for going back and forth
  *   between pages without reloading them, short enough that a session sees the lists move.
  * - Search results: 10 minutes, for editing a query back to an earlier one.
+ * - Keywords found by name: an hour. TMDB's keywords seldom change.
  * - Title, season, person and collection pages: an hour. They seldom change, and the rules run
  *   on every call with the current date, so an episode airing within that hour still appears on
  *   time if TMDB listed it before.
@@ -99,6 +105,7 @@ export const CACHE_POLICIES = {
 	genres: { maximumEntries: 2, timeToLiveMs: 24 * 60 * MINUTE_MS },
 	lists: { maximumEntries: 100, timeToLiveMs: 15 * MINUTE_MS },
 	search: { maximumEntries: 50, timeToLiveMs: 10 * MINUTE_MS },
+	keywords: { maximumEntries: 50, timeToLiveMs: 60 * MINUTE_MS },
 	titles: { maximumEntries: 30, timeToLiveMs: 60 * MINUTE_MS },
 	seasons: { maximumEntries: 30, timeToLiveMs: 60 * MINUTE_MS },
 	people: { maximumEntries: 30, timeToLiveMs: 60 * MINUTE_MS },
@@ -135,6 +142,8 @@ export class CatalogClient {
 	readonly #movieLists: TmdbEndpoint<v.InferOutput<typeof movieListSchema>>;
 	readonly #seriesLists: TmdbEndpoint<v.InferOutput<typeof seriesListSchema>>;
 	readonly #searchPages: TmdbEndpoint<v.InferOutput<typeof searchPageSchema>>;
+	readonly #keywords: TmdbEndpoint<v.InferOutput<typeof keywordSearchSchema>>;
+	readonly #peopleFound: TmdbEndpoint<v.InferOutput<typeof personSearchSchema>>;
 	readonly #movies: TmdbEndpoint<v.InferOutput<typeof movieDetailsSchema>>;
 	readonly #series: TmdbEndpoint<v.InferOutput<typeof seriesDetailsSchema>>;
 	readonly #seasons: TmdbEndpoint<v.InferOutput<typeof seasonSchema>>;
@@ -150,6 +159,8 @@ export class CatalogClient {
 		this.#movieLists = new TmdbEndpoint(connection, movieListSchema, CACHE_POLICIES.lists);
 		this.#seriesLists = new TmdbEndpoint(connection, seriesListSchema, CACHE_POLICIES.lists);
 		this.#searchPages = new TmdbEndpoint(connection, searchPageSchema, CACHE_POLICIES.search);
+		this.#keywords = new TmdbEndpoint(connection, keywordSearchSchema, CACHE_POLICIES.keywords);
+		this.#peopleFound = new TmdbEndpoint(connection, personSearchSchema, CACHE_POLICIES.search);
 		this.#movies = new TmdbEndpoint(connection, movieDetailsSchema, CACHE_POLICIES.titles);
 		this.#series = new TmdbEndpoint(connection, seriesDetailsSchema, CACHE_POLICIES.titles);
 		this.#seasons = new TmdbEndpoint(connection, seasonSchema, CACHE_POLICIES.seasons);
@@ -217,13 +228,14 @@ export class CatalogClient {
 	}
 
 	/**
-	 * The first page of what matches `query` among `scope` (movies, series and people for `all`);
-	 * none for a blank query.
+	 * The first page of what matches `query` by name among `scope` (movies, series and people for
+	 * `all`), only the results `keep` keeps; none for a blank query.
 	 */
 	async search(
 		query: string,
 		context: CatalogContext,
-		scope: SearchScope = 'all'
+		scope: SearchScope = 'all',
+		keep: (result: SearchResult) => boolean = () => true
 	): Promise<CatalogResult<Page<SearchResult>>> {
 		const text = query.trim();
 		if (text === '') return success({ items: [] });
@@ -235,11 +247,75 @@ export class CatalogClient {
 			const rules = this.rules();
 			return success({
 				items: summaries(result.value.results, (item) => searchResult(item, rules)).filter(
-					(found) => inScope(found, scope)
+					(found) => inScope(found, scope) && keep(found)
 				),
 				totalPages: result.value.total_pages
 			});
 		}, context);
+	}
+
+	/**
+	 * The people named `query` (the first page, most popular first), adult performers only with
+	 * "Show adult titles" on; none for a blank query.
+	 */
+	async people(
+		query: string,
+		context: CatalogContext
+	): Promise<CatalogResult<readonly FoundPerson[]>> {
+		const text = query.trim();
+		if (text === '') return success([]);
+		const { showAdult } = this.rules().filters;
+		const result = await this.#peopleFound.get(personSearchRequest(text, showAdult), context);
+		if (!result.ok) return result;
+		return success(
+			result.value.results
+				.filter((person) => showAdult || !person.adult)
+				.map(({ id, name, popularity }) => ({ id, name, popularity: popularity ?? 0 }))
+		);
+	}
+
+	/** TMDB's keywords whose name matches `text` (the first page, closest first); none when blank. */
+	async keywords(
+		text: string,
+		context: CatalogContext
+	): Promise<CatalogResult<readonly Keyword[]>> {
+		const trimmed = text.trim();
+		if (trimmed === '') return success([]);
+		const result = await this.#keywords.get(keywordSearchRequest(trimmed), context);
+		return result.ok ? success(result.value.results) : result;
+	}
+
+	/**
+	 * The first page of the titles about `topic`, its kinds merged in the order of its sort; an
+	 * empty list when it can list no kind (see `topicKinds`). The list keeps the date it started on
+	 * for all its pages.
+	 */
+	topic(topic: TitleTopic, context: CatalogContext): Promise<CatalogResult<Page<TitleSummary>>> {
+		const { today: startedOn, filters } = this.rules();
+		const content = { today: startedOn, includeAdult: filters.showAdult };
+		const kinds = topicKinds(topic);
+		const [onlyKind] = kinds;
+		if (onlyKind === undefined) return Promise.resolve(success({ items: [] }));
+		if (kinds.length === 1) {
+			return firstPage(
+				this.#titlePages(
+					onlyKind,
+					(page) => topicRequest(onlyKind, topic, content, page),
+					asListed
+				),
+				context
+			);
+		}
+		return mergedFirstPage(
+			kinds.map((kind) =>
+				this.#titlePages(
+					kind,
+					(page) => topicRequest(kind, topic, content, page),
+					(title, fields) => ranked(title, discoverRank(topic.sort, fields, title))
+				)
+			),
+			context
+		);
 	}
 
 	/**
