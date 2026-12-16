@@ -1,7 +1,8 @@
 <!--
 @component
-The "Colour theme" setting, in Settings > Appearance: one radio button per colour theme (each softer theme beside
-its accented companion), each named and shown by a swatch of its page, surface, primary and text colours in the light or dark
+The "Colour theme" setting, in Settings > Appearance: one radio button per colour theme (in
+pairs, each theme beside its companion), laid out two to a row, a theme beside its
+companion (one to a row on the narrowest screens); each named and shown by a swatch of its page, surface, primary and text colours in the light or dark
 theme in effect. The swatch draws the theme's own tokens, previewed on the swatch itself through
 `data-colour-theme` and `data-theme`, so it writes no colour.
 -->
@@ -13,6 +14,17 @@ theme in effect. The swatch draws the theme's own tokens, previewed on the swatc
 	import { COLOUR_THEMES, type ColourTheme } from './colour-themes.ts';
 
 	const settings = getSettings();
+
+	/**
+	 * An option's label width, so that two options fill a row of the setting's container, a theme
+	 * beside its companion; one per row when the container is too narrow for two names and their
+	 * swatches (21rem). From the row width, it takes the kit's gap between options (1.25rem) and
+	 * each option's radio circle and its gap (1.75rem at the large size), and 1px for rounding.
+	 */
+	const OPTION_WIDTH = [
+		'w-[calc(100cqw-1.75rem-1px)]',
+		'@min-[21rem]:w-[calc((100cqw-1.25rem)/2-1.75rem-1px)]'
+	];
 
 	const NAMES: Readonly<Record<ColourTheme, () => string>> = {
 		cobalt: m.settings_colour_theme_cobalt,
@@ -47,7 +59,7 @@ theme in effect. The swatch draws the theme's own tokens, previewed on the swatc
 </script>
 
 {#snippet swatch(colourTheme: ColourTheme)}
-	<span class="flex items-center gap-3">
+	<span class={['flex items-center gap-3', OPTION_WIDTH]}>
 		<span
 			data-colour-theme={colourTheme}
 			data-theme={theme.resolved}
@@ -74,14 +86,16 @@ theme in effect. The swatch draws the theme's own tokens, previewed on the swatc
 {#snippet graphiteLabel()}{@render swatch('graphite')}{/snippet}
 {#snippet fogLabel()}{@render swatch('fog')}{/snippet}
 
-<RadioGroup
-	label={m.settings_colour_theme()}
-	size="lg"
-	orientation="horizontal"
-	value={settings.colourTheme}
-	items={COLOUR_THEMES.map((colourTheme) => ({ value: colourTheme, label: LABELS[colourTheme] }))}
-	onValueChange={(details: { value: string | null }) => {
-		const colourTheme = COLOUR_THEMES.find((each) => each === details.value);
-		if (colourTheme !== undefined) settings.update({ colourTheme });
-	}}
-/>
+<div class="@container">
+	<RadioGroup
+		label={m.settings_colour_theme()}
+		size="lg"
+		orientation="horizontal"
+		value={settings.colourTheme}
+		items={COLOUR_THEMES.map((colourTheme) => ({ value: colourTheme, label: LABELS[colourTheme] }))}
+		onValueChange={(details: { value: string | null }) => {
+			const colourTheme = COLOUR_THEMES.find((each) => each === details.value);
+			if (colourTheme !== undefined) settings.update({ colourTheme });
+		}}
+	/>
+</div>

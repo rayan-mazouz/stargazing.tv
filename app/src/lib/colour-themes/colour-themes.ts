@@ -5,8 +5,9 @@
  */
 
 /**
- * The colour themes, in the order the settings offer them: each accented theme followed by its softer
- * companion, starting with Cobalt, horizon-design's own colours and the default.
+ * The colour themes, in the order the settings offer them: in pairs, each theme beside its
+ * companion, starting with Cobalt, horizon-design's own colours and the default; each accented
+ * theme comes first, but for the last pair, where misty Fog leads neutral Graphite.
  */
 export const COLOUR_THEMES = [
 	'cobalt',
@@ -19,8 +20,8 @@ export const COLOUR_THEMES = [
 	'sage',
 	'orchid',
 	'sakura',
-	'graphite',
-	'fog'
+	'fog',
+	'graphite'
 ] as const;
 
 export type ColourTheme = (typeof COLOUR_THEMES)[number];

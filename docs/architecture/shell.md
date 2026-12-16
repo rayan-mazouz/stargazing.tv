@@ -158,9 +158,9 @@ the theme in effect as `data-theme` on `<html>`, following the OS while the choi
 ### Colour themes
 
 The "Colour theme" setting (Settings > Appearance, `app/src/lib/colour-themes/`) lays a palette
-over `horizon-design`'s colours: six accented themes, each followed by a softer companion of a nearby hue, with
-calmer accents and gentler surfaces: Cobalt (the kit's own colours, the default) and Dusk, Ocean and Lagoon, Sunset and Dune, Forest and Sage, Orchid
-and Sakura, Graphite and Fog. A palette replaces only the colour tokens of the page, its surfaces, its text and its
+over `horizon-design`'s colours, in pairs of a theme and a companion of a nearby hue: Cobalt (the
+kit's own colours, the default) and Dusk, Ocean and Lagoon, Sunset and Dune, Forest and Sage,
+Orchid and Sakura, Fog and Graphite. A palette replaces only the colour tokens of the page, its surfaces, its text and its
 primary colour (`background` to `faint`, the `primary` family, `scrim`), each for the dark and the
 light theme, so the light/dark/system switch works on top of it; spacing, radii, type, motion and
 the status colours stay the kit's.
@@ -168,10 +168,15 @@ the status colours stay the kit's.
 - `colour-themes.css` holds the palettes, as rules on `[data-colour-theme='…'][data-theme='…']`,
   which outrank the kit's `[data-theme='…']`. It is the one stylesheet that writes colours, and
   only as `oklch()` values of custom properties: the colour check
-  (`scripts/check-colour-literals.ts`) allows exactly those lines of that file. Each palette keeps
-  the kit's lightness ladder, changing hue and chroma, so its contrast stays the kit's; in the
-  light theme, the page and its surfaces carry a little of the theme's hue (Graphite's stay
-  neutral grey), so each theme is recognisable in light mode too.
+  (`scripts/check-colour-literals.ts`) allows exactly those lines of that file. Every palette is
+  Cobalt's ladder (the kit's lightness and chroma for each token) on hues of the theme's name, so
+  its contrast and depth stay Cobalt's, at an intensity that fits its name: Ocean at Cobalt's full
+  intensity, Forest a little under it, Sunset and Orchid calmer, the softer companions at about
+  three quarters of it, Sage and Fog greyer, Sakura blossom pink on plum-tinted surfaces (a lighter
+  accent in the dark theme, a blushing page in the light one), Graphite without hue. A primary colour too dark or too light for the contrast rules moves along the
+  ladder until it holds, and every chroma is cut to what sRGB shows. In the light theme, the page
+  carries a little of the theme's hue (Graphite's stays neutral grey), so each theme is
+  recognisable in light mode too.
 - `colour-palettes.ts` reads the palettes from the stylesheet itself (imported as text), so it is
   their one source. Their unit test checks every palette, dark and light: every replaced token
   present and inside sRGB, text (`fg`, `fg-2`, `muted`, `faint`) at 4.5:1 on every surface, text on
@@ -185,6 +190,9 @@ the status colours stay the kit's.
   through the bridge's `setWindowBackground`, after which the window no longer follows the
   system's theme) are the page background of the colour theme and theme in effect, converted
   from OKLCH (`oklch.ts`), or `horizon-design/tokens`' value for Cobalt.
+- The setting lays its options out two to a row, a theme beside its companion (each label sized
+  from the container's width, `cqw`), and one to a row when the container is too narrow for two
+  (21rem).
 - The settings' swatches preview each theme by setting `data-colour-theme` and `data-theme` on
   the swatch itself, which draws the theme's own tokens.
 
