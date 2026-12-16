@@ -7,9 +7,8 @@
  * @module
  */
 
-import { canRetry, type CatalogError, type CatalogResult } from '#lib/catalog/catalog-error.ts';
-import type { ListCursor, ListItem, Page } from '#lib/catalog/list-cursor.ts';
-import type { CatalogContext } from '#lib/catalog/tmdb-endpoint.ts';
+import { canRetry, type CatalogError } from '#lib/catalog/catalog-error.ts';
+import type { ListCursor, ListItem, Page, PageLoader } from '#lib/catalog/list-cursor.ts';
 
 /** Where a paged list stands. */
 export type PagedListStatus =
@@ -17,11 +16,6 @@ export type PagedListStatus =
 	| { readonly kind: 'loading' }
 	| { readonly kind: 'failed'; readonly error: CatalogError; readonly canRetry: boolean }
 	| { readonly kind: 'complete' };
-
-/** Loads one page of a list. */
-type PageLoader<Item extends ListItem> = (
-	context: CatalogContext
-) => Promise<CatalogResult<Page<Item>>>;
 
 /** A list of `Item`s, loaded page by page. */
 export class PagedList<Item extends ListItem> {

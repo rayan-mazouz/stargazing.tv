@@ -27,10 +27,10 @@ function pickKey(pick: ContinueWatchingPick): string {
  * `make`'s value for a key: made again only when the key changes, and without tracking what
  * `make` reads, so a derived value made from it follows the key alone.
  */
-function remembered<Value>(make: () => Value): (key: string) => Value {
+export function remembered<Value>(make: (key: string) => Value): (key: string) => Value {
 	let last: { readonly key: string; readonly value: Value } | undefined;
 	return (key) => {
-		if (last?.key !== key) last = { key, value: untrack(make) };
+		if (last?.key !== key) last = { key, value: untrack(() => make(key)) };
 		return last.value;
 	};
 }

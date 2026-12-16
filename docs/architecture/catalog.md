@@ -22,18 +22,21 @@ if (!result.ok) return showError(result.error); // a CatalogError
 show(result.value); // a MovieDetails
 ```
 
-| Method                                    | Returns                   | TMDB request                                 |
-| ----------------------------------------- | ------------------------- | -------------------------------------------- |
-| `genres(kind, context)`                   | `readonly Genre[]`        | `/genre/{movie,tv}/list` (both for `all`)    |
-| `trending(kind, context)`                 | `Page<TitleSummary>`      | `/trending/{movie,tv}/week`                  |
-| `discover(query, context)`                | `Page<TitleSummary>`      | `/discover/{movie,tv}` (both for `all`)      |
-| `search(query, context)`                  | `Page<SearchResult>`      | `/search/multi` (none for a blank query)     |
-| `movie(id, context, audience?)`           | `MovieDetails`            | `/movie/{id}` with everything appended       |
-| `series(id, context, audience?)`          | `SeriesDetails`           | `/tv/{id}` with everything appended          |
-| `season(seriesId, number, context, aud?)` | `Season`                  | `/tv/{id}/season/{number}`                   |
-| `person(id, context)`                     | `PersonDetails`           | `/person/{id}` with credits and external ids |
-| `collection(id, context)`                 | `readonly TitleSummary[]` | `/collection/{id}`                           |
-| `page.next.load(context)`                 | the next `Page` of a list | the next TMDB page of the same list          |
+| Method                                    | Returns                   | TMDB request                                  |
+| ----------------------------------------- | ------------------------- | --------------------------------------------- |
+| `genres(kind, context)`                   | `readonly Genre[]`        | `/genre/{movie,tv}/list` (both for `all`)     |
+| `trending(kind, context)`                 | `Page<TitleSummary>`      | `/trending/{movie,tv}/week`                   |
+| `discover(query, context)`                | `Page<TitleSummary>`      | `/discover/{movie,tv}` (both for `all`)       |
+| `search(query, context)`                  | `Page<SearchResult>`      | `/search/multi` (none for a blank query)      |
+| `people(query, context)`                  | `readonly FoundPerson[]`  | `/search/person` (first page)                 |
+| `keywords(text, context)`                 | `readonly Keyword[]`      | `/search/keyword` (first page)                |
+| `topic(topic, context)`                   | `Page<TitleSummary>`      | `/discover/{movie,tv}` with a topic's filters |
+| `movie(id, context, audience?)`           | `MovieDetails`            | `/movie/{id}` with everything appended        |
+| `series(id, context, audience?)`          | `SeriesDetails`           | `/tv/{id}` with everything appended           |
+| `season(seriesId, number, context, aud?)` | `Season`                  | `/tv/{id}/season/{number}`                    |
+| `person(id, context)`                     | `PersonDetails`           | `/person/{id}` with credits and external ids  |
+| `collection(id, context)`                 | `readonly TitleSummary[]` | `/collection/{id}`                            |
+| `page.next.load(context)`                 | the next `Page` of a list | the next TMDB page of the same list           |
 
 `context` is `{ fetch, signal }`: SvelteKit's `fetch` and the navigation's `AbortSignal` in a
 `load` function (SvelteKit gives none, so the app makes one per navigation, see

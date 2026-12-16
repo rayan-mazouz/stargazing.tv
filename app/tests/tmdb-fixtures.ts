@@ -5,6 +5,7 @@
  *
  * - the recorded requests with their recorded responses (genres, trending, anime, the "dune"
  *   search, Spirited Away, Cyberpunk: Edgerunners and its first season, Denis Villeneuve);
+ * - searches for keywords and people with none, so the app searches every query by name;
  * - every other list (other discover queries, other searches) with a list of the same kind, so
  *   each home row and browse page has titles; lists have one page, and any later page is empty;
  * - the details of each title a recorded list holds with the recorded title of its kind, its id,
@@ -98,6 +99,9 @@ function answer(url: URL): { readonly status: number; readonly body: unknown } {
 		const anime = url.searchParams.get('with_keywords') !== null;
 		return found(onePage(anime ? animeSeries : trendingSeries, page));
 	}
+	// No keyword or person stands for a phrase the app can't place: it searches by name alone.
+	if (path === '/search/keyword') return found({ page: 1, total_pages: 1, results: [] });
+	if (path === '/search/person') return found({ page: 1, total_pages: 1, results: [] });
 	if (path === '/search/multi') {
 		const query = url.searchParams.get('query')?.trim().toLowerCase();
 		const results = query === 'dune' ? recordedBody('search-dune') : trendingMovies;

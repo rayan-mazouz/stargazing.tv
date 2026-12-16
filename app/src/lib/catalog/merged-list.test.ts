@@ -1,6 +1,7 @@
 /**
  * Tests of merged lists: items in rank order across lists, ties, a list's next page loaded only
- * once its items are taken, lists ending, failures, and a cursor loading the same page again.
+ * once its items are taken, lists ending, failures, a cursor loading the same page again, an item
+ * two lists share given once, and lists interleaved by position.
  * @module
  */
 
@@ -8,7 +9,14 @@ import { describe, expect, it } from 'vitest';
 import { failure, success } from '#lib/result.ts';
 import type { CatalogResult } from './catalog-error.ts';
 import type { PageSource, SourcePage } from './list-cursor.ts';
-import { mergedFirstPage, ranked, type Ranked } from './merged-list.ts';
+import type { Page, PageLoader } from './list-cursor.ts';
+import {
+	mergedFirstPage,
+	mergedFirstPageOf,
+	positionRanked,
+	ranked,
+	type Ranked
+} from './merged-list.ts';
 
 interface Item {
 	readonly kind: 'movie' | 'tv';
@@ -111,5 +119,93 @@ describe('mergedFirstPage', () => {
 		expect(second?.ok === true ? second.value.items : undefined).toEqual(
 			items(series(1, 5), movie(2, 1))
 		);
+	});
+});
+
+describe('a merged list of lists sharing items', () => {
+	it('gives an item once, where the first list to reach it ranks it', async () => {
+		const first = source([[movie(1, 9), movie(2, 6)], [movie(3, 2)]]);
+		const second = source([[movie(2, 8), movie(4, 5), movie(3, 4)]]);
+		const page = await mergedFirstPage([first.source, second.source], context);
+		if (!page.ok) throw new Error('expected a page');
+		// The first list's movie 2 is passed over; its next page must load before movie 4 is known.
+		expect(page.value.items).toEqual([
+			{ kind: 'movie', id: 1 },
+			{ kind: 'movie', id: 2 }
+		]);
+		const next = await page.value.next?.load(context);
+		// Movie 3 came from the second list first: the first list's copy is passed over.
+		expect(next?.ok === true ? next.value.items : undefined).toEqual([
+			{ kind: 'movie', id: 4 },
+			{ kind: 'movie', id: 3 }
+		]);
+	});
+});
+
+/** A list of the pages `pages`, as a loader of its first page with cursors to the next ones. */
+function pagedList(pages: readonly (readonly Item[])[], page = 0): PageLoader<Item> {
+	return () => {
+		const result: Page<Item> = {
+			items: pages[page] ?? [],
+			next: page + 1 < pages.length ? { load: pagedList(pages, page + 1) } : undefined
+		};
+		return Promise.resolve(success(result));
+	};
+}
+
+describe('positionRanked', () => {
+	it('interleaves lists one item each in turn, across their pages', async () => {
+		const names = pagedList([
+			[{ kind: 'movie', id: 1 }],
+			[
+				{ kind: 'movie', id: 2 },
+				{ kind: 'movie', id: 3 }
+			]
+		]);
+		const topic = pagedList([
+			[
+				{ kind: 'tv', id: 10 },
+				{ kind: 'tv', id: 11 },
+				{ kind: 'tv', id: 12 }
+			]
+		]);
+		const first = await mergedFirstPageOf(
+			[positionRanked(names, 0, 2), positionRanked(topic, 1, 2)],
+			context
+		);
+		if (!first.ok) throw new Error('expected a page');
+		// The names list must load its second page before its second item is known.
+		expect(first.value.items).toEqual([{ kind: 'movie', id: 1 }]);
+		const second = await first.value.next?.load(context);
+		if (second?.ok !== true) throw new Error('expected a page');
+		expect(second.value.items).toEqual([
+			{ kind: 'tv', id: 10 },
+			{ kind: 'movie', id: 2 },
+			{ kind: 'tv', id: 11 },
+			{ kind: 'movie', id: 3 },
+			{ kind: 'tv', id: 12 }
+		]);
+		expect(second.value.next).toBeUndefined();
+	});
+
+	it('goes on with the longer list once the other ends', async () => {
+		const names = pagedList([[{ kind: 'movie', id: 1 }]]);
+		const topic = pagedList([
+			[
+				{ kind: 'tv', id: 10 },
+				{ kind: 'tv', id: 11 },
+				{ kind: 'tv', id: 12 }
+			]
+		]);
+		const page = await mergedFirstPageOf(
+			[positionRanked(names, 0, 2), positionRanked(topic, 1, 2)],
+			context
+		);
+		expect(page.ok ? page.value.items : undefined).toEqual([
+			{ kind: 'movie', id: 1 },
+			{ kind: 'tv', id: 10 },
+			{ kind: 'tv', id: 11 },
+			{ kind: 'tv', id: 12 }
+		]);
 	});
 });

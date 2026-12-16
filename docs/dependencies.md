@@ -27,6 +27,12 @@ the rest. The app and the website use the same versions.
 | `@bbc/tv-lrud-spatial`                     | Spatial navigation for remotes and controllers, on real DOM focus. Pinned exactly (still 0.0.x)             |
 | `hls.js`                                   | The player's engine: HLS on Media Source Extensions, with its worker served from the app's files            |
 
+## Bundled data
+
+| Data                                                                                            | Why                                                                                                                                                                                                                       |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model2Vec's `minishlab/potion-base-4M` (MIT), converted to `app/static/search/search-model.bin` | Static word embeddings for search understanding: words matched to concepts by meaning (the owner's choice over a transformer model or a generative one). Our own code reads it: no package (see `architecture/search.md`) |
+
 ## The Android app
 
 | Package                                                   | Why                                                                                        |

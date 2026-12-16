@@ -1,7 +1,8 @@
 /**
  * Browsing the catalog (AGENTS.md, What the interface shows), from TMDB's recorded fixtures: the
  * home page's featured title and rows, a card to its title page, the browse pages (All mixing
- * movies and series), the search field of the browse pages as the user types, a movie's page, a series with its seasons and episodes, and a person's page.
+ * movies and series), the search field of the browse pages as the user types (a name, and a
+ * description), a movie's page, a series with its seasons and episodes, and a person's page.
  * @module
  */
 
@@ -169,6 +170,14 @@ test('the search field shows results as the user types, and Back returns', async
 	await page.goBack();
 	await expect(page).toHaveURL('/movies');
 	await expect(field).toHaveValue('');
+});
+
+test('a search describing titles lists the titles about it', async ({ page }) => {
+	await page.goto('/series');
+	await page.getByRole('searchbox', { name: 'Search series' }).fill('k drama');
+	await expect(page).toHaveURL('/search?query=k+drama&in=series');
+	// "k drama" reads as Korean drama series: the fake TMDB answers that discover with its series.
+	await expect(page.getByRole('link', { name: /^Dexter: Resurrection 2025/ })).toBeVisible();
 });
 
 test("a title's Back button returns to the browse page as it was left", async ({ page }) => {

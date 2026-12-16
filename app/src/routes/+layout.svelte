@@ -237,7 +237,10 @@ once.
 			<PlayerHost />
 			<div class={nowPlaying.immersive ? 'hidden' : 'contents'}>
 				{#if searchShown}
-					<SearchField class="max-w-xl px-4 pt-8 sm:px-8" />
+					<SearchField
+						understanding={services.searchUnderstanding}
+						class="max-w-xl px-4 pt-8 sm:px-8"
+					/>
 				{/if}
 				{@render children()}
 			</div>

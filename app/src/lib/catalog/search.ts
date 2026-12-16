@@ -19,7 +19,14 @@ import {
 	seriesSummary,
 	type TitleSummary
 } from './title-summary.ts';
-import { flagField, optionalImageField, optionalTextField, pageOf } from './tmdb-fields.ts';
+import {
+	flagField,
+	listOf,
+	optionalCountField,
+	optionalImageField,
+	optionalTextField,
+	pageOf
+} from './tmdb-fields.ts';
 import type { TmdbRequest } from './tmdb-request.ts';
 
 /**
@@ -70,6 +77,34 @@ export function searchRequest(query: string, includeAdult: boolean, page: number
 		parameters: { query, include_adult: String(includeAdult), page: String(page) }
 	};
 }
+
+/** A person TMDB's search for people found. */
+export interface FoundPerson {
+	readonly id: TmdbId;
+	readonly name: string;
+	/** TMDB's popularity: a few units for a known actor or director, under 1 for most people. */
+	readonly popularity: number;
+}
+
+/** The request for the first page of the people named `query`, with adult performers when `includeAdult`. */
+export function personSearchRequest(query: string, includeAdult: boolean): TmdbRequest {
+	return {
+		path: '/search/person',
+		parameters: { query, include_adult: String(includeAdult), page: '1' }
+	};
+}
+
+/** Validates TMDB's response to {@link personSearchRequest}. */
+export const personSearchSchema = v.object({
+	results: listOf(
+		v.object({
+			id: tmdbIdSchema,
+			name: nameField,
+			popularity: optionalCountField,
+			adult: flagField
+		})
+	)
+});
 
 const searchItemSchema = v.variant('media_type', [
 	v.object({ ...movieItemEntries, media_type: v.literal('movie') }),
