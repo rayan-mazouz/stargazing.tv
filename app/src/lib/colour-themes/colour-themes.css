@@ -11,8 +11,8 @@
  * little under it, Sunset and Orchid calmer, the softer companions at about three quarters of it,
  * Sage and Fog greyer, Sakura blossom pink on plum-tinted surfaces (its accent lighter in the dark
  * theme, its page blushing in the light one), Graphite without hue. A primary colour too dark or too light for
- * the contrast rules is moved along the ladder until it holds, and every chroma is cut to what
- * sRGB shows.
+ * the contrast rules is moved along the ladder until it holds, except light Sakura's, the dark
+ * theme's pale blossom pink by the owner's decision, and every chroma is cut to what sRGB shows.
  */
 
 [data-colour-theme='dusk'][data-theme='dark'] {
@@ -373,24 +373,24 @@
 }
 
 [data-colour-theme='sakura'][data-theme='light'] {
-	--background: oklch(0.985 0.009 345);
-	--sunken: oklch(0.945 0.013 345);
+	--background: oklch(0.987 0.007 345);
+	--sunken: oklch(0.968 0.018 345);
 	--surface: oklch(1 0 0);
 	--raised: oklch(1 0 0);
-	--hover: oklch(0.945 0.013 345);
-	--active: oklch(0.925 0.015 345);
-	--border: oklch(0.895 0.019 345);
-	--border-strong: oklch(0.83 0.025 345);
+	--hover: oklch(0.962 0.021 345);
+	--active: oklch(0.94 0.027 345);
+	--border: oklch(0.9 0.032 345);
+	--border-strong: oklch(0.83 0.042 345);
 	--fg: oklch(0.208 0.036 345);
 	--fg-2: oklch(0.33 0.041 345);
 	--muted: oklch(0.498 0.037 345);
 	--faint: oklch(0.529 0.032 345);
-	--primary: oklch(0.503 0.17 354);
-	--primary-hover: oklch(0.488 0.168 354);
-	--on-primary: oklch(1 0 0);
-	--primary-subtle: oklch(0.503 0.17 354 / 0.09);
-	--primary-border: oklch(0.503 0.17 354 / 0.4);
-	--scrim: oklch(0.2 0.036 345 / 0.4);
+	--primary: oklch(0.82 0.1 354);
+	--primary-hover: oklch(0.78 0.11 354);
+	--on-primary: oklch(0.17 0.02 354);
+	--primary-subtle: oklch(0.82 0.1 354 / 0.2);
+	--primary-border: oklch(0.82 0.1 354);
+	--scrim: oklch(0.2 0.05 345 / 0.4);
 }
 
 [data-colour-theme='graphite'][data-theme='dark'] {

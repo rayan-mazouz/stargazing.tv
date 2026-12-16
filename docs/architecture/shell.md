@@ -174,7 +174,8 @@ the status colours stay the kit's.
   its contrast and depth stay Cobalt's, at an intensity that fits its name: Ocean at Cobalt's full
   intensity, Forest a little under it, Sunset and Orchid calmer, the softer companions at about
   three quarters of it, Sage and Fog greyer, Sakura blossom pink on plum-tinted surfaces (a lighter
-  accent in the dark theme, a blushing page in the light one), Graphite without hue. A primary colour too dark or too light for the contrast rules moves along the
+  accent in the dark theme, a blushing page in the light one, whose primary colour is the dark theme's pale blossom
+  pink, with the same dark text on it), Graphite without hue. A primary colour too dark or too light for the contrast rules moves along the
   ladder until it holds, and every chroma is cut to what sRGB shows. In the light theme, the page
   carries a little of the theme's hue (Graphite's stays neutral grey), so each theme is
   recognisable in light mode too.
@@ -182,7 +183,10 @@ the status colours stay the kit's.
   their one source. Their unit test checks every palette, dark and light: every replaced token
   present and inside sRGB, text (`fg`, `fg-2`, `muted`, `faint`) at 4.5:1 on every surface, text on
   the primary colour and the primary colour as text at 4.5:1, and the focus ring (the primary
-  colour) at 3:1 on every surface, hover and active fills included.
+  colour) at 3:1 on every surface, hover and active fills included. One exception, by the owner's
+  decision: Sakura's pale light-theme pink is held to 1.5:1 only, so everything drawn in it on a light page
+  (pink text, the focus ring, progress bars, selected states, the screen-border frame) may be
+  almost invisible.
 - The setting belongs to the library (it is backed up). The root layout applies it as
   `data-colour-theme` on `<html>` and keeps a copy under `stargazing-colour-theme` in
   `localStorage`, which `theme.js` applies before the first paint, so the next start never
