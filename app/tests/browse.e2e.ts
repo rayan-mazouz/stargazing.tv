@@ -26,7 +26,7 @@ test('the home page features a title and lists the trending ones, each leading t
 	await expect(page.getByRole('link', { name: 'Play', exact: true })).toBeVisible();
 });
 
-test('a finger held on a card opens its preview, and a tap elsewhere closes it', async ({
+test('a finger held on a card opens its preview, and a tap elsewhere closes it as it lifts', async ({
 	page
 }) => {
 	await page.goto('/');
@@ -51,11 +51,41 @@ test('a finger held on a card opens its preview, and a tap elsewhere closes it',
 	// A long touch's dialog takes the focus itself: none of its actions shows as chosen.
 	await expect(preview).toBeFocused();
 	await expect(preview.getByRole('link', { name: 'Play' })).not.toBeFocused();
-	await page.locator('h1').dispatchEvent('pointerdown', { pointerType: 'touch' });
+	await page.locator('h1').dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 7 });
+	// The finger still down, the preview stays: it closes as the finger lifts.
+	await expect(preview).toBeVisible();
+	await page.locator('h1').dispatchEvent('pointerup', { pointerType: 'touch', pointerId: 7 });
 	await expect(preview).toBeHidden();
 	await expect(page).toHaveURL('/');
 	// Closing it puts the page back where the finger left it, not at its top.
 	expect(await page.evaluate(() => scrollY)).toBe(scroll);
+});
+
+test("a finger held again on the open preview's card keeps it", async ({ page }) => {
+	await page.clock.install();
+	await page.goto('/');
+	const card = page
+		.getByRole('region', { name: 'Trending movies' })
+		.getByRole('link')
+		.filter({ hasText: 'The Man with the Bag' });
+	await card.scrollIntoViewIfNeeded();
+	const box = await card.boundingBox();
+	if (box === null) throw new Error('the card has no box');
+	const press = async (pointerId: number): Promise<void> => {
+		await card.dispatchEvent('pointerdown', {
+			pointerType: 'touch',
+			pointerId,
+			clientX: box.x + box.width / 2,
+			clientY: box.y + box.height / 2
+		});
+		await page.clock.runFor(600);
+		await card.dispatchEvent('pointerup', { pointerType: 'touch', pointerId });
+	};
+	await press(1);
+	const preview = page.getByRole('dialog', { name: 'The Man with the Bag' });
+	await expect(preview).toBeVisible();
+	await press(2);
+	await expect(preview).toBeVisible();
 });
 
 test('only the card a long press rests on shows its preview', async ({ page }) => {
