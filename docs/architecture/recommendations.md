@@ -17,27 +17,28 @@ which the catalog already returns with a title's details (`details.recommendatio
 title's genres, original language and whether it is an anime, and caches for an hour. There is no
 other signal and no new service: the library never leaves the device.
 
-**Request cost**: one details request per source, at most 16, when the first recommendation row
-nears the screen; every other recommendation list of the same basis waits for those and reuses
+**Request cost**: one details request per source, at most 50 (the owner's decision: from much of
+what the user watched), when the first recommendation row nears the screen, eight at a time so they never burst past
+TMDB's rate limit; every other recommendation list of the same basis waits for those and reuses
 them (`SharedSources`: the catalog's cache keeps too few titles to share them on its own), so the
-home page costs at most 16 requests for its recommendations, however many rows they fill, and
+home page costs at most 50 requests for its recommendations, however many rows they fill, and
 again only when the sources change or after a failure. Those of "continue watching" and the watchlist are
 the requests their rows already make; the others (finished titles of the history) are the same
 requests opening those titles' pages sends. TMDB sees those requests and nothing else.
 
 ## Sources
 
-`recommendation-sources.ts` picks the titles recommendations start from, at most 16:
+`recommendation-sources.ts` picks the titles recommendations start from, at most 50:
 
 - **Viewed titles**: every title with something watched or in "continue watching", ranked from the
   most recently viewed (a title's moment is the latest of its watched entries and its "continue
-  watching" place). Each weighs `0.95^rank × engagement`: the recency decay is gentle, so the
-  twelfth title still counts 57 % as much as the first, and engagement says how much of it the
+  watching" place). Each weighs `0.98^rank × engagement`: the recency decay is gentle, so the
+  fortieth title still counts 45 % as much as the first, and engagement says how much of it the
   user watched: 0.5 for a title only started, 1 for a watched movie or a series with 4 watched
-  episodes or more, in proportion between (a series with one watched episode, 0.625). The 12
+  episodes or more, in proportion between (a series with one watched episode, 0.625). The 40
   heaviest are taken, so an old series watched through can outweigh a movie started yesterday.
 - **Watchlist titles**: then the watchlist titles that aren't sources yet, the last added first,
-  weighing `0.5 × 0.95^rank`, filling the places left up to 16 (at least 4): a title the user only
+  weighing `0.5 × 0.98^rank`, filling the places left up to 50 (at least 10): a title the user only
   meant to watch says less than one they watched, but a new user with a watchlist alone still gets
   recommendations.
 
@@ -71,7 +72,8 @@ recommendations of that kind:
    apportionment, which shares seats in proportion to votes), and takes that taste's best title
    left; on a tie, the taste whose next title ranks first. A taste weighing half another gets one
    place for every two of the other, its first by the second place, instead of waiting behind
-   every title of the heavier one. At most 60 titles.
+   every title of the heavier one. At most 300 titles, which the row shows 40 at a time as the
+   user reaches its end (`TOP_PICKS_PAGE_SIZE`), from the same ranking, with no further request.
 
 The same library always gives the same lists.
 

@@ -35,6 +35,11 @@ function hour(hour: number): string {
 	return `2026-12-06T${String(hour).padStart(2, '0')}:00:00.000Z`;
 }
 
+/** The time `minutes` minutes past 10 o'clock on 6 December 2026 (under an hour). */
+function minute(minutes: number): string {
+	return `2026-12-06T10:${String(minutes).padStart(2, '0')}:00.000Z`;
+}
+
 describe('recentlyViewed', () => {
 	it('merges watched and started titles by their latest moment, each once', () => {
 		const { progress: entries, continueWatching: picks } = library([
@@ -81,27 +86,27 @@ describe('recommendationSources', () => {
 		expect(recommendationSources(library([]))).toEqual([]);
 	});
 
-	it('takes the twelve heaviest viewed titles, each weighing 0.95 times the one before', () => {
-		const entries = Array.from({ length: 14 }, (_, index) =>
-			progress(movie(index + 1), { watched: true, changedAt: hour(index + 1) })
+	it('takes the forty heaviest viewed titles, each weighing 0.98 times the one before', () => {
+		const entries = Array.from({ length: 42 }, (_, index) =>
+			progress(movie(index + 1), { watched: true, changedAt: minute(index + 1) })
 		);
 		const sources = recommendationSources(library(entries));
-		expect(sources.map((source) => [source.title.id, source.viewed])).toEqual(
-			[14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3].map((id) => [id, true])
-		);
-		const expectedWeights = [
-			1, 0.95, 0.9025, 0.857375, 0.81450625, 0.7737809375, 0.735091890625, 0.69833729609375,
-			0.6634204312890625, 0.6302494097246094, 0.5987369392383789, 0.56880009227646
-		];
-		sources.forEach((source, index) => {
-			expect(source.weight).toBeCloseTo(expectedWeights[index] ?? Number.NaN, 10);
-		});
+		// Movie 42, the latest, first; movies 2 and 1, the oldest, left out.
+		expect(sources).toHaveLength(40);
+		expect(sources.map((source) => source.title.id).slice(0, 3)).toEqual([42, 41, 40]);
+		expect(sources.at(-1)?.title.id).toBe(3);
+		expect(sources.every((source) => source.viewed)).toBe(true);
+		expect(sources[0]?.weight).toBe(1);
+		expect(sources[1]?.weight).toBeCloseTo(0.98, 10);
+		expect(sources[2]?.weight).toBeCloseTo(0.9604, 10);
+		// 0.98³⁹.
+		expect(sources[39]?.weight).toBeCloseTo(0.4547963305621946, 10);
 	});
 
 	it('weighs how much of each title was watched', () => {
 		// Movie 1, started at 12:00, ranks first: 1 × 0.5. Series 2, four episodes watched by
-		// 11:00, ranks second: 0.95 × 1. Movie 3, watched at 8:00, ranks third: 0.9025 × 1.
-		// Series 4, one episode watched at 7:00, ranks fourth: 0.857375 × 0.625 = 0.535859375.
+		// 11:00, ranks second: 0.98 × 1. Movie 3, watched at 8:00, ranks third: 0.9604 × 1.
+		// Series 4, one episode watched at 7:00, ranks fourth: 0.941192 × 0.625 = 0.588245.
 		const entries = [
 			progress(movie(1), { position: 600, changedAt: hour(12) }),
 			...[1, 2, 3, 4].map((number) =>
@@ -117,25 +122,26 @@ describe('recommendationSources', () => {
 			['tv', 4],
 			['movie', 1]
 		]);
-		const expectedWeights = [0.95, 0.9025, 0.535859375, 0.5];
+		const expectedWeights = [0.98, 0.9604, 0.588245, 0.5];
 		sources.forEach((source, index) => {
 			expect(source.weight).toBeCloseTo(expectedWeights[index] ?? Number.NaN, 10);
 		});
 	});
 
 	it('lets older titles watched through outweigh a recent one only started', () => {
-		// Movie 1, started last, weighs 0.5; the twelfth of the watched movies before it, movie 2,
-		// weighs 0.95¹² ≈ 0.54, so movie 1 is the one left out.
+		// Movie 1, started last, weighs 0.5. The watched movies before it, 41 down to 2, weigh
+		// 0.98 to the power of their rank: up to the 34th, movie 8, more than 0.5 (0.98³⁴ ≈ 0.503),
+		// from the 35th, movie 7, less (0.98³⁵ ≈ 0.493). Movie 2, the 40th, is left out.
 		const entries = [
-			progress(movie(1), { position: 600, changedAt: hour(14) }),
-			...Array.from({ length: 12 }, (_, index) =>
-				progress(movie(index + 2), { watched: true, changedAt: hour(index + 2) })
+			progress(movie(1), { position: 600, changedAt: minute(50) }),
+			...Array.from({ length: 40 }, (_, index) =>
+				progress(movie(index + 2), { watched: true, changedAt: minute(index + 2) })
 			)
 		];
-		const sources = recommendationSources(library(entries));
-		expect(sources.map((source) => source.title.id)).toEqual([
-			13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2
-		]);
+		const ids = recommendationSources(library(entries)).map((source) => source.title.id);
+		expect(ids).toHaveLength(40);
+		expect(ids.slice(32, 37)).toEqual([9, 8, 1, 7, 6]);
+		expect(ids.at(-1)).toBe(3);
 	});
 
 	it('adds watchlist titles that aren’t sources yet, at half the weight', () => {
@@ -151,22 +157,26 @@ describe('recommendationSources', () => {
 			['movie', 21, false],
 			['tv', 22, false]
 		]);
-		const expectedWeights = [1, 0.5, 0.475, 0.45125];
+		const expectedWeights = [1, 0.5, 0.49, 0.4802];
 		sources.forEach((source, index) => {
 			expect(source.weight).toBeCloseTo(expectedWeights[index] ?? Number.NaN, 10);
 		});
 	});
 
-	it('fills sixteen sources in all, the watchlist after twelve viewed titles', () => {
-		const entries = Array.from({ length: 12 }, (_, index) =>
-			progress(movie(index + 1), { watched: true, changedAt: hour(index + 1) })
+	it('fills fifty sources in all, the watchlist after forty viewed titles', () => {
+		const entries = Array.from({ length: 40 }, (_, index) =>
+			progress(movie(index + 1), { watched: true, changedAt: minute(index + 1) })
 		);
-		const watchlist = [30, 31, 32, 33, 34, 35].map((id) => title('tv', id));
+		const watchlist = Array.from({ length: 12 }, (_, index) => title('tv', 100 + index));
 		const sources = recommendationSources(library(entries, watchlist));
-		expect(sources).toHaveLength(16);
-		expect(sources.slice(12).map((source) => source.title.id)).toEqual([30, 31, 32, 33]);
+		expect(sources).toHaveLength(50);
+		expect(sources.slice(40).map((source) => source.title.id)).toEqual([
+			100, 101, 102, 103, 104, 105, 106, 107, 108, 109
+		]);
 		const fewViewed = recommendationSources(library(entries.slice(0, 2), watchlist));
-		expect(fewViewed.map((source) => source.title.id)).toEqual([2, 1, 30, 31, 32, 33, 34, 35]);
+		expect(fewViewed.map((source) => source.title.id)).toEqual([
+			2, 1, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111
+		]);
 	});
 
 	it('starts from the watchlist alone when nothing was viewed', () => {

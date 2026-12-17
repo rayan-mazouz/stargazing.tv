@@ -15,19 +15,20 @@ import { titleKey, titleOf, type ProgressEntry } from '#lib/library/watch-progre
  * The most titles recommendations start from: each costs a details request, so the cost of the
  * recommendations stays bounded however large the library grows.
  */
-export const MAXIMUM_SOURCES = 16;
+export const MAXIMUM_SOURCES = 50;
 
 /**
- * The most viewed titles among the sources: the watchlist then fills the places left, always at
- * least four, since a title the user meant to watch says something about their taste too.
+ * The most viewed titles among the sources (the owner's decision: recommendations from much of
+ * what the user watched, not only the latest): the watchlist then fills the places left, always at
+ * least ten, since a title the user meant to watch says something about their taste too.
  */
-export const MAXIMUM_VIEWING_SOURCES = 12;
+export const MAXIMUM_VIEWING_SOURCES = 40;
 
 /**
  * How much each title counts relative to the one before it, the most recent first: gently, so
- * older viewing still counts (the twelfth title about 57 % as much as the first, 0.95¹¹).
+ * older viewing still counts (the fortieth title about 45 % as much as the first, 0.98³⁹).
  */
-export const RECENCY_DECAY = 0.95;
+export const RECENCY_DECAY = 0.98;
 
 /**
  * How much a title the user only started (nothing of it watched) counts against one they watched

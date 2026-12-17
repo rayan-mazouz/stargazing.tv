@@ -19,8 +19,11 @@ import { titleKey } from '#lib/library/watch-progress.ts';
  */
 export const GENRE_AFFINITY_WEIGHT = 0.5;
 
-/** The most titles each top picks list offers: about three pages of TMDB's recommendations. */
-export const MAXIMUM_TOP_PICKS = 60;
+/**
+ * The most titles each top picks list offers (the owner's decision: far more than a row's first
+ * screen), shown a page at a time (`TOP_PICKS_PAGE_SIZE`).
+ */
+export const MAXIMUM_TOP_PICKS = 300;
 
 /**
  * The fewest titles a "Because you watched" list needs to show: fewer, once the library's titles

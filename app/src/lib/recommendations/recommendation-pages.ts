@@ -9,7 +9,7 @@
 import type { CatalogClient } from '#lib/catalog/catalog-client.ts';
 import type { CatalogResult } from '#lib/catalog/catalog-error.ts';
 import type { TitleKey, TitleKind } from '#lib/catalog/ids.ts';
-import type { Page } from '#lib/catalog/list-cursor.ts';
+import type { ListCursor, Page } from '#lib/catalog/list-cursor.ts';
 import type { TitleDetails } from '#lib/catalog/title-details.ts';
 import type { TitleSummary } from '#lib/catalog/title-summary.ts';
 import type { CatalogContext } from '#lib/catalog/tmdb-endpoint.ts';
@@ -51,6 +51,33 @@ export type SourcesLoad = (
 ) => Promise<CatalogResult<readonly LoadedSource[]>>;
 
 /**
+ * How many sources' details load at once: the rest wait their turn, so 50 sources never burst
+ * past TMDB's rate limit alongside the home page's other rows.
+ */
+const SOURCE_REQUESTS_AT_ONCE = 8;
+
+/** `task` of each of `items`, at most {@link SOURCE_REQUESTS_AT_ONCE} at once, in their order. */
+async function inTurns<Item, Value>(
+	items: readonly Item[],
+	task: (item: Item) => Promise<Value>
+): Promise<readonly Value[]> {
+	const values: Value[] = [];
+	let next = 0;
+	const worker = async (): Promise<void> => {
+		while (next < items.length) {
+			const index = next;
+			next += 1;
+			const item = items[index];
+			if (item !== undefined) values[index] = await task(item);
+		}
+	};
+	await Promise.all(
+		Array.from({ length: Math.min(SOURCE_REQUESTS_AT_ONCE, items.length) }, worker)
+	);
+	return values;
+}
+
+/**
  * The `sources` loaded, in their order, without those the catalog hides; any other failure fails
  * them all.
  */
@@ -59,28 +86,26 @@ export async function loadedSources(
 	sources: readonly RecommendationSource[],
 	context: CatalogContext
 ): Promise<CatalogResult<readonly LoadedSource[]>> {
-	const results = await Promise.all(
-		sources.map(async (source) => {
-			const details = await sourceDetails(catalog, source.title, context);
-			if (!details.ok) return details;
-			if (details.value === undefined) return success(undefined);
-			const genreIds = details.value.genres.map((genre) => genre.id);
-			const loaded: LoadedSource = {
-				name: details.value.name,
-				weight: source.weight,
-				viewed: source.viewed,
-				taste: tasteOf({
-					kind: details.value.kind,
-					isAnime: details.value.isAnime,
-					originalLanguage: details.value.originalLanguage,
-					genreIds
-				}),
-				genreIds,
-				recommendations: details.value.recommendations
-			};
-			return success(loaded);
-		})
-	);
+	const results = await inTurns(sources, async (source) => {
+		const details = await sourceDetails(catalog, source.title, context);
+		if (!details.ok) return details;
+		if (details.value === undefined) return success(undefined);
+		const genreIds = details.value.genres.map((genre) => genre.id);
+		const loaded: LoadedSource = {
+			name: details.value.name,
+			weight: source.weight,
+			viewed: source.viewed,
+			taste: tasteOf({
+				kind: details.value.kind,
+				isAnime: details.value.isAnime,
+				originalLanguage: details.value.originalLanguage,
+				genreIds
+			}),
+			genreIds,
+			recommendations: details.value.recommendations
+		};
+		return success(loaded);
+	});
 	const loaded: LoadedSource[] = [];
 	for (const result of results) {
 		if (!result.ok) return failure(result.error);
@@ -89,7 +114,24 @@ export async function loadedSources(
 	return success(loaded);
 }
 
-/** Loads the top picks of `kind` from the sources `load` gives, without the `excluded` keys. */
+/**
+ * How many top picks a page holds: a row shows them a page at a time, as the user reaches its
+ * end, so a long list never draws all its cards at once.
+ */
+export const TOP_PICKS_PAGE_SIZE = 40;
+
+/** A page of `items` already ranked, from `start`, with the cursor to the next. */
+function pageAt(items: readonly TitleSummary[], start: number): Page<TitleSummary> {
+	const end = start + TOP_PICKS_PAGE_SIZE;
+	const next: ListCursor<TitleSummary> | undefined =
+		end < items.length ? { load: () => Promise.resolve(success(pageAt(items, end))) } : undefined;
+	return { items: items.slice(start, end), next };
+}
+
+/**
+ * Loads the top picks of `kind` from the sources `load` gives, without the `excluded` keys: their
+ * first page, then the next ones from the same ranking, with no request.
+ */
 export function topPicksPage(
 	load: SourcesLoad,
 	excluded: ReadonlySet<string>,
@@ -98,7 +140,7 @@ export function topPicksPage(
 	return async (context) => {
 		const loaded = await load(context);
 		if (!loaded.ok) return loaded;
-		return success({ items: topPicks(loaded.value, excluded, kind) });
+		return success(pageAt(topPicks(loaded.value, excluded, kind), 0));
 	};
 }
 

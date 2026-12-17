@@ -202,11 +202,11 @@ describe('topPicks', () => {
 	});
 
 	it(`offers at most ${String(MAXIMUM_TOP_PICKS)} titles, the best first`, () => {
-		const titles = Array.from({ length: 70 }, (_, index) => summary('movie', index + 1));
+		const titles = Array.from({ length: 310 }, (_, index) => summary('movie', index + 1));
 		const picks = topPicks([source(1, titles)], none, 'movie');
-		expect(picks).toHaveLength(60);
+		expect(picks).toHaveLength(300);
 		expect(picks[0]?.id).toBe(1);
-		expect(picks[59]?.id).toBe(60);
+		expect(picks[299]?.id).toBe(300);
 	});
 });
 
