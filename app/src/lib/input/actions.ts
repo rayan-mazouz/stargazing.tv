@@ -19,6 +19,19 @@ export type InputAction =
  */
 export type InputSource = 'keys' | 'gamepad';
 
+/**
+ * A mouse's Back and Forward buttons (`MouseEvent.button`): the browser would go back or forward
+ * in history on its own; the app takes Back as its `back` action, and neither is a press on the
+ * page.
+ */
+export const MOUSE_BACK_BUTTON = 3;
+export const MOUSE_FORWARD_BUTTON = 4;
+
+/** Whether `button` (a `MouseEvent.button`) is a mouse's Back or Forward button. */
+export function isNavigationButton(button: number): boolean {
+	return button === MOUSE_BACK_BUTTON || button === MOUSE_FORWARD_BUTTON;
+}
+
 /** The parts of a `KeyboardEvent` an action depends on. */
 export interface KeyPress {
 	readonly key: string;
