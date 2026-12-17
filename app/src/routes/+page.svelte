@@ -1,12 +1,12 @@
 <!--
 @component
 The home page: the featured title, "continue watching" and the watchlist (when they hold titles,
-each leading to the Library page), "Top picks for you" (see `recommendations`), the week's
-trending movies, series and anime, with "Because you watched" the two titles viewed most
-recently after the movies and after the anime, and rows by genre, each leading to its browse
-page. A recommendation row shows only once the library holds titles to recommend from, and hides
-when it has nothing to offer. Going back to it shows each catalog and recommendation row as the
-user left it (see `list-place`).
+each leading to the Library page), the top movie and series picks for the user (see
+`recommendations`), the week's trending movies, series and anime, and rows by genre, each leading
+to its browse page, with the "Because you watched" rows spread among them: one after each
+trending row, then one after every second genre row. A recommendation row shows only once the
+library holds titles to recommend from, and hides when it has nothing to offer. Going back to it
+shows each catalog and recommendation row as the user left it (see `list-place`).
 -->
 <script lang="ts" module>
 	import type { TitleSummary } from '#lib/catalog/title-summary.ts';
@@ -25,7 +25,6 @@ user left it (see `list-place`).
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getLibrary } from '#lib/library/library-state.svelte.ts';
 	import { isEmptyList, LibraryLists } from '#lib/library/library-lists.svelte.ts';
-	import { titleKey } from '#lib/library/watch-progress.ts';
 	import {
 		keptList,
 		RecommendationLists,
@@ -47,8 +46,9 @@ user left it (see `list-place`).
 		owner: () => data,
 		lists: (): PageLists<TitleSummary> =>
 			new Map([
-				['top-picks', topPicks],
-				...becauseLists.map(({ name, list }) => [name, list] as const),
+				['top-picks:movie', topMovies],
+				['top-picks:tv', topSeries],
+				...becauseLists.map((list, index) => [`because:${String(index)}`, list] as const),
 				['trending-movies', trendingMovies],
 				['trending-series', trendingSeries],
 				['anime', anime],
@@ -64,13 +64,17 @@ user left it (see `list-place`).
 	const libraryHref = resolve('/library');
 	// svelte-ignore state_referenced_locally
 	const recommendations = new RecommendationLists(library, data.services.catalog);
-	const topPicks = $derived(keptList(place.restored('top-picks'), recommendations.topPicks));
-	const becauseLists = $derived(
-		recommendations.because.map(({ source, list }) => {
-			const name = `because:${titleKey(source)}`;
-			return { name, list: keptList(place.restored(name), list) };
-		})
+	const topMovies = $derived(
+		keptList(place.restored('top-picks:movie'), recommendations.topMovies)
 	);
+	const topSeries = $derived(keptList(place.restored('top-picks:tv'), recommendations.topSeries));
+	const becauseLists = $derived(
+		recommendations.because.map((list, index) =>
+			keptList(place.restored(`because:${String(index)}`), list)
+		)
+	);
+	/** The "Because you watched" rows among the trending rows: one after each. */
+	const BECAUSE_AMONG_TRENDING = 3;
 
 	const featured = $derived(new FeaturedBanner(data.featured));
 	const catalog = $derived(data.services.catalog);
@@ -87,11 +91,13 @@ user left it (see `list-place`).
 			)
 	);
 	const genreLists = $derived(
-		data.genreRows.map((row) => {
+		data.genreRows.map((row, index) => {
 			const name = `genre:${row.kind}:${String(row.genre.id)}`;
 			return {
 				row,
 				name,
+				becauseList:
+					index % 2 === 1 ? becauseLists[BECAUSE_AMONG_TRENDING + (index - 1) / 2] : undefined,
 				heading:
 					row.kind === 'movie'
 						? m.home_genre_movies({ genre: row.genre.name })
@@ -150,21 +156,25 @@ user left it (see `list-place`).
 			{#snippet action()}{@render seeAll(libraryHref, m.library_watchlist())}{/snippet}
 		</TitleRow>
 	{/if}
-	{#if !isEmptyList(topPicks)}
-		<TitleRow heading={m.home_top_picks()} list={topPicks} />
+	{#if !isEmptyList(topMovies)}
+		<TitleRow heading={m.home_top_movie_picks()} list={topMovies} />
+	{/if}
+	{#if !isEmptyList(topSeries)}
+		<TitleRow heading={m.home_top_series_picks()} list={topSeries} />
 	{/if}
 	<TitleRow heading={m.home_trending_movies()} list={trendingMovies} eager>
 		{#snippet action()}{@render seeAll(browseHref('movies'), m.home_trending_movies())}{/snippet}
 	</TitleRow>
-	{@render because(becauseLists[0]?.list)}
+	{@render because(becauseLists[0])}
 	<TitleRow heading={m.home_trending_series()} list={trendingSeries}>
 		{#snippet action()}{@render seeAll(browseHref('series'), m.home_trending_series())}{/snippet}
 	</TitleRow>
+	{@render because(becauseLists[1])}
 	<TitleRow heading={m.home_anime()} list={anime}>
 		{#snippet action()}{@render seeAll(browseHref('anime'), m.home_anime())}{/snippet}
 	</TitleRow>
-	{@render because(becauseLists[1]?.list)}
-	{#each genreLists as { row, heading, list } (`${row.kind}:${String(row.genre.id)}`)}
+	{@render because(becauseLists[2])}
+	{#each genreLists as { row, heading, list, becauseList } (`${row.kind}:${String(row.genre.id)}`)}
 		<TitleRow {heading} {list}>
 			{#snippet action()}
 				{@const category = row.kind === 'movie' ? 'movies' : 'series'}
@@ -174,6 +184,7 @@ user left it (see `list-place`).
 				)}
 			{/snippet}
 		</TitleRow>
+		{@render because(becauseList)}
 	{/each}
 </div>
 

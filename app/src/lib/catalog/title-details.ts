@@ -23,6 +23,8 @@ export interface TitleDetailsBase extends ContentFlags {
 	readonly name: string;
 	/** The original title, when it differs from {@link name}. */
 	readonly originalName?: string | undefined;
+	/** The language of its original version, as an ISO 639-1 code (`ko`, `ja`). */
+	readonly originalLanguage?: string | undefined;
 	readonly tagline?: string | undefined;
 	readonly overview?: string | undefined;
 	readonly posterPath?: ImagePath | undefined;

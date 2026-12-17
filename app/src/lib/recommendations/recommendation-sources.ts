@@ -1,9 +1,8 @@
 /**
- * The titles the home page's recommendations start from, from the library alone: the titles the
- * user viewed most recently (watched, or in "continue watching"), then a few of the watchlist,
- * each with a weight that falls with its distance from the most recent (see
- * `docs/architecture/recommendations.md`). Also the titles recommendations never offer: those
- * already in the library.
+ * The titles the home page's recommendations start from, from the library alone: the viewed
+ * titles (watched, or in "continue watching") that weigh most, by how recently and how much the
+ * user watched them, then the watchlist (see `docs/architecture/recommendations.md`). Also the
+ * titles recommendations never offer: those already in the library.
  * @module
  */
 
@@ -13,19 +12,32 @@ import { compareTimestamps, type Timestamp } from '#lib/library/timestamp.ts';
 import { titleKey, titleOf, type ProgressEntry } from '#lib/library/watch-progress.ts';
 
 /**
- * The most viewed titles recommendations start from: each costs a details request, and taste
- * shows in the last few titles more than in older ones.
+ * The most titles recommendations start from: each costs a details request, so the cost of the
+ * recommendations stays bounded however large the library grows.
  */
-export const MAXIMUM_VIEWING_SOURCES = 6;
-
-/** The most watchlist titles recommendations start from, after the viewed ones. */
-export const MAXIMUM_WATCHLIST_SOURCES = 3;
+export const MAXIMUM_SOURCES = 50;
 
 /**
- * How much each source counts relative to the one before it in its group: the most recent counts
- * most, and the sixth still counts about half as much as the first (0.85⁵ ≈ 0.44).
+ * The most viewed titles among the sources (the owner's decision: recommendations from much of
+ * what the user watched, not only the latest): the watchlist then fills the places left, always at
+ * least ten, since a title the user meant to watch says something about their taste too.
  */
-export const RECENCY_DECAY = 0.85;
+export const MAXIMUM_VIEWING_SOURCES = 40;
+
+/**
+ * How much each title counts relative to the one before it, the most recent first: gently, so
+ * older viewing still counts (the fortieth title about 45 % as much as the first, 0.98³⁹).
+ */
+export const RECENCY_DECAY = 0.98;
+
+/**
+ * How much a title the user only started (nothing of it watched) counts against one they watched
+ * through: a few minutes of a title say less about their taste than all of it.
+ */
+export const STARTED_ENGAGEMENT = 0.5;
+
+/** How many watched episodes make a series count fully: one or two may be a try. */
+export const EPISODES_FOR_FULL_ENGAGEMENT = 4;
 
 /**
  * How much a watchlist title counts against a viewed one of the same rank: a title the user only
@@ -45,7 +57,7 @@ export interface RecommendationSource {
 /** What the sources are drawn from: the library as its state class gives it. */
 export interface SourceLibrary {
 	/** Every progress entry. */
-	readonly progress: Iterable<ProgressEntry>;
+	readonly progress: readonly ProgressEntry[];
 	/** What "continue watching" offers, the most recent first. */
 	readonly continueWatching: readonly ContinueWatchingPick[];
 	/** The watchlist's titles, the last added first. */
@@ -78,20 +90,49 @@ export function recentlyViewed(
 		.map((viewed) => viewed.title);
 }
 
+/** How many entries of each title (see `titleKey`) are watched. */
+function watchedCounts(progress: readonly ProgressEntry[]): ReadonlyMap<string, number> {
+	const counts = new Map<string, number>();
+	for (const entry of progress) {
+		if (!entry.watched) continue;
+		const key = titleKey(titleOf(entry.media));
+		counts.set(key, (counts.get(key) ?? 0) + 1);
+	}
+	return counts;
+}
+
 /**
- * The sources of `library`'s recommendations: up to {@link MAXIMUM_VIEWING_SOURCES} recently
- * viewed titles, weighing {@link RECENCY_DECAY} to the power of their rank, then up to
- * {@link MAXIMUM_WATCHLIST_SOURCES} watchlist titles that aren't sources already, weighing
- * {@link WATCHLIST_WEIGHT} times that. None for an empty library.
+ * How much the user watched `title`, from {@link STARTED_ENGAGEMENT} (started, nothing watched)
+ * to 1 (a watched movie, a series with {@link EPISODES_FOR_FULL_ENGAGEMENT} watched episodes or
+ * more), in proportion between.
+ */
+export function engagement(title: TitleKey, watched: number): number {
+	const full = title.kind === 'movie' ? 1 : EPISODES_FOR_FULL_ENGAGEMENT;
+	return STARTED_ENGAGEMENT + (1 - STARTED_ENGAGEMENT) * Math.min(1, watched / full);
+}
+
+/**
+ * The sources of `library`'s recommendations, the heaviest first: every viewed title weighs
+ * {@link RECENCY_DECAY} to the power of its rank among them (see {@link recentlyViewed}) times its
+ * {@link engagement}, and the {@link MAXIMUM_VIEWING_SOURCES} heaviest are taken (on a tie, the
+ * most recent); then watchlist titles that aren't sources already, the last added first, weighing
+ * {@link WATCHLIST_WEIGHT} times the decay to the power of their rank, up to
+ * {@link MAXIMUM_SOURCES} in all. None for an empty library.
  */
 export function recommendationSources(library: SourceLibrary): readonly RecommendationSource[] {
+	const counts = watchedCounts(library.progress);
 	const viewed = recentlyViewed(library.progress, library.continueWatching)
-		.slice(0, MAXIMUM_VIEWING_SOURCES)
-		.map((title, index) => ({ title, weight: RECENCY_DECAY ** index, viewed: true }));
+		.map((title, index) => ({
+			title,
+			weight: RECENCY_DECAY ** index * engagement(title, counts.get(titleKey(title)) ?? 0),
+			viewed: true
+		}))
+		.toSorted((first, second) => second.weight - first.weight)
+		.slice(0, MAXIMUM_VIEWING_SOURCES);
 	const taken = new Set(viewed.map((source) => titleKey(source.title)));
 	const listed = library.watchlist
 		.filter((title) => !taken.has(titleKey(title)))
-		.slice(0, MAXIMUM_WATCHLIST_SOURCES)
+		.slice(0, MAXIMUM_SOURCES - viewed.length)
 		.map((title, index) => ({
 			title,
 			weight: WATCHLIST_WEIGHT * RECENCY_DECAY ** index,
