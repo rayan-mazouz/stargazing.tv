@@ -1,9 +1,11 @@
 /*
- * Unit tests of the WebView version check (WebViewRequirement.kt).
+ * Unit tests of the WebView version check and the Chromium version it reads (WebViewRequirement.kt).
  */
 package tv.stargazing.app.webview
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,5 +33,14 @@ class WebViewRequirementTest {
         assertTrue(isWebViewSupported("com.huawei.webview", "12.1.2.322"))
         assertTrue(isWebViewSupported(systemWebView, null))
         assertTrue(isWebViewSupported(systemWebView, "dev-build"))
+    }
+
+    @Test
+    fun readsTheChromiumMajorVersion() {
+        assertEquals(140, chromiumMajorVersion(systemWebView, "140.0.7339.51"))
+        assertEquals(133, chromiumMajorVersion("com.android.chrome", " 133.0.6943.137 "))
+        assertNull(chromiumMajorVersion("com.huawei.webview", "14.0.0.302"))
+        assertNull(chromiumMajorVersion(systemWebView, "dev-build"))
+        assertNull(chromiumMajorVersion(systemWebView, null))
     }
 }

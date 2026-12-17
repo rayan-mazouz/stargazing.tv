@@ -5,25 +5,34 @@
  * Once the bridge exists, it installs the app's WebView client (the stream proxy, the trailer
  * player's referrer and the navigation rules), keeps the WebView to one window and third-party
  * cookies off, clears what the trailer player may have left, and keeps the status bar hidden:
- * the app is fullscreen, the bar coming back with a swipe from the screen's top edge. The
+ * the app is fullscreen, the bar coming back with a swipe from the screen's top edge. It draws
+ * behind the camera hole, which the page doesn't keep clear of (systembars/PageInsets.kt). The
  * navigation bar is the player's to hide (ShellPlugin.setImmersive, systembars/SystemBars.kt).
  * Capacitor's `WebView` plugin is replaced by one without methods (LockedWebViewPlugin.kt); ours
  * is ShellPlugin.kt.
  */
 package tv.stargazing.app
 
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewCompat
 import com.getcapacitor.BridgeActivity
+import tv.stargazing.app.systembars.PageInsets
+import tv.stargazing.app.systembars.SAFE_AREA_CHROMIUM_VERSION
 import tv.stargazing.app.trailers.clearTrailerData
 import tv.stargazing.app.webview.AppWebViewClient
 import tv.stargazing.app.webview.LockedWebViewPlugin
 import tv.stargazing.app.webview.MINIMUM_CHROMIUM_VERSION
+import tv.stargazing.app.webview.chromiumMajorVersion
 import tv.stargazing.app.webview.isWebViewSupported
 
 /** The activity every launch, App Link and recents entry opens. */
@@ -33,7 +42,22 @@ class MainActivity : BridgeActivity() {
         registerPlugin(LockedWebViewPlugin::class.java)
         registerPlugin(ShellPlugin::class.java)
         super.onCreate(savedInstanceState)
+        drawIntoCameraHole()
         hideStatusBar()
+        // Capacitor's SystemBars plugin shows every bar as it loads, posted to this thread: hidden
+        // again after it, so the page never lays out below the status bar.
+        Handler(Looper.getMainLooper()).post(::hideStatusBar)
+    }
+
+    /**
+     * The window draws behind the camera hole on the short edges, as it does from Android 15 for
+     * an app drawing edge to edge: before, Android keeps a sideways window off the hole's edge.
+     */
+    private fun drawIntoCameraHole() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
     }
 
     /** The status bar hides again whenever the window takes the focus back (a dialog, PiP). */
@@ -60,15 +84,12 @@ class MainActivity : BridgeActivity() {
         // Until the page paints, the WebView shows the theme's background instead of white.
         bridge.webView.setBackgroundColor(getColor(R.color.background))
         bridge.setWebViewClient(AppWebViewClient(bridge))
-        // The app is fullscreen with the status bar hidden, so the page keeps no top inset: the
-        // system's own top insets (the camera hole's included) would otherwise still report one,
-        // and the interface would start below a strip it can't see. The hole is centred, over the
-        // header's empty middle.
-        bridge.webView.setOnApplyWindowInsetsListener { view, insets ->
-            val compat = WindowInsetsCompat.toWindowInsetsCompat(insets)
-            val top = compat.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()).top
-            view.onApplyWindowInsets(compat.inset(0, top, 0, 0).toWindowInsets())
-        }
+        val chromium = chromiumMajorVersion(webView.packageName, webView.versionName) ?: 0
+        ViewCompat.setOnApplyWindowInsetsListener(
+            window.decorView,
+            PageInsets(safeArea = chromium >= SAFE_AREA_CHROMIUM_VERSION)
+        )
+        ViewCompat.requestApplyInsets(window.decorView)
         // With one window, a `target="_blank"` link (a person's profiles) navigates this
         // WebView, so the client's navigation rules send it to the system browser. With several,
         // it would ask for a new window, which nothing creates, and the link would do nothing.
