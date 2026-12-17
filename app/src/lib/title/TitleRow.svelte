@@ -4,7 +4,8 @@ A section of titles under its heading, its cards wrapping onto as many lines as 
 rows, a title's recommendations and collection. It shows its list's first
 page (a section never grows as the page scrolls), which a section the page didn't load loads as it
 nears the screen. Entering the section with the arrows focuses the card last focused in it, at
-first its first card, and up from the cards reaches the heading's link.
+first its first card, and up from the cards reaches the heading's link. Its posters load at a low
+priority: the pages it is on (the home page, a title's) have a backdrop, which comes first.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -65,6 +66,7 @@ first its first card, and up from the cards reaches the heading's link.
 					note={note?.(title)}
 					sizes={TITLE_GRID_SIZES}
 					loading={eager && index < 8 ? 'eager' : 'lazy'}
+					fetchpriority="low"
 				/>
 			</li>
 		{/each}

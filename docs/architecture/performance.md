@@ -22,7 +22,8 @@ project owner's approval.
 
 Why these figures (set in M11, once the player, the library, downloads and backups existed):
 
-- **First screen, 184 KiB**: what the home page needs today (182.1 KiB) with a little room. It
+- **First screen, 184 KiB**: what the home page needed (182.1 KiB) with a little room; 171.3 KiB
+  since the cards' progress bar and the frame's rare banners (their alert) load on demand. It
   was 175 KiB until
   Vega's versions came in (one provider with an audio menu, the "Anime audio" setting, an
   episode's place), raised by the owner: the player state, which they extend, lives in the root
@@ -54,7 +55,7 @@ Why these figures (set in M11, once the player, the library, downloads and backu
 - **The app's performance score, 60**: a guard against regressions, not a target. Lighthouse
   measures the app as a website fetched over a slow network, while the shells read it from the
   device; what it still measures faithfully (TMDB's requests and images, the main thread's work)
-  is what the score guards. The scores today are 73 to 76 here, 60 to 73 on a CI runner whose
+  is what the score guards. The scores today are 75 to 76 here, 60 to 73 on a CI runner whose
   speed decides the emulated profile's ceiling; 60 keeps the guard usable there, where a run that
   dipped below 65 passed on the page itself.
 - **The website's performance score, 90**: the website is a real website, small and prerendered,
@@ -68,7 +69,9 @@ Sizes are gzip at level 9, a stable measure of how much code the app loads and p
 it comes from the website or from the files bundled into the desktop and Android apps.
 
 **Lighthouse** runs on the production builds served by Vite's preview server: the app's home
-page and a title page (`/movie/129`), with TMDB answered from the recorded fixtures
+page and a title page (`/movie/129`), as an installation past its welcome screen (Lighthouse
+clears the storage before each run, which would measure the welcome screen over every page), with
+TMDB answered from the recorded fixtures
 (`app/tests/tmdb-fixtures.ts`: lists, details with their card's artwork, and images of a
 realistic weight, logos of their own shape), and the website's landing and download pages. It
 drives Playwright's Chromium, started as a plain headless browser on a debugging port of its own
@@ -150,6 +153,12 @@ response): the backdrop shows at once in the space the banner takes, and the log
 synopsis and actions appear when the details do, inside that space, so nothing moves. Measured
 against waiting for the details (three runs each, twice): LCP 6.94 s and 7.02 s down to 6.79 s
 and 6.80 s, performance 74 to 75, CLS 0 either way.
+
+The first screen leaves the network to the page's own images: the prefetch of the navigation's
+destinations (their code and TMDB lists) starts 4 s after the app does (`destination-prefetch.ts`),
+and the rows' posters (under a backdrop) load at a low priority, so the backdrop comes first. Measured (five runs
+each, past the welcome screen): the home page's LCP 7.18 s down to 6.57 s, the title page's 7.46 s
+down to 6.20 s, performance 74 and 75 up to 76.
 
 ## Browser target
 

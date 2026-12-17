@@ -9,7 +9,7 @@ can't be read are reset without a notice (see `settings-state`). It sits under t
 live region, so it is announced when it appears.
 -->
 <script lang="ts">
-	import { Alert, Button } from 'horizon-design';
+	import { Button } from 'horizon-design';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getLibrary } from '#lib/library/library-state.svelte.ts';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
@@ -93,65 +93,75 @@ live region, so it is announced when it appears.
 <!-- Spaced above and below, so the notices never touch a page that starts with full-width artwork. -->
 <div role="status" class={['flex flex-col gap-3 px-4 sm:px-8', shown && 'py-3']}>
 	{#if unavailable}
-		<Alert
-			variant="warning"
-			title={m.storage_unavailable_title()}
-			description={recovery.recoverable ? m.storage_recoverable() : m.storage_unavailable()}
-		>
-			{#if recovery.recoverable}
-				<Button
-					variant="tint"
-					size="md"
-					class="mt-2"
-					onclick={() => {
-						location.reload();
-					}}
-				>
-					{m.action_reload()}
-				</Button>
-			{/if}
-		</Alert>
+		{#await import('./NoticeAlert.svelte') then { default: NoticeAlert }}
+			<NoticeAlert
+				variant="warning"
+				title={m.storage_unavailable_title()}
+				description={recovery.recoverable ? m.storage_recoverable() : m.storage_unavailable()}
+			>
+				{#if recovery.recoverable}
+					<Button
+						variant="tint"
+						size="md"
+						class="mt-2"
+						onclick={() => {
+							location.reload();
+						}}
+					>
+						{m.action_reload()}
+					</Button>
+				{/if}
+			</NoticeAlert>
+		{/await}
 	{/if}
 	{#if settingsDescription !== undefined}
-		<Alert variant="warning" title={m.storage_notice_title()} description={settingsDescription}>
-			{#if settings.storage.kind === 'unread'}
-				<Button
-					variant="tint"
-					size="md"
-					class="mt-2"
-					onclick={() => {
-						void settings.readAgain();
-					}}
-				>
-					{m.action_retry()}
-				</Button>
-			{/if}
-		</Alert>
+		{#await import('./NoticeAlert.svelte') then { default: NoticeAlert }}
+			<NoticeAlert
+				variant="warning"
+				title={m.storage_notice_title()}
+				description={settingsDescription}
+			>
+				{#if settings.storage.kind === 'unread'}
+					<Button
+						variant="tint"
+						size="md"
+						class="mt-2"
+						onclick={() => {
+							void settings.readAgain();
+						}}
+					>
+						{m.action_retry()}
+					</Button>
+				{/if}
+			</NoticeAlert>
+		{/await}
 	{/if}
 	{#if libraryDescription !== undefined}
-		<Alert
-			variant="warning"
-			title={m.library_storage_notice_title()}
-			description={libraryDescription}
-		>
-			{#if isUnread(library.storage)}
-				<div class="mt-2 flex flex-wrap gap-2">
-					{#if library.storage.kind === 'unread'}
-						<Button
-							variant="tint"
-							size="md"
-							onclick={() => {
-								void library.readAgain();
-							}}
-						>
-							{m.action_retry()}
-						</Button>
-					{/if}
-					{#await import('./StorageClearLibrary.svelte') then { default: StorageClearLibrary }}
-						<StorageClearLibrary />
-					{/await}
-				</div>
-			{/if}
-		</Alert>
+		{#await import('./NoticeAlert.svelte') then { default: NoticeAlert }}
+			<NoticeAlert
+				variant="warning"
+				title={m.library_storage_notice_title()}
+				description={libraryDescription}
+			>
+				{#if isUnread(library.storage)}
+					<div class="mt-2 flex flex-wrap gap-2">
+						{#if library.storage.kind === 'unread'}
+							<Button
+								variant="tint"
+								size="md"
+								onclick={() => {
+									void library.readAgain();
+								}}
+							>
+								{m.action_retry()}
+							</Button>
+						{/if}
+						{#await import('./StorageClearLibrary.svelte') then { default: StorageClearLibrary }}
+							<StorageClearLibrary />
+						{/await}
+					</div>
+				{/if}
+			</NoticeAlert>
+		{/await}
 	{/if}
 </div>
