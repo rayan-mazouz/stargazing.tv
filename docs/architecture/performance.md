@@ -156,7 +156,7 @@ and 6.80 s, performance 74 to 75, CLS 0 either way.
 
 The first screen leaves the network to the page's own images: the prefetch of the navigation's
 destinations (their code and TMDB lists) starts 4 s after the app does (`destination-prefetch.ts`),
-and the cards' posters load at a low priority, so the backdrop comes first. Measured (five runs
+and the rows' posters (under a backdrop) load at a low priority, so the backdrop comes first. Measured (five runs
 each, past the welcome screen): the home page's LCP 7.18 s down to 6.57 s, the title page's 7.46 s
 down to 6.20 s, performance 74 and 75 up to 76.
 

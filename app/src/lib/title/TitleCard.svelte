@@ -27,6 +27,7 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 		title,
 		sizes,
 		loading = 'lazy',
+		fetchpriority = 'auto',
 		note
 	}: {
 		/** The card's element id. */
@@ -37,6 +38,8 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 		/** The card's width, for the poster's `srcset`. */
 		sizes: string;
 		loading?: 'lazy' | 'eager';
+		/** `low` where the page's backdrop matters more than its posters (see `TitleRow`). */
+		fetchpriority?: 'auto' | 'low';
 	} = $props();
 
 	/** How long a touch rests on the card before its preview opens. */
@@ -228,7 +231,7 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 			alt=""
 			{sizes}
 			{loading}
-			fetchpriority="low"
+			{fetchpriority}
 			class="size-full object-cover"
 		/>
 		{#if title.posterPath === undefined}

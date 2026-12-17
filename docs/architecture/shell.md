@@ -109,7 +109,8 @@ images reads as the view scrolling or morphing, which is why there is none. Whil
 idle, the main
 navigation's destinations are prefetched
 (`destination-prefetch.ts`, SvelteKit's `preloadData`): their code and their first page load in
-the background shortly after the app starts, and again when it returns to the front after the
+the background 4 s after the app starts (later than the first page's own requests, its backdrop
+above all: see [Performance](performance.md)), and again when it returns to the front after the
 prefetched lists can have expired (they live 15 minutes; the prefetch leaves a margin below
 that). Touch has no hover, so SvelteKit's own prefetching never covers a phone's taps, and a
 destination's load would otherwise run with nothing showing the tap's effect — the better part
