@@ -10,14 +10,14 @@ Every key and controller button becomes one of ten actions (`actions.ts`): `up`,
 `right`, `select`, `back`, `playPause`, `seekForward`, `seekBackward`, `menu`. Keys are matched
 by `KeyboardEvent.key` only; a key pressed with a modifier is left to the browser.
 
-| Action                        | Keys                                | Controller (standard mapping) |
-| ----------------------------- | ----------------------------------- | ----------------------------- |
-| directions                    | arrows                              | D-pad, left stick past 0.5    |
-| `select`                      | Enter                               | A                             |
-| `back`                        | Escape, `GoBack`, `BrowserBack`     | B, View                       |
-| `playPause`                   | `MediaPlayPause`                    | X                             |
-| `seekBackward`, `seekForward` | `MediaRewind`, `MediaFastForward`   | LB, RB                        |
-| `menu`                        | `ContextMenu` (a remote's Menu key) | Y, Menu                       |
+| Action                        | Keys                                                   | Controller (standard mapping) |
+| ----------------------------- | ------------------------------------------------------ | ----------------------------- |
+| directions                    | arrows                                                 | D-pad, left stick past 0.5    |
+| `select`                      | Enter                                                  | A                             |
+| `back`                        | Escape, `GoBack`, `BrowserBack`, a mouse's Back button | B, View                       |
+| `playPause`                   | `MediaPlayPause`                                       | X                             |
+| `seekBackward`, `seekForward` | `MediaRewind`, `MediaFastForward`                      | LB, RB                        |
+| `menu`                        | `ContextMenu` (a remote's Menu key)                    | Y, Menu                       |
 
 The player takes the actions first while it shows (`PlayerScreen.action`): `playPause` and
 seeking wherever it plays (picture-in-picture included), and on its page, with the focus on the
@@ -69,7 +69,10 @@ setup), then to its default:
   other Backs send it the Escape it closes on), then lets a handler close its layer, then goes
   back to the latest page of the history that is neither the page shown nor a player's page
   (`shell/history-back.ts`, through the Navigation API's entries), so Back never brings a stream
-  back; home when there is none. Escape in a search field with text clears it instead. On Android, the system's
+  back; home when there is none. Escape in a search field with text clears it instead. A mouse's
+  Back button, which Chromium would take as a history back of its own as it is released, is this
+  `back` (`mouseup`, its default prevented), and no press on the page: a card's preview the
+  pointer opened closes first, and only the next Back leaves. On Android, the system's
   Back arrives from the shell as a `back` key press (`systemBack`), and when nothing takes it the
   shell's rules replace going back in history (`goBackWith`: leave the app from the home page;
   see [the Android app](android.md)).

@@ -1,6 +1,7 @@
 /**
  * Browsing the catalog (AGENTS.md, What the interface shows), from TMDB's recorded fixtures: the
- * home page's featured title and rows, a card to its title page, the browse pages (All mixing
+ * home page's featured title and rows, a card to its title page, a mouse's Back button closing a
+ * card's preview before it goes back, the browse pages (All mixing
  * movies and series), the search field of the browse pages as the user types (a name, and a
  * description), a movie's page, a series with its seasons and episodes, and a person's page.
  * @module
@@ -123,6 +124,57 @@ test('watch later closes the preview', async ({ page }) => {
 	await preview.getByRole('button', { name: 'Add to watch later' }).click();
 	await expect(preview).toBeHidden();
 	await expect(page).toHaveURL('/');
+});
+
+test("a mouse's Back button closes the preview the pointer opened, then goes back", async ({
+	page
+}) => {
+	await page.goto('/movies');
+	await page.goto('/');
+	const card = page
+		.getByRole('region', { name: 'Trending movies' })
+		.locator('[data-title-card]')
+		.filter({ hasText: 'The Man with the Bag' });
+	await card.scrollIntoViewIfNeeded();
+	const box = await card.boundingBox();
+	if (box === null) throw new Error('the card has no box');
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+	// The pointer's preview is no dialog: it is hidden from assistive technology, like a tooltip.
+	const preview = page.locator('[data-title-preview]');
+	await expect(preview).toBeVisible();
+	// Playwright's mouse has no Back button: the browser's own input sends one, as a real mouse's.
+	const session = await page.context().newCDPSession(page);
+	const pressBack = async (): Promise<void> => {
+		const at = { x: box.x + box.width / 2, y: box.y + box.height / 2, button: 'back' as const };
+		await session.send('Input.dispatchMouseEvent', { type: 'mousePressed', clickCount: 1, ...at });
+		await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', clickCount: 1, ...at });
+	};
+	await pressBack();
+	await expect(preview).toBeHidden();
+	await expect(page).toHaveURL('/');
+	await page.mouse.move(0, 0);
+	await pressBack();
+	await expect(page).toHaveURL('/movies');
+});
+
+test('Escape closes the preview the pointer opened, then goes back', async ({ page }) => {
+	await page.goto('/movies');
+	await page.goto('/');
+	const card = page
+		.getByRole('region', { name: 'Trending movies' })
+		.locator('[data-title-card]')
+		.filter({ hasText: 'The Man with the Bag' });
+	await card.scrollIntoViewIfNeeded();
+	const box = await card.boundingBox();
+	if (box === null) throw new Error('the card has no box');
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+	const preview = page.locator('[data-title-preview]');
+	await expect(preview).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(preview).toBeHidden();
+	await expect(page).toHaveURL('/');
+	await page.keyboard.press('Escape');
+	await expect(page).toHaveURL('/movies');
 });
 
 test('a press anywhere cancels a hover the pointer has started', async ({ page }) => {

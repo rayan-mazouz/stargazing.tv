@@ -17,6 +17,7 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 <script lang="ts">
 	import { Button, buttonVariants, prefersReducedMotion } from 'horizon-design';
 	import { cubicIn } from 'svelte/easing';
+	import { isNavigationButton } from '#lib/input/actions.ts';
 	import { focusables } from '#lib/input/spatial-navigation.ts';
 	import type { Attachment } from 'svelte/attachments';
 	import AddIcon from '~icons/mingcute/add-line';
@@ -206,6 +207,8 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 	 * the click of the same press; a press that produced no click never eats a later one.
 	 */
 	function closeIfOutside(event: PointerEvent): void {
+		// A mouse's Back and Forward buttons are no press: Back closes the preview as any Back does.
+		if (isNavigationButton(event.button)) return;
 		preview.cancelScheduled();
 		const target = event.target;
 		if (target instanceof Element && target.closest('[data-title-preview]') !== null) return;
