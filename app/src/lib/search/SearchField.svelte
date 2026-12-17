@@ -1,7 +1,7 @@
 <!--
 @component
 The search field, in the header of every page, a pill with its search button inside on its right
-(a magnifier alone on a narrow screen): what is typed
+(a magnifier alone, with its tooltip, on a narrow screen): what is typed
 shows the search page's results, among movies, series, anime and people, after a short pause.
 The keyboard's search key (a TV's on-screen keyboard included) and the search button search at
 once and move the focus to the button, which closes an on-screen keyboard and leaves a remote's
@@ -13,7 +13,8 @@ a search not sent yet. Focusing it starts loading the search's understanding (se
 `search-understanding`), so the first search doesn't wait for it.
 -->
 <script lang="ts">
-	import { Button, Input } from 'horizon-design';
+	import { Button, Input, Tooltip } from 'horizon-design';
+	import { MediaQuery } from 'svelte/reactivity';
 	import SearchIcon from '~icons/mingcute/search-line';
 	import { afterNavigate, beforeNavigate, goto, type NavigationTarget } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -35,6 +36,9 @@ a search not sent yet. Focusing it starts loading the search's understanding (se
 	const SEARCH_ROUTE = '/search';
 
 	const buttonId = $props.id();
+
+	/** Where the search button shows its icon alone (Tailwind's `max-sm`), and so its tooltip. */
+	const iconOnly = new MediaQuery('width < 40rem');
 
 	let text = $state('');
 	/** The query of the search this field started, until its navigation ends. */
@@ -131,18 +135,23 @@ a search not sent yet. Focusing it starts loading the search's understanding (se
 	>
 		{#snippet start()}<SearchIcon aria-hidden="true" class="max-sm:hidden" />{/snippet}
 		{#snippet end()}
-			<Button
-				id={buttonId}
-				type="submit"
-				variant="tint"
-				size="md"
-				pill
-				class="shrink-0 px-4 max-sm:w-control-md max-sm:px-0"
-			>
-				<!-- On a narrow screen, the field keeps the room: the button shows a magnifier alone. -->
-				<SearchIcon aria-hidden="true" class="text-current! sm:hidden" />
-				<span class="max-sm:sr-only">{m.search_action()}</span>
-			</Button>
+			<Tooltip content={m.search_action()} triggerId={buttonId} disabled={!iconOnly.current}>
+				{#snippet trigger(props)}
+					<Button
+						{...props}
+						id={buttonId}
+						type="submit"
+						variant="tint"
+						size="md"
+						pill
+						class="shrink-0 px-4 max-sm:w-control-md max-sm:px-0"
+					>
+						<!-- On a narrow screen, the field keeps the room: the button shows a magnifier alone. -->
+						<SearchIcon aria-hidden="true" class="text-current! sm:hidden" />
+						<span class="max-sm:sr-only">{m.search_action()}</span>
+					</Button>
+				{/snippet}
+			</Tooltip>
 		{/snippet}
 	</Input>
 </form>
