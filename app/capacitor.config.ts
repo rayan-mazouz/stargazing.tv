@@ -15,7 +15,10 @@
  * `CookieHandler` that sends the WebView's cookies with every native connection. The WebView
  * draws edge to edge (enforced from Android 15): the app's frame keeps its content clear of the
  * system bars with the safe-area insets (`viewport-fit=cover` in `app.html`, the frame's padding
- * in `lib/shell/AppFrame.svelte`), so no native plugin touches them.
+ * in `lib/shell/AppFrame.svelte`). Capacitor's SystemBars plugin leaves the insets alone
+ * (`insetsHandling: 'disable'`): it would keep the page clear of the camera hole too, a band of
+ * the background along that edge; the shell's own listener (`systembars/PageInsets.kt`) keeps it
+ * clear of the bars on screen and the keyboard only.
  * @module
  */
 
@@ -28,7 +31,8 @@ const config: CapacitorConfig = {
 	server: { androidScheme: 'https', hostname: 'localhost' },
 	plugins: {
 		CapacitorHttp: { disabled: true },
-		CapacitorCookies: { disabled: true }
+		CapacitorCookies: { disabled: true },
+		SystemBars: { insetsHandling: 'disable' }
 	}
 };
 

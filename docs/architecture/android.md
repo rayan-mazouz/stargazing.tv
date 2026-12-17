@@ -125,9 +125,21 @@ To run the instrumented tests or try the app on an emulator, create one with the
   player covers the app's window (its page; see
   [the player](player.md)), the navigation bar hides too (`Shell.setImmersive`,
   `systembars/SystemBars.kt`), transient on a swipe from an edge, and is shown again when the
-  player no longer covers the window. The WebView draws edge to edge all the same, and the app's
-  frame keeps its content clear of the bars with the safe-area insets, so no other behaviour
-  changes.
+  player no longer covers the window, the status bar staying transient (the window's bars share
+  one behaviour). The WebView draws edge to edge all the same, and the app's frame keeps its
+  content clear of the bars with the safe-area insets, so no other behaviour changes.
+- **Insets and the camera hole.** The window draws behind the camera hole on the short edges
+  (`MainActivity`; Android 15 does by itself for an app drawing edge to edge). The shell, not
+  Capacitor's SystemBars plugin (`insetsHandling: 'disable'`), decides what the page keeps clear
+  of (`systembars/PageInsets.kt`, on the decor view): the bars on screen (the navigation bar;
+  the status bar and a window's caption only where the system keeps them shown) and the
+  keyboard, not the camera hole. Capacitor's handling also kept clear of the hole, merged into
+  every bar's insets, which left a band of the background along the hole's edge, held sideways
+  above all. Capacitor's plugin still shows every bar as it loads; the activity hides the status
+  bar again right after. The hole is small and in the middle of an edge: over the header's empty middle in
+  portrait, in the page's side margin held sideways. From Chromium 140 the WebView turns the
+  insets into the page's safe-area insets, which the frame pads with; before, the decor view is
+  padded instead, as Capacitor does.
 
 ## The stream proxy
 
