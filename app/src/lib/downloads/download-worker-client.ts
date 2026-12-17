@@ -7,7 +7,6 @@
  * @module
  */
 
-import { postThroughStreamProxy } from '#lib/platform/stream-post.ts';
 import { failure, success, type Result } from '#lib/result.ts';
 import type { DownloadJob } from './download-engine.ts';
 import type { DownloadError, DownloadFileError } from './download-error.ts';
@@ -96,6 +95,8 @@ export class DownloadWorkerClient {
 		let answer: Extract<PageMessage, { type: 'posted' }>;
 		try {
 			// The worker stops waiting on its own when its download stops; the answer then goes unread.
+			// Loaded on demand: only Betelgeuse's lookup posts.
+			const { postThroughStreamProxy } = await import('#lib/platform/stream-post.ts');
 			const response = await postThroughStreamProxy(
 				url,
 				headerSet,

@@ -87,7 +87,11 @@ test('plays through the stream proxy, which sends the playback headers and no co
 		const origin = origins.get(request.host ?? '') ?? 'https://cinejoy.pk';
 		expect(request).toMatchObject({ origin, referer: `${origin}/`, cookie: undefined });
 	}
-	expect(problems).toEqual([]);
+	// Moviez and miaw.tv answer a title they don't have with a 404, as the real ones do, which
+	// Chromium logs: Betelgeuse, Deneb and Spica then find nothing.
+	const missing =
+		/^console: .* 404 .*\(app:\/\/stargazing\/stream\?url=https%3A%2F%2F(api\.moviez\.ac|miaw\.tv)%2F/;
+	expect(problems.filter((problem) => !missing.test(problem))).toEqual([]);
 	expect(host.requests.some((request) => request.host === 'megaplay.buzz')).toBe(true);
 	expect(host.requests.some((request) => request.host === 'kisskh.co')).toBe(true);
 });

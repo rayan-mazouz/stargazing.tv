@@ -12,7 +12,6 @@
 
 import { strictStreamUrl, type StrictStreamUrlError } from '@stargazing/stream-proxy/stream-url';
 import { failure, success, type Result } from '#lib/result.ts';
-import { postThroughStreamProxy } from './stream-post.ts';
 
 /** The proxy's path, under the page's own origin in every shell. */
 export const STREAM_PROXY_PATH = '/stream';
@@ -74,7 +73,12 @@ export const fetchThroughStreamProxy: StreamHostFetch = (
 	url,
 	{ headers, headerSet, signal, body }
 ) => {
-	if (body !== undefined) return postThroughStreamProxy(url, headerSet, body, signal);
+	if (body !== undefined) {
+		// Loaded on demand: only Betelgeuse's lookup posts, and the rules it checks are large.
+		return import('./stream-post.ts').then(({ postThroughStreamProxy }) =>
+			postThroughStreamProxy(url, headerSet, body, signal)
+		);
+	}
 	const proxied = streamProxyUrl(url, headerSet);
 	if (!proxied.ok) return Promise.resolve(new Response(null, { status: REFUSED_URL_STATUS }));
 	const range = headers['Range'];

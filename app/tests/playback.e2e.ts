@@ -1,7 +1,7 @@
 /**
  * Playback from the fake stream host (AGENTS.md, Streams and Player): the best playable stream
- * starts, HEVC and HDR variants this Chromium can't decode left out; the quality menu and a
- * manual choice; a stream that fails to play hands over to the next provider; PNG-wrapped
+ * starts, HEVC and HDR variants this Chromium can't decode left out; the quality menu (another
+ * provider's quality included) and a manual choice; a stream that fails to play hands over to the next provider; PNG-wrapped
  * segments play; a slow provider doesn't hold the start back and joins the provider menu once it
  * answers; placeholders and a title nobody has end in their own message.
  * @module
@@ -28,8 +28,9 @@ test('starts the best quality this device decodes, and switches quality in place
 	await waitForPlayback(page, 1);
 	const settings = await openSettings(page);
 	const quality = settings.getByRole('radiogroup', { name: 'Quality' });
-	// Light's 2160p is HEVC in HDR, which this Chromium doesn't decode.
-	await expectRadios(quality, ['1080p', '720p']);
+	// Light's 2160p is HEVC in HDR, which this Chromium doesn't decode. Polaris's stream, probed
+	// (its test video is 144p), adds the quality only it offers.
+	await expectRadios(quality, ['1080p', '720p', '144p']);
 	await expect(quality.getByRole('radio', { name: '1080p' })).toBeChecked();
 	const provider = settings.getByRole('radiogroup', { name: 'Provider' });
 	await expect(provider.getByRole('radio', { name: 'Light' })).toBeChecked();
@@ -84,7 +85,12 @@ test.describe('with PNG-wrapped segments only', () => {
 			'Nebula: not available',
 			'Polaris',
 			// Vega's versions show as one provider.
-			'Vega: not available'
+			'Vega: not available',
+			'Rigel: not available',
+			'Capella: not available',
+			'Betelgeuse: not available',
+			'Deneb: not available',
+			'Spica: not available'
 		]);
 	});
 });

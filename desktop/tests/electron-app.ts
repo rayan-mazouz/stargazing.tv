@@ -77,7 +77,10 @@ export async function watchHealth(page: Page): Promise<string[]> {
 	const problems: string[] = [];
 	page.on('pageerror', (error) => problems.push(`uncaught: ${error.message}`));
 	page.on('console', (message) => {
-		if (message.type() === 'error') problems.push(`console: ${message.text()}`);
+		if (message.type() !== 'error') return;
+		// A failed request's message names no address: its location does.
+		const { url } = message.location();
+		problems.push(`console: ${message.text()}${url === '' ? '' : ` (${url})`}`);
 	});
 	await page.addInitScript(() => {
 		document.addEventListener('securitypolicyviolation', (event) => {
