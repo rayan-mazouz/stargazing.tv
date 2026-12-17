@@ -1,6 +1,6 @@
 /**
  * The player's settings, kept with the library's (AGENTS.md, Player): the playback settings the
- * settings page offers ("Autoplay next episode", "Skip intros automatically", "Skip outros", the
+ * settings page offers ("Autoplay next episode", "Skip intros automatically", "Skip credits automatically", the
  * seek step, "Anime audio": the version of Vega that plays first, also picked in the player's
  * audio menu, "Audio language": the language other streams play first, in the player and in
  * downloads), and what the player remembers from one video to the next (the time display's mode).

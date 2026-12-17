@@ -64,6 +64,13 @@ test.describe('on the first start', () => {
 		await welcome.getByRole('button', { name: 'Next' }).click();
 		const languages = page.getByRole('dialog', { name: 'Your languages' });
 		await expect(languages.getByText('Audio language')).toBeVisible();
+		// The step's first choice takes the focus, with no ring after a click.
+		const focused = page.locator(':focus');
+		await expect(focused).toHaveCount(1);
+		expect(await languages.evaluate((dialog) => dialog.contains(document.activeElement))).toBe(
+			true
+		);
+		expect(await focused.evaluate((element) => element.matches(':focus-visible'))).toBe(false);
 		await expect(languages.getByRole('radiogroup', { name: 'Anime audio' })).toBeVisible();
 		await languages.getByRole('button', { name: 'Next' }).click();
 		const content = page.getByRole('dialog', { name: 'What to show' });
@@ -88,9 +95,13 @@ test.describe('on the first start', () => {
 		await page.keyboard.press('ArrowDown');
 		const setup = page.getByRole('dialog', { name: 'Set up the screen border' });
 		await expect(setup.getByRole('slider').first()).toBeFocused();
-		await setup.getByRole('button', { name: 'Done' }).click();
+		// Back closes the setup alone: the welcome screen stays for its choices.
+		await page.keyboard.press('Escape');
 		await expect(setup).toHaveCount(0);
 		await expect(welcome).toBeVisible();
+		await expect
+			.poll(() => welcome.evaluate((dialog) => dialog.contains(document.activeElement)))
+			.toBe(true);
 	});
 });
 

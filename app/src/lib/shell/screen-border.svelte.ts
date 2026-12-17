@@ -2,7 +2,7 @@
  * The screen border (AGENTS.md, Input, focus and navigation): the setting insets the whole
  * interface from each of the screen's edges, which TVs may crop, through `--screen-border-top`,
  * `-right`, `-bottom` and `-left` on `<html>` (see `app.css`); and its setup, a screen of its own shown on the first start when the first
- * input is a key's or a controller's (see `screen-border-check`), and from Settings. The check runs once per
+ * input is a key's or a controller's (see `screen-border-check`), and from Settings and the welcome screen. The check runs once per
  * installation, and only when the settings are saved: otherwise it would come back at every
  * start.
  * @module

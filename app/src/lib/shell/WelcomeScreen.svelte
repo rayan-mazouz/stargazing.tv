@@ -6,8 +6,9 @@ which change live behind the choices, and the screen border's setup for a TV); t
 the user watches in (the audio language, the anime audio, and the preferred subtitle language);
 then which titles show (specials, adult and sexually suggestive titles); then the user starts.
 Back starts too, keeping what is chosen. Everything here stays in Settings. Focus moves to each
-step's first choice only for a keyboard, remote or controller user: for anyone else (a first
-start has had no input yet), a focused choice would draw its focus ring unasked.
+step's first choice once the user has given any input: before the first one, Chromium would draw
+its focus ring unasked, while after a click or a tap it draws none (focus moved by a script
+keeps the last input's way of showing it).
 -->
 <script lang="ts">
 	import { Button, ThemeSwitch } from 'horizon-design';
@@ -42,12 +43,13 @@ start has had no input yet), a focused choice would draw its focus ring unasked.
 		content: m.welcome_content_message
 	};
 
-	/** Starts a keyboard, remote or controller user on the step's first choice, once it is drawn. */
+	/** Starts on the step's first choice, once it is drawn, after the user's first input. */
 	function focusFirstChoice(content: HTMLElement): () => void {
-		const last = input.lastInput;
-		if (last === undefined || last === 'pointer') return () => undefined;
+		if (input.lastInput === undefined) return () => undefined;
 		const frame = requestAnimationFrame(() => {
-			content.querySelector<HTMLElement>('[role="radiogroup"] input, button')?.focus();
+			content
+				.querySelector<HTMLElement>('[role="radiogroup"] input, [role="switch"], button')
+				?.focus();
 		});
 		return () => {
 			cancelAnimationFrame(frame);

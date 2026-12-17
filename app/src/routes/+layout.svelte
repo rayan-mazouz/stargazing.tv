@@ -114,9 +114,12 @@ once.
 		services.settings.storage.kind === 'saving' && !services.settings.welcomed
 	);
 
-	/** Ends the welcome screen, if it shows; whether it did. */
+	/**
+	 * Ends the welcome screen, if it shows and the screen-border setup isn't open over it (Back
+	 * closes the setup first); whether it did.
+	 */
 	function closeWelcome(): boolean {
-		if (!welcomeOpen) return false;
+		if (!welcomeOpen || screenBorder.setupOpen) return false;
 		services.settings.welcome();
 		return true;
 	}
