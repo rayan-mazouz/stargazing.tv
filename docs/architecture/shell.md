@@ -17,7 +17,9 @@ functions run in the browser only.
   `aria-current="page"`, with Watch together, Downloads and Settings. From the `md` breakpoint
   (48 rem) it is `horizon-design`'s `Sidebar` on the left, sticky like the header, as on a TV's
   home screen: from 80 rem it names its links and the wordmark tops it, below it narrows to its
-  icons, each with a tooltip (a TV's layout is 48 rem wide, so a TV gets the icons). Below `md`
+  icons, each with a tooltip (a TV's layout is 48 rem wide, so a TV gets the icons whatever its
+  CSS width: the 80 rem query also asks for a pointing device, since a media query's rem is the
+  default font size, not the TV layout's). Below `md`
   it is `horizon-design`'s `BottomNavigation`, and Watch together, Downloads and Settings are icons
   at the header's end. Each target is at least 48 px tall. `horizon-design`'s collapsed sidebar
   hides its links' names by its width, which the touch densities let overflow: `app.css` hides

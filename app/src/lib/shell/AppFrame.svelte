@@ -8,7 +8,7 @@ sort included; home when the app opened on that page), the wordmark (plain brand
 link nor focusable) and the search field (`search`), so it is on every page, the storage notice,
 the failing-backups banner and the update banner, and the page in `<main>`. From 48 rem wide, the
 navigation is a sidebar on the left, as on a TV's home screen, its links named on a wide screen
-(80 rem) and narrowed to their icons, each with a tooltip, below; on narrow screens it is a bar at
+(80 rem, never in the TV layout) and narrowed to their icons, each with a tooltip, below; on narrow screens it is a bar at
 the bottom, and the three other links are icons at the header's end. The wordmark tops the sidebar while it
 names its links; otherwise the header shows it, only where it fits beside the search field,
 measured in rem, so the TV layout's larger rem counts. The header is a translucent surface over
@@ -153,8 +153,14 @@ dark theme in effect (the page background, see `page-background`). On the player
 	/** Where the navigation is a sidebar rather than a bar at the bottom. */
 	const sidebarShown = new MediaQuery('min-width: 48rem');
 
-	/** Where the sidebar has room to name its links. */
-	const sidebarWide = new MediaQuery('min-width: 80rem');
+	/**
+	 * Where the sidebar has room to name its links: 80 rem wide, outside the TV layout. A media
+	 * query's rem is the default font size, not the TV layout's larger one, which keeps a TV's
+	 * window 48 rem wide whatever its CSS width (1280 px on many): a TV keeps the icons.
+	 */
+	const sidebarWide = new MediaQuery(
+		'(min-width: 80rem) and (any-pointer: fine), (min-width: 80rem) and (any-pointer: coarse)'
+	);
 
 	/** The header widths, in rem without its padding, from which the wordmark fits beside the search. */
 	const WORDMARK_WIDTH = 40;
