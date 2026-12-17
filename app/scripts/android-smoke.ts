@@ -561,7 +561,7 @@ async function tryApp(device: Device, apk: string): Promise<void> {
 		if (HOME_ENTRY.test(tree)) return true;
 		// The welcome screen of a fresh installation (this release's data reset included) covers
 		// everything and leaves the navigation inert, so the Home entry waits behind it: its first
-		// step ends on Next, its second on Start watching.
+		// steps end on Next, its last on Start watching.
 		if (tapButton(device, tree, 'Next') || tapButton(device, tree, 'Start watching')) return false;
 		dismissNotResponding(device, tree);
 		return false;

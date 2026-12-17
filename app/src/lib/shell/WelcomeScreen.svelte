@@ -1,29 +1,51 @@
 <!--
 @component
-The welcome screen, over the whole app on the first start, in two steps: first how the app looks
-(light, dark or the system's, and a colour theme), which changes live behind the choices, then
-the languages the user watches in (the audio language, and the preferred subtitle language), so
-each step's button stays in sight on a phone; then the user starts. Back starts too, keeping what
-is chosen. Everything here stays in Settings (Appearance, Playback and Subtitles). Focus starts on
-each step's first choice and stays in the screen.
+The welcome screen, over the whole app on the first start, in three steps, so each step's button
+stays in sight on a phone: first how the app looks (light, dark or the system's, a colour theme,
+which change live behind the choices, and the screen border's setup for a TV); then the languages
+the user watches in (the audio language, the anime audio, and the preferred subtitle language);
+then which titles show (specials, adult and sexually suggestive titles); then the user starts.
+Back starts too, keeping what is chosen. Everything here stays in Settings. Focus moves to each
+step's first choice only for a keyboard, remote or controller user: for anyone else (a first
+start has had no input yet), a focused choice would draw its focus ring unasked.
 -->
 <script lang="ts">
 	import { Button, ThemeSwitch } from 'horizon-design';
 	import ColourThemeSetting from '#lib/colour-themes/ColourThemeSetting.svelte';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { getInput } from '#lib/input/input-controller.ts';
+	import AnimeAudioSetting from '#lib/settings/AnimeAudioSetting.svelte';
 	import AudioLanguageSetting from '#lib/settings/AudioLanguageSetting.svelte';
+	import ContentSettings from '#lib/settings/ContentSettings.svelte';
+	import ScreenBorderSetting from '#lib/settings/ScreenBorderSetting.svelte';
 	import SubtitleLanguageSetting from '#lib/settings/SubtitleLanguageSetting.svelte';
 	import Wordmark from './Wordmark.svelte';
 
 	let { onstart }: { onstart: () => void } = $props();
 
 	const id = $props.id();
+	const input = getInput();
 
-	/** The step shown: the app's look, then the languages. */
-	let step = $state<'look' | 'languages'>('look');
+	type Step = 'look' | 'languages' | 'content';
 
-	/** Starts on the step's first choice, once it is drawn. */
+	/** The step shown. */
+	let step = $state<Step>('look');
+
+	const TITLES: Readonly<Record<Step, () => string>> = {
+		look: m.welcome_title,
+		languages: m.welcome_languages_title,
+		content: m.welcome_content_title
+	};
+	const MESSAGES: Readonly<Record<Step, () => string>> = {
+		look: m.welcome_message,
+		languages: m.welcome_languages_message,
+		content: m.welcome_content_message
+	};
+
+	/** Starts a keyboard, remote or controller user on the step's first choice, once it is drawn. */
 	function focusFirstChoice(content: HTMLElement): () => void {
+		const last = input.lastInput;
+		if (last === undefined || last === 'pointer') return () => undefined;
 		const frame = requestAnimationFrame(() => {
 			content.querySelector<HTMLElement>('[role="radiogroup"] input, button')?.focus();
 		});
@@ -47,13 +69,8 @@ each step's first choice and stays in the screen.
 		>
 			<div class="flex flex-col gap-3">
 				<Wordmark />
-				{#if step === 'look'}
-					<h1 id="{id}-title" class="text-3xl font-bold">{m.welcome_title()}</h1>
-					<p id="{id}-message" class="text-lg text-fg-2">{m.welcome_message()}</p>
-				{:else}
-					<h1 id="{id}-title" class="text-3xl font-bold">{m.welcome_languages_title()}</h1>
-					<p id="{id}-message" class="text-lg text-fg-2">{m.welcome_languages_message()}</p>
-				{/if}
+				<h1 id="{id}-title" class="text-3xl font-bold">{TITLES[step]()}</h1>
+				<p id="{id}-message" class="text-lg text-fg-2">{MESSAGES[step]()}</p>
 			</div>
 			{#if step === 'look'}
 				<div class="flex flex-col gap-6 rounded-xl border border-border bg-surface p-4">
@@ -70,22 +87,18 @@ each step's first choice and stays in the screen.
 						/>
 					</div>
 					<ColourThemeSetting />
+					<ScreenBorderSetting />
 				</div>
-				<Button
-					variant="primary"
-					size="lg"
-					class="self-start"
-					onclick={() => {
-						step = 'languages';
-					}}
-				>
-					{m.welcome_next()}
-				</Button>
-			{:else}
+				{@render next('languages')}
+			{:else if step === 'languages'}
 				<div class="flex flex-col gap-6 rounded-xl border border-border bg-surface p-4">
 					<AudioLanguageSetting />
+					<AnimeAudioSetting />
 					<SubtitleLanguageSetting />
 				</div>
+				{@render next('content')}
+			{:else}
+				<ContentSettings />
 				<Button variant="primary" size="lg" class="self-start" onclick={onstart}>
 					{m.welcome_start()}
 				</Button>
@@ -93,3 +106,16 @@ each step's first choice and stays in the screen.
 		</div>
 	{/key}
 </div>
+
+{#snippet next(to: Step)}
+	<Button
+		variant="primary"
+		size="lg"
+		class="self-start"
+		onclick={() => {
+			step = to;
+		}}
+	>
+		{m.welcome_next()}
+	</Button>
+{/snippet}
