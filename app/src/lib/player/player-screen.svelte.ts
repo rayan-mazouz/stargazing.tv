@@ -181,6 +181,8 @@ export class PlayerScreen {
 	#announcement = $state.raw<Announcement>({ text: '', id: 0 });
 	#tapFeedback = $state.raw<TapFeedback | undefined>();
 	#tapFeedbackTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Whether the video was an anime when its subtitles were last picked automatically. */
+	#pickedForAnime: boolean | undefined;
 	#taps: TapState = NO_TAPS;
 	#now = $state(Date.now());
 	#volumeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -484,10 +486,7 @@ export class PlayerScreen {
 				this.toggleMute();
 				return;
 			case 'subtitles':
-				this.subtitles.toggle(
-					this.player.subtitles,
-					preferredSubtitleLanguage(this.settings.subtitles, this.#anime)
-				);
+				this.subtitles.toggle(this.player.subtitles, this.preferredSubtitleLanguage);
 				return;
 			case 'nextEpisode':
 				this.playNextEpisode();
@@ -630,6 +629,11 @@ export class PlayerScreen {
 			case 'leftPictureInPicture':
 			case 'waitingChanged':
 			case 'providersChanged':
+				// Vega may answer after the stream started (its last lookups failed): the video
+				// turns out to be an anime, whose subtitles follow their own setting.
+				if (this.player.stream !== undefined && this.#anime !== this.#pickedForAnime) {
+					this.#autoPickSubtitles();
+				}
 				return;
 			default: {
 				const unhandled: never = event;
@@ -671,6 +675,11 @@ export class PlayerScreen {
 		if (this.#announcement.text !== text) this.#announce(text);
 	}
 
+	/** The subtitle language the settings prefer for the video: an anime's own, or the other. */
+	get preferredSubtitleLanguage(): string | undefined {
+		return preferredSubtitleLanguage(this.settings.subtitles, this.#anime);
+	}
+
 	/** Whether the video is an anime: Vega (the anime provider) has a stream of it here. */
 	get #anime(): boolean {
 		return this.player.providers.some(
@@ -679,9 +688,10 @@ export class PlayerScreen {
 	}
 
 	#autoPickSubtitles(): void {
+		this.#pickedForAnime = this.#anime;
 		const language = automaticSubtitleLanguage(
 			this.settings.subtitles,
-			this.#anime,
+			this.#pickedForAnime,
 			this.player.stream,
 			this.settings.player.audioLanguage
 		);
