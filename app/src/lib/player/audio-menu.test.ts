@@ -1,6 +1,7 @@
 /**
- * Tests of the audio menu: the stream playing's own audio first, then the languages only other
- * providers play, each from the best of them, with its quality when it differs.
+ * Tests of the audio menu: the stream playing's own audio and the languages only other providers
+ * play, each from the best of them, with its quality when it differs, in the order of their names,
+ * each language keeping its place and its entry whichever provider plays it.
  * @module
  */
 
@@ -39,12 +40,13 @@ const light = provider('Light', ['en']);
 const rigel = provider('Rigel', ['en', 'hi', 'ko'], { tier: 2 });
 const betelgeuse = provider('Betelgeuse', ['fr'], { tier: 2 });
 
-/** The menu while `playing` plays, with its engine's `tracks`. */
+/** The menu while `playing` plays, with its engine's `tracks`, after the user picked `language`. */
 function menuOf(
 	playing: PlayableProvider,
 	others: readonly PlayableProvider[],
 	tracks: AudioMenuInput['tracks'] = [],
-	versions: readonly PlayableProvider[] = []
+	versions: readonly PlayableProvider[] = [],
+	language?: string
 ): ReturnType<typeof audioMenu> {
 	return audioMenu({
 		providers: [playing, ...others],
@@ -53,12 +55,13 @@ function menuOf(
 		tracks,
 		track: tracks[0]?.id,
 		quality: playing.stream.startVariant,
-		audio: 'original'
+		audio: 'original',
+		language
 	});
 }
 
 describe('audioMenu', () => {
-	it('offers the stream’s own tracks, then each language only another provider plays', () => {
+	it('offers the stream’s own tracks and each language only another provider plays', () => {
 		const menu = menuOf(light, [rigel, betelgeuse], [{ id: 0, name: 'English', language: 'en' }]);
 		expect(menu.entries.map(({ label, choice }) => [label, choice])).toEqual([
 			['English', { kind: 'track', id: 0, language: 'en' }],
@@ -66,7 +69,7 @@ describe('audioMenu', () => {
 			['Hindi', { kind: 'provider', provider: 'Rigel', language: 'hi' }],
 			['Korean', { kind: 'provider', provider: 'Rigel', language: 'ko' }]
 		]);
-		expect(menu.selected).toBe('track:0');
+		expect(menu.selected).toBe('language:en');
 	});
 
 	it('names the quality of a language elsewhere when it isn’t the one playing', () => {
@@ -79,8 +82,8 @@ describe('audioMenu', () => {
 
 	it('stands for a stream with a single audio by its language, English when it names none', () => {
 		const menu = menuOf(betelgeuse, [light]);
-		expect(menu.entries.map(({ label }) => label)).toEqual(['French', 'English']);
-		expect(menu.selected).toBe('current');
+		expect(menu.entries.map(({ label }) => label)).toEqual(['English', 'French']);
+		expect(menu.selected).toBe('language:fr');
 		const unnamed = menuOf(provider('Nebula', []), [betelgeuse, light]);
 		expect(unnamed.entries.map(({ label }) => label)).toEqual(['English', 'French']);
 	});
@@ -96,10 +99,50 @@ describe('audioMenu', () => {
 		const dub = provider('Vega Dub', ['en'], { audio: 'englishDub', versionOf: 'Vega' });
 		const menu = menuOf(vega, [dub, light], [], [vega, dub]);
 		expect(menu.entries.map(({ label, choice }) => [label, choice])).toEqual([
-			['Japanese', { kind: 'version', audio: 'original' }],
-			['English', { kind: 'version', audio: 'englishDub' }]
+			['English', { kind: 'version', audio: 'englishDub' }],
+			['Japanese', { kind: 'version', audio: 'original' }]
 		]);
-		expect(menu.selected).toBe('version:original');
+		expect(menu.selected).toBe('language:ja');
+	});
+
+	it('keeps a language picked in its place, with its entry, as its provider takes over', () => {
+		const english = { id: 0, name: 'English', language: 'en' };
+		const before = menuOf(light, [rigel, betelgeuse], [english]);
+		// Betelgeuse just started, its tracks not listed yet, then once they are.
+		const starting = menuOf(betelgeuse, [light, rigel], [], [], 'fr');
+		const started = menuOf(betelgeuse, [light, rigel], [{ id: 3, name: 'FR', language: 'fr' }]);
+		for (const menu of [before, starting, started]) {
+			expect(menu.entries.map(({ value, label }) => [value, label])).toEqual([
+				['language:en', 'English'],
+				['language:fr', 'French'],
+				['language:hi', 'Hindi'],
+				['language:ko', 'Korean']
+			]);
+		}
+		expect([before.selected, starting.selected, started.selected]).toEqual([
+			'language:en',
+			'language:fr',
+			'language:fr'
+		]);
+	});
+
+	it('names a stream just started by the language picked, before its tracks are listed', () => {
+		const bilingual = provider('Spica', ['en', 'fr']);
+		const menu = menuOf(bilingual, [rigel], [], [], 'fr');
+		expect(menu.entries.find(({ value }) => value === menu.selected)?.label).toBe('French');
+	});
+
+	it('numbers a language’s second track, under an entry of its own', () => {
+		const tracks = [
+			{ id: 0, name: 'English', language: 'en' },
+			{ id: 1, name: 'English', language: 'en' }
+		];
+		const menu = menuOf(light, [betelgeuse], tracks);
+		expect(menu.entries.map(({ value, label }) => [value, label])).toEqual([
+			['language:en', 'English 1'],
+			['track:1', 'English 2'],
+			['language:fr', 'French']
+		]);
 	});
 
 	it('shows nothing for a single choice', () => {

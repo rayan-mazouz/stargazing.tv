@@ -1,9 +1,11 @@
 /**
  * The player's audio menu (AGENTS.md, Player): the languages the video can play in, whichever
- * provider plays them (the owner's decision). First the stream playing's own (Vega's versions, or
- * its tracks), then each language only another playable provider has, with its quality when it
- * differs from the one playing (the provider isn't named: the owner's decision): picking one
- * switches to that provider at the same position, on its track in that language.
+ * provider plays them (the owner's decision): the stream playing's own (Vega's versions, or its
+ * tracks), and each language only another playable provider has, with its quality when it differs
+ * from the one playing (the provider isn't named: the owner's decision); picking one of those
+ * switches to that provider at the same position, on its track in that language. The entries are
+ * in the order of their names, and a language keeps its entry whichever provider plays it, so a
+ * language picked stays in its place, focused, as its provider takes over.
  * @module
  */
 
@@ -20,6 +22,7 @@ import { shownProvider, type PlayableProvider } from '#lib/streams/provider-vers
 import { STREAM_AUDIO_LANGUAGES, type StreamAudio } from '#lib/streams/stream-audio.ts';
 import type { ProviderState } from '#lib/streams/stream-lookup.ts';
 import type { AudioTrack } from './playback-engine.ts';
+import { startingLanguage } from './playing-language.ts';
 import { audioTrackLabels, qualityLabel } from './track-labels.ts';
 
 /** What picking an entry does. */
@@ -59,13 +62,18 @@ export interface AudioMenuInput {
 	readonly quality: PlayableVariant | undefined;
 	/** The audio picked for Vega (`comparePlayableStreams`' `preferred`). */
 	readonly audio: StreamAudio;
+	/** The audio language the user picked in the player, if any. */
+	readonly language: string | undefined;
 }
+
+/** An entry, with the language it plays when it names one. */
+type LanguageEntry = AudioMenuEntry & { readonly language: string | undefined };
 
 /** The stream playing's own entries, each with the language it plays (when it names one). */
 function ownEntries(
 	input: AudioMenuInput,
 	stream: PlayableStream
-): { entries: readonly (AudioMenuEntry & { language: string | undefined })[]; selected: string } {
+): { entries: readonly LanguageEntry[]; selected: string } {
 	if (input.versions.length > 1) {
 		return {
 			entries: input.versions.flatMap(({ audio }) => {
@@ -92,8 +100,9 @@ function ownEntries(
 			selected: `track:${String(input.track ?? -1)}`
 		};
 	}
-	// Audio that names no language counts as English (the owner's decision).
-	const language = stream.startLanguage ?? 'en';
+	// The engine hasn't listed its tracks yet (the stream just started), or the stream has one
+	// audio: it plays the language it starts on.
+	const language = startingLanguage(stream, input.language);
 	return {
 		entries: [
 			{
@@ -128,7 +137,7 @@ export function audioMenu(input: AudioMenuInput): AudioMenu {
 	const languages = [
 		...new Set(others.flatMap(({ stream: other }) => other.audioLanguages))
 	].filter((language) => !covered.has(language));
-	const elsewhere = languages.flatMap((language): AudioMenuEntry[] => {
+	const elsewhere = languages.flatMap((language): LanguageEntry[] => {
 		const [best] = others
 			.filter(({ stream: other }) => other.audioLanguages.includes(language))
 			.toSorted((first, second) =>
@@ -144,13 +153,22 @@ export function audioMenu(input: AudioMenuInput): AudioMenu {
 					qualityHeight(start) === height
 						? name
 						: m.player_audio_quality({ language: name, quality: qualityLabel(start, [start]) }),
-				choice: { kind: 'provider', provider: best.name, language }
+				choice: { kind: 'provider', provider: best.name, language },
+				language
 			}
 		];
 	});
-	const entries = [
-		...own.entries.map(({ value, label, choice }) => ({ value, label, choice })),
-		...elsewhere.toSorted((first, second) => first.label.localeCompare(second.label))
-	];
-	return entries.length > 1 ? { entries, selected: own.selected } : { entries: [], selected: null };
+	// A language's entry is the same whoever plays it: its first entry is valued by the language.
+	const named = new Set<string>();
+	const valued = [...own.entries, ...elsewhere].map((entry) => {
+		const { language } = entry;
+		if (language === undefined || named.has(language)) return { entry, value: entry.value };
+		named.add(language);
+		return { entry, value: `language:${language}` };
+	});
+	const selected = valued.find(({ entry }) => entry.value === own.selected)?.value ?? null;
+	const entries = valued
+		.map(({ entry, value }) => ({ value, label: entry.label, choice: entry.choice }))
+		.toSorted((first, second) => first.label.localeCompare(second.label));
+	return entries.length > 1 ? { entries, selected } : { entries: [], selected: null };
 }

@@ -305,8 +305,12 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   isn't the one playing ("French (720p)"); the quality menu (`quality-menu.ts`) adds each quality
   (height and HDR) only another provider offers, from one playing the language playing when one
   does, with the language it would play in when it differs ("1080p (English)",
-  `playing-language.ts`). Picking either switches to that provider at the position playing; a
-  quality picked so starts the new stream on it (`switchToQuality`, also once a room switches).
+  `playing-language.ts`), and the provider menu names the language a provider would play in when
+  it differs too ("Light (English)"). Picking another provider's language or quality switches to
+  that provider at the position playing; a quality picked so starts the new stream on it
+  (`switchToQuality`, also once a room switches). The audio menu lists its languages in the order of their names, each with one entry
+  whichever provider plays it, so a language picked stays in its place, focused, as its provider
+  takes over.
 - **Media Session**: the title and episode, the poster, and handlers that call the player's
   commands; reconnected for each video, with the picture-in-picture window's buttons named again
   (Android's WebView has no Media Session of the system's).
