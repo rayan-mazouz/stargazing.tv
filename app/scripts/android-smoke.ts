@@ -442,7 +442,7 @@ const NOT_RESPONDING_WAIT =
 /**
  * Taps the centre of `tree`'s node whose text is `text`, a button of the app's own: the welcome
  * screen's "Next" and "Start watching", which a fresh installation shows over every page, and
- * which only presses end (see `WelcomeScreen.svelte`). A button below the screen's lower edge (the bounds of
+ * which only presses end (see `WelcomeScreen.svelte`), and the screen-border setup's "Done". A button below the screen's lower edge (the bounds of
  * the tree's first node, the screen), which the tree gives no height or places past that edge, is
  * scrolled into view first (a swipe up over the screen), and tapped the next time.
  */
@@ -561,8 +561,16 @@ async function tryApp(device: Device, apk: string): Promise<void> {
 		if (HOME_ENTRY.test(tree)) return true;
 		// The welcome screen of a fresh installation (this release's data reset included) covers
 		// everything and leaves the navigation inert, so the Home entry waits behind it: its first
-		// steps end on Next, its last on Start watching.
-		if (tapButton(device, tree, 'Next') || tapButton(device, tree, 'Start watching')) return false;
+		// steps end on Next, its last on Start watching. After a swipe, the WebView's accessibility
+		// tree can still place Next where it was, over the first step's "Set up screen border",
+		// whose setup a tap there opens: Done closes it, and the welcome screen goes on.
+		if (
+			tapButton(device, tree, 'Done') ||
+			tapButton(device, tree, 'Next') ||
+			tapButton(device, tree, 'Start watching')
+		) {
+			return false;
+		}
 		dismissNotResponding(device, tree);
 		return false;
 	});
