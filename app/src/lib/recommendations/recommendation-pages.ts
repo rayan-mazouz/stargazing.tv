@@ -1,8 +1,8 @@
 /**
- * Loads the home page's recommendation lists: every source's details through the catalog (which
- * shares identical requests and caches them, so the lists share the work), then the list from
+ * Loads the home page's recommendation lists: every source's details through the catalog, once for
+ * all the lists of one basis (`SharedSources`, in `recommendation-lists`), then each list from
  * their recommendations. A source the catalog hides (not found, or filtered out) is skipped; any
- * other failure fails the list, so trying again loads it whole, as the library's lists do.
+ * other failure fails the lists, so trying again loads them whole, as the library's lists do.
  * @module
  */
 
@@ -45,11 +45,16 @@ async function sourceDetails(
 	return details.error.kind === 'notFound' ? success(undefined) : failure(details.error);
 }
 
+/** Loads the sources of one basis, shared by its lists. */
+export type SourcesLoad = (
+	context: CatalogContext
+) => Promise<CatalogResult<readonly LoadedSource[]>>;
+
 /**
  * The `sources` loaded, in their order, without those the catalog hides; any other failure fails
  * them all.
  */
-async function loadedSources(
+export async function loadedSources(
 	catalog: RecommendationCatalog,
 	sources: readonly RecommendationSource[],
 	context: CatalogContext
@@ -84,34 +89,33 @@ async function loadedSources(
 	return success(loaded);
 }
 
-/** Loads the top picks of `kind` from `sources`, without the `excluded` keys. */
+/** Loads the top picks of `kind` from the sources `load` gives, without the `excluded` keys. */
 export function topPicksPage(
-	catalog: RecommendationCatalog,
-	sources: readonly RecommendationSource[],
+	load: SourcesLoad,
 	excluded: ReadonlySet<string>,
 	kind: TitleKind
 ): RecommendationPage {
 	return async (context) => {
-		const loaded = await loadedSources(catalog, sources, context);
+		const loaded = await load(context);
 		if (!loaded.ok) return loaded;
 		return success({ items: topPicks(loaded.value, excluded, kind) });
 	};
 }
 
 /**
- * Loads the "Because you watched" list at `index` (from 0) among those `sources` give (see
- * `becauseSources`), without the `excluded` keys: empty when there are fewer; `named` receives
- * its source's name.
+ * Loads the "Because you watched" list at `index` (from 0) among those the sources `load` gives
+ * make (see `becauseSources`), without the `excluded` keys: empty when there are fewer; `named`
+ * receives its source's name. Every list of a basis reads the same loaded sources, so no two
+ * follow the same title.
  */
 export function becausePage(
-	catalog: RecommendationCatalog,
-	sources: readonly RecommendationSource[],
+	load: SourcesLoad,
 	index: number,
 	excluded: ReadonlySet<string>,
 	named: (name: string) => void
 ): RecommendationPage {
 	return async (context) => {
-		const loaded = await loadedSources(catalog, sources, context);
+		const loaded = await load(context);
 		if (!loaded.ok) return loaded;
 		const source = becauseSources(loaded.value, excluded)[index];
 		if (source === undefined) return success({ items: [] });

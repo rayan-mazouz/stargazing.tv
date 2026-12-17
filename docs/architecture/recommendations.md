@@ -18,9 +18,10 @@ title's genres, original language and whether it is an anime, and caches for an 
 other signal and no new service: the library never leaves the device.
 
 **Request cost**: one details request per source, at most 16, when the first recommendation row
-nears the screen; every other recommendation list reuses them (the catalog shares identical
-requests and caches them for an hour), so a home page costs at most 16 requests an hour for its
-recommendations, however many rows they fill. Those of "continue watching" and the watchlist are
+nears the screen; every other recommendation list of the same basis waits for those and reuses
+them (`SharedSources`: the catalog's cache keeps too few titles to share them on its own), so the
+home page costs at most 16 requests for its recommendations, however many rows they fill, and
+again only when the sources change or after a failure. Those of "continue watching" and the watchlist are
 the requests their rows already make; the others (finished titles of the history) are the same
 requests opening those titles' pages sends. TMDB sees those requests and nothing else.
 
@@ -87,7 +88,11 @@ hides. Its heading names the source once loaded, and says "More like what you wa
 ## Lists
 
 `RecommendationLists` (a state class, made by the home page) makes each list as a one-page
-`PagedList`, loaded as its row nears the screen. A source the catalog hides is skipped; any other
-failure fails the list, with the usual retry. The lists are made again only when their basis
-changes (the sources and their weights, or the titles left out), not on every progress save, and
-going back to the home page shows the lists the user left when the basis hasn't changed since.
+`PagedList`, loaded as its row nears the screen. The lists of one basis load their sources'
+details once, together, and score the same details however long apart they load, so no two
+"Because you watched" rows follow the same title. A source the catalog hides is skipped; any other
+failure fails the lists waiting for it, each with the usual retry, which loads the sources anew.
+The lists are made again only when their basis changes (the sources in their order, or the titles
+left out), not on every progress save nor when a source's weight changes as it is watched further
+(a row on screen keeps its cards while a video plays in picture-in-picture), and going back to the
+home page shows the lists the user left when the basis hasn't changed since.
