@@ -375,6 +375,11 @@ describe('PlayerState', () => {
 			player.open({ media, runtime: seconds(8880), startPosition: seconds(0) });
 			await settle();
 			expect(engines.at(-1)?.language).toBe('ja');
+			// A room's switch closes the player before opening the same title again.
+			player.close();
+			player.open({ media, runtime: seconds(8880), startPosition: seconds(0) });
+			await settle();
+			expect(engines.at(-1)?.language).toBe('ja');
 			const matrix = { kind: 'movie', id: v.parse(tmdbIdSchema, 603) } as const;
 			player.open({ media: matrix, runtime: seconds(8160), startPosition: seconds(0) });
 			await settle();

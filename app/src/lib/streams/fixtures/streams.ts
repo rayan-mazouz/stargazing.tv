@@ -95,7 +95,7 @@ export function playable(
 		startMuxedAudio: undefined,
 		inAudioLanguage: true,
 		startLanguage: undefined,
-		audioLanguages: [],
+		audioLanguages: ['en'],
 		skipSegments: undefined
 	};
 }

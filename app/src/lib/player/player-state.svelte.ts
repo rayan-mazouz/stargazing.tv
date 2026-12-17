@@ -186,6 +186,11 @@ export class PlayerState {
 	 */
 	#languageProvider: string | undefined;
 	/**
+	 * The movie or episode `#audioLanguage` was picked on: opening one of another title forgets it,
+	 * however the player got there (a room's switch closes it first).
+	 */
+	#languageMedia: StreamMedia | undefined;
+	/**
 	 * The quality picked from another provider's in the quality menu, until that provider's
 	 * stream starts (here, or once the room switches to it): it starts on that quality.
 	 */
@@ -468,11 +473,11 @@ export class PlayerState {
 	 * one from `options.startPosition`, at normal speed, without a nudge.
 	 */
 	open(options: OpenOptions): void {
-		const previous = this.#media;
 		this.close();
-		if (previous === undefined || !sameTitle(previous, options.media)) {
+		if (this.#languageMedia !== undefined && !sameTitle(this.#languageMedia, options.media)) {
 			this.#audioLanguage = undefined;
 			this.#languageProvider = undefined;
+			this.#languageMedia = undefined;
 		}
 		this.#wantedQuality = undefined;
 		const session = createPlayerSession(
@@ -688,6 +693,7 @@ export class PlayerState {
 		if (state?.status !== 'playable') return;
 		this.#audioLanguage = language;
 		this.#languageProvider = name;
+		this.#languageMedia = this.#media;
 		if (state.audio !== undefined) this.#audio = state.audio;
 		if (name !== this.#stream?.provider) this.#switchTo(name);
 	}
@@ -708,6 +714,7 @@ export class PlayerState {
 		if (language !== undefined) {
 			this.#audioLanguage = language;
 			this.#languageProvider = this.#stream?.provider;
+			this.#languageMedia = this.#media;
 		}
 		this.#session?.engine?.setAudioTrack(id);
 	}
@@ -732,6 +739,7 @@ export class PlayerState {
 		this.#audioLanguage = STREAM_AUDIO_LANGUAGES[audio];
 		const version = this.audioVersions.find((each) => each.audio === audio);
 		this.#languageProvider = version?.name;
+		this.#languageMedia = this.#media;
 		if (version !== undefined && version.name !== this.#stream?.provider) {
 			this.#switchTo(version.name);
 		}
