@@ -33,7 +33,7 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 	import TitleFacts from './TitleFacts.svelte';
 	import { EDGE_PX, previewPlacement, previewWidth } from './preview-placement.ts';
 	import { titleHref } from './title-links.ts';
-	import { getTitlePreview, type OpenPreview } from './title-preview.svelte.ts';
+	import { getTitlePreview } from './title-preview.svelte.ts';
 
 	const preview = getTitlePreview();
 	const library = getLibrary();
@@ -215,32 +215,23 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 		if (target instanceof Element && target.closest('[data-title-preview]') !== null) return;
 		if (preview.current === undefined) return;
 		if (event.pointerType === 'touch') {
-			tapOutside = { pointerId: event.pointerId, preview: preview.current };
+			preview.tapOutside(event.pointerId);
 			return;
 		}
 		preview.close();
 	}
 
-	/**
-	 * A finger that went down outside the preview lifts: the preview it went down beside closes.
-	 * One the press itself opened meanwhile (held on another card) stays, as its own press ends.
-	 */
+	/** A finger lifts: a tap outside the preview closes it, and its click is swallowed. */
 	function closeOnLift(event: PointerEvent): void {
-		if (tapOutside?.pointerId !== event.pointerId) return;
-		const pressed = tapOutside.preview;
-		tapOutside = undefined;
-		if (preview.current !== pressed) return;
-		preview.close();
-		swallowClickUntil = performance.now() + CLICK_SWALLOW_MS;
+		if (preview.liftTap(event.pointerId)) {
+			swallowClickUntil = performance.now() + CLICK_SWALLOW_MS;
+		}
 	}
 
-	/** A gesture the page took over (a scroll) is no tap: it closes nothing on its own. */
+	/** The page took a finger's gesture over (a scroll): it is no tap. */
 	function forgetTap(event: PointerEvent): void {
-		if (tapOutside?.pointerId === event.pointerId) tapOutside = undefined;
+		preview.forgetTap(event.pointerId);
 	}
-
-	/** The finger down outside the open preview, and that preview, until it lifts. */
-	let tapOutside: { pointerId: number; preview: OpenPreview } | undefined;
 
 	/** Refuses the click of the press that closed the preview. */
 	function swallowClosedClick(event: MouseEvent): void {

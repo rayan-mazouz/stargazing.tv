@@ -141,11 +141,11 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 		settleTimer = undefined;
 		if (target === undefined || target === null) {
 			if (preview.touchPressPending) preview.cancelTouchPress();
-			if (preview.current?.cause === 'touch') preview.close();
+			if (preview.touchOpen) preview.close();
 			return;
 		}
 		target.dispatchEvent(
-			new CustomEvent(preview.current?.cause === 'touch' ? TITLE_PRESS_FOLLOW : TITLE_PRESS_MOVE)
+			new CustomEvent(preview.touchOpen ? TITLE_PRESS_FOLLOW : TITLE_PRESS_MOVE)
 		);
 	}
 
@@ -158,7 +158,7 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 	function movePress(event: PointerEvent): void {
 		if (!pressing) return;
 		const pending = preview.touchPressPending;
-		const open = preview.current?.cause === 'touch';
+		const open = preview.touchOpen;
 		if (!pending && !open) return;
 		const under = document.elementFromPoint(event.clientX, event.clientY);
 		// The finger is over the preview it holds: the press keeps it, wherever it drifted.

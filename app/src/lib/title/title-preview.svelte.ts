@@ -78,6 +78,12 @@ export class TitlePreview {
 	#touchLiftTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Until when the click of a press that opened the preview is swallowed. */
 	#swallowUntil = 0;
+	/**
+	 * A finger down outside the open preview, and that preview, which closes as it lifts: until
+	 * then, the preview counts as closing, so the press can't make it follow the finger, and a
+	 * press held on its own card keeps it.
+	 */
+	#tapOutside: { readonly pointerId: number; readonly preview: OpenPreview } | undefined;
 
 	constructor(catalog: CatalogClient) {
 		this.#catalog = catalog;
@@ -118,7 +124,11 @@ export class TitlePreview {
 	/** A touch held on `card`: opens its preview, a modal dialog like a held `select`'s. */
 	openPressed(title: TitleSummary, card: HTMLElement): void {
 		this.#clearTouchTimer();
-		if (this.current?.cause === 'touch' && this.current.title === title) return;
+		if (this.current?.cause === 'touch' && this.current.title === title) {
+			// Held on its own card, a preview a tap was closing stays.
+			this.#tapOutside = undefined;
+			return;
+		}
 		this.#swallowUntil = performance.now() + SWALLOW_CLICK_MS;
 		this.#open(title, card, 'touch');
 	}
@@ -150,6 +160,34 @@ export class TitlePreview {
 	}
 
 	/** Whether a touch press is waiting to open its preview. */
+	/** Whether a touch's preview is open, and not closing as a finger outside it lifts. */
+	get touchOpen(): boolean {
+		return this.current?.cause === 'touch' && this.current !== this.#tapOutside?.preview;
+	}
+
+	/** A finger went down outside the open preview: it closes as that finger lifts. */
+	tapOutside(pointerId: number): void {
+		if (this.current !== undefined) this.#tapOutside = { pointerId, preview: this.current };
+	}
+
+	/**
+	 * The finger `pointerId` lifted: the preview it went down beside closes, unless the press
+	 * opened another or kept it meanwhile; whether it closed.
+	 */
+	liftTap(pointerId: number): boolean {
+		const tap = this.#tapOutside;
+		if (tap?.pointerId !== pointerId) return false;
+		this.#tapOutside = undefined;
+		if (this.current !== tap.preview) return false;
+		this.close();
+		return true;
+	}
+
+	/** The page took the gesture of `pointerId` over (a scroll): it is no tap. */
+	forgetTap(pointerId: number): void {
+		if (this.#tapOutside?.pointerId === pointerId) this.#tapOutside = undefined;
+	}
+
 	get touchPressPending(): boolean {
 		return this.#touchTimer !== undefined;
 	}

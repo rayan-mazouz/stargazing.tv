@@ -61,6 +61,33 @@ test('a finger held on a card opens its preview, and a tap elsewhere closes it a
 	expect(await page.evaluate(() => scrollY)).toBe(scroll);
 });
 
+test("a finger held again on the open preview's card keeps it", async ({ page }) => {
+	await page.clock.install();
+	await page.goto('/');
+	const card = page
+		.getByRole('region', { name: 'Trending movies' })
+		.getByRole('link')
+		.filter({ hasText: 'The Man with the Bag' });
+	await card.scrollIntoViewIfNeeded();
+	const box = await card.boundingBox();
+	if (box === null) throw new Error('the card has no box');
+	const press = async (pointerId: number): Promise<void> => {
+		await card.dispatchEvent('pointerdown', {
+			pointerType: 'touch',
+			pointerId,
+			clientX: box.x + box.width / 2,
+			clientY: box.y + box.height / 2
+		});
+		await page.clock.runFor(600);
+		await card.dispatchEvent('pointerup', { pointerType: 'touch', pointerId });
+	};
+	await press(1);
+	const preview = page.getByRole('dialog', { name: 'The Man with the Bag' });
+	await expect(preview).toBeVisible();
+	await press(2);
+	await expect(preview).toBeVisible();
+});
+
 test('only the card a long press rests on shows its preview', async ({ page }) => {
 	await page.goto('/');
 	const first = page

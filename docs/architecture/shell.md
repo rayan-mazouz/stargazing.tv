@@ -140,8 +140,8 @@ short press opens the title page, as the press is let go. While a card has such 
 takes the focus itself rather than one of its actions; a press that slides hands itself to the
 card the finger settles on, and a preview already open follows the finger at once; the gesture a
 row scroll takes over (`pointercancel`) no longer opens one, so a drag along a row shows nothing.
-A tap anywhere outside closes the preview as the finger lifts (a mouse's press, as it goes down), and only it: the click of that press is swallowed so
-nothing under the finger opens either. The click that would follow the lifted finger is swallowed
+A tap anywhere outside closes the preview as the finger lifts, and only it: the click of that tap is swallowed so
+nothing under the finger opens either; until the finger lifts, the preview counts as closing, so it doesn't follow that finger, and a press held on its own card keeps it. A mouse's press closes it as it goes down, its click going on to what it points at. The click that would follow the lifted finger is swallowed
 the same way, so the title page doesn't open too. The
 card keeps the browser's own long press out of the way (`data-title-card`: no selection, no
 drag of the poster, no menu of the link), since on Android the gesture it takes over can outlive
