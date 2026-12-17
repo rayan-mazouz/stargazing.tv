@@ -16,6 +16,7 @@ import { formatLanguage } from '#lib/i18n/format.ts';
 import type { SettingsState } from '#lib/library/settings-state.svelte.ts';
 import { fetchThroughStreamProxy } from '#lib/platform/stream-proxy.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
+import { isPreferredProvider } from '#lib/streams/stream-choice.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
 import { fetchSeekThumbnails, type SeekThumbnails } from '#lib/streams/thumbnails.ts';
 import { ADJUST_END_EVENT } from '#lib/input/focused-control.ts';
@@ -31,7 +32,10 @@ import { fasterSpeed, slowerSpeed } from './playback-speed.ts';
 import type { PlayerEvent, PlayerState } from './player-state.svelte.ts';
 import { providerLabel } from './provider-labels.ts';
 import { activeSkip, skipKey, skipsAutomatically, type ActiveSkip } from './skip-segments.ts';
-import { automaticSubtitleLanguage } from './subtitles/automatic-subtitles.ts';
+import {
+	automaticSubtitleLanguage,
+	preferredSubtitleLanguage
+} from './subtitles/automatic-subtitles.ts';
 import { SubtitleTrack } from './subtitles/subtitle-track.svelte.ts';
 import { nextTimeDisplayMode, timeDisplay, type TimeDisplay } from './time-display.ts';
 import type { WatchItem } from './watch-item.ts';
@@ -480,7 +484,10 @@ export class PlayerScreen {
 				this.toggleMute();
 				return;
 			case 'subtitles':
-				this.subtitles.toggle(this.player.subtitles, this.settings.subtitles.subtitleLanguage);
+				this.subtitles.toggle(
+					this.player.subtitles,
+					preferredSubtitleLanguage(this.settings.subtitles, this.#anime)
+				);
 				return;
 			case 'nextEpisode':
 				this.playNextEpisode();
@@ -664,10 +671,17 @@ export class PlayerScreen {
 		if (this.#announcement.text !== text) this.#announce(text);
 	}
 
+	/** Whether the video is an anime: Vega (the anime provider) has a stream of it here. */
+	get #anime(): boolean {
+		return this.player.providers.some(
+			(provider) => provider.status === 'playable' && isPreferredProvider(provider)
+		);
+	}
+
 	#autoPickSubtitles(): void {
-		const preferred = this.settings.subtitles.subtitleLanguage;
 		const language = automaticSubtitleLanguage(
-			preferred,
+			this.settings.subtitles,
+			this.#anime,
 			this.player.stream,
 			this.settings.player.audioLanguage
 		);

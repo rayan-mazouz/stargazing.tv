@@ -23,6 +23,7 @@ describe('readStoredRecord', () => {
 				skipOutros: false,
 				seekStep: 10,
 				animeAudio: 'original',
+				animeSubtitleLanguage: 'en',
 				audioLanguage: 'en',
 				timeDisplay: 'elapsed',
 				subtitleStyle: {

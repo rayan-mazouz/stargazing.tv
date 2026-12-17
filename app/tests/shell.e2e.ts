@@ -72,8 +72,15 @@ test.describe('on the first start', () => {
 		);
 		expect(await focused.evaluate((element) => element.matches(':focus-visible'))).toBe(false);
 		await expect(languages.getByRole('radiogroup', { name: 'Anime audio' })).toBeVisible();
+		await expect(languages.getByRole('combobox', { name: 'Anime subtitles' })).toHaveText(
+			/English/
+		);
 		await languages.getByRole('button', { name: 'Next' }).click();
 		const content = page.getByRole('dialog', { name: 'What to show' });
+		// Back goes to the step before, then forward again.
+		await page.keyboard.press('Escape');
+		await expect(languages).toBeVisible();
+		await languages.getByRole('button', { name: 'Next' }).click();
 		const adult = content.getByRole('switch', { name: 'Show adult titles' });
 		await expect(adult).not.toBeChecked();
 		await content.getByText('Show adult titles').click();

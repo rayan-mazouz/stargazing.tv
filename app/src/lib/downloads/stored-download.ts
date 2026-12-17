@@ -53,6 +53,7 @@ const downloadSchema = v.object({
 	),
 	titleNames: v.optional(titleNamesSchema),
 	subtitleLanguage: v.optional(v.pipe(v.string(), v.regex(/^[a-z]{2,3}$/))),
+	animeSubtitleLanguage: v.optional(v.pipe(v.string(), v.regex(/^[a-z]{2,3}$/))),
 	audio: v.picklist(STREAM_AUDIOS),
 	audioLanguage: v.picklist(AUDIO_LANGUAGES),
 	target: textSchema,

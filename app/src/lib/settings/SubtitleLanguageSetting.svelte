@@ -1,7 +1,9 @@
 <!--
 @component
-The preferred subtitle language, in Settings > Subtitles and on the welcome screen: the language
-whose subtitles show on their own when a video starts, or none (AGENTS.md, Player, Subtitles).
+A subtitle language setting, in Settings > Subtitles and on the welcome screen: the language whose
+subtitles show on their own when a video starts, or none (AGENTS.md, Player, Subtitles). `anime`
+makes it the "Anime subtitles" setting, for the videos Vega (the anime provider) has a stream of,
+instead of the preferred language for the others.
 -->
 <script lang="ts">
 	import { Select } from 'horizon-design';
@@ -9,6 +11,8 @@ whose subtitles show on their own when a video starts, or none (AGENTS.md, Playe
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
 	import { SUBTITLE_LANGUAGES } from '#lib/player/subtitles/subtitle-style.ts';
+
+	let { anime = false }: { anime?: boolean } = $props();
 
 	const settings = getSettings();
 
@@ -21,16 +25,21 @@ whose subtitles show on their own when a video starts, or none (AGENTS.md, Playe
 			(first, second) => first.label.localeCompare(second.label)
 		)
 	];
+
+	const language = $derived(
+		anime ? settings.subtitles.animeSubtitleLanguage : settings.subtitles.subtitleLanguage
+	);
 </script>
 
 <Select
 	class="sm:max-w-xs"
 	size="lg"
-	label={m.settings_subtitle_language()}
+	label={anime ? m.settings_anime_subtitles() : m.settings_subtitle_language()}
 	{items}
-	value={[settings.subtitles.subtitleLanguage ?? NO_LANGUAGE]}
+	value={[language ?? NO_LANGUAGE]}
 	onValueChange={(details) => {
 		const code = details.value[0];
-		settings.update({ subtitleLanguage: SUBTITLE_LANGUAGES.find((each) => each === code) });
+		const chosen = SUBTITLE_LANGUAGES.find((each) => each === code);
+		settings.update(anime ? { animeSubtitleLanguage: chosen } : { subtitleLanguage: chosen });
 	}}
 />

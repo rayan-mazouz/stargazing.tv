@@ -30,8 +30,9 @@ functions run in the browser only.
 - The welcome screen (`WelcomeScreen.svelte`), over the app on the first start until the user
   starts (the device setting `welcomed`), in three steps so each one's button stays in sight on a
   phone: light, dark or the system's theme and a colour theme, applied live, and the screen
-  border's setup; then the audio language, the anime audio and the preferred subtitle language;
-  then the content settings (specials, adult and sexually suggestive titles); Back starts too. Each
+  border's setup; then the audio language, the preferred subtitle language, the anime audio and
+  the anime subtitles; then the content settings (specials, sexually suggestive and adult
+  titles); Back goes to the step before (from the first, it goes on as anywhere else). Each
   step's first choice takes the focus only after a key or controller press: Chromium draws the
   focus ring of an element focused before any input, which a mouse or touch user never asked
   for. The settings it shares with the settings page are components of their own in

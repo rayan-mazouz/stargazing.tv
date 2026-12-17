@@ -1,8 +1,8 @@
 <!--
 @component
 The settings that exist so far (AGENTS.md, What the interface shows): playback (autoplay next
-episode, skipping intros and outros, the seek step, the anime audio, the audio language), subtitles (the preferred language and the
-style), content (specials, adult and softcore titles), appearance (the theme, the colour theme, the visual
+episode, skipping intros and outros, the seek step, the anime audio, the audio language), subtitles (the preferred language, the
+anime's, and the style), content (specials, softcore and adult titles), appearance (the theme, the colour theme, the visual
 effects, the screen border and its setup), watch together (the display name for rooms), backups
 (`BackupSettings`), the library (clearing it, after a confirmation), and updates (the version,
 "Install updates automatically", "Check for updates"). Each change applies at once and is saved
@@ -116,6 +116,7 @@ sliders, radio groups, and `horizon-design` selects, whose list opens on `select
 		<h2 id="subtitles-heading" class="text-xl font-semibold">{m.settings_subtitles()}</h2>
 		<div class="flex flex-col gap-6 rounded-xl border border-border bg-surface p-4">
 			<SubtitleLanguageSetting />
+			<SubtitleLanguageSetting anime />
 			<SubtitleStyleSettings />
 		</div>
 	</section>

@@ -24,6 +24,7 @@ import type { DownloadFiles } from '#lib/platform/download-files.ts';
 import { failure, success, type Result } from '#lib/result.ts';
 import type { Seconds } from '#lib/seconds.ts';
 import type { StreamMedia, TitleNames } from '#lib/streams/stream-media.ts';
+import type { SubtitleLanguages } from '#lib/player/subtitles/subtitle-style.ts';
 import { sameMedia } from '#lib/player/watch-item.ts';
 import type { AudioLanguage, StreamAudio } from '#lib/streams/stream-audio.ts';
 import type { DownloadJob } from './download-engine.ts';
@@ -204,13 +205,14 @@ export class DownloadsState {
 	}
 
 	/**
-	 * Adds a download of `item`, saving the subtitles of `subtitleLanguage` beside it, Vega's
+	 * Adds a download of `item`, saving the subtitles of the preferred language beside it (of
+	 * `subtitles`, see `DownloadJob.subtitles`), Vega's
 	 * version in `audio` first, otherwise a stream in `audioLanguage` first, after asking the shell where (`undefined` when the user cancelled
 	 * the save dialog).
 	 */
 	async add(
 		item: DownloadItem,
-		subtitleLanguage: string | undefined,
+		subtitles: SubtitleLanguages,
 		audio: StreamAudio,
 		audioLanguage: AudioLanguage
 	): Promise<Result<Download | undefined, AddError>> {
@@ -246,7 +248,12 @@ export class DownloadsState {
 			...(item.runtime === undefined ? {} : { runtime: item.runtime }),
 			...(item.episodePlace === undefined ? {} : { episodePlace: item.episodePlace }),
 			...(item.titleNames === undefined ? {} : { titleNames: item.titleNames }),
-			...(subtitleLanguage === undefined ? {} : { subtitleLanguage }),
+			...(subtitles.subtitleLanguage === undefined
+				? {}
+				: { subtitleLanguage: subtitles.subtitleLanguage }),
+			...(subtitles.animeSubtitleLanguage === undefined
+				? {}
+				: { animeSubtitleLanguage: subtitles.animeSubtitleLanguage }),
 			audio,
 			audioLanguage,
 			target: target.value,
@@ -366,7 +373,10 @@ export class DownloadsState {
 				episodePlace: download.episodePlace,
 				title: download.titleNames
 			},
-			subtitleLanguage: download.subtitleLanguage,
+			subtitles: {
+				subtitleLanguage: download.subtitleLanguage,
+				animeSubtitleLanguage: download.animeSubtitleLanguage
+			},
 			audio: download.audio,
 			audioLanguage: download.audioLanguage,
 			resume: download.resume

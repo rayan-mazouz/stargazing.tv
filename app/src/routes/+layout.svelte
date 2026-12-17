@@ -114,16 +114,6 @@ once.
 		services.settings.storage.kind === 'saving' && !services.settings.welcomed
 	);
 
-	/**
-	 * Ends the welcome screen, if it shows and the screen-border setup isn't open over it (Back
-	 * closes the setup first); whether it did.
-	 */
-	function closeWelcome(): boolean {
-		if (!welcomeOpen || screenBorder.setupOpen) return false;
-		services.settings.welcome();
-		return true;
-	}
-
 	/** The pages the search field shows above: the browse pages and the search page itself. */
 	const searchShown = $derived(
 		page.route.id === '/[category=browse-category]' || page.route.id === '/search'
@@ -229,7 +219,6 @@ once.
 	{@attach services.watchChoices.attach}
 	{@attach screenBorder.attach}
 	{@attach () => input.handle('back', screenBorder.closeSetup)}
-	{@attach () => input.handle('back', closeWelcome)}
 	{@attach () => input.handle('back', preview.dismiss)}
 	{@attach attachAndroidShell(input)}
 	{@attach markFullscreenSupport}
@@ -264,7 +253,11 @@ once.
 	{#if welcomeOpen}
 		<div class="contents" inert={screenBorder.setupOpen}>
 			{#await import('#lib/shell/WelcomeScreen.svelte') then { default: WelcomeScreen }}
-				<WelcomeScreen onstart={closeWelcome} />
+				<WelcomeScreen
+					onstart={() => {
+						services.settings.welcome();
+					}}
+				/>
 			{/await}
 		</div>
 	{/if}

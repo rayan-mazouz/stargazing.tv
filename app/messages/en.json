@@ -324,6 +324,7 @@
 	"settings_audio_language_hint": "A dub in this language plays first when it's available. Anime follow the anime audio setting.",
 	"settings_subtitles": "Subtitles",
 	"settings_subtitle_language": "Subtitle language",
+	"settings_anime_subtitles": "Anime subtitles",
 	"storage_unavailable_title": "Nothing is being saved",
 	"storage_recoverable": "Storage works again. Reload the app to save your changes; changes made since it started are lost.",
 	"action_reload": "Reload",
