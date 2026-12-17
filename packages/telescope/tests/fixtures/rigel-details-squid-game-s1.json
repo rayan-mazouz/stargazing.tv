@@ -1,0 +1,242 @@
+{
+	"code": 200,
+	"msg": "OK",
+	"data": {
+		"id": "5590108014787584",
+		"title": "Squid Game",
+		"score": 8.8,
+		"movieType": 1,
+		"movieTypeName": "TV shows",
+		"unlockPlayback": false,
+		"seasonDescription": "1 season",
+		"languages": ["Korean", "English", "Hindi", "Tamil", "Telugu"],
+		"serverTime": 1797464228871,
+		"totalNumber": 9,
+		"rating": 18,
+		"publishTime": 1631872800000,
+		"countries": ["South Korea"],
+		"isAuthorized": true,
+		"originalTitle": "",
+		"episodes": [
+			{
+				"id": "5590108015836160",
+				"title": "E1.Red Light, Green Light",
+				"number": 1,
+				"coverImage": "https://img1.fodcyy.com/image/9f69f36026c08529cc0c7edcd7580997.webp",
+				"duration": 3644,
+				"episodeOpeningTime": 161,
+				"episodeEndingTime": 3499,
+				"videos": [
+					{
+						"resolution": 1,
+						"resolutionDescription": "SD 480P",
+						"size": 280276982,
+						"premiumProPermission": false
+					},
+					{
+						"resolution": 2,
+						"resolutionDescription": "HD 720P",
+						"size": 457877160,
+						"premiumProPermission": false
+					},
+					{
+						"resolution": 3,
+						"resolutionDescription": "FHD 1080P",
+						"size": 1744456323,
+						"premiumProPermission": true
+					}
+				],
+				"playResolution": 2,
+				"mobileTrafficPlayResolution": 1,
+				"tracks": [
+					{
+						"languageId": 1005,
+						"languageName": "Korean",
+						"abbreviate": "ko",
+						"isDefault": true,
+						"existIndividualVideo": false,
+						"order": 999,
+						"index": 2
+					},
+					{
+						"languageId": 1003,
+						"languageName": "English",
+						"abbreviate": "en",
+						"isDefault": false,
+						"existIndividualVideo": false,
+						"order": 1,
+						"index": 0
+					},
+					{
+						"languageId": 1018,
+						"languageName": "Hindi",
+						"abbreviate": "hi",
+						"isDefault": false,
+						"existIndividualVideo": false,
+						"order": 2,
+						"index": 1
+					},
+					{
+						"languageId": 1033,
+						"languageName": "Tamil",
+						"abbreviate": "ta",
+						"isDefault": false,
+						"existIndividualVideo": false,
+						"order": 3,
+						"index": 3
+					},
+					{
+						"languageId": 1037,
+						"languageName": "Telugu",
+						"abbreviate": "te",
+						"isDefault": false,
+						"existIndividualVideo": false,
+						"order": 4,
+						"index": 4
+					}
+				],
+				"subtitles": [
+					{
+						"languageId": 1003,
+						"abbreviate": "en",
+						"title": "English",
+						"url": "https://img1.fhxod.com/subtitle/243938856/English (CC).vtt",
+						"isDefault": true,
+						"isAI": 0
+					},
+					{
+						"languageId": 1011,
+						"abbreviate": "ar",
+						"title": "Albanian",
+						"url": "https://img1.bhcxy.com/subtitle/243938856/Arabic.vtt",
+						"isDefault": false,
+						"isAI": 0
+					}
+				],
+				"onlineTime": 1650763023000
+			},
+			{
+				"id": "5590108015868928",
+				"title": "E2.Hell",
+				"number": 2,
+				"coverImage": "https://img1.fhxod.com/image/3e91063ce390549bd7aba51c8f5fa2ef.webp",
+				"duration": 3813,
+				"episodeOpeningTime": 72,
+				"episodeEndingTime": 3668,
+				"videos": [
+					{
+						"resolution": 1,
+						"resolutionDescription": "SD 480P",
+						"size": 258156344,
+						"premiumProPermission": false
+					},
+					{
+						"resolution": 2,
+						"resolutionDescription": "HD 720P",
+						"size": 412768290,
+						"premiumProPermission": false
+					},
+					{
+						"resolution": 3,
+						"resolutionDescription": "FHD 1080P",
+						"size": 1364133915,
+						"premiumProPermission": true
+					}
+				],
+				"playResolution": 2,
+				"mobileTrafficPlayResolution": 1,
+				"tracks": [
+					{
+						"languageId": 1005,
+						"languageName": "Korean",
+						"abbreviate": "ko",
+						"isDefault": true,
+						"existIndividualVideo": false,
+						"order": 999,
+						"index": 2
+					},
+					{
+						"languageId": 1003,
+						"languageName": "English",
+						"abbreviate": "en",
+						"isDefault": false,
+						"existIndividualVideo": false,
+						"order": 1,
+						"index": 0
+					},
+					{
+						"languageId": 1018,
+						"languageName": "Hindi",
+						"abbreviate": "hi",
+						"isDefault": false,
+						"existIndividualVideo": false,
+						"order": 2,
+						"index": 1
+					},
+					{
+						"languageId": 1033,
+						"languageName": "Tamil",
+						"abbreviate": "ta",
+						"isDefault": false,
+						"existIndividualVideo": false,
+						"order": 3,
+						"index": 3
+					},
+					{
+						"languageId": 1037,
+						"languageName": "Telugu",
+						"abbreviate": "te",
+						"isDefault": false,
+						"existIndividualVideo": false,
+						"order": 4,
+						"index": 4
+					}
+				],
+				"subtitles": [
+					{
+						"languageId": 1003,
+						"abbreviate": "en",
+						"title": "English",
+						"url": "https://img1.fhxod.com/subtitle/243938862/English.vtt",
+						"isDefault": true,
+						"isAI": 0
+					},
+					{
+						"languageId": 1011,
+						"abbreviate": "ar",
+						"title": "Albanian",
+						"url": "https://img1.fhxod.com/subtitle/243938862/Arabic.vtt",
+						"isDefault": false,
+						"isAI": 0
+					}
+				],
+				"onlineTime": 1650763023000
+			}
+		],
+		"seasonNumber": 1,
+		"updateNumber": 9,
+		"watchCount": 96283,
+		"commentTotal": 66,
+		"previewTime": 600,
+		"seasons": [
+			{
+				"movieId": "5590108014787584",
+				"number": 1,
+				"description": "Season 1",
+				"isCurrent": true
+			},
+			{
+				"movieId": "8201079898053632",
+				"number": 2,
+				"description": "Season 2",
+				"isCurrent": false
+			},
+			{
+				"movieId": "8727274197490688",
+				"number": 3,
+				"description": "Season 3",
+				"isCurrent": false
+			}
+		]
+	}
+}

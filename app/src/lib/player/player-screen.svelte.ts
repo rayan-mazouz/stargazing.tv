@@ -666,7 +666,11 @@ export class PlayerScreen {
 
 	#autoPickSubtitles(): void {
 		const preferred = this.settings.subtitles.subtitleLanguage;
-		const language = automaticSubtitleLanguage(preferred, this.player.stream);
+		const language = automaticSubtitleLanguage(
+			preferred,
+			this.player.stream,
+			this.settings.player.audioLanguage
+		);
 		this.subtitles.autoPick(this.player.subtitles, language);
 	}
 
@@ -674,6 +678,10 @@ export class PlayerScreen {
 		this.#thumbnailsController?.abort();
 		this.#thumbnails = undefined;
 		const stream = this.player.stream;
+		if (stream?.thumbnails !== undefined) {
+			this.#thumbnails = stream.thumbnails;
+			return;
+		}
 		const indexUrl = stream?.thumbnailsUrl;
 		if (stream === undefined || indexUrl === undefined) return;
 		const controller = new AbortController();

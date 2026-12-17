@@ -31,8 +31,9 @@ import {
 	type MegaplayLanguage,
 	type MegaplayPart
 } from './megaplay.ts';
+import type { OwnProviderContext, OwnProviders } from './own-providers.ts';
 import { providerFailure, type ProviderResult } from './provider-failure.ts';
-import type { ProviderReply, RequestReply, StreamAudio } from './provider-reply.ts';
+import type { ProviderReply, StreamAudio } from './provider-reply.ts';
 import { HttpsUrlSchema } from './schemas.ts';
 import type { SkipTimes, TimeRange } from './skip-times.ts';
 import type { Provider } from './stream-api.ts';
@@ -56,19 +57,16 @@ const VEGA_LANGUAGES: ReadonlyMap<string, MegaplayLanguage> = new Map([
  * a version of it (`Provider.versionOf`). MegaPlay serves 1080p at most.
  */
 export const VEGA_PROVIDERS: readonly Provider[] = Object.freeze(
-	[...VEGA_LANGUAGES].map(([name, language]) => ({
+	[...VEGA_LANGUAGES].map(([name, language]): Provider => ({
 		name,
 		supports4k: false,
 		siteStatus: 'ok',
 		audio: audioOf(language),
-		versionOf: name === VEGA ? undefined : VEGA
+		versionOf: name === VEGA ? undefined : VEGA,
+		language: undefined,
+		tier: 1
 	}))
 );
-
-/** Whether `name` is one of Vega's providers. */
-export function isVegaProvider(name: string): boolean {
-	return VEGA_LANGUAGES.has(name);
-}
 
 let bundled: AnimeMapping | undefined;
 
@@ -79,13 +77,27 @@ export function bundledAnimeMapping(): AnimeMapping {
 }
 
 /** Vega's providers, when the anime `mapping` knows `media`'s title; none otherwise. */
-export function vegaProvidersFor(media: Media, mapping: AnimeMapping): readonly Provider[] {
-	return isMappedAnime(media, mapping) ? VEGA_PROVIDERS : [];
+export function vegaProviders(
+	media: Media,
+	mapping: AnimeMapping,
+	context: OwnProviderContext
+): OwnProviders {
+	if (!isMappedAnime(media, mapping)) {
+		return {
+			providers: [],
+			request: (provider) => Promise.resolve(providerFailure('failed', `${provider} is not Vega's`))
+		};
+	}
+	const options = { mapping, fetch: context.fetch, episodePlace: context.episodePlace };
+	return {
+		providers: VEGA_PROVIDERS,
+		request: (provider, requested, signal) => requestVegaReply(provider, requested, options, signal)
+	};
 }
 
 /** What Vega's requests need beside the provider and the media. */
 export interface VegaRequestOptions {
-	/** The anime mapping (`loadAnimeMapping`). */
+	/** The anime mapping (`bundledAnimeMapping`). */
 	readonly mapping: AnimeMapping;
 	/** Requests MegaPlay's pages and files, which need headers a page can't send. */
 	readonly fetch: StreamHostFetch;
@@ -121,26 +133,19 @@ export async function requestVegaReply(
 	return {
 		ok: true,
 		value: {
-			playlistUrl,
+			url: playlistUrl,
+			format: 'hls',
 			headerSet: 'megaplay',
 			captions: parseLabelledCaptions(tracks),
 			thumbnailsUrl: thumbnailsUrlOf(tracks),
+			thumbnails: [],
 			chaptersUrl: undefined,
 			audio: audioOf(language),
-			skipTimes: intro === undefined && outro === undefined ? undefined : skipTimesOf(intro, outro)
+			language: undefined,
+			skipTimes: intro === undefined && outro === undefined ? undefined : skipTimesOf(intro, outro),
+			matchedByName: false
 		}
 	};
-}
-
-/** The request of every provider of a lookup: Vega's here, the stream API's through `requestStreamApiReply`. */
-export function withVega(
-	requestStreamApiReply: RequestReply,
-	options: VegaRequestOptions
-): RequestReply {
-	return (provider, media, signal) =>
-		isVegaProvider(provider)
-			? requestVegaReply(provider, media, options, signal)
-			: requestStreamApiReply(provider, media, signal);
 }
 
 /** The audio of a MegaPlay version's streams. */

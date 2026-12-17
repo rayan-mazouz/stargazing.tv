@@ -39,14 +39,18 @@ import {
 	versionToPlay,
 	type PlayableProvider
 } from '#lib/streams/provider-versions.ts';
-import type { StreamAudio } from '#lib/streams/stream-audio.ts';
+import {
+	DEFAULT_AUDIO_LANGUAGE,
+	STREAM_AUDIO_LANGUAGES,
+	type StreamAudio
+} from '#lib/streams/stream-audio.ts';
 import {
 	NO_SKIP_SEGMENTS,
 	playingSkipSegments,
 	type SkipSegments
 } from '#lib/streams/skip-times.ts';
 import type { ProviderState } from '#lib/streams/stream-lookup.ts';
-import type { StreamMedia } from '#lib/streams/stream-media.ts';
+import { sameTitle, type StreamMedia, type TitleNames } from '#lib/streams/stream-media.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
 import {
 	subtitleSources,
@@ -74,6 +78,8 @@ export interface OpenOptions {
 	readonly runtime: Seconds | undefined;
 	/** For an episode, its place among the series' numbered seasons (see `StreamHints`). */
 	readonly episodePlace?: EpisodePlace | undefined;
+	/** Its title's names, year and countries (see `StreamHints`). */
+	readonly titleNames?: TitleNames | undefined;
 	/** Where to start (see `resumePosition`). */
 	readonly startPosition: Seconds;
 	/** Starts paused (a room that is paused, or a participant paused out of sync with it). */
@@ -95,6 +101,12 @@ export interface CommandRoute {
 
 /** Why a stream started: the first of a video, the next after one failed, or the user's pick. */
 export type StreamStartReason = 'first' | 'fallback' | 'chosen';
+
+/** The audio settings a video opens with: "Anime audio" and "Audio language". */
+export interface SavedAudio {
+	readonly anime: StreamAudio;
+	readonly language: string;
+}
 
 /** What happens in the player, for those who react to it. */
 export type PlayerEvent =
@@ -158,9 +170,31 @@ export class PlayerState {
 	#volume = $state(1);
 	#muted = $state(false);
 	#stream = $state.raw<PlayableStream | undefined>();
-	readonly #savedAudio: () => StreamAudio;
+	readonly #savedAudio: () => SavedAudio;
 	/** The audio picked for Vega: the saved one as the video opened, or the one picked since. */
 	#audio = $state<StreamAudio>('original');
+	/** The "Audio language" setting's language as the video opened, which its lookup is made for. */
+	#settingLanguage: string = DEFAULT_AUDIO_LANGUAGE;
+	/**
+	 * The audio language the user picked in the audio menu, for the title open (its next episodes
+	 * keep it; another title forgets it): streams playing it come first, and start on it.
+	 */
+	#audioLanguage = $state<string | undefined>();
+	/**
+	 * The provider whose stream played `#audioLanguage` when it was picked: one that declares no
+	 * language (Rigel's tracks) is then known to play it, and the next episode's start waits for it.
+	 */
+	#languageProvider: string | undefined;
+	/**
+	 * The movie or episode `#audioLanguage` was picked on: opening one of another title forgets it,
+	 * however the player got there (a room's switch closes it first).
+	 */
+	#languageMedia: StreamMedia | undefined;
+	/**
+	 * The quality picked from another provider's in the quality menu, until that provider's
+	 * stream starts (here, or once the room switches to it): it starts on that quality.
+	 */
+	#wantedQuality: { readonly provider: string; readonly url: string } | undefined;
 	#providers = $state.raw<readonly ProviderState[]>([]);
 	#qualities = $state.raw<readonly PlayableVariant[]>([]);
 	#quality = $state.raw<PlayableVariant | undefined>();
@@ -194,12 +228,12 @@ export class PlayerState {
 	#nudge = 1;
 
 	/**
-	 * `loadServices` replaces the app's services in tests; `savedAudio` reads the audio the user
-	 * picked for Vega (the "Anime audio" setting) as each video opens.
+	 * `loadServices` replaces the app's services in tests; `savedAudio` reads the audio settings
+	 * ("Anime audio" and "Audio language") as each video opens.
 	 */
 	constructor(
 		loadServices: () => Promise<PlayerServices> = loadPlayerServices,
-		savedAudio: () => StreamAudio = () => 'original'
+		savedAudio: () => SavedAudio = () => ({ anime: 'original', language: DEFAULT_AUDIO_LANGUAGE })
 	) {
 		this.#savedAudio = savedAudio;
 		this.#loadServices = loadServices;
@@ -440,14 +474,26 @@ export class PlayerState {
 	 */
 	open(options: OpenOptions): void {
 		this.close();
+		if (this.#languageMedia !== undefined && !sameTitle(this.#languageMedia, options.media)) {
+			this.#audioLanguage = undefined;
+			this.#languageProvider = undefined;
+			this.#languageMedia = undefined;
+		}
+		this.#wantedQuality = undefined;
 		const session = createPlayerSession(
 			options.media,
-			{ runtime: options.runtime, episodePlace: options.episodePlace },
+			{
+				runtime: options.runtime,
+				episodePlace: options.episodePlace,
+				title: options.titleNames
+			},
 			options.paused ?? false
 		);
 		this.#session = session;
 		this.#status = 'loading';
-		this.#audio = this.#savedAudio();
+		const saved = this.#savedAudio();
+		this.#audio = saved.anime;
+		this.#settingLanguage = saved.language;
 		this.#media = options.media;
 		this.#position = options.startPosition;
 		this.#speed = NORMAL_SPEED;
@@ -632,8 +678,44 @@ export class PlayerState {
 		this.#session?.engine?.setQuality(variant);
 	}
 
-	/** Switches to the audio track `id` (one of `audioTracks`). */
-	setAudioTrack(id: number): void {
+	/** The audio language the user picked in the audio menu, if any. */
+	get audioLanguage(): string | undefined {
+		return this.#audioLanguage;
+	}
+
+	/**
+	 * Plays the stream of the provider `name` (a playable one, which plays `language`) from here,
+	 * or asks the room to, on its track in `language`; streams playing `language` come first from
+	 * now on. A version of Vega's makes its audio the one picked for Vega too.
+	 */
+	switchToLanguage(name: string, language: string): void {
+		const state = this.#providers.find((provider) => provider.name === name);
+		if (state?.status !== 'playable') return;
+		this.#audioLanguage = language;
+		this.#languageProvider = name;
+		this.#languageMedia = this.#media;
+		if (state.audio !== undefined) this.#audio = state.audio;
+		if (name !== this.#stream?.provider) this.#switchTo(name);
+	}
+
+	/**
+	 * Plays the stream of the provider `name` (a playable one) from here on its quality `url` (one
+	 * of its variants' media playlists), or asks the room to switch to it.
+	 */
+	switchToQuality(name: string, url: string): void {
+		const state = this.#providers.find((provider) => provider.name === name);
+		if (state?.status !== 'playable' || name === this.#stream?.provider) return;
+		this.#wantedQuality = { provider: name, url };
+		this.#switchTo(name);
+	}
+
+	/** Switches to the audio track `id` (one of `audioTracks`), in `language` when it names one. */
+	setAudioTrack(id: number, language?: string): void {
+		if (language !== undefined) {
+			this.#audioLanguage = language;
+			this.#languageProvider = this.#stream?.provider;
+			this.#languageMedia = this.#media;
+		}
 		this.#session?.engine?.setAudioTrack(id);
 	}
 
@@ -654,7 +736,10 @@ export class PlayerState {
 	 */
 	switchAudio(audio: StreamAudio): void {
 		this.#audio = audio;
+		this.#audioLanguage = STREAM_AUDIO_LANGUAGES[audio];
 		const version = this.audioVersions.find((each) => each.audio === audio);
+		this.#languageProvider = version?.name;
+		this.#languageMedia = this.#media;
 		if (version !== undefined && version.name !== this.#stream?.provider) {
 			this.#switchTo(version.name);
 		}
@@ -679,10 +764,17 @@ export class PlayerState {
 	applyProvider(name: string): boolean {
 		const session = this.#session;
 		const state = this.#providers.find((provider) => provider.name === name);
+		const wanted = this.#wantedQuality;
+		this.#wantedQuality = undefined;
 		if (session === undefined || state?.status !== 'playable') return false;
 		if (this.#stream?.provider === name) return true;
 		session.failed.delete(name);
-		this.#startStream(session, state.stream, this.#position, 'chosen');
+		const start =
+			wanted?.provider === name
+				? state.stream.variants.find(({ url }) => url === wanted.url)
+				: undefined;
+		const stream = start === undefined ? state.stream : { ...state.stream, startVariant: start };
+		this.#startStream(session, stream, this.#position, 'chosen');
 		return true;
 	}
 
@@ -707,7 +799,12 @@ export class PlayerState {
 			this.#listedSubtitles = result.value;
 			this.#emit({ type: 'subtitlesListed' });
 		});
-		const source = await services.lookUp(media, session.hints, controller.signal);
+		const source = await services.lookUp(
+			media,
+			session.hints,
+			controller.signal,
+			this.#settingLanguage
+		);
 		if (session !== this.#session) return;
 		if (!source.ok) {
 			this.#fail(source.error);
@@ -742,7 +839,12 @@ export class PlayerState {
 		reason: StreamStartReason
 	): Promise<void> {
 		if (session.source === undefined) return;
-		const picked = await session.source.pick(session.failed, this.#audio);
+		const picked = await session.source.pick(
+			session.failed,
+			this.#audio,
+			this.#audioLanguage,
+			this.#languageProvider
+		);
 		if (session !== this.#session) return;
 		if (!picked.ok) {
 			if (picked.error.kind !== 'aborted') this.#fail(picked.error);
@@ -782,9 +884,15 @@ export class PlayerState {
 		this.#audioTrack = undefined;
 		this.#ended = false;
 		this.#position = position;
-		session.engine = services.startEngine(video, stream, position, (event) => {
-			if (session === this.#session) this.#onEngineEvent(stream, event);
-		});
+		session.engine = services.startEngine(
+			video,
+			stream,
+			position,
+			(event) => {
+				if (session === this.#session) this.#onEngineEvent(stream, event);
+			},
+			this.#audioLanguage
+		);
 		this.#applySpeed(video);
 		this.#status = 'playing';
 		this.#emit({ type: 'streamStarted', provider: stream.provider, reason });

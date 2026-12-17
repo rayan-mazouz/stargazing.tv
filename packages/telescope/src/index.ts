@@ -13,6 +13,8 @@
  *   options)`: the codecs, picture size and channels a playlist doesn't
  *   declare, read from the media itself.
  * - `unwrapSegment(bytes)`: the video inside a PNG-wrapped segment (Polaris).
+ * - `selectMuxedAudio(bytes, index)`: a segment that plays another of the audio tracks it
+ *   carries (Rigel).
  * - `getSegmentList(url, options)`: every segment of a media playlist, with the key and IV of
  *   each encrypted one, for a downloader.
  *
@@ -32,23 +34,36 @@
  *   (`megaplay.buzz`), by the MyAnimeList id and episode the bundled anime
  *   mapping gives (`anime-mapping.json`), read like the others' once its
  *   sources give the playlist.
+ * - Streams also from Rigel (`rigel.ts`): Castle's film API (`api.hlowb.com`,
+ *   `api.fstcy.com`), and Capella (`capella.ts`): KissKH's (`kisskh.co`), found
+ *   by the title's name; Capella's MP4 files are read as HLS
+ *   (`progressive-mp4.ts`).
+ * - French-dubbed streams also from Betelgeuse (`betelgeuse.ts`): Moviez
+ *   (`api.moviez.ac`), Uqload's files, and from Deneb and Spica
+ *   (`miaw-providers.ts`): miaw.tv's API (`miaw.tv/api/watch`), BlinkFlux's MP4
+ *   files and the Sharecloudy host's HLS, all by TMDB id.
  * - Subtitles: `subs2.wing.st/subtitles`.
  * - Skip times: TheIntroDB (`api.theintrodb.org`).
  *
- * Runtime: any environment with `fetch`, `WebAssembly`, `crypto.subtle` and
- * `atob`: Chromium 111 and later (Electron, Android WebView), Node 20 and
- * later. The APIs (the stream API, the subtitle service, TheIntroDB) allow
- * cross-origin requests; stream hosts, and MegaPlay's pages and sources, need
- * the headers of their set (`PLAYBACK_HEADERS`), which a page can't send (see
- * `StreamHostFetch`).
+ * Runtime: any environment with `fetch`, `WebAssembly`, `crypto.subtle`,
+ * `Intl` and `atob`: Chromium 111 and later (Electron, Android WebView), Node
+ * 20 and later. The APIs (the stream API, the subtitle service, TheIntroDB,
+ * Castle's) allow cross-origin requests; stream hosts, MegaPlay's pages and
+ * sources, KissKH's API, Moviez's pages and its one `POST`
+ * (`MOVIEZ_STREAM_URL`), and miaw.tv's API need the headers of their set
+ * (`PLAYBACK_HEADERS`), or go through the same proxy, which a page can't do
+ * itself (see `StreamHostFetch`).
  *
  * @module
  */
 
-export type { EpisodePlace, Media } from './media.ts';
+export type { EpisodePlace, Media, TitleHints } from './media.ts';
 export type { Result, TelescopeError, TelescopeErrorKind } from './result.ts';
 export type { FailureStatus } from './provider-failure.ts';
 export type { StreamAudio } from './provider-reply.ts';
+export { CASTLE_API_URLS } from './castle.ts';
+export { MOVIEZ_STREAM_URL } from './moviez.ts';
+export { selectMuxedAudio, type MuxedAudioTrack } from './muxed-audio.ts';
 export type { Provider } from './stream-api.ts';
 export {
 	groupRendition,
@@ -76,12 +91,22 @@ export {
 	PLACEHOLDER_MAX_DURATION_WITHOUT_RUNTIME,
 	PLACEHOLDER_MAX_SHARE_OF_RUNTIME,
 	PROVIDER_TIMEOUT_MS,
+	TIER_TWO_PROVIDER_TIMEOUT_MS,
 	type LookupOptions,
 	type ProviderReport,
 	type Stream,
 	type StreamLookup
 } from './streams.ts';
 export { unwrapSegment } from './segments.ts';
+export {
+	PROGRESSIVE_MP4_FRAGMENT_SECONDS,
+	progressiveMp4Fragment,
+	progressiveMp4InitSegment,
+	progressiveMp4Playlist,
+	readProgressiveMp4,
+	type ProgressiveMp4,
+	type ProgressiveMp4Fragment
+} from './progressive-mp4.ts';
 export {
 	getSegmentList,
 	parseSegmentList,

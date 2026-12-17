@@ -32,6 +32,7 @@ function seriesWith(count: number): SeriesDetails {
 		kind: 'tv',
 		id: seriesId,
 		name: 'Series',
+		originCountries: [],
 		genres: [],
 		cast: [],
 		crew: [],

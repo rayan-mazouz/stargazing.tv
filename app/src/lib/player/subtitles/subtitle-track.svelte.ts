@@ -166,9 +166,10 @@ export class SubtitleTrack {
 
 	/**
 	 * Shows `language`'s files among `sources`, picked automatically (the preferred language, or
-	 * English over audio in another: see `automaticSubtitleLanguage`), unless the user chose for
-	 * this video. What showed until then was picked automatically too: it gives way to `language`,
-	 * and goes off when there is none (the stream playing now has English audio).
+	 * the audio language's over audio in another: see `automaticSubtitleLanguage`), unless the user
+	 * chose for this video. What showed until then was picked automatically too: it gives way to
+	 * `language`, and goes off when there is none (the stream playing now has audio in the audio
+	 * language).
 	 */
 	autoPick(sources: readonly SubtitleSource[], language: string | undefined): void {
 		if (this.#chosenByUser) return;

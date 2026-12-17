@@ -150,6 +150,20 @@ export function languageFromWords(words: readonly string[]): string | undefined 
 	return undefined;
 }
 
+/**
+ * An ISO 639-1 or 639-2 code as ISO 639-1: `Intl.Locale` maps the three-letter codes (`kor` to
+ * `ko`) and the old ones (`iw` to `he`). `undefined` for anything else, `und` included.
+ */
+export function languageOfCode(code: string | undefined): string | undefined {
+	if (code === undefined || !/^[a-z]{2,3}$/i.test(code)) return undefined;
+	try {
+		const language = new Intl.Locale(code.toLowerCase()).language;
+		return /^[a-z]{2}$/.test(language) ? language : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 /** "https://host/subtitles/sub-en-sdh.vtt?token=…" gives "sub-en-sdh". */
 function fileNameWithoutExtension(url: string): string {
 	const fileName = new URL(url).pathname.split('/').pop() ?? '';

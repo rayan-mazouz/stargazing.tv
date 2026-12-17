@@ -39,6 +39,19 @@ export interface Provider {
 	 * interface can show as one provider with a choice of audio; `undefined` for the others.
 	 */
 	readonly versionOf: string | undefined;
+	/**
+	 * The language of its streams' audio (ISO 639-1), when known before asking: French for the
+	 * French-dubbed providers (Betelgeuse, miaw.tv's); `undefined` for the others, whose streams
+	 * say once they answer (`Stream.language`, a separate rendition's or a muxed track's).
+	 */
+	readonly language: string | undefined;
+	/**
+	 * 1 for the providers a player starts with; 2 for those that may take long to answer (Rigel
+	 * and Capella, which find titles by name in several requests in a row, and Capella's MP4 files'
+	 * index): a player plays another provider's stream when there is one, and keeps theirs coming
+	 * in the background, with `TIER_TWO_PROVIDER_TIMEOUT_MS` to answer.
+	 */
+	readonly tier: 1 | 2;
 }
 
 /** The provider list: `{ servers: [{ name: "Light", status: "ok", 4k: true }, …] }`. */
@@ -92,7 +105,9 @@ export async function fetchProviders(
 			supports4k: server.output['4k'] === true,
 			siteStatus: status,
 			audio: undefined,
-			versionOf: undefined
+			versionOf: undefined,
+			language: undefined,
+			tier: 1
 		});
 	}
 	if (providers.length === 0) return failure('invalidResponse', 'provider list names no provider');
@@ -155,13 +170,17 @@ export function parseProviderReply(reply: unknown): ProviderResult<ProviderReply
 		return {
 			ok: true,
 			value: {
-				playlistUrl: stream.output.playlist,
+				url: stream.output.playlist,
+				format: 'hls',
 				headerSet: 'cinejoy',
 				captions: parseCaptions(stream.output.captions),
 				thumbnailsUrl: stream.output.thumbnails,
+				thumbnails: [],
 				chaptersUrl: stream.output.chapters,
 				audio: undefined,
-				skipTimes: undefined
+				language: undefined,
+				skipTimes: undefined,
+				matchedByName: false
 			}
 		};
 	}

@@ -11,6 +11,7 @@ import {
 	findStreams,
 	PLAYBACK_HEADERS,
 	PROVIDER_TIMEOUT_MS,
+	TIER_TWO_PROVIDER_TIMEOUT_MS,
 	type Media,
 	type ProviderReport,
 	type Stream
@@ -28,6 +29,7 @@ import {
 	fakeStreamHost,
 	fixtureBytes,
 	fixtureText,
+	FRENCH_PROVIDERS,
 	untilAborted,
 	type Deferred
 } from './helpers.ts';
@@ -37,8 +39,20 @@ const LIGHT = 'https://lightspeed.st/hls/inception/';
 const NEBULA = 'https://nebula.bright67.online/hls/inception/';
 const SQUID_GAME = 'https://nebula.bright67.online/hls/squid-game/';
 const POLARIS = 'https://erebus.cursed.st/playlists/movie/27205/1080p.m3u8?token=TOKEN';
-const POLARIS_SEGMENT =
-	'https://p16-oec-general-useast5.ttcdn-us.com/obj/tos-useast5-i-omjb5zjo8w-tx/7fafad340db845c39b0811c12d90748f';
+const POLARIS_SEGMENTS =
+	'https://p16-oec-general-useast5.ttcdn-us.com/obj/tos-useast5-i-omjb5zjo8w-tx/';
+const POLARIS_SEGMENT = `${POLARIS_SEGMENTS}7fafad340db845c39b0811c12d90748f`;
+/**
+ * The playlist's segments the lookup checks too, of its 15: the 4th, 7th, 9th (rounded from 8.4),
+ * 12th and 15th.
+ */
+const POLARIS_SAMPLES = [
+	'c84469663c454957b62a867ee2946b4a',
+	'2fcb2e08459442bfab34055d0ac9c86e',
+	'4aa792116e2641eeb31350bed3e70539',
+	'bc68d342a26247269d8ce722c6ab4541',
+	'6e5e6f0324114d7e8c735662ce4f6863'
+].map((name) => `${POLARIS_SEGMENTS}${name}`);
 
 const HOSTS = {
 	[`${LIGHT}master.m3u8`]: fixtureText('light-master.m3u8'),
@@ -53,7 +67,10 @@ const HOSTS = {
 	[`${SQUID_GAME}audio/1/playlist.jpg`]: fixtureText('nebula-squid-game-audio.m3u8'),
 	[`${SQUID_GAME}audio/1/init.mp4`]: fixtureBytes('nebula-squid-game-audio-init.mp4'),
 	[POLARIS]: fixtureText('polaris.m3u8'),
-	[POLARIS_SEGMENT]: fixtureBytes('polaris-segment-head.bin')
+	[POLARIS_SEGMENT]: fixtureBytes('polaris-segment-head.bin'),
+	...Object.fromEntries(
+		POLARIS_SAMPLES.map((url) => [url, fixtureBytes('polaris-segment-head.bin')])
+	)
 };
 
 afterEach(() => {
@@ -61,22 +78,34 @@ afterEach(() => {
 });
 
 /** A provider the site lists, with the given status. */
-function provider(name: string, siteStatus = 'ok'): Provider {
-	return { name, supports4k: false, siteStatus, audio: undefined, versionOf: undefined };
+function provider(name: string, siteStatus = 'ok', tier: 1 | 2 = 1): Provider {
+	return {
+		name,
+		supports4k: false,
+		siteStatus,
+		audio: undefined,
+		versionOf: undefined,
+		language: undefined,
+		tier
+	};
 }
 
 /** A successful provider reply with only a playlist. */
-function reply(playlistUrl: string): ProviderResult<ProviderReply> {
+function reply(url: string): ProviderResult<ProviderReply> {
 	return {
 		ok: true,
 		value: {
-			playlistUrl,
+			url,
+			format: 'hls',
 			headerSet: 'cinejoy',
 			captions: [],
 			thumbnailsUrl: undefined,
+			thumbnails: [],
 			chaptersUrl: undefined,
 			audio: undefined,
-			skipTimes: undefined
+			language: undefined,
+			skipTimes: undefined,
+			matchedByName: false
 		}
 	};
 }
@@ -261,6 +290,26 @@ describe('stream lookup', () => {
 		]);
 	});
 
+	it('reports a stream whose host lost segments, the first or one of those it checks', async () => {
+		// Polaris's CDN answers a file it lost with a 72-byte WebP image and a 200.
+		const lost = fixtureBytes('polaris-lost-segment.webp');
+		for (const segment of [POLARIS_SEGMENT, ...POLARIS_SAMPLES]) {
+			const reports = await lookUp(
+				[provider('Polaris')],
+				{ Polaris: POLARIS },
+				{
+					...HOSTS,
+					[segment]: lost
+				}
+			);
+			expect(reports.get('Polaris')).toStrictEqual({
+				provider: 'Polaris',
+				status: 'failed',
+				reason: 'its host no longer has some of its segments'
+			});
+		}
+	});
+
 	it("reads only a segment's first bytes, then cancels the rest of the file", async () => {
 		const host = fakeStreamHost(HOSTS);
 		let cancelled = false;
@@ -351,13 +400,17 @@ describe('stream lookup', () => {
 		} as const;
 		const skipTimes = { intro: [{ start: 0, end: 90 }], recap: [], outro: [], preview: [] };
 		const answer: ProviderReply = {
-			playlistUrl: `${LIGHT}master.m3u8`,
+			url: `${LIGHT}master.m3u8`,
+			format: 'hls',
 			headerSet: 'cinejoy',
 			captions: [caption],
 			thumbnailsUrl: `${LIGHT}thumbnails/thumbnails.vtt`,
+			thumbnails: [],
 			chaptersUrl: `${LIGHT}chapters.vtt`,
 			audio: 'original',
-			skipTimes
+			language: undefined,
+			skipTimes,
+			matchedByName: false
 		};
 		const stream = streamOf((await lookUp([provider('Light')], { Light: answer })).get('Light'));
 		expect(stream.captions).toStrictEqual([caption]);
@@ -443,6 +496,31 @@ describe('stream lookup', () => {
 			provider: 'Slow',
 			status: 'failed',
 			reason: 'no answer within 15 s'
+		});
+	});
+
+	it('gives a tier-two provider TIER_TWO_PROVIDER_TIMEOUT_MS', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		const lookup = createStreamLookup(
+			[provider('Capella', 'ok', 2)],
+			INCEPTION,
+			{},
+			(_name, _media, signal) => untilAborted(signal)
+		);
+		let report: ProviderReport | undefined;
+		const next = lookup[Symbol.asyncIterator]()
+			.next()
+			.then((result) => {
+				report = result.done === true ? undefined : result.value;
+			});
+		await vi.advanceTimersByTimeAsync(PROVIDER_TIMEOUT_MS);
+		expect(report).toBeUndefined();
+		await vi.advanceTimersByTimeAsync(TIER_TWO_PROVIDER_TIMEOUT_MS - PROVIDER_TIMEOUT_MS);
+		await next;
+		expect(report).toStrictEqual({
+			provider: 'Capella',
+			status: 'failed',
+			reason: 'no answer within 60 s'
 		});
 	});
 
@@ -550,5 +628,137 @@ describe('compareStreams', () => {
 			'Nebula',
 			'Polaris'
 		]);
+	});
+});
+
+describe("telescope's own providers in a lookup", () => {
+	const RIGEL = 'https://img1.hscow.com/hls_mps/243938856/720/';
+	const RIGEL_SEGMENT = 'https://img.hscow.com/hls_mps/243938856/720/0.jpg?t=1777028041';
+	const MP4 = 'https://storage.host/Queen-Woo.Ep1.mp4?X-Amz-Signature=SIGNATURE';
+	const OWN_HOSTS = {
+		[`${RIGEL}index_287.m3u8`]: fixtureText('rigel-720p.m3u8'),
+		[RIGEL_SEGMENT]: fixtureBytes('rigel-segment-head.bin'),
+		[MP4]: fixtureBytes('progressive.mp4')
+	};
+
+	/** A reply of a provider that found the title by its name. */
+	function byName(url: string, format: 'hls' | 'progressiveMp4'): ProviderReply {
+		return {
+			url,
+			format,
+			headerSet: 'castle',
+			captions: [],
+			thumbnailsUrl: undefined,
+			thumbnails: [],
+			chaptersUrl: undefined,
+			audio: undefined,
+			language: undefined,
+			skipTimes: undefined,
+			matchedByName: true
+		};
+	}
+
+	it('reads the audio tracks a segment carries', async () => {
+		const reports = await lookUp(
+			[provider('Rigel')],
+			{ Rigel: byName(`${RIGEL}index_287.m3u8`, 'hls') },
+			OWN_HOSTS
+		);
+		const stream = streamOf(reports.get('Rigel'));
+		expect(stream.muxedAudio.map(({ language }) => language)).toStrictEqual([
+			'en',
+			'hi',
+			'ko',
+			'ta',
+			'te'
+		]);
+		expect(
+			stream.variants.map(({ width, height, codecs }) => [width, height, codecs])
+		).toStrictEqual([[1280, 720, 'avc1.64001f,mp4a.40.2']]);
+		expect(stream.progressiveMp4).toBeUndefined();
+	});
+
+	it('takes a title found by name only when its stream’s duration agrees with the runtime', async () => {
+		// Two hours: not a 61-minute episode, whose runtime allows 18.3 minutes either way.
+		const twoHours = `#EXTM3U\n#EXT-X-TARGETDURATION:3600\n#EXTINF:3600,\n${RIGEL_SEGMENT}\n#EXTINF:3600,\n${RIGEL_SEGMENT}\n#EXT-X-ENDLIST\n`;
+		const hosts = { ...OWN_HOSTS, [`${RIGEL}index_287.m3u8`]: twoHours };
+		const answers = { Rigel: byName(`${RIGEL}index_287.m3u8`, 'hls') };
+		expect((await lookUp([provider('Rigel')], answers, hosts, 61 * 60)).get('Rigel')).toStrictEqual(
+			{
+				provider: 'Rigel',
+				status: 'notFound',
+				reason: "its 120-minute stream is not the title's runtime"
+			}
+		);
+		// The same stream for a two-hour title, or one found by its id, is taken.
+		expect((await lookUp([provider('Rigel')], answers, hosts, 7200)).get('Rigel')?.status).toBe(
+			'available'
+		);
+		const byId = { Rigel: { ...byName(`${RIGEL}index_287.m3u8`, 'hls'), matchedByName: false } };
+		expect((await lookUp([provider('Rigel')], byId, hosts, 61 * 60)).get('Rigel')?.status).toBe(
+			'available'
+		);
+	});
+
+	it('describes an MP4 file as HLS, from its index', async () => {
+		// The 13-second fixture, with a runtime that keeps it from being a placeholder.
+		const reports = await lookUp(
+			[provider('Capella')],
+			{ Capella: byName(MP4, 'progressiveMp4') },
+			OWN_HOSTS,
+			13
+		);
+		const stream = streamOf(reports.get('Capella'));
+		expect(stream.url).toBe(MP4);
+		expect(stream.progressiveMp4?.duration).toBe(13);
+		expect(stream.container).toBe('fragmentedMp4');
+		expect(stream.byteRangeSegments).toBe(true);
+		expect(stream.muxedAudio).toStrictEqual([]);
+		// ffprobe: H.264 High, level 1.0, 64×48, and AAC-LC.
+		expect(
+			stream.variants.map(({ width, height, codecs }) => [width, height, codecs])
+		).toStrictEqual([[64, 48, 'avc1.64000a,mp4a.40.2']]);
+	});
+
+	it('reports an MP4 file it can’t read', async () => {
+		const reports = await lookUp(
+			[provider('Capella')],
+			{ Capella: byName(MP4, 'progressiveMp4') },
+			{ [MP4]: 'not an MP4 file' },
+			13
+		);
+		expect(reports.get('Capella')?.status).toBe('outdated');
+	});
+
+	it('asks Rigel and Capella when the title’s names are given', async () => {
+		vi.stubGlobal('fetch', () =>
+			Promise.resolve(Response.json({ servers: [{ name: 'Light', status: 'ok', '4k': true }] }))
+		);
+		const title = { name: 'Inception', originalName: undefined, year: 2010, countries: ['US'] };
+		const named = await findStreams(INCEPTION, { title, signal: AbortSignal.abort() });
+		if (!named.ok) expect.unreachable(named.error.message);
+		expect(named.value.providers.map(({ name }) => name)).toStrictEqual([
+			'Light',
+			'Rigel',
+			'Capella',
+			...FRENCH_PROVIDERS
+		]);
+		const unnamed = await findStreams(INCEPTION, { signal: AbortSignal.abort() });
+		if (!unnamed.ok) expect.unreachable(unnamed.error.message);
+		expect(unnamed.value.providers.map(({ name }) => name)).toStrictEqual([
+			'Light',
+			...FRENCH_PROVIDERS
+		]);
+	});
+
+	it('refuses title names, years or countries that are a bug in the caller', async () => {
+		const title = { name: 'Inception', originalName: undefined, year: 2010, countries: ['US'] };
+		for (const invalid of [
+			{ ...title, name: ' ' },
+			{ ...title, year: 20100 },
+			{ ...title, countries: ['usa'] }
+		]) {
+			await expect(findStreams(INCEPTION, { title: invalid })).rejects.toThrow(RangeError);
+		}
 	});
 });

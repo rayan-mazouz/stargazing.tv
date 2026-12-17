@@ -45,6 +45,8 @@ const ALLOWED_HOSTS: ReadonlySet<string> = new Set(
 		'api2.wing.st',
 		'subs2.wing.st',
 		'api.theintrodb.org',
+		'api.hlowb.com',
+		'api.fstcy.com',
 		'www.youtube-nocookie.com',
 		'download.stargazing.tv',
 		'api.stargazing.tv'

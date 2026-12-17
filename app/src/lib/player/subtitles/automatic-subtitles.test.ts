@@ -6,11 +6,13 @@
 import { expect, it } from 'vitest';
 import { automaticSubtitleLanguage } from './automatic-subtitles.ts';
 
-it('picks the preferred language, else English over audio in another language', () => {
-	const original = { englishAudio: false };
-	expect(automaticSubtitleLanguage('fr', original)).toBe('fr');
-	expect(automaticSubtitleLanguage('fr', { englishAudio: true })).toBe('fr');
-	expect(automaticSubtitleLanguage(undefined, original)).toBe('en');
-	expect(automaticSubtitleLanguage(undefined, { englishAudio: true })).toBeUndefined();
-	expect(automaticSubtitleLanguage(undefined, undefined)).toBeUndefined();
+it('picks the preferred language, else the audio language’s over audio in another one', () => {
+	const elsewhere = { inAudioLanguage: false };
+	const inLanguage = { inAudioLanguage: true };
+	expect(automaticSubtitleLanguage('fr', elsewhere, 'en')).toBe('fr');
+	expect(automaticSubtitleLanguage('fr', inLanguage, 'en')).toBe('fr');
+	expect(automaticSubtitleLanguage(undefined, elsewhere, 'en')).toBe('en');
+	expect(automaticSubtitleLanguage(undefined, elsewhere, 'es')).toBe('es');
+	expect(automaticSubtitleLanguage(undefined, inLanguage, 'en')).toBeUndefined();
+	expect(automaticSubtitleLanguage(undefined, undefined, 'en')).toBeUndefined();
 });

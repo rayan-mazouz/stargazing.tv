@@ -9,7 +9,7 @@ import type { PluginListenerHandle } from '@capacitor/core';
 /**
  * The plugin's methods. Their answers come from native code, and the app validates them
  * (`android-download-files.ts`, `android-backup-folder.ts`, `android-updates.ts`,
- * `android-picture-in-picture.ts`). A download method's rejection carries one of
+ * `android-picture-in-picture.ts`, `stream-post.ts`). A download method's rejection carries one of
  * `DOWNLOAD_FILE_ERRORS` as its `code`; the backup folder's methods always resolve, with
  * `{ ok: true, value }` or `{ ok: false, error: { kind } }`.
  */
@@ -60,6 +60,15 @@ export interface AndroidShellPlugin {
 	readonly downloadUpdate: () => Promise<unknown>;
 	/** Hands the downloaded APK to Android's installer. */
 	readonly installUpdate: () => Promise<unknown>;
+	/**
+	 * Sends the stream proxy's one `POST` (`stream-post.ts`), which the WebView's own requests
+	 * can't carry: `{ status, contentType?, body }`, the body in base64. Never rejects.
+	 */
+	readonly postStream: (request: {
+		readonly url: string;
+		readonly headerSet: string;
+		readonly body: string;
+	}) => Promise<unknown>;
 	/** Whether the device has picture-in-picture: `{ supported }`. */
 	readonly describePictureInPicture: () => Promise<unknown>;
 	/**

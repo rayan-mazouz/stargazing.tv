@@ -15,10 +15,16 @@ const SEGMENT = new URL('https://cdn.example.com/hls/segment-1.ts');
 
 const { responseMs, bodyIdleMs } = STREAM_PROXY_RULES.timeouts;
 
-/** A `StreamFetch` over fake requests, and the last request it opened. */
-function fakeHosts(): { fetchStream: StreamFetch; opened: () => FakeRequest } {
+/** A `StreamFetch` over fake requests, the last request it opened, and the methods it asked. */
+function fakeHosts(): {
+	fetchStream: StreamFetch;
+	opened: () => FakeRequest;
+	methods: readonly string[];
+} {
 	let request: FakeRequest | undefined;
-	const fetchStream = createStreamFetch(() => {
+	const methods: string[] = [];
+	const fetchStream = createStreamFetch((_url, _headers, method) => {
+		methods.push(method);
 		request = new FakeRequest();
 		return request;
 	});
@@ -26,7 +32,7 @@ function fakeHosts(): { fetchStream: StreamFetch; opened: () => FakeRequest } {
 		if (request === undefined) throw new Error('no request was opened');
 		return request;
 	};
-	return { fetchStream, opened };
+	return { fetchStream, opened, methods };
 }
 
 /** The reader of the body `pending` answers with. */
@@ -52,10 +58,19 @@ afterEach(() => {
 });
 
 describe('createStreamFetch', () => {
-	it('sends the request', () => {
-		const { fetchStream, opened } = fakeHosts();
+	it('sends the request, a GET without a body', () => {
+		const { fetchStream, opened, methods } = fakeHosts();
 		void fetchStream(SEGMENT, {});
 		expect(opened().sent).toBe(true);
+		expect(opened().body).toBeUndefined();
+		expect(methods).toEqual(['GET']);
+	});
+
+	it("sends a request with a body as the rules' POST of it", () => {
+		const { fetchStream, opened, methods } = fakeHosts();
+		void fetchStream(new URL(STREAM_PROXY_RULES.post.url), {}, '{"t":"a"}');
+		expect(opened().body).toBe('{"t":"a"}');
+		expect(methods).toEqual(['POST']);
 	});
 
 	it('answers timeout and aborts the request when the host answers nothing in time', async () => {

@@ -1,10 +1,12 @@
 /**
  * telescope's services, faked for the end-to-end suites: the stream API (`api2.wing.st`, its
  * provider list and, in the end-to-end build, its exchange in the clear, see
- * `clear-exchange.ts`), the subtitle service (`subs2.wing.st`, its list and files) and TheIntroDB
- * (`api.theintrodb.org`). MegaPlay's (Vega's) pages come through the stream proxy, from the fake
- * stream host, which has nothing for them. Each test says what every provider answers; the stream
- * API points the found streams at the fake stream host (`stream-host.ts`).
+ * `clear-exchange.ts`), the subtitle service (`subs2.wing.st`, its list and files), TheIntroDB
+ * (`api.theintrodb.org`) and Castle's API (Rigel's, `api.hlowb.com` and `api.fstcy.com`), which
+ * finds nothing. MegaPlay's (Vega's) pages and KissKH's API (Capella's) come through the stream
+ * proxy, from the fake stream host, which has nothing for them. Each test says what every stream
+ * API provider answers; the stream API points the found streams at the fake stream host
+ * (`stream-host.ts`).
  * @module
  */
 
@@ -177,6 +179,17 @@ export async function routeStreamServices(
 		}
 		await route.fulfill({ body: file.type === 'srt' ? SRT : WEBVTT, headers: CORS });
 	});
+
+	for (const castle of ['https://api.hlowb.com/**', 'https://api.fstcy.com/**']) {
+		await context.route(castle, async (route: Route) => {
+			const url = new URL(route.request().url());
+			// A security key, then no title for any search: Rigel finds nothing.
+			const data = url.pathname.startsWith('/v0.1/system/getSecurityKey/')
+				? 'ZkpBVG0qa2dmSg=='
+				: { rows: [] };
+			await route.fulfill({ json: { code: 200, msg: 'OK', data }, headers: CORS });
+		});
+	}
 
 	await context.route('https://api.theintrodb.org/**', async (route: Route) => {
 		const skipTimes = {

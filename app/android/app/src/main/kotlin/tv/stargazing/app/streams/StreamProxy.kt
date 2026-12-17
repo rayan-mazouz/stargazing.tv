@@ -5,11 +5,14 @@
  * itself so each target passes the same rules, never sends cookies, asks for the body as it is
  * stored (no transparent decompression, so Content-Length stays true), and passes through only
  * the status, Content-Type, Content-Length, Content-Range and Accept-Ranges. Plain JVM code: the
- * WebView client turns a ProxyResponse into a WebResourceResponse.
+ * WebView client turns a ProxyResponse into a WebResourceResponse. It also sends the proxy's one
+ * POST (StreamPost.kt) for our plugin: never redirected, its answer read whole up to a size cap,
+ * with only its status and Content-Type.
  */
 package tv.stargazing.app.streams
 
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -121,10 +124,33 @@ class StreamProxy(
     }
 
     /**
-     * Opens [url] with [headers] and waits for the status, at most [responseTimeoutMs] in all;
-     * past it, the deadline disconnects the connection, which ends the wait.
+     * Sends the one POST [request] (StreamPost.kt) and returns the host's answer read whole, with
+     * its status and Content-Type only; `502` when the host can't be reached, redirects (never
+     * followed: the body would go elsewhere, or the POST turn into a GET), answers what the page
+     * can't use (see [relay]) or more than [MAX_STREAM_POST_RESPONSE_BYTES], or its body fails to
+     * arrive, and `504` when its status doesn't arrive in time. Refuses with `500`, without
+     * connecting, if a default [CookieHandler] is installed. Blocks until the whole answer arrives:
+     * call it off the main thread.
      */
-    private fun connect(url: URI, headers: Map<String, String>): HostAnswer {
+    fun post(request: StreamPostRequest.Accepted): ProxyResponse {
+        if (CookieHandler.getDefault() != null) return emptyResponse(500)
+        val (connection, status) =
+            when (val answer = connect(request.url, request.headers, request.body)) {
+                is HostAnswer.Status -> answer.connection to answer.status
+                HostAnswer.Unreachable -> return emptyResponse(BAD_GATEWAY)
+                HostAnswer.TimedOut -> return emptyResponse(GATEWAY_TIMEOUT)
+            }
+        val answer = relay(connection, status, ranged = false)
+        val body = answer.body.use { readBounded(it, MAX_STREAM_POST_RESPONSE_BYTES) } ?: return emptyResponse(BAD_GATEWAY)
+        return ProxyResponse(answer.status, answer.reasonPhrase, answer.mimeType, answer.charset, emptyMap(), ByteArrayInputStream(body))
+    }
+
+    /**
+     * Opens [url] with [headers] (and sends [body], the one POST's, if any) and waits for the
+     * status, at most [responseTimeoutMs] in all; past it, the deadline disconnects the connection,
+     * which ends the wait.
+     */
+    private fun connect(url: URI, headers: Map<String, String>, body: ByteArray? = null): HostAnswer {
         val connection =
             try {
                 openConnection(url.toURL())
@@ -146,9 +172,14 @@ class StreamProxy(
             connection.useCaches = false
             connection.connectTimeout = responseTimeoutMs
             connection.readTimeout = bodyIdleTimeoutMs
-            connection.requestMethod = "GET"
+            connection.requestMethod = if (body == null) STREAM_PROXY_METHOD else STREAM_POST_METHOD
             connection.setRequestProperty("Accept-Encoding", ENCODING)
             headers.forEach(connection::setRequestProperty)
+            if (body != null) {
+                connection.doOutput = true
+                connection.setFixedLengthStreamingMode(body.size)
+                connection.outputStream.use { it.write(body) }
+            }
             val status = connection.responseCode
             // A deadline that already ran has disconnected, or is disconnecting, the connection.
             if (deadline.cancel(false)) return HostAnswer.Status(connection, status)
@@ -198,6 +229,25 @@ class StreamProxy(
  * included, which the proxy follows itself).
  */
 internal val RELAYED_STATUSES = listOf(200..299, 400..599)
+
+/**
+ * The whole of [input], or `null` when it holds more than [maxBytes] or fails to arrive (a read
+ * that waits past the connection's read timeout fails).
+ */
+internal fun readBounded(input: InputStream, maxBytes: Int): ByteArray? {
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(8_192)
+    try {
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) return output.toByteArray()
+            output.write(buffer, 0, count)
+            if (output.size() > maxBytes) return null
+        }
+    } catch (error: IOException) {
+        return null
+    }
+}
 
 /** An answer with [status] and no body, for refusals and failures. */
 fun emptyResponse(status: Int): ProxyResponse =

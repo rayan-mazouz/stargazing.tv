@@ -1,15 +1,18 @@
 /**
  * Tests of the stream proxy's rules: what it accepts and refuses, what it sends to the stream
- * host, what it passes back, and how it follows redirects. The stream host is a fake
+ * host, what it passes back, and how it follows redirects; and of its one `POST`, at the bounds
+ * of its body and its answer. The stream host is a fake
  * `StreamFetch`, answering as `stream-host.ts` does: a response, a redirect left unfollowed, or a
  * timeout.
  * @module
  */
 
+import { STREAM_PROXY_RULES } from '@stargazing/stream-proxy';
 import { PLAYBACK_HEADERS } from '@stargazing/telescope';
 import { describe, expect, it, vi } from 'vitest';
 import {
 	type HostAnswer,
+	parseStreamPost,
 	parseStreamRequest,
 	proxyStream,
 	type StreamFetch
@@ -30,6 +33,7 @@ function proxyRequest(query: Record<string, string>, init: RequestInit = {}): Re
 interface HostCall {
 	readonly url: string;
 	readonly headers: Readonly<Record<string, string>>;
+	readonly body: string | undefined;
 }
 
 /**
@@ -41,8 +45,8 @@ function fakeHost(answer: () => Response | HostAnswer): {
 	calls: HostCall[];
 } {
 	const calls: HostCall[] = [];
-	const fetchStream: StreamFetch = (url, headers) => {
-		calls.push({ url: url.href, headers });
+	const fetchStream: StreamFetch = (url, headers, body) => {
+		calls.push({ url: url.href, headers, body });
 		const next = answer();
 		return Promise.resolve(next instanceof Response ? { kind: 'response', response: next } : next);
 	};
@@ -405,5 +409,153 @@ describe('proxyStream', () => {
 		const response = await proxyStream(proxyRequest({ url: PLAYLIST }), host.fetchStream);
 		expect(response.status).toBe(504);
 		expect(host.calls).toHaveLength(2);
+	});
+});
+
+describe('the one POST', () => {
+	const { post } = STREAM_PROXY_RULES;
+
+	/** The `POST` of `body` to the proxy, naming `url` (the rules' by default) and Moviez's set. */
+	function postRequest(body: string, url = post.url, init: RequestInit = {}): Request {
+		const parameters = new URLSearchParams({ url, headers: post.headerSet });
+		return new Request(`app://stargazing/stream?${parameters.toString()}`, {
+			...init,
+			method: post.method,
+			body
+		});
+	}
+
+	/** A body holding a token of `length` characters. */
+	function tokenBody(length: number): string {
+		return `{"t":"${'a'.repeat(length)}"}`;
+	}
+
+	it("sends the body with Moviez's headers and the rules' Content-Type, never the page's headers", async () => {
+		const host = fakeHost(
+			() => new Response('{}', { headers: { 'content-type': 'application/json' } })
+		);
+		const request = postRequest('{"t":"abc.def"}', post.url, {
+			headers: { 'content-type': 'text/plain', cookie: 'session=1', range: 'bytes=0-' }
+		});
+		const response = await proxyStream(request, host.fetchStream);
+		expect(response.status).toBe(200);
+		expect(host.calls).toEqual([
+			{
+				url: post.url,
+				headers: {
+					...PLAYBACK_HEADERS.moviez,
+					'Accept-Encoding': 'identity',
+					'Content-Type': 'application/json'
+				},
+				body: '{"t":"abc.def"}'
+			}
+		]);
+	});
+
+	it('accepts the longest token, and refuses a longer one without asking the host', async () => {
+		expect((await parseStreamPost(postRequest(tokenBody(2048)))).ok).toBe(true);
+		const host = fakeHost(() => new Response('{}'));
+		const response = await proxyStream(postRequest(tokenBody(2049)), host.fetchStream);
+		expect(response.status).toBe(400);
+		expect(host.calls).toEqual([]);
+	});
+
+	it('refuses a body over its size cap', async () => {
+		const body = `{"t":"${'a'.repeat(post.maxBodyBytes)}"}`;
+		expect(await parseStreamPost(postRequest(body))).toEqual({
+			ok: false,
+			error: { reason: 'body', status: 400 }
+		});
+	});
+
+	it('refuses a body that is not UTF-8', async () => {
+		const bytes = new Uint8Array([...new TextEncoder().encode('{"t":"a'), 0xff, 0x22, 0x7d]);
+		const parameters = new URLSearchParams({ url: post.url, headers: post.headerSet });
+		const request = new Request(`app://stargazing/stream?${parameters.toString()}`, {
+			method: post.method,
+			body: bytes
+		});
+		expect(await parseStreamPost(request)).toEqual({
+			ok: false,
+			error: { reason: 'body', status: 400 }
+		});
+	});
+
+	it('refuses another URL or set before reading the body', async () => {
+		expect(await parseStreamPost(postRequest('{"t":"a"}', 'https://api.moviez.ac/'))).toEqual({
+			ok: false,
+			error: { reason: 'url', status: 400 }
+		});
+		const parameters = new URLSearchParams({ url: post.url, headers: 'cinejoy' });
+		const request = new Request(`app://stargazing/stream?${parameters.toString()}`, {
+			method: post.method,
+			body: '{"t":"a"}'
+		});
+		expect(await parseStreamPost(request)).toEqual({
+			ok: false,
+			error: { reason: 'headerSet', status: 400 }
+		});
+	});
+
+	it('passes back an answer as long as its cap, whole, and refuses a longer one with 502', async () => {
+		const longest = 'x'.repeat(post.maxResponseBytes);
+		const fits = await proxyStream(
+			postRequest('{"t":"a"}'),
+			fakeHost(() => new Response(longest)).fetchStream
+		);
+		expect(fits.status).toBe(200);
+		expect(await fits.text()).toBe(longest);
+		const cancel = vi.fn<() => void>();
+		const tooLong = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				controller.enqueue(new TextEncoder().encode(`${longest}x`));
+			},
+			cancel
+		});
+		const response = await proxyStream(
+			postRequest('{"t":"a"}'),
+			fakeHost(() => new Response(tooLong)).fetchStream
+		);
+		expect(response.status).toBe(502);
+		expect(cancel).toHaveBeenCalledOnce();
+	});
+
+	it('answers 502 when the answer fails to arrive', async () => {
+		const failing = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				controller.error(new Error('the stream host sent nothing for too long'));
+			}
+		});
+		const response = await proxyStream(
+			postRequest('{"t":"a"}'),
+			fakeHost(() => new Response(failing)).fetchStream
+		);
+		expect(response.status).toBe(502);
+	});
+
+	it('passes back the status and Content-Type only', async () => {
+		const host = fakeHost(
+			() =>
+				new Response('{"hls":""}', {
+					status: 201,
+					headers: {
+						'content-type': 'Application/JSON; charset=UTF-8',
+						'content-length': '10',
+						'set-cookie': 'a=b',
+						'access-control-allow-origin': '*'
+					}
+				})
+		);
+		const response = await proxyStream(postRequest('{"t":"a"}'), host.fetchStream);
+		expect(response.status).toBe(201);
+		expect([...response.headers]).toEqual([['content-type', 'application/json; charset=UTF-8']]);
+		expect(await response.text()).toBe('{"hls":""}');
+	});
+
+	it('never follows a redirect', async () => {
+		const host = fakeHost(() => redirectTo(post.url));
+		const response = await proxyStream(postRequest('{"t":"a"}'), host.fetchStream);
+		expect(response.status).toBe(502);
+		expect(host.calls).toHaveLength(1);
 	});
 });

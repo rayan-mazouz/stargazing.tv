@@ -110,8 +110,11 @@ describe('parseInitSegment', () => {
 		const init = fixtureBytes('nebula-init.mp4');
 		// The video sample entry's type sits at 469, the avcC's parameter set count at 564 and the
 		// esds's first descriptor tag at 1079 (see the boxes with any MP4 inspector).
+		expect(failureOf(parseInitSegment(patched(init, 469, ascii('av01'))))).toBe(
+			'MP4: unknown video sample entry av01'
+		);
 		expect(failureOf(parseInitSegment(patched(init, 469, ascii('hvc1'))))).toBe(
-			'MP4: unknown video sample entry hvc1'
+			'MP4: hvc1 has no hvcC box'
 		);
 		expect(failureOf(parseInitSegment(patched(init, 1035, ascii('ac-3'))))).toBe(
 			'MP4: unknown audio sample entry ac-3'

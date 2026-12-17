@@ -56,12 +56,24 @@ player state class, never bundles telescope.
   so another provider's stream waits for Vega while it is pending; between Vega's versions, the
   one in the "Anime audio" setting's language (the original by default) beats the other whatever
   their quality, as picking Vega in the provider menu does (`versionToPlay`), so the other waits
-  for it while it is pending; otherwise, by quality (`qualityHeight`, the snapped height the menu names it by):
-  a provider whose site claims 4K could offer 2160p, any other 1080p (a wider 1080p, such as
-  Nebula's 2592×1080, doesn't hold a 1920×1080 back, and a letterboxed 1916×800 is a 1080p too),
-  and a stream of unknown size (Polaris, when its media can't be read) can be beaten by anyone. A
-  provider whose last two lookups failed (`ProviderHistory`, kept for the session) doesn't hold
-  the start back.
+  for it while it is pending; then a stream in the audio language (below) beats one that isn't,
+  and only a provider known to play it (a French-dubbed one) or of unknown language holds a
+  stream in another back; then a tier-one provider beats a tier-two one (Rigel, Capella and the
+  French-dubbed providers, slow to answer), which never holds a tier-one stream back, nor any
+  stream for its quality; otherwise, by quality (`qualityHeight`, the snapped height the menu
+  names it by): a provider whose site claims 4K could offer 2160p, any other 1080p (a wider
+  1080p, such as Nebula's 2592×1080, doesn't hold a 1920×1080 back, and a letterboxed 1916×800
+  is a 1080p too), and a stream of unknown size (Polaris, when its media can't be read) can be
+  beaten by anyone. A provider whose last two lookups failed (`ProviderHistory`, kept for the
+  session) doesn't hold the start back. A language picked in the audio menu ranks before all of
+  it, for that title (its next episodes; another title forgets it), and holds the start for the
+  provider whose track played it too.
+- **Audio language.** The "Audio language" setting (English by default) is read as each video
+  opens and given to its lookup: each stream starts on its track in that language when it has
+  one (a separate rendition, `startRendition`, or a muxed track, `startMuxedAudio`; English
+  otherwise), and says whether the audio it starts on is in it (`inAudioLanguage`, audio naming
+  no language counting as English), which ranks streams and picks automatic subtitles. Downloads
+  store the setting with each download and look up with it the same way.
 - **Vega's versions** (`provider-versions.ts`). Vega's English dub is a provider of its own
   underneath (telescope's `versionOf`), since its cut differs from the original's by a few
   seconds, but the provider menu shows Vega once, as the version to play, and the audio menu
@@ -86,7 +98,7 @@ player state class, never bundles telescope.
   series across seasons.
 - MegaPlay serves its recent episodes as one file for both of Vega's versions, with a Japanese
   and an English track: the original version starts on the Japanese one (`startRendition`), the
-  dub on the English, whatever the rule of English first says.
+  dub on the English, whatever the audio language says.
 
 ## The playback engine
 
@@ -277,16 +289,23 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   language opens its files to pick one (`selectFile`), the others following when the picked one
   can't be read. Downloads keep the simpler rule: the first of the ranked files that can be read,
   three tried at most (`MAXIMUM_SUBTITLE_TRIES`). The preferred language is
-  picked automatically, unless the user chose for the video; without one, English is, when the
-  stream's audio doesn't count as English (`automaticSubtitleLanguage`, the owner's rule: Vega's
-  original version counts as Japanese, the other providers' audio as English unless the track
-  it starts on names another language). The automatic pick
-  follows the stream that plays: a fallback to an English dub turns it off; the timing offset is the video's only; the style is a setting, edited in the
+  picked automatically, unless the user chose for the video; without one, the audio language
+  is (English by default), when the stream's audio isn't in it (`automaticSubtitleLanguage`, the
+  owner's rule: Vega's original version counts as Japanese, the other providers' audio as English
+  unless the provider or the track it starts on names another language). The automatic pick
+  follows the stream that plays: a fallback to a dub in the audio language turns it off; the timing offset is the video's only; the style is a setting, edited in the
   settings page and in the player's panel (`SubtitleStyleSettings`).
 - **Audio tracks** are named by language, numbered within one: the providers' own names claim
-  channel layouts their streams don't have. English plays by default when the stream has it
-  (telescope's `groupRendition`, which downloads use too; the engine starts hls.js on that track),
-  whatever the playlist marks as default.
+  channel layouts their streams don't have. The audio language's track plays by default when the
+  stream has it, else English's (telescope's `groupRendition`; downloads use the same start; the
+  engine starts hls.js on that track), whatever the playlist marks as default.
+- **Menus across providers.** The audio menu (`audio-menu.ts`) adds each language only another
+  playable provider plays, from the best of them for it, with the quality it starts on when that
+  isn't the one playing ("French (720p)"); the quality menu (`quality-menu.ts`) adds each quality
+  (height and HDR) only another provider offers, from one playing the language playing when one
+  does, with the language it would play in when it differs ("1080p (English)",
+  `playing-language.ts`). Picking either switches to that provider at the position playing; a
+  quality picked so starts the new stream on it (`switchToQuality`, also once a room switches).
 - **Media Session**: the title and episode, the poster, and handlers that call the player's
   commands; reconnected for each video, with the picture-in-picture window's buttons named again
   (Android's WebView has no Media Session of the system's).

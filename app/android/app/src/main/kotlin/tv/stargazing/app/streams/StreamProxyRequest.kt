@@ -4,7 +4,9 @@
  *
  *     /stream?url=<https URL, encoded with encodeURIComponent>&headers=<header set>
  *
- * Only `GET` is accepted, with an optional single-range `Range` header. Upstream, the proxy sends
+ * Only `GET` is accepted, with an optional single-range `Range` header: the WebView never hands
+ * over a request's body, so even the proxy's one POST is refused here (`405`), and the page sends
+ * it through our plugin instead (StreamPost.kt). Upstream, the proxy sends
  * the playback headers of the set the page names (PlaybackHeaders.kt) and that `Range`, nothing
  * else. Pure Kotlin, so the JVM unit tests cover every rule; `StreamProxy` does the fetching.
  */

@@ -3,9 +3,9 @@
  * whose shell fetches stream hosts itself (its stream proxy). Its certificate, made for the test
  * by `openssl`, names every host name of `stream-host.ts`; the test maps those names to this
  * machine (Chromium's `--host-resolver-rules`) and trusts the certificate for them only.
- * MegaPlay's pages are asked on the default port, which the server can't listen on: a tunnel
- * beside it (an HTTP `CONNECT` proxy) leads there, and the test makes it the stream proxy's
- * session's proxy for every host but the stream hosts (`megaplayProxyRules`). Chromium's
+ * MegaPlay's pages, KissKH's API and Moviez's are asked on the default port, which the server
+ * can't listen on: a tunnel beside it (an HTTP `CONNECT` proxy) leads there, and the test makes it
+ * the stream proxy's session's proxy for every host but the stream hosts (`serviceProxyRules`). Chromium's
  * `--host-rules`, which would map the port, isn't applied to Electron's requests.
  * @module
  */
@@ -30,8 +30,16 @@ export const STREAM_HOST_NAMES: readonly StreamHostName[] = [
 	'failing.stream.test'
 ];
 
-/** MegaPlay's host, whose pages (Vega's) the server answers too. */
-const MEGAPLAY_HOST_NAME = 'megaplay.buzz';
+/**
+ * The services the stream proxy asks, which the server answers too: MegaPlay's, KissKH's, Moviez's,
+ * miaw.tv's.
+ */
+export const SERVICE_HOST_NAMES: readonly string[] = [
+	'megaplay.buzz',
+	'kisskh.co',
+	'api.moviez.ac',
+	'miaw.tv'
+];
 
 /** What the server received: the host it was asked as, the path and the headers that matter. */
 export interface ReceivedRequest {
@@ -52,9 +60,9 @@ export interface StreamHostServer {
 	readonly origin: (host: StreamHostName) => string;
 	/**
 	 * The proxy rules (Electron's `setProxy`) sending HTTPS through the tunnel to the server: with
-	 * the stream hosts bypassing it, MegaPlay's requests alone.
+	 * the stream hosts bypassing it, the services' requests alone (`SERVICE_HOST_NAMES`).
 	 */
-	readonly megaplayProxyRules: string;
+	readonly serviceProxyRules: string;
 	/** Stops it. */
 	readonly close: () => Promise<void>;
 }
@@ -102,7 +110,7 @@ async function makeCertificate(folder: string): Promise<{ key: Buffer; cert: Buf
 		'-subj',
 		'/CN=stream.test',
 		'-addext',
-		`subjectAltName=${[...STREAM_HOST_NAMES, MEGAPLAY_HOST_NAME].map((name) => `DNS:${name}`).join(',')}`,
+		`subjectAltName=${[...STREAM_HOST_NAMES, ...SERVICE_HOST_NAMES].map((name) => `DNS:${name}`).join(',')}`,
 		'-keyout',
 		key,
 		'-out',
@@ -140,7 +148,7 @@ export async function startStreamHostServer(folder: string): Promise<StreamHostS
 		port,
 		requests,
 		origin: (name) => `https://${name}:${String(port)}`,
-		megaplayProxyRules: `https=127.0.0.1:${String(portOf(tunnel))}`,
+		serviceProxyRules: `https=127.0.0.1:${String(portOf(tunnel))}`,
 		close: async () => {
 			await new Promise<void>((resolve) => {
 				tunnel.closeAllConnections();

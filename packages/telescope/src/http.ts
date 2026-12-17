@@ -81,6 +81,8 @@ export interface FileRequest {
 	 * many bytes to read.
 	 */
 	readonly maxBytes: number;
+	/** How long the request may take, answer included; `API_TIMEOUT_MS` when left out. */
+	readonly timeoutMs?: number;
 }
 
 /**
@@ -88,7 +90,7 @@ export interface FileRequest {
  * returns its text, still unvalidated: the caller checks its content.
  */
 export function getText(url: string, request: FileRequest): Promise<Result<string>> {
-	return send(url, request, async (response) => {
+	return requestFile(url, request, async (response) => {
 		const body = await readBody(response, request.maxBytes);
 		if (!body.ok) return failure('invalidResponse', `${describeUrl(url)}: ${body.message}`);
 		return success(new TextDecoder().decode(body.value));
@@ -102,22 +104,23 @@ export function getText(url: string, request: FileRequest): Promise<Result<strin
  * shorter file comes back whole.
  */
 export function getHead(url: string, request: FileRequest): Promise<Result<Uint8Array>> {
-	return send(url, request, async (response) =>
+	return requestFile(url, request, async (response) =>
 		success(await readUpTo(response, request.maxBytes))
 	);
 }
 
 /**
- * Sends a GET with a timeout (`API_TIMEOUT_MS`), and reads a successful
+ * Sends a GET with a timeout (`request.timeoutMs`), and reads a successful
  * answer with `read`. Every failure is a value: error statuses, timeouts,
  * aborts and network errors.
  */
-async function send<Value>(
+export async function requestFile<Value>(
 	url: string,
 	request: FileRequest,
 	read: (response: Response) => Promise<Result<Value>>
 ): Promise<Result<Value>> {
-	const deadline = startDeadline(request.signal, API_TIMEOUT_MS);
+	const timeoutMs = request.timeoutMs ?? API_TIMEOUT_MS;
+	const deadline = startDeadline(request.signal, timeoutMs);
 	const fetchFile = request.fetch ?? ((target, init) => fetch(target, init));
 	try {
 		const response = await fetchFile(url, {
@@ -133,7 +136,7 @@ async function send<Value>(
 		return await read(response);
 	} catch (error) {
 		if (deadline.timedOut()) {
-			const seconds = String(API_TIMEOUT_MS / 1000);
+			const seconds = String(timeoutMs / 1000);
 			return failure('timeout', `${describeUrl(url)}: no answer within ${seconds} s`);
 		}
 		if (request.signal?.aborted) return failure('aborted', `${describeUrl(url)}: aborted`);

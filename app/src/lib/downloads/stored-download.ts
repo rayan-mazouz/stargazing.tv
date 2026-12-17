@@ -13,8 +13,8 @@ import { tmdbIdSchema } from '#lib/catalog/ids.ts';
 import { imagePathSchema } from '#lib/catalog/images.ts';
 import type { RecordFormat } from '#lib/library/stored-record.ts';
 import { timestampSchema } from '#lib/library/timestamp.ts';
-import { STREAM_AUDIOS } from '#lib/streams/stream-audio.ts';
-import { streamMediaSchema } from '#lib/streams/stream-media.ts';
+import { AUDIO_LANGUAGES, STREAM_AUDIOS } from '#lib/streams/stream-audio.ts';
+import { streamMediaSchema, titleNamesSchema } from '#lib/streams/stream-media.ts';
 import { DOWNLOAD_FAILURES } from './download-error.ts';
 
 /** A non-negative whole number of bytes, pieces or segments. */
@@ -51,8 +51,10 @@ const downloadSchema = v.object({
 			acrossSeasons: v.union([placeSchema, v.undefined()])
 		})
 	),
+	titleNames: v.optional(titleNamesSchema),
 	subtitleLanguage: v.optional(v.pipe(v.string(), v.regex(/^[a-z]{2,3}$/))),
 	audio: v.picklist(STREAM_AUDIOS),
+	audioLanguage: v.picklist(AUDIO_LANGUAGES),
 	target: textSchema,
 	file: v.optional(textSchema),
 	status: v.picklist(['queued', 'paused', 'failed', 'finished']),

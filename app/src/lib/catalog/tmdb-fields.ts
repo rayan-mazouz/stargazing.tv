@@ -65,6 +65,9 @@ export const optionalLanguageField = v.fallback(
 /** A boolean that may be missing; anything else reads as `false`. */
 export const flagField = v.fallback(v.boolean(), false);
 
+/** An ISO 3166-1 country code, as TMDB's `origin_country` lists them ("KR"). */
+export const countryCodeField = v.pipe(v.string(), v.regex(/^[A-Z]{2}$/));
+
 /**
  * A list of `items`, where an item that fails `itemSchema` is dropped instead of failing the
  * whole response; a missing or non-array list reads as empty.

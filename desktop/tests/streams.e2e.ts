@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { episodeSegments } from '../../app/tests/services/stream-host.ts';
 import {
+	SERVICE_HOST_NAMES,
 	startStreamHostServer,
 	type StreamHostServer
 } from '../../app/tests/services/stream-host-server.ts';
@@ -37,22 +38,25 @@ test.afterEach(async () => {
 
 /**
  * Launches the app with the providers `providers` answering, the test's host trusted, and
- * MegaPlay's pages (Vega's: the anime the tests play) asked of it.
+ * MegaPlay's pages (Vega's: the anime the tests play) and KissKH's API (Capella's) asked of it.
  */
 async function launch(providers: StreamServices['providers']): Promise<Page> {
 	const launched = await launchApp(dataFolder, { providers, hostOrigin: host.origin });
 	application = launched.application;
-	await application.evaluate(async ({ session }, megaplayProxyRules) => {
-		const proxy = session.fromPartition('stream-proxy');
-		// The proxy's session trusts the test's certificate, for the test's names only.
-		proxy.setCertificateVerifyProc((request, callback) => {
-			const trusted =
-				request.hostname.endsWith('.stream.test') || request.hostname === 'megaplay.buzz';
-			callback(trusted ? 0 : -3);
-		});
-		// MegaPlay's pages through the tunnel to the test's host, the stream hosts directly.
-		await proxy.setProxy({ proxyRules: megaplayProxyRules, proxyBypassRules: '*.stream.test' });
-	}, host.megaplayProxyRules);
+	await application.evaluate(
+		async ({ session }, { serviceProxyRules, services }) => {
+			const proxy = session.fromPartition('stream-proxy');
+			// The proxy's session trusts the test's certificate, for the test's names only.
+			proxy.setCertificateVerifyProc((request, callback) => {
+				const trusted =
+					request.hostname.endsWith('.stream.test') || services.includes(request.hostname);
+				callback(trusted ? 0 : -3);
+			});
+			// The services through the tunnel to the test's host, the stream hosts directly.
+			await proxy.setProxy({ proxyRules: serviceProxyRules, proxyBypassRules: '*.stream.test' });
+		},
+		{ serviceProxyRules: host.serviceProxyRules, services: SERVICE_HOST_NAMES }
+	);
 	return launched.page;
 }
 
@@ -71,18 +75,25 @@ test('plays through the stream proxy, which sends the playback headers and no co
 	await page.goto('app://stargazing/watch/movie/129');
 	await expect.poll(() => playerPosition(page), { timeout: 30_000 }).toBeGreaterThan(1);
 	expect(host.requests.length).toBeGreaterThan(0);
-	// Each host gets its own set: MegaPlay's for Vega's pages (the movie is an anime), cinejoy's
-	// for the stream API's hosts.
+	// Each host gets its own set: MegaPlay's for Vega's pages (the movie is an anime), KissKH's,
+	// Moviez's and miaw.tv's for their APIs, cinejoy's for the stream API's hosts.
+	const origins = new Map([
+		['megaplay.buzz', 'https://megaplay.buzz'],
+		['kisskh.co', 'https://kisskh.co'],
+		['api.moviez.ac', 'https://api.moviez.ac'],
+		['miaw.tv', 'https://miaw.tv']
+	]);
 	for (const request of host.requests) {
-		const megaplay = request.host === 'megaplay.buzz';
-		expect(request).toMatchObject({
-			origin: megaplay ? 'https://megaplay.buzz' : 'https://cinejoy.pk',
-			referer: megaplay ? 'https://megaplay.buzz/' : 'https://cinejoy.pk/',
-			cookie: undefined
-		});
+		const origin = origins.get(request.host ?? '') ?? 'https://cinejoy.pk';
+		expect(request).toMatchObject({ origin, referer: `${origin}/`, cookie: undefined });
 	}
-	expect(problems).toEqual([]);
+	// Moviez and miaw.tv answer a title they don't have with a 404, as the real ones do, which
+	// Chromium logs: Betelgeuse, Deneb and Spica then find nothing.
+	const missing =
+		/^console: .* 404 .*\(app:\/\/stargazing\/stream\?url=https%3A%2F%2F(api\.moviez\.ac|miaw\.tv)%2F/;
+	expect(problems.filter((problem) => !missing.test(problem))).toEqual([]);
 	expect(host.requests.some((request) => request.host === 'megaplay.buzz')).toBe(true);
+	expect(host.requests.some((request) => request.host === 'kisskh.co')).toBe(true);
 });
 
 test('downloads an episode where the save dialog says, unwrapped, whole', async () => {

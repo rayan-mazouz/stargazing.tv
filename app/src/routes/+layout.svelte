@@ -126,7 +126,10 @@ once.
 		page.route.id === '/[category=browse-category]' || page.route.id === '/search'
 	);
 
-	const player = new PlayerState(undefined, () => services.settings.player.animeAudio);
+	const player = new PlayerState(undefined, () => ({
+		anime: services.settings.player.animeAudio,
+		language: services.settings.player.audioLanguage
+	}));
 	const nowPlaying = new NowPlaying(
 		player,
 		(media, signal) =>

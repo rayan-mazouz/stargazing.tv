@@ -50,14 +50,19 @@ test('a chosen theme overrides the OS before the first paint', async ({ page }) 
 test.describe('on the first start', () => {
 	test.use({ welcomed: false });
 
-	test('the welcome screen chooses the look, then starts, and stays gone', async ({ page }) => {
+	test('the welcome screen chooses the look, then the languages, starts, and stays gone', async ({
+		page
+	}) => {
 		await page.goto('/');
 		const welcome = page.getByRole('dialog', { name: 'Welcome' });
 		await expect(welcome).toBeVisible();
 		await welcome.getByText('Sakura', { exact: true }).click();
 		await expect(page.locator('html')).toHaveAttribute('data-colour-theme', 'sakura');
-		await welcome.getByRole('button', { name: 'Start watching' }).click();
-		await expect(welcome).toHaveCount(0);
+		await welcome.getByRole('button', { name: 'Next' }).click();
+		const languages = page.getByRole('dialog', { name: 'Your languages' });
+		await expect(languages.getByText('Audio language')).toBeVisible();
+		await languages.getByRole('button', { name: 'Start watching' }).click();
+		await expect(languages).toHaveCount(0);
 		await page.reload();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home');
 		await expect(page.getByRole('dialog', { name: 'Welcome' })).toHaveCount(0);

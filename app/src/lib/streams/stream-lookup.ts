@@ -22,11 +22,11 @@ import type { StreamHostFetch } from '#lib/platform/stream-proxy.ts';
 import { failure, success, type Result } from '#lib/result.ts';
 import type { Seconds } from '#lib/seconds.ts';
 import { decodes, type MediaSupport } from './decoding.ts';
-import { playableStream, type PlayableStream } from './playable-stream.ts';
+import { playableStream, type PlayableStream, type ProviderTier } from './playable-stream.ts';
 import type { ProviderHistory } from './provider-history.ts';
 import type { StreamAudio } from './stream-audio.ts';
 import { decideStream, isPreferredProvider, type PendingProvider } from './stream-choice.ts';
-import { telescopeMedia, type StreamMedia } from './stream-media.ts';
+import { telescopeMedia, type StreamMedia, type TitleNames } from './stream-media.ts';
 import { streamsErrorOf, type StreamsError } from './streams-error.ts';
 
 /**
@@ -49,6 +49,10 @@ export interface ProviderIdentity {
 	 * player shows it as; `undefined` for the others.
 	 */
 	readonly versionOf: string | undefined;
+	/** Its tier: a tier-two provider's stream plays only when no tier-one one has one. */
+	readonly tier: ProviderTier;
+	/** The language of its streams' audio, when known before it answers (French-dubbed providers). */
+	readonly language: string | undefined;
 }
 
 /** A provider asked, and where it stands. */
@@ -60,6 +64,8 @@ export interface StreamHints {
 	readonly runtime: Seconds | undefined;
 	/** For an episode, its place among the series' numbered seasons, by which Vega finds anime. */
 	readonly episodePlace: EpisodePlace | undefined;
+	/** Its title's names, year and countries, by which Rigel and Capella find it. */
+	readonly title: TitleNames | undefined;
 }
 
 /** What a lookup needs besides the media. */
@@ -73,12 +79,18 @@ export interface StreamLookupOptions {
 	readonly history: ProviderHistory;
 	/** Fetches stream hosts' files: through the stream proxy in the app. */
 	readonly fetch: StreamHostFetch;
+	/**
+	 * The "Audio language" setting's language (ISO 639-1): streams start on their audio in it when
+	 * they have it, and one that does ranks first (see `comparePlayableStreams`).
+	 */
+	readonly audioLanguage: string;
 }
 
 /**
  * How long a provider's start waits on probing its variants, when none of those already described
  * decodes here: past it, a variant not probed yet is checked as its playlist describes it. A few
- * seconds, so a lookup still ends soon after its slowest provider answers (telescope's 8 s).
+ * seconds, so a lookup still ends soon after its slowest provider answers (telescope's 15 s,
+ * 60 s for a tier-two one).
  */
 export const PROBE_DEADLINE_MS = 3000;
 
@@ -131,8 +143,8 @@ export class StreamLookup {
 		this.#providerListFailed = providerListFailed;
 		this.#options = options;
 		this.#probe = probe;
-		for (const { name, audio, versionOf } of providers) {
-			this.#states.set(name, { name, audio, versionOf, status: 'pending' });
+		for (const { name, audio, versionOf, tier, language } of providers) {
+			this.#states.set(name, { name, audio, versionOf, tier, language, status: 'pending' });
 		}
 		options.signal.addEventListener(
 			'abort',
@@ -156,12 +168,15 @@ export class StreamLookup {
 
 	/**
 	 * The stream to play, leaving out the providers in `excluded` (those whose stream failed to
-	 * play), Vega's version in `audio` first: as soon as the early-start rule allows, or the reason
-	 * none is left.
+	 * play), Vega's version in `audio` first, and one playing `language` (the audio language the
+	 * user picked in the player, from `languageProvider`'s stream) before any other when given: as
+	 * soon as the early-start rule allows, or the reason none is left.
 	 */
 	pick(
 		excluded: ReadonlySet<string>,
-		audio: StreamAudio
+		audio: StreamAudio,
+		language?: string,
+		languageProvider?: string
 	): Promise<Result<PlayableStream, StreamsError>> {
 		return new Promise((resolve) => {
 			const decide = (): boolean => {
@@ -169,7 +184,15 @@ export class StreamLookup {
 					resolve(failure({ kind: 'aborted' }));
 					return true;
 				}
-				const decision = decideStream(this.#playable(), this.#pending(), excluded, audio);
+				const decision = decideStream(
+					this.#playable(),
+					this.#pending(),
+					excluded,
+					audio,
+					language,
+					this.#options.audioLanguage,
+					languageProvider
+				);
 				switch (decision.kind) {
 					case 'start':
 						resolve(success(decision.stream));
@@ -234,7 +257,13 @@ export class StreamLookup {
 		const update = (): void => {
 			if (this.#options.signal.aborted) return;
 			const decodable = stream.variants.flatMap((variant) => checked.get(variant) ?? []);
-			const playable = playableStream(stream, decodable, preferred);
+			const playable = playableStream(
+				stream,
+				decodable,
+				preferred,
+				identity?.tier,
+				this.#options.audioLanguage
+			);
 			if (playable !== undefined) {
 				clearTimeout(timer);
 				this.#set(name, { status: 'playable', stream: playable });
@@ -285,8 +314,8 @@ export class StreamLookup {
 	#set(name: string, status: ProviderStatus): void {
 		const current = this.#states.get(name);
 		if (current === undefined) return;
-		const { audio, versionOf } = current;
-		this.#states.set(name, { name, audio, versionOf, ...status });
+		const { audio, versionOf, tier, language } = current;
+		this.#states.set(name, { name, audio, versionOf, tier, language, ...status });
 		this.#changed();
 	}
 
@@ -302,7 +331,9 @@ export class StreamLookup {
 				supports4k: provider.supports4k,
 				unreliable: this.#options.history.isUnreliable(provider.name),
 				audio: provider.audio,
-				preferred: isPreferredProvider(provider)
+				preferred: isPreferredProvider(provider),
+				tier: provider.tier,
+				language: provider.language
 			}));
 	}
 
@@ -325,12 +356,13 @@ export async function lookUpStreams(
 	find: FindStreams = findStreams,
 	probe: ProbeVariant = probeVariant
 ): Promise<Result<StreamLookup, StreamsError>> {
-	const { runtime, episodePlace } = options.hints;
+	const { runtime, episodePlace, title } = options.hints;
 	const found: Awaited<ReturnType<FindStreams>> = await find(telescopeMedia(media), {
 		fetch: options.fetch,
 		signal: options.signal,
 		...(runtime === undefined ? {} : { runtimeSeconds: runtime }),
-		...(episodePlace === undefined ? {} : { episodePlace })
+		...(episodePlace === undefined ? {} : { episodePlace }),
+		...(title === undefined ? {} : { title })
 	});
 	if (!found.ok) return failure(streamsErrorOf(found.error));
 	const reports: TelescopeLookup = found.value;

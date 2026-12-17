@@ -55,6 +55,7 @@ function item(media: StreamMedia): WatchItem {
 			softcore: false
 		},
 		runtime: seconds(8340),
+		titleNames: undefined,
 		seasonEpisodes: []
 	};
 }
@@ -569,19 +570,44 @@ describe('RoomPlayback', () => {
 		const { playback, player, open, engines, changeProviders, video } = inRoom();
 		const light = playable('Light', 2160);
 		changeProviders([
-			{ name: 'Light', audio: undefined, versionOf: undefined, status: 'playable', stream: light },
-			{ name: 'Nebula', audio: undefined, versionOf: undefined, status: 'pending' }
+			{
+				name: 'Light',
+				audio: undefined,
+				versionOf: undefined,
+				tier: 1,
+				language: undefined,
+				status: 'playable',
+				stream: light
+			},
+			{
+				name: 'Nebula',
+				audio: undefined,
+				versionOf: undefined,
+				tier: 1,
+				language: undefined,
+				status: 'pending'
+			}
 		]);
 		playback.receive(revised(1, { provider: 'Nebula' }), true);
 		await open(movie);
 		expect([player.stream?.provider, playback.ownProvider]).toEqual(['Light', 'Light']);
 		video.playTo(100);
 		changeProviders([
-			{ name: 'Light', audio: undefined, versionOf: undefined, status: 'playable', stream: light },
+			{
+				name: 'Light',
+				audio: undefined,
+				versionOf: undefined,
+				tier: 1,
+				language: undefined,
+				status: 'playable',
+				stream: light
+			},
 			{
 				name: 'Nebula',
 				audio: undefined,
 				versionOf: undefined,
+				tier: 1,
+				language: undefined,
 				status: 'playable',
 				stream: playable('Nebula', 1080)
 			}

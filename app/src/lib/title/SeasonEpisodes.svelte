@@ -24,12 +24,21 @@ seasons.
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getLibrary } from '#lib/library/library-state.svelte.ts';
 	import { progressFraction } from '#lib/library/watch-progress.ts';
-	import type { StreamMedia } from '#lib/streams/stream-media.ts';
+	import { titleNames, type StreamMedia } from '#lib/streams/stream-media.ts';
 	import { episodeWatchHref } from '#lib/player/watch-links.ts';
 	import { seconds } from '#lib/seconds.ts';
 	import { seasonHref } from './title-links.ts';
 
 	let { series, season }: { series: SeriesDetails; season: Season | undefined } = $props();
+
+	const seriesNames = $derived(
+		titleNames({
+			name: series.name,
+			originalName: series.originalName,
+			date: series.firstAirDate,
+			countries: series.originCountries
+		})
+	);
 
 	const library = getLibrary();
 
@@ -184,7 +193,8 @@ seasons.
 											episodeName: episode.name,
 											posterPath: series.posterPath,
 											runtime: runtime === undefined ? undefined : seconds(runtime * 60),
-											episodePlace: episodePlace(series, season, episode.episodeNumber)
+											episodePlace: episodePlace(series, season, episode.episodeNumber),
+											titleNames: seriesNames
 										}}
 										label={m.action_download_episode({
 											number: String(episode.episodeNumber),

@@ -16,12 +16,131 @@ function pending(
 	name: string,
 	supports4k: boolean,
 	unreliable = false,
-	audio?: StreamAudio
+	audio?: StreamAudio,
+	tier: 1 | 2 = 1,
+	language?: string
 ): PendingProvider {
-	return { name, supports4k, unreliable, audio, preferred: name.startsWith('Vega') };
+	return {
+		name,
+		supports4k,
+		unreliable,
+		audio,
+		preferred: name.startsWith('Vega'),
+		tier,
+		language
+	};
 }
 
 describe('decideStream', () => {
+	it('plays a French-dubbed stream only when nothing else plays, or French is picked', () => {
+		const vf = {
+			...playable('Betelgeuse', 1080),
+			tier: 2,
+			audioLanguages: ['fr'],
+			inAudioLanguage: false
+		} as const;
+		const english = { ...playable('Rigel', 480), tier: 2, audioLanguages: ['en'] } as const;
+		expect(decideStream([vf, english], [], none, 'original')).toEqual({
+			kind: 'start',
+			stream: english
+		});
+		expect(decideStream([vf, english], [], none, 'original', 'fr')).toEqual({
+			kind: 'start',
+			stream: vf
+		});
+		const light = playable('Light', 2160);
+		expect(decideStream([vf, light], [], none, 'original', 'fr')).toEqual({
+			kind: 'start',
+			stream: vf
+		});
+	});
+
+	it('waits for a provider known to play the language picked, and only for one', () => {
+		const light = playable('Light', 1080);
+		const betelgeuse = pending('Betelgeuse', false, false, undefined, 2, 'fr');
+		expect(decideStream([light], [betelgeuse], none, 'original', 'fr')).toEqual({ kind: 'wait' });
+		expect(decideStream([light], [pending('Nebula', false)], none, 'original', 'fr')).toEqual({
+			kind: 'start',
+			stream: light
+		});
+		expect(decideStream([light], [betelgeuse], none, 'original')).toEqual({
+			kind: 'start',
+			stream: light
+		});
+	});
+
+	it('plays a dub in the audio language first, waiting for a provider known to dub in it', () => {
+		const vf = { ...playable('Betelgeuse', 720), tier: 2, audioLanguages: ['fr'] } as const;
+		const light = { ...playable('Light', 1080), inAudioLanguage: false } as const;
+		expect(decideStream([light, vf], [], none, 'original', undefined, 'fr')).toEqual({
+			kind: 'start',
+			stream: vf
+		});
+		const betelgeuse = pending('Betelgeuse', false, false, undefined, 2, 'fr');
+		expect(decideStream([light], [betelgeuse], none, 'original', undefined, 'fr')).toEqual({
+			kind: 'wait'
+		});
+		// Nor does a provider of unknown language hold a tier-one stream back for a tier-two one.
+		expect(
+			decideStream(
+				[light],
+				[pending('Rigel', false, false, undefined, 2)],
+				none,
+				'original',
+				undefined,
+				'fr'
+			)
+		).toEqual({ kind: 'start', stream: light });
+	});
+
+	it('plays a stream in the audio language before a tier-one one in another', () => {
+		const korean = { ...playable('Light', 1080), inAudioLanguage: false } as const;
+		const english = { ...playable('Rigel', 720), tier: 2 } as const;
+		expect(decideStream([korean, english], [], none, 'original')).toEqual({
+			kind: 'start',
+			stream: english
+		});
+	});
+
+	it('never waits on a tier-two provider for its quality alone', () => {
+		const rigel = { ...playable('Rigel', 480), tier: 2 } as const;
+		expect(
+			decideStream([rigel], [pending('Capella', true, false, undefined, 2)], none, 'original')
+		).toEqual({ kind: 'start', stream: rigel });
+	});
+
+	it('waits for the provider whose track played the language picked, though it declares none', () => {
+		const light = playable('Light', 1080);
+		const rigel = pending('Rigel', false, false, undefined, 2);
+		expect(decideStream([light], [rigel], none, 'original', 'hi', 'en', 'Rigel')).toEqual({
+			kind: 'wait'
+		});
+		expect(decideStream([light], [rigel], none, 'original', 'hi', 'en')).toEqual({
+			kind: 'start',
+			stream: light
+		});
+	});
+
+	it('never waits on a tier-two provider when a tier-one provider has a stream', () => {
+		const nebula = playable('Nebula', 720);
+		expect(
+			decideStream([nebula], [pending('Rigel', false, false, undefined, 2)], none, 'original')
+		).toEqual({ kind: 'start', stream: nebula });
+	});
+
+	it('plays a tier-one stream before a better tier-two one, and waits on tier one for tier two', () => {
+		const polaris = playable('Polaris', 480);
+		const rigel = { ...playable('Rigel', 720), tier: 2 } as const;
+		expect(decideStream([rigel, polaris], [], none, 'original')).toEqual({
+			kind: 'start',
+			stream: polaris
+		});
+		expect(decideStream([rigel], [pending('Nebula', false)], none, 'original')).toEqual({
+			kind: 'wait'
+		});
+		expect(decideStream([rigel], [], none, 'original')).toEqual({ kind: 'start', stream: rigel });
+	});
+
 	it('starts Vega’s version in the audio picked before the other, whatever their quality', () => {
 		const vega = { ...playable('Vega', 1080), preferred: true, audio: 'original' } as const;
 		const dub = {

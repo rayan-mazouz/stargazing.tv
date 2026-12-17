@@ -134,6 +134,7 @@ async function playingInRoom() {
 			softcore: false
 		},
 		runtime: seconds(8340),
+		titleNames: undefined,
 		seasonEpisodes: []
 	});
 	await vi.advanceTimersByTimeAsync(0);
@@ -208,6 +209,7 @@ const another: WatchItem = {
 		softcore: false
 	},
 	runtime: seconds(6000),
+	titleNames: undefined,
 	seasonEpisodes: []
 };
 
@@ -441,6 +443,7 @@ describe('Room', () => {
 				softcore: false
 			},
 			runtime: seconds(8340),
+			titleNames: undefined,
 			seasonEpisodes: []
 		});
 		expect(opening.position).toBeCloseTo(165.2);

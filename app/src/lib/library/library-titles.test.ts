@@ -139,6 +139,7 @@ function series(audience: TitleAudience = 'browsing'): SeriesDetails {
 		id: tmdbId(1396),
 		name: 'Breaking Bad',
 		firstAirDate: date('2008-01-20'),
+		originCountries: [],
 		genres: [],
 		cast: [],
 		crew: [],

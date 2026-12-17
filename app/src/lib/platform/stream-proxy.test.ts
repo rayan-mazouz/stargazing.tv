@@ -1,6 +1,6 @@
 /**
  * Tests of the page's side of the stream proxy: the URL it asks (written strictly, or refused),
- * and the headers it sends.
+ * the headers it sends, and a request with a body sent as the one `POST`.
  * @module
  */
 
@@ -66,6 +66,38 @@ describe('fetchThroughStreamProxy', () => {
 			[
 				'/stream?url=https%3A%2F%2Fcdn.example.com%2Fa.m3u8&headers=megaplay',
 				{ headers: {}, signal, credentials: 'omit' }
+			]
+		]);
+	});
+
+	it("sends a request with a body as the proxies' one POST, and refuses any other", async () => {
+		const fetch = vi.fn(() => Promise.resolve(new Response('{}')));
+		vi.stubGlobal('fetch', fetch);
+		const signal = new AbortController().signal;
+		const body = '{"t":"abc.def"}';
+		await fetchThroughStreamProxy('https://api.moviez.ac/api/v2/stream', {
+			headers: { Origin: 'https://api.moviez.ac' },
+			headerSet: 'moviez',
+			signal,
+			body
+		});
+		const refused = await fetchThroughStreamProxy('https://cdn.example.com/seg.ts', {
+			headers: {},
+			headerSet: 'moviez',
+			signal,
+			body
+		});
+		expect(refused.status).toBe(400);
+		expect(fetch.mock.calls).toEqual([
+			[
+				'/stream?url=https%3A%2F%2Fapi.moviez.ac%2Fapi%2Fv2%2Fstream&headers=moviez',
+				{
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body,
+					signal,
+					credentials: 'omit'
+				}
 			]
 		]);
 	});

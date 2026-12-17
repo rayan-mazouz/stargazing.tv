@@ -98,6 +98,11 @@ export interface MediaPlaylist {
 	/** Total duration in seconds (the sum of `#EXTINF`). */
 	readonly duration: number;
 	readonly firstSegmentUrl: string;
+	/**
+	 * Up to `SAMPLE_SEGMENT_COUNT` segments after the first, spread evenly to the last, as written
+	 * (unresolved: they are only read to check a host still has its files).
+	 */
+	readonly sampleSegments: readonly string[];
 	/** The init segment to put before fMP4 fragments (`#EXT-X-MAP`), when there is one. */
 	readonly initSegmentUrl: string | undefined;
 	/** The part of `initSegmentUrl`'s file that is the init segment, when not the whole file. */
@@ -106,6 +111,13 @@ export interface MediaPlaylist {
 	readonly byteRangeSegments: boolean;
 	readonly encryption: Encryption | undefined;
 }
+
+/**
+ * How many segments besides the first a lookup reads the start of, when their host answers a lost
+ * file without an error (Polaris's: about half of its segments were lost in December 2026, so
+ * five spread over the stream leave about one chance in thirty to miss a damaged one).
+ */
+export const SAMPLE_SEGMENT_COUNT = 5;
 
 /** True when the text is a master playlist (it lists variants) rather than a media playlist. */
 export function isMasterPlaylist(text: string): boolean {
@@ -167,10 +179,20 @@ export function parseMediaPlaylist(
 	playlistUrl: string
 ): ProviderResult<MediaPlaylist> {
 	const lines = splitLines(text);
-	const firstSegment = lines.find((line) => line !== '' && !line.startsWith('#'));
+	const segments = lines.filter((line) => line !== '' && !line.startsWith('#'));
+	const [firstSegment] = segments;
 	if (firstSegment === undefined) {
 		return providerFailure('outdated', 'media playlist lists no segments');
 	}
+	const sampleSegments = [
+		...new Set(
+			Array.from(
+				{ length: SAMPLE_SEGMENT_COUNT },
+				(_, index) =>
+					segments[Math.round(((index + 1) * (segments.length - 1)) / SAMPLE_SEGMENT_COUNT)]
+			)
+		)
+	].filter((segment): segment is string => segment !== undefined && segment !== firstSegment);
 
 	let duration = 0;
 	let encryption: Encryption | undefined;
@@ -199,6 +221,7 @@ export function parseMediaPlaylist(
 		value: {
 			duration,
 			firstSegmentUrl: firstSegmentUrl.value,
+			sampleSegments,
 			initSegmentUrl: initSegmentUrl?.value,
 			initSegmentRange: initSegmentRange.value,
 			byteRangeSegments: lines.some(

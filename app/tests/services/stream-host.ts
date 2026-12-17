@@ -16,6 +16,12 @@
  * - `/captions/en.vtt`: the provider's English captions.
  * - `megaplay.buzz`, asked with MegaPlay's headers (Vega's embed pages): MegaPlay's page for an
  *   episode it doesn't have, so Vega and Vega Dub find nothing, and no test reaches MegaPlay.
+ * - `kisskh.co`, asked with KissKH's headers (Capella's API): an empty search, so Capella finds
+ *   nothing, and no test reaches KissKH.
+ * - `api.moviez.ac`, asked with Moviez's headers (Betelgeuse's API, its stream request the stream
+ *   proxy's one `POST`): nothing found, so Betelgeuse finds nothing, and no test reaches Moviez.
+ * - `miaw.tv`, asked with miaw.tv's headers (Deneb's and Spica's API): nothing found, so they find
+ *   nothing, and no test reaches miaw.tv.
  *
  * `createStreamHost` makes the host, as a function; the Chromium suite reaches it through a
  * route that plays the stream proxy (`stream-proxy-route.ts`), the desktop suite through a real
@@ -197,7 +203,40 @@ function megaplayAnswer(headers: Readonly<Record<string, string | undefined>>): 
 	};
 }
 
-/** The fake host, answering a `GET` of a URL with its headers (lower-case names). */
+/** KissKH's answer: no title for any search, refused without its headers, as the real one does. */
+function kisskhAnswer(url: URL, headers: Readonly<Record<string, string | undefined>>): HostAnswer {
+	const kisskh = PLAYBACK_HEADERS.kisskh;
+	if (headers['origin'] !== kisskh.Origin || headers['referer'] !== kisskh.Referer) {
+		return { status: 403, headers: {}, body: Buffer.alloc(0) };
+	}
+	if (url.pathname !== '/api/DramaList/Search') {
+		return { status: 404, headers: {}, body: Buffer.alloc(0) };
+	}
+	return {
+		status: 200,
+		headers: { 'content-type': 'application/json; charset=utf-8' },
+		body: Buffer.from('[]')
+	};
+}
+
+/** Moviez's answer to anything: nothing found, refused without its headers, as the real one does. */
+function moviezAnswer(headers: Readonly<Record<string, string | undefined>>): HostAnswer {
+	const moviez = PLAYBACK_HEADERS.moviez;
+	const refused = headers['origin'] !== moviez.Origin || headers['referer'] !== moviez.Referer;
+	return { status: refused ? 403 : 404, headers: {}, body: Buffer.alloc(0) };
+}
+
+/** miaw.tv's answer to anything: nothing found, refused without its headers, as the real one does. */
+function miawAnswer(headers: Readonly<Record<string, string | undefined>>): HostAnswer {
+	const miaw = PLAYBACK_HEADERS.miaw;
+	const refused = headers['origin'] !== miaw.Origin || headers['referer'] !== miaw.Referer;
+	return { status: refused ? 403 : 404, headers: {}, body: Buffer.alloc(0) };
+}
+
+/**
+ * The fake host, answering a request for a URL with its headers (lower-case names): a `GET`, or
+ * the stream proxy's one `POST`, which only Moviez's answer is asked.
+ */
 export type StreamHost = (
 	url: URL,
 	headers: Readonly<Record<string, string | undefined>>
@@ -217,6 +256,9 @@ export function createStreamHost(): StreamHost {
 			body: Buffer.alloc(0)
 		});
 		if (url.hostname === 'megaplay.buzz') return megaplayAnswer(headers);
+		if (url.hostname === 'kisskh.co') return kisskhAnswer(url, headers);
+		if (url.hostname === 'api.moviez.ac') return moviezAnswer(headers);
+		if (url.hostname === 'miaw.tv') return miawAnswer(headers);
 		const playbackHeaders = Object.entries(PLAYBACK_HEADERS.cinejoy).every(
 			([name, value]) => headers[name.toLowerCase()] === value
 		);
