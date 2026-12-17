@@ -666,7 +666,11 @@ export class PlayerScreen {
 
 	#autoPickSubtitles(): void {
 		const preferred = this.settings.subtitles.subtitleLanguage;
-		const language = automaticSubtitleLanguage(preferred, this.player.stream);
+		const language = automaticSubtitleLanguage(
+			preferred,
+			this.player.stream,
+			this.settings.player.audioLanguage
+		);
 		this.subtitles.autoPick(this.player.subtitles, language);
 	}
 

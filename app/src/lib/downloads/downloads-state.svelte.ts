@@ -25,7 +25,7 @@ import { failure, success, type Result } from '#lib/result.ts';
 import type { Seconds } from '#lib/seconds.ts';
 import type { StreamMedia, TitleNames } from '#lib/streams/stream-media.ts';
 import { sameMedia } from '#lib/player/watch-item.ts';
-import type { StreamAudio } from '#lib/streams/stream-audio.ts';
+import type { AudioLanguage, StreamAudio } from '#lib/streams/stream-audio.ts';
 import type { DownloadJob } from './download-engine.ts';
 import {
 	downloadFailureOf,
@@ -205,13 +205,14 @@ export class DownloadsState {
 
 	/**
 	 * Adds a download of `item`, saving the subtitles of `subtitleLanguage` beside it, Vega's
-	 * version in `audio` first, after asking the shell where (`undefined` when the user cancelled
+	 * version in `audio` first, otherwise a stream in `audioLanguage` first, after asking the shell where (`undefined` when the user cancelled
 	 * the save dialog).
 	 */
 	async add(
 		item: DownloadItem,
 		subtitleLanguage: string | undefined,
-		audio: StreamAudio
+		audio: StreamAudio,
+		audioLanguage: AudioLanguage
 	): Promise<Result<Download | undefined, AddError>> {
 		const files = this.#files;
 		if (files === undefined) return failure('failed');
@@ -247,6 +248,7 @@ export class DownloadsState {
 			...(item.titleNames === undefined ? {} : { titleNames: item.titleNames }),
 			...(subtitleLanguage === undefined ? {} : { subtitleLanguage }),
 			audio,
+			audioLanguage,
 			target: target.value,
 			status: 'queued',
 			fraction: 0,
@@ -366,6 +368,7 @@ export class DownloadsState {
 			},
 			subtitleLanguage: download.subtitleLanguage,
 			audio: download.audio,
+			audioLanguage: download.audioLanguage,
 			resume: download.resume
 		};
 		void this.#runner

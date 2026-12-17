@@ -79,6 +79,11 @@ export interface StreamLookupOptions {
 	readonly history: ProviderHistory;
 	/** Fetches stream hosts' files: through the stream proxy in the app. */
 	readonly fetch: StreamHostFetch;
+	/**
+	 * The "Audio language" setting's language (ISO 639-1): streams start on their audio in it when
+	 * they have it, and one that does ranks first (see `comparePlayableStreams`).
+	 */
+	readonly audioLanguage: string;
 }
 
 /**
@@ -178,7 +183,14 @@ export class StreamLookup {
 					resolve(failure({ kind: 'aborted' }));
 					return true;
 				}
-				const decision = decideStream(this.#playable(), this.#pending(), excluded, audio, language);
+				const decision = decideStream(
+					this.#playable(),
+					this.#pending(),
+					excluded,
+					audio,
+					language,
+					this.#options.audioLanguage
+				);
 				switch (decision.kind) {
 					case 'start':
 						resolve(success(decision.stream));
@@ -243,7 +255,13 @@ export class StreamLookup {
 		const update = (): void => {
 			if (this.#options.signal.aborted) return;
 			const decodable = stream.variants.flatMap((variant) => checked.get(variant) ?? []);
-			const playable = playableStream(stream, decodable, preferred, identity?.tier);
+			const playable = playableStream(
+				stream,
+				decodable,
+				preferred,
+				identity?.tier,
+				this.#options.audioLanguage
+			);
 			if (playable !== undefined) {
 				clearTimeout(timer);
 				this.#set(name, { status: 'playable', stream: playable });

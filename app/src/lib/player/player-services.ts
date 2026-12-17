@@ -58,10 +58,12 @@ export interface StreamSource {
 
 /** The services the player state class plays with. */
 export interface PlayerServices {
+	/** Looks `media` up, its streams starting on `audioLanguage` (the setting's) when they have it. */
 	readonly lookUp: (
 		media: StreamMedia,
 		hints: StreamHints,
-		signal: AbortSignal
+		signal: AbortSignal,
+		audioLanguage: string
 	) => Promise<Result<StreamSource, StreamsError>>;
 	readonly fetchSkipSegments: (
 		media: StreamMedia,
@@ -97,14 +99,15 @@ export function createPlayerServices(): PlayerServices {
 	const history = new ProviderHistory();
 	const support = pageMediaSupport();
 	return {
-		lookUp: async (media, hints, signal) => {
+		lookUp: async (media, hints, signal, audioLanguage) => {
 			if (support === undefined) return failure({ kind: 'unsupported' });
 			return lookUpStreams(media, {
 				hints,
 				signal,
 				support,
 				history,
-				fetch: fetchThroughStreamProxy
+				fetch: fetchThroughStreamProxy,
+				audioLanguage
 			});
 		},
 		fetchSkipSegments,

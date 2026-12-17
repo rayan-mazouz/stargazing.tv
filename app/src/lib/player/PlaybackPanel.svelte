@@ -1,10 +1,11 @@
 <!--
 @component
 The player's playback settings (AGENTS.md, Player): the quality (every variant of the provider
-playing that this device decodes; a choice keeps the position), the audio languages (the stream
-playing's tracks, or for Vega its versions, the original, Japanese, and the English dub, a choice
-also saved as the "Anime audio" setting; then the languages only other providers play, a choice
-switching to that provider: `audio-menu.ts`), the provider (each one's answer, Vega's versions
+playing that this device decodes, a choice keeping the position; then the qualities only other
+providers offer, a choice switching to that provider: `quality-menu.ts`), the audio languages (the
+stream playing's tracks, or for Vega its versions, the original, Japanese, and the English dub, a
+choice also saved as the "Anime audio" setting; then the languages only other providers play, a
+choice switching to that provider: `audio-menu.ts`), the provider (each one's answer, Vega's versions
 as one; another playable one takes over from the same position), the playback speed for this
 video, and the keyboard shortcuts.
 -->
@@ -18,7 +19,7 @@ video, and the keyboard shortcuts.
 	import type { PlayerScreen } from './player-screen.svelte.ts';
 	import ShortcutsDialog from './ShortcutsDialog.svelte';
 	import { audioMenu, type AudioChoice } from './audio-menu.ts';
-	import { qualityLabel } from './track-labels.ts';
+	import { qualityMenu, type QualityChoice } from './quality-menu.ts';
 
 	let { screen, triggerClass }: { screen: PlayerScreen; triggerClass: string } = $props();
 
@@ -30,7 +31,20 @@ video, and the keyboard shortcuts.
 			versions: player.audioVersions,
 			tracks: player.audioTracks,
 			track: player.audioTrack,
+			quality: player.quality,
 			audio: player.audio
+		})
+	);
+	const quality = $derived(
+		qualityMenu({
+			providers: player.providers,
+			stream: player.stream,
+			qualities: player.qualities,
+			quality: player.quality,
+			tracks: player.audioTracks,
+			track: player.audioTrack,
+			audio: player.audio,
+			language: player.audioLanguage
 		})
 	);
 	const providers = $derived(providerMenu(player.providers, player.audio));
@@ -57,6 +71,21 @@ video, and the keyboard shortcuts.
 			default: {
 				const unhandled: never = provider;
 				return String(unhandled);
+			}
+		}
+	}
+
+	function chooseQuality(choice: QualityChoice): void {
+		switch (choice.kind) {
+			case 'variant':
+				player.setQuality(choice.variant);
+				return;
+			case 'provider':
+				player.switchToQuality(choice.provider, choice.url);
+				return;
+			default: {
+				const unhandled: never = choice;
+				throw new Error(`Unhandled quality choice: ${String(unhandled)}`);
 			}
 		}
 	}
@@ -103,18 +132,15 @@ video, and the keyboard shortcuts.
 >
 	{#snippet triggerIcon()}<SettingsIcon />{/snippet}
 	<div class="flex flex-col gap-6">
-		{#if player.qualities.length > 0}
+		{#if quality.entries.length > 0}
 			<RadioGroup
 				label={m.player_quality_heading()}
 				size="lg"
-				value={player.quality?.url ?? null}
-				items={player.qualities.map((variant) => ({
-					value: variant.url,
-					label: qualityLabel(variant, player.qualities)
-				}))}
+				value={quality.selected}
+				items={quality.entries.map(({ value, label }) => ({ value, label }))}
 				onValueChange={(details: { value: string | null }) => {
-					const variant = player.qualities.find((each) => each.url === details.value);
-					if (variant !== undefined) player.setQuality(variant);
+					const entry = quality.entries.find((each) => each.value === details.value);
+					if (entry !== undefined) chooseQuality(entry.choice);
 				}}
 			/>
 		{/if}

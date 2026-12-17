@@ -159,7 +159,8 @@ async function start(
 			signal: controller.signal,
 			support: device,
 			history,
-			fetch: () => Promise.reject(new Error('unused'))
+			fetch: () => Promise.reject(new Error('unused')),
+			audioLanguage: 'en'
 		},
 		find,
 		probe
@@ -209,7 +210,8 @@ describe('lookUpStreams', () => {
 				signal: new AbortController().signal,
 				support: device,
 				history: new ProviderHistory(),
-				fetch: () => Promise.reject(new Error('unused'))
+				fetch: () => Promise.reject(new Error('unused')),
+				audioLanguage: 'en'
 			},
 			find
 		);
@@ -450,7 +452,8 @@ describe('lookUpStreams', () => {
 				signal: new AbortController().signal,
 				support: device,
 				history: new ProviderHistory(),
-				fetch: () => Promise.reject(new Error('unused'))
+				fetch: () => Promise.reject(new Error('unused')),
+				audioLanguage: 'en'
 			},
 			() =>
 				Promise.resolve({
@@ -496,7 +499,8 @@ describe('lookUpStreams', () => {
 				signal: new AbortController().signal,
 				support: device,
 				history: new ProviderHistory(),
-				fetch: () => Promise.reject(new Error('unused'))
+				fetch: () => Promise.reject(new Error('unused')),
+				audioLanguage: 'en'
 			},
 			() =>
 				Promise.resolve({

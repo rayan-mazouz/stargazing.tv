@@ -70,6 +70,11 @@ export interface DownloadJob {
 	readonly subtitleLanguage: string | undefined;
 	/** The audio picked for Vega (the "Anime audio" setting): its version in it is fetched first. */
 	readonly audio: StreamAudio;
+	/**
+	 * The "Audio language" setting's language: a stream in it is fetched first, with its audio in
+	 * it first.
+	 */
+	readonly audioLanguage: string;
 	/** Where an earlier run of this download stopped, if it did. */
 	readonly resume: ResumePoint | undefined;
 }
@@ -109,7 +114,8 @@ export interface DownloadServices {
 	readonly lookUp: (
 		media: StreamMedia,
 		hints: StreamHints,
-		signal: AbortSignal
+		signal: AbortSignal,
+		audioLanguage: string
 	) => Promise<Result<DownloadLookup, StreamsError>>;
 	readonly fetchMediaSegments: (
 		url: string,
@@ -184,8 +190,8 @@ export class DownloadRun {
 
 	/** Downloads the file; settles once it is whole (and its subtitles saved), or failed. */
 	async run(): Promise<Result<undefined, DownloadError>> {
-		const { media, hints } = this.#job;
-		const lookup = await this.#services.lookUp(media, hints, this.#signal);
+		const { media, hints, audioLanguage } = this.#job;
+		const lookup = await this.#services.lookUp(media, hints, this.#signal, audioLanguage);
 		if (!lookup.ok) return failure(streamError(lookup.error));
 		const chosen = await this.#choose(lookup.value);
 		if (!chosen.ok) return chosen;
@@ -381,8 +387,9 @@ export class DownloadRun {
 	}
 
 	/**
-	 * A segment with the audio track the player starts on (English when carried) first, when the
-	 * stream's segments carry several; the others stay in the file after it.
+	 * A segment with the audio track the player starts on (the audio language's when carried, else
+	 * English's) first, when the stream's segments carry several; the others stay in the file after
+	 * it.
 	 */
 	#withStartAudio(
 		stream: PlayableStream,

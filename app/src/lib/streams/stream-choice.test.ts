@@ -37,7 +37,7 @@ describe('decideStream', () => {
 			...playable('Betelgeuse', 1080),
 			tier: 2,
 			audioLanguages: ['fr'],
-			englishAudio: false
+			inAudioLanguage: false
 		} as const;
 		const english = { ...playable('Rigel', 480), tier: 2, audioLanguages: ['en'] } as const;
 		expect(decideStream([vf, english], [], none, 'original')).toEqual({
@@ -67,6 +67,46 @@ describe('decideStream', () => {
 			kind: 'start',
 			stream: light
 		});
+	});
+
+	it('plays a dub in the audio language first, waiting for a provider known to dub in it', () => {
+		const vf = { ...playable('Betelgeuse', 720), tier: 2, audioLanguages: ['fr'] } as const;
+		const light = { ...playable('Light', 1080), inAudioLanguage: false } as const;
+		expect(decideStream([light, vf], [], none, 'original', undefined, 'fr')).toEqual({
+			kind: 'start',
+			stream: vf
+		});
+		const betelgeuse = pending('Betelgeuse', false, false, undefined, 2, 'fr');
+		expect(decideStream([light], [betelgeuse], none, 'original', undefined, 'fr')).toEqual({
+			kind: 'wait'
+		});
+		// Nor does a provider of unknown language hold a tier-one stream back for a tier-two one.
+		expect(
+			decideStream(
+				[light],
+				[pending('Rigel', false, false, undefined, 2)],
+				none,
+				'original',
+				undefined,
+				'fr'
+			)
+		).toEqual({ kind: 'start', stream: light });
+	});
+
+	it('plays a stream in the audio language before a tier-one one in another', () => {
+		const korean = { ...playable('Light', 1080), inAudioLanguage: false } as const;
+		const english = { ...playable('Rigel', 720), tier: 2 } as const;
+		expect(decideStream([korean, english], [], none, 'original')).toEqual({
+			kind: 'start',
+			stream: english
+		});
+	});
+
+	it('never waits on a tier-two provider for its quality alone', () => {
+		const rigel = { ...playable('Rigel', 480), tier: 2 } as const;
+		expect(
+			decideStream([rigel], [pending('Capella', true, false, undefined, 2)], none, 'original')
+		).toEqual({ kind: 'start', stream: rigel });
 	});
 
 	it('never waits on a tier-two provider when a tier-one provider has a stream', () => {

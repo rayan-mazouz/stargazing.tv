@@ -1,7 +1,8 @@
 /**
  * The player's audio menu (AGENTS.md, Player): the languages the video can play in, whichever
  * provider plays them (the owner's decision). First the stream playing's own (Vega's versions, or
- * its tracks), then each language only another playable provider has, named with it: picking one
+ * its tracks), then each language only another playable provider has, with its quality when it
+ * differs from the one playing (the provider isn't named: the owner's decision): picking one
  * switches to that provider at the same position, on its track in that language.
  * @module
  */
@@ -11,13 +12,15 @@ import { m } from '#lib/i18n/messages/messages.js';
 import {
 	comparePlayableStreams,
 	languageOf,
-	type PlayableStream
+	qualityHeight,
+	type PlayableStream,
+	type PlayableVariant
 } from '#lib/streams/playable-stream.ts';
 import { shownProvider, type PlayableProvider } from '#lib/streams/provider-versions.ts';
 import { STREAM_AUDIO_LANGUAGES, type StreamAudio } from '#lib/streams/stream-audio.ts';
 import type { ProviderState } from '#lib/streams/stream-lookup.ts';
 import type { AudioTrack } from './playback-engine.ts';
-import { audioTrackLabels } from './track-labels.ts';
+import { audioTrackLabels, qualityLabel } from './track-labels.ts';
 
 /** What picking an entry does. */
 export type AudioChoice =
@@ -52,6 +55,8 @@ export interface AudioMenuInput {
 	/** The stream playing's tracks, and the one playing. */
 	readonly tracks: readonly AudioTrack[];
 	readonly track: number | undefined;
+	/** The quality playing, once known. */
+	readonly quality: PlayableVariant | undefined;
 	/** The audio picked for Vega (`comparePlayableStreams`' `preferred`). */
 	readonly audio: StreamAudio;
 }
@@ -87,19 +92,13 @@ function ownEntries(
 			selected: `track:${String(input.track ?? -1)}`
 		};
 	}
-	const [language] = stream.audioLanguages;
-	const provider = shownProvider(
-		input.providers.find(({ name }) => name === stream.provider) ?? {
-			name: stream.provider,
-			versionOf: undefined
-		}
-	);
+	// Audio that names no language counts as English (the owner's decision).
+	const language = stream.startLanguage ?? 'en';
 	return {
 		entries: [
 			{
 				value: 'current',
-				label:
-					language === undefined ? m.player_audio_provider({ provider }) : formatLanguage(language),
+				label: formatLanguage(language),
 				choice: { kind: 'current' },
 				language
 			}
@@ -111,7 +110,8 @@ function ownEntries(
 /**
  * The audio menu: shown when it has two entries or more (`entries` is empty otherwise). A language
  * the stream playing plays isn't offered again from another provider; of the providers playing one
- * it doesn't, the best for that language (`comparePlayableStreams`) is offered.
+ * it doesn't, the best for that language (`comparePlayableStreams`) is offered, with the quality
+ * it starts on when that isn't the one playing.
  */
 export function audioMenu(input: AudioMenuInput): AudioMenu {
 	const stream = input.stream;
@@ -120,6 +120,7 @@ export function audioMenu(input: AudioMenuInput): AudioMenu {
 	const covered = new Set(own.entries.flatMap(({ language }) => language ?? []));
 	const playing = input.providers.find(({ name }) => name === stream.provider);
 	const playingShown = playing === undefined ? stream.provider : shownProvider(playing);
+	const height = qualityHeight(input.quality ?? stream.startVariant);
 	const others = input.providers.filter(
 		(state): state is PlayableProvider =>
 			state.status === 'playable' && shownProvider(state) !== playingShown
@@ -134,13 +135,15 @@ export function audioMenu(input: AudioMenuInput): AudioMenu {
 				comparePlayableStreams(first.stream, second.stream, input.audio, language)
 			);
 		if (best === undefined) return [];
+		const start = best.stream.startVariant;
+		const name = formatLanguage(language);
 		return [
 			{
 				value: `provider:${best.name}:${language}`,
-				label: m.player_audio_elsewhere({
-					language: formatLanguage(language),
-					provider: shownProvider(best)
-				}),
+				label:
+					qualityHeight(start) === height
+						? name
+						: m.player_audio_quality({ language: name, quality: qualityLabel(start, [start]) }),
 				choice: { kind: 'provider', provider: best.name, language }
 			}
 		];

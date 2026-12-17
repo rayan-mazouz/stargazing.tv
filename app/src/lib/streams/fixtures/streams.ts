@@ -93,7 +93,8 @@ export function playable(
 		audio: undefined,
 		muxedAudio: [],
 		startMuxedAudio: undefined,
-		englishAudio: true,
+		inAudioLanguage: true,
+		startLanguage: undefined,
 		audioLanguages: [],
 		skipSegments: undefined
 	};

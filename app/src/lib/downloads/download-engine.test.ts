@@ -119,6 +119,7 @@ function job(resume: ResumePoint | undefined): DownloadJob {
 		hints: { runtime: undefined, episodePlace: undefined, title: undefined },
 		subtitleLanguage: undefined,
 		audio: 'original',
+		audioLanguage: 'en',
 		resume
 	};
 }

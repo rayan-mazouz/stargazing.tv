@@ -368,7 +368,7 @@ describe('PlayerState', () => {
 			const fake = fakeServices([playable('Light', 720), original, dub]);
 			const player = new PlayerState(
 				() => Promise.resolve(fake.services),
-				() => 'englishDub'
+				() => ({ anime: 'englishDub', language: 'en' })
 			);
 			player.attach(new FakeVideo());
 			player.open({ media, runtime: seconds(8880), startPosition: seconds(120) });

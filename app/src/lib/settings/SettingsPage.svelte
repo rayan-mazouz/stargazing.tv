@@ -1,7 +1,7 @@
 <!--
 @component
 The settings that exist so far (AGENTS.md, What the interface shows): playback (autoplay next
-episode, skipping intros and outros, the seek step), subtitles (the preferred language and the
+episode, skipping intros and outros, the seek step, the anime audio, the audio language), subtitles (the preferred language and the
 style), content (specials, adult and softcore titles), appearance (the theme, the colour theme, the visual
 effects, the screen border and its setup), watch together (the display name for rooms), backups
 (`BackupSettings`), the library (clearing it, after a confirmation), and updates (the version,
@@ -15,7 +15,6 @@ sliders, radio groups, and `horizon-design` selects, whose list opens on `select
 		Button,
 		buttonVariants,
 		SegmentGroup,
-		Select,
 		Switch,
 		ThemeSwitch
 	} from 'horizon-design';
@@ -23,12 +22,13 @@ sliders, radio groups, and `horizon-design` selects, whose list opens on `select
 	import { getVisualEffects } from '#lib/effects/visual-effects.svelte.ts';
 	import BackupSettings from '#lib/library/backup/BackupSettings.svelte';
 	import { formatLanguage } from '#lib/i18n/format.ts';
+	import AudioLanguageSetting from './AudioLanguageSetting.svelte';
+	import SubtitleLanguageSetting from './SubtitleLanguageSetting.svelte';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getLibrary } from '#lib/library/library-state.svelte.ts';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
 	import type { VisualEffectsChoice } from '#lib/library/settings.ts';
 	import { SEEK_STEPS } from '#lib/player/seeking.ts';
-	import { SUBTITLE_LANGUAGES } from '#lib/player/subtitles/subtitle-style.ts';
 	import SubtitleStyleSettings from '#lib/player/subtitles/SubtitleStyleSettings.svelte';
 	import { getScreenBorder } from '#lib/shell/screen-border.svelte.ts';
 	import { STREAM_AUDIO_LANGUAGES, STREAM_AUDIOS } from '#lib/streams/stream-audio.ts';
@@ -46,16 +46,6 @@ sliders, radio groups, and `horizon-design` selects, whose list opens on `select
 		full: m.settings_effects_full,
 		reduced: m.settings_effects_reduced
 	};
-
-	/** The preferred language's value for no subtitles, which no language code takes. */
-	const NO_LANGUAGE = 'off';
-
-	const languageItems = [
-		{ value: NO_LANGUAGE, label: m.subtitles_off() },
-		...SUBTITLE_LANGUAGES.map((code) => ({ value: code, label: formatLanguage(code) })).sort(
-			(first, second) => first.label.localeCompare(second.label)
-		)
-	];
 
 	/** The display name as typed: saved once it is one. */
 	let displayName = $state(settings.displayName ?? '');
@@ -138,25 +128,16 @@ sliders, radio groups, and `horizon-design` selects, whose list opens on `select
 					}}
 				/>
 			</div>
+			<div class="p-4">
+				<AudioLanguageSetting />
+			</div>
 		</div>
 	</section>
 
 	<section class="flex flex-col gap-4" aria-labelledby="subtitles-heading">
 		<h2 id="subtitles-heading" class="text-xl font-semibold">{m.settings_subtitles()}</h2>
 		<div class="flex flex-col gap-6 rounded-xl border border-border bg-surface p-4">
-			<Select
-				class="sm:max-w-xs"
-				size="lg"
-				label={m.settings_subtitle_language()}
-				items={languageItems}
-				value={[settings.subtitles.subtitleLanguage ?? NO_LANGUAGE]}
-				onValueChange={(details) => {
-					const code = details.value[0];
-					settings.update({
-						subtitleLanguage: SUBTITLE_LANGUAGES.find((each) => each === code)
-					});
-				}}
-			/>
+			<SubtitleLanguageSetting />
 			<SubtitleStyleSettings />
 		</div>
 	</section>

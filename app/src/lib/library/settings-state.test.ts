@@ -24,6 +24,7 @@ const STORED_SETTINGS = {
 		skipOutros: true,
 		seekStep: 30,
 		animeAudio: 'englishDub',
+		audioLanguage: 'fr',
 		timeDisplay: 'remaining',
 		subtitleLanguage: 'fr',
 		subtitleStyle: {
@@ -198,6 +199,7 @@ describe('SettingsState', () => {
 				skipOutros: false,
 				seekStep: 10,
 				animeAudio: 'original',
+				audioLanguage: 'en',
 				timeDisplay: 'elapsed',
 				subtitleStyle: {
 					size: 'medium',

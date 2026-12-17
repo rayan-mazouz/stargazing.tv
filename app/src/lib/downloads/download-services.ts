@@ -22,14 +22,15 @@ export function createDownloadServices(fetch: StreamHostFetch): DownloadServices
 	const history = new ProviderHistory();
 	const support = workerMediaSupport();
 	return {
-		lookUp: async (media, hints, signal) => {
+		lookUp: async (media, hints, signal, audioLanguage) => {
 			if (support === undefined) return failure({ kind: 'unsupported' });
 			return lookUpStreams(media, {
 				hints,
 				signal,
 				support,
 				history,
-				fetch
+				fetch,
+				audioLanguage
 			});
 		},
 		fetchMediaSegments: (url, headerSet, signal) =>

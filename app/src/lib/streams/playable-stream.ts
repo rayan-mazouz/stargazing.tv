@@ -17,7 +17,11 @@ import { seconds, type Seconds } from '#lib/seconds.ts';
 import type { ProgressiveFile } from './segments.ts';
 import { SeekThumbnails } from './thumbnails.ts';
 import { skipSegmentsOf, type SkipSegments } from './skip-times.ts';
-import { STREAM_AUDIO_LANGUAGES, type StreamAudio } from './stream-audio.ts';
+import {
+	DEFAULT_AUDIO_LANGUAGE,
+	STREAM_AUDIO_LANGUAGES,
+	type StreamAudio
+} from './stream-audio.ts';
 
 /** A provider's tier: 1 for those a player starts with, 2 for those that may take long. */
 export type ProviderTier = 1 | 2;
@@ -40,8 +44,8 @@ export interface PlayableVariant {
 	readonly hdr: boolean;
 	readonly frameRate: number | undefined;
 	/**
-	 * The media playlist of the audio it plays by default (English when the stream has it, except
-	 * in Vega's original version: see `startRendition`), when its audio is separate (Light's
+	 * The media playlist of the audio it plays by default (the audio language's when the stream
+	 * has it, else English's, except in Vega's original version: see `startRendition`), when its audio is separate (Light's
 	 * always, Nebula's on a few titles, MegaPlay's recent episodes); `undefined` when the audio is
 	 * in its own segments.
 	 */
@@ -123,17 +127,22 @@ export interface PlayableStream {
 	 */
 	readonly muxedAudio: readonly MuxedAudio[];
 	/**
-	 * The track of `muxedAudio` to start on: English when the segments carry it (the owner's
-	 * decision), otherwise their own first; `undefined` without `muxedAudio`.
+	 * The track of `muxedAudio` to start on: the audio language's when the segments carry it, else
+	 * English's (the owner's decision), otherwise their own first; `undefined` without `muxedAudio`.
 	 */
 	readonly startMuxedAudio: number | undefined;
 	/**
-	 * Whether the audio it starts on counts as English (the owner's decision): Vega's original
-	 * version doesn't (Japanese), its dub does; another provider's does, unless its provider, or
-	 * the separate or muxed track it starts on, names another language (English plays first when
-	 * the stream has it).
+	 * Whether the audio it starts on is in the audio language its lookup was made for (the "Audio
+	 * language" setting): Vega's version is in its own (its original Japanese, its dub English);
+	 * another provider's is in the language its provider, or the separate or muxed track it starts
+	 * on, names. Audio that names no language counts as English (the owner's decision).
 	 */
-	readonly englishAudio: boolean;
+	readonly inAudioLanguage: boolean;
+	/**
+	 * The language of the audio it starts on (ISO 639-1), as `inAudioLanguage` reads it;
+	 * `undefined` when it names none (counted as English).
+	 */
+	readonly startLanguage: string | undefined;
 	/**
 	 * The languages it can play (ISO 639-1), the one it starts on first: its provider's (Vega's
 	 * versions, the French-dubbed providers), its separate tracks', its muxed tracks'; empty when
@@ -163,23 +172,32 @@ export function qualityHeight(variant: Pick<PlayableVariant, 'nominalHeight'>): 
 }
 
 /**
- * The separate audio track `variant` of `stream` starts on: telescope's (`groupRendition`, English
- * first), except in Vega's original version, which starts on its group's track in another language
- * when it has one. MegaPlay serves its recent episodes as one file for both versions, with a
- * Japanese and an English track: the original version must play the Japanese.
+ * The separate audio track `variant` of `stream` starts on: its group's track in `language` (the
+ * audio language) when it has one, else telescope's (`groupRendition`, English first), except in
+ * Vega's versions, whose audio is their own: the original version starts on its group's track in
+ * another language than English when it has one. MegaPlay serves its recent episodes as one file
+ * for both versions, with a Japanese and an English track: the original version must play the
+ * Japanese.
  */
-function startRendition(stream: Stream, variant: Variant): AudioRendition | undefined {
+function startRendition(
+	stream: Stream,
+	variant: Variant,
+	language: string
+): AudioRendition | undefined {
 	const rendition = groupRendition(stream.audioRenditions, variant.audioGroup);
-	if (stream.audio !== 'original') return rendition;
-	const original = stream.audioRenditions.find(
-		({ group, language }) =>
-			group === variant.audioGroup && language !== undefined && isEnglish(language) === false
-	);
-	return original ?? rendition;
+	const inGroup = stream.audioRenditions.filter(({ group }) => group === variant.audioGroup);
+	if (stream.audio === 'englishDub') return rendition;
+	if (stream.audio === 'original') {
+		const original = inGroup.find(
+			({ language: tag }) => tag !== undefined && isEnglish(tag) === false
+		);
+		return original ?? rendition;
+	}
+	return inGroup.find(({ language: tag }) => languageOf(tag) === language) ?? rendition;
 }
 
-/** `variant` of `stream` as a playable variant. */
-function playableVariant(stream: Stream, variant: Variant): PlayableVariant {
+/** `variant` of `stream` as a playable variant, starting on `language`'s audio when it has one. */
+function playableVariant(stream: Stream, variant: Variant, language: string): PlayableVariant {
 	const { url, width, height, bandwidth, hdr, frameRate } = variant;
 	return {
 		url,
@@ -189,7 +207,7 @@ function playableVariant(stream: Stream, variant: Variant): PlayableVariant {
 		bandwidth,
 		hdr,
 		frameRate,
-		audioPlaylistUrl: startRendition(stream, variant)?.url
+		audioPlaylistUrl: startRendition(stream, variant, language)?.url
 	};
 }
 
@@ -206,12 +224,16 @@ function isEnglish(language: string): boolean | undefined {
 	return primary === 'en' || primary === 'eng';
 }
 
-/** The track of `stream`'s muxed audio to start on: see `PlayableStream.startMuxedAudio`. */
-function startMuxedAudio(stream: Stream): number | undefined {
+/**
+ * The track of `stream`'s muxed audio to start on, for the audio language `language`: see
+ * `PlayableStream.startMuxedAudio`.
+ */
+function startMuxedAudio(stream: Stream, language: string): number | undefined {
 	const [first] = stream.muxedAudio;
 	if (first === undefined) return undefined;
-	const english = stream.muxedAudio.find(({ language }) => language === 'en');
-	return (english ?? first).index;
+	const wanted = stream.muxedAudio.find((track) => track.language === language);
+	const english = stream.muxedAudio.find((track) => track.language === 'en');
+	return (wanted ?? english ?? first).index;
 }
 
 /**
@@ -229,10 +251,14 @@ export function languageOf(tag: string | undefined): string | undefined {
 	}
 }
 
-/** See `PlayableStream.audioLanguages`: of `stream`, starting at `variant`. */
-function audioLanguages(stream: Stream, variant: PlayableVariant): readonly string[] {
+/** See `PlayableStream.audioLanguages`: of `stream`, starting at `variant` on `muxedStart`. */
+function audioLanguages(
+	stream: Stream,
+	variant: PlayableVariant,
+	muxedStart: number | undefined
+): readonly string[] {
 	const start = stream.audioRenditions.find(({ url }) => url === variant.audioPlaylistUrl);
-	const muxed = stream.muxedAudio.find(({ index }) => index === startMuxedAudio(stream));
+	const muxed = stream.muxedAudio.find(({ index }) => index === muxedStart);
 	const named = [
 		stream.audio === undefined ? undefined : STREAM_AUDIO_LANGUAGES[stream.audio],
 		stream.language,
@@ -244,24 +270,28 @@ function audioLanguages(stream: Stream, variant: PlayableVariant): readonly stri
 	return [...new Set(named.filter((language) => language !== undefined))];
 }
 
-/** See `PlayableStream.englishAudio`: of `stream`, starting at `variant`. */
-function englishAudio(stream: Stream, variant: PlayableVariant): boolean {
-	if (stream.audio !== undefined) return stream.audio === 'englishDub';
-	if (stream.language !== undefined) return stream.language === 'en';
-	// The muxed track it starts on: English when carried; one in no named language counts as English.
-	const muxed = stream.muxedAudio.find(({ index }) => index === startMuxedAudio(stream));
-	if (muxed !== undefined) return muxed.language === undefined || muxed.language === 'en';
-	// The separate track the variant plays first: an English one, when its group has one. One in
-	// no named language (undetermined, or none given) counts as English.
+/**
+ * The language of the audio `stream` starts on at `variant` (on the muxed track `muxedStart`), as
+ * ISO 639-1; `undefined` when it names none.
+ */
+function startLanguage(
+	stream: Stream,
+	variant: PlayableVariant,
+	muxedStart: number | undefined
+): string | undefined {
+	if (stream.audio !== undefined) return STREAM_AUDIO_LANGUAGES[stream.audio];
+	if (stream.language !== undefined) return stream.language;
+	const muxed = stream.muxedAudio.find(({ index }) => index === muxedStart);
+	if (muxed !== undefined) return muxed.language;
 	const track = stream.audioRenditions.find(({ url }) => url === variant.audioPlaylistUrl);
-	return track?.language === undefined || isEnglish(track.language) !== false;
+	return languageOf(track?.language);
 }
 
 /**
  * Orders variants best first: higher nominal height, then higher bandwidth; an unknown size ranks
  * last.
  */
-function compareVariants(first: PlayableVariant, second: PlayableVariant): number {
+export function compareVariants(first: PlayableVariant, second: PlayableVariant): number {
 	return (
 		(second.nominalHeight ?? 0) - (first.nominalHeight ?? 0) ||
 		(second.bandwidth ?? 0) - (first.bandwidth ?? 0)
@@ -271,20 +301,24 @@ function compareVariants(first: PlayableVariant, second: PlayableVariant): numbe
 /**
  * `stream` as a playable stream, from its variants this device decodes (as probed: a probed
  * picture can rank a variant differently from its playlist's order), or `undefined` when there
- * are none; `preferred` when its provider plays first whenever it has a stream.
+ * are none; `preferred` when its provider plays first whenever it has a stream; starting on its
+ * audio in `language` (the "Audio language" setting) when it has it.
  */
 export function playableStream(
 	stream: Stream,
 	decodable: readonly Variant[],
 	preferred = false,
-	tier: ProviderTier = 1
+	tier: ProviderTier = 1,
+	language: string = DEFAULT_AUDIO_LANGUAGE
 ): PlayableStream | undefined {
 	const variants = decodable
-		.map((variant) => playableVariant(stream, variant))
+		.map((variant) => playableVariant(stream, variant, language))
 		.toSorted(compareVariants);
 	const [best] = variants;
 	if (best === undefined) return undefined;
 	const { headerSet, skipTimes } = stream;
+	const muxedStart = startMuxedAudio(stream, language);
+	const starts = startLanguage(stream, best, muxedStart);
 	return {
 		provider: stream.provider,
 		preferred,
@@ -302,9 +336,10 @@ export function playableStream(
 			stream.thumbnails.length === 0 ? undefined : new SeekThumbnails(stream.thumbnails, headerSet),
 		audio: stream.audio,
 		muxedAudio: stream.muxedAudio,
-		startMuxedAudio: startMuxedAudio(stream),
-		englishAudio: englishAudio(stream, best),
-		audioLanguages: audioLanguages(stream, best),
+		startMuxedAudio: muxedStart,
+		inAudioLanguage: (starts ?? 'en') === language,
+		startLanguage: starts,
+		audioLanguages: audioLanguages(stream, best, muxedStart),
 		skipSegments: skipTimes === undefined ? undefined : skipSegmentsOf(skipTimes)
 	};
 }
@@ -320,26 +355,25 @@ export function audioRank(audio: StreamAudio | undefined, preferred: StreamAudio
 
 /**
  * How a stream's audio ranks for the audio language the user picked in the player (`language`):
- * one that plays it first (0 before 1). Without a pick, one whose audio counts as English first
- * (the owner's decision: a French-dubbed provider's plays only when chosen, or alone).
+ * one that plays it first (0 before 1).
  */
 export function languageRank(
-	stream: Pick<PlayableStream, 'audioLanguages' | 'englishAudio'>,
-	language: string | undefined
+	stream: Pick<PlayableStream, 'audioLanguages'>,
+	language: string
 ): number {
-	if (language === undefined) return stream.englishAudio ? 0 : 1;
 	return stream.audioLanguages.includes(language) ? 0 : 1;
 }
 
 /**
  * Orders playable streams best first. With an audio language the user picked in the player
  * (`language`), the streams that play it first, whatever else. Then a preferred provider's (Vega's,
- * the owner's decision) before any other, a tier-one provider's before a tier-two one's (the
- * owner's decision), and between Vega's versions, the one in the audio the user picked
- * (`preferred`, the "Anime audio" setting, the original by default) first, whatever their quality;
- * without a language picked, one whose audio counts as English before one that doesn't; then by the
- * variant each starts with: higher quality (the height its menu names it by), then higher nominal
- * height and bandwidth; an unknown size ranks last.
+ * the owner's decision) before any other, and between Vega's versions, the one in the audio the
+ * user picked (`preferred`, the "Anime audio" setting, the original by default) first, whatever
+ * their quality; then one starting in the "Audio language" setting's language (English by
+ * default) before one that doesn't, so a dub in it plays first; then a tier-one provider's before
+ * a tier-two one's (the owner's decision); then by the variant each starts with: higher quality
+ * (the height its menu names it by), then higher nominal height and bandwidth; an unknown size
+ * ranks last.
  */
 export function comparePlayableStreams(
 	first: PlayableStream,
@@ -350,14 +384,12 @@ export function comparePlayableStreams(
 	const quality = (stream: PlayableStream): number => qualityHeight(stream.startVariant) ?? 0;
 	const picked =
 		language === undefined ? 0 : languageRank(first, language) - languageRank(second, language);
-	const english =
-		language === undefined ? languageRank(first, undefined) - languageRank(second, undefined) : 0;
 	return (
 		picked ||
 		Number(second.preferred) - Number(first.preferred) ||
-		first.tier - second.tier ||
 		audioRank(first.audio, preferred) - audioRank(second.audio, preferred) ||
-		english ||
+		Number(second.inAudioLanguage) - Number(first.inAudioLanguage) ||
+		first.tier - second.tier ||
 		quality(second) - quality(first) ||
 		compareVariants(first.startVariant, second.startVariant)
 	);
