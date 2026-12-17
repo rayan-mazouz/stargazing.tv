@@ -16,7 +16,7 @@ import { LIBRARY_DATABASE_NAME } from '#lib/library/library-database.ts';
  * Whether this version resets every installation's data on its first start: the flag to turn on
  * for a release that resets, and off again once it is tagged.
  */
-export const DATA_RESET: { readonly enabled: boolean } = { enabled: false };
+export const DATA_RESET: { readonly enabled: boolean } = { enabled: true };
 
 /** The `localStorage` key that holds the version whose reset this installation made. */
 const RESET_KEY = 'stargazing-reset';
