@@ -61,9 +61,10 @@ async function connect(input: InputController): Promise<(() => void) | undefined
 		]);
 		const stopGoingBack = input.goBackWith({
 			goBack: () => {
-				goBack(() => void App.exitApp());
+				void goBack(() => void App.exitApp());
 			},
-			leavesApp: () => currentBackAction() === 'exit'
+			// Only the home page's Back leaves the app (see `backAction`), whatever lies behind it.
+			leavesApp: () => atHome()
 		});
 		return () => {
 			stopGoingBack();
@@ -74,17 +75,21 @@ async function connect(input: InputController): Promise<(() => void) | undefined
 	}
 }
 
-/** What Back does now, once nothing in the app takes it. */
-function currentBackAction(): BackAction {
-	return backAction({ atHome: page.route.id === '/', canGoBack: navigation.canGoBack });
+/** Whether the home page shows. */
+function atHome(): boolean {
+	return page.route.id === '/';
 }
 
-/** Goes back as `backAction` decides, once nothing in the app took Back; `exit` leaves the app. */
-function goBack(exit: () => void): void {
-	const action = currentBackAction();
+/**
+ * Goes back as `backAction` decides, once nothing in the app took Back; `exit` leaves the app.
+ * The history's rules (`history-back`) load on the first Back, off the first screen.
+ */
+async function goBack(exit: () => void): Promise<void> {
+	const { goBackInHistory, hasPageBehind } = await import('#lib/shell/history-back.ts');
+	const action: BackAction = backAction({ atHome: atHome(), canGoBack: hasPageBehind() });
 	switch (action) {
 		case 'historyBack':
-			history.back();
+			goBackInHistory();
 			return;
 		case 'goHome':
 			void goto(resolve('/'), { replace: true });

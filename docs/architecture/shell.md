@@ -23,13 +23,14 @@ functions run in the browser only.
   hides its links' names by its width, which the touch densities let overflow: `app.css` hides
   them instead, a fix that belongs in `horizon-design`.
 - The header, a translucent `glass` surface that stays at the top: a Back button on a title's or a
-  person's page and on the search page (back in history, which shows the page left as it was, its
-  search, filters and sort included; home when the app opened on that page), the wordmark (branding
-  only: not a link, not focusable, not selectable) unless the sidebar shows it, and the search
-  field. It shows the wordmark only where its width has room for it beside the search field,
-  measured in rem (a `ResizeObserver`), not by breakpoints: the TV layout raises the root font
-  size, so a TV's header is always 48 rem wide whatever its CSS width. The frame keeps the
-  header's height in `--header-height` on `<html>`, which the page's `scroll-padding` keeps clear.
+  person's page and on the search page (back to the latest page of the history that is neither
+  this one nor a player's page, as every Back goes, see `history-back.ts`, shown as it was left,
+  its search, filters and sort included; home when there is none), the wordmark (branding only:
+  not a link, not focusable, not selectable) unless the sidebar shows it, and the search field. It
+  shows the wordmark only where its width has room for it beside the search field, measured in
+  rem (a `ResizeObserver`), not by breakpoints: the TV layout raises the root font size, so a TV's
+  header is always 48 rem wide whatever its CSS width. The frame keeps the header's height in
+  `--header-height` on `<html>`, which the page's `scroll-padding` keeps clear.
 - The welcome screen (`WelcomeScreen.svelte`), over the app on the first start until the user
   starts (the device setting `welcomed`): light, dark or the system's theme and a colour theme,
   applied live; Back starts too. It shows only while the settings are saved, so it never comes
@@ -177,7 +178,8 @@ the status colours stay the kit's.
   its contrast and depth stay Cobalt's, at an intensity that fits its name: Ocean at Cobalt's full
   intensity, Forest a little under it, Sunset and Orchid calmer, the softer companions at about
   three quarters of it, Sage and Fog greyer, Sakura blossom pink on plum-tinted surfaces (a lighter
-  accent in the dark theme, a blushing page in the light one), Graphite without hue. A primary colour too dark or too light for the contrast rules moves along the
+  accent in the dark theme, a blushing page in the light one, whose primary colour is the dark theme's pale blossom
+  pink, with the same dark text on it), Graphite without hue. A primary colour too dark or too light for the contrast rules moves along the
   ladder until it holds, and every chroma is cut to what sRGB shows. In the light theme, the page
   carries a little of the theme's hue (Graphite's stays neutral grey), so each theme is
   recognisable in light mode too.
@@ -185,7 +187,10 @@ the status colours stay the kit's.
   their one source. Their unit test checks every palette, dark and light: every replaced token
   present and inside sRGB, text (`fg`, `fg-2`, `muted`, `faint`) at 4.5:1 on every surface, text on
   the primary colour and the primary colour as text at 4.5:1, and the focus ring (the primary
-  colour) at 3:1 on every surface, hover and active fills included.
+  colour) at 3:1 on every surface, hover and active fills included. One exception, by the owner's
+  decision: Sakura's pale light-theme pink is held to 1.5:1 only, so everything drawn in it on a light page
+  (pink text, the focus ring, progress bars, selected states, the screen-border frame) may be
+  almost invisible.
 - The setting belongs to the library (it is backed up). The root layout applies it as
   `data-colour-theme` on `<html>` and keeps a copy under `stargazing-colour-theme` in
   `localStorage`, which `theme.js` applies before the first paint, so the next start never
@@ -195,8 +200,9 @@ the status colours stay the kit's.
   system's theme) are the page background of the colour theme and theme in effect, converted
   from OKLCH (`oklch.ts`), or `horizon-design/tokens`' value for Cobalt.
 - The setting lays its options out two to a row, a theme beside its companion (each label sized
-  from the container's width, `cqw`), and one to a row when the container is too narrow for two
-  (21rem).
+  from the container's width, `cqw`), each swatch beside its name, or above it where the row is
+  too narrow for both (under 21rem, as on a phone), so the list stays six rows long and the
+  welcome screen's "Start watching" stays in sight.
 - The settings' swatches preview each theme by setting `data-colour-theme` and `data-theme` on
   the swatch itself, which draws the theme's own tokens.
 

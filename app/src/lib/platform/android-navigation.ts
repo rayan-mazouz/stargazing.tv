@@ -17,7 +17,7 @@ export type BackAction = 'historyBack' | 'goHome' | 'exit';
 export interface BackState {
 	/** Whether the current page is the home page. */
 	readonly atHome: boolean;
-	/** Whether there is an earlier entry in the app's history. */
+	/** Whether a page Back leads to lies behind in the app's history (see `history-back`). */
 	readonly canGoBack: boolean;
 }
 
