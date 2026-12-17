@@ -1,6 +1,7 @@
 /**
  * Tests of the titles recommendations start from: recent viewing merged from the history and
- * "continue watching", the weights, the watchlist after it, and the titles left out.
+ * "continue watching", the weights by recency and by how much was watched, the cap, the
+ * watchlist after it, and the titles left out.
  * @module
  */
 
@@ -10,6 +11,7 @@ import { continueWatching, placesByTitle } from '#lib/library/continue-watching.
 import { episode, movie, progress, title } from '#lib/library/fixtures/entries.ts';
 import type { ProgressEntry } from '#lib/library/watch-progress.ts';
 import {
+	engagement,
 	excludedTitles,
 	recentlyViewed,
 	recommendationSources,
@@ -59,35 +61,88 @@ describe('recentlyViewed', () => {
 	});
 });
 
+describe('engagement', () => {
+	it('counts a started title half, a watched movie fully', () => {
+		expect(engagement(title('movie', 1), 0)).toBe(0.5);
+		expect(engagement(title('movie', 1), 1)).toBe(1);
+	});
+
+	it('counts a series more with each watched episode, fully from the fourth', () => {
+		expect(engagement(title('tv', 1), 0)).toBe(0.5);
+		expect(engagement(title('tv', 1), 1)).toBe(0.625);
+		expect(engagement(title('tv', 1), 2)).toBe(0.75);
+		expect(engagement(title('tv', 1), 4)).toBe(1);
+		expect(engagement(title('tv', 1), 9)).toBe(1);
+	});
+});
+
 describe('recommendationSources', () => {
 	it('has none for an empty library', () => {
 		expect(recommendationSources(library([]))).toEqual([]);
 	});
 
-	it('takes the six most recent viewed titles, each weighing 0.85 times the one before', () => {
-		const entries = [1, 2, 3, 4, 5, 6, 7].map((id) =>
-			progress(movie(id), { watched: true, changedAt: hour(id) })
+	it('takes the twelve heaviest viewed titles, each weighing 0.95 times the one before', () => {
+		const entries = Array.from({ length: 14 }, (_, index) =>
+			progress(movie(index + 1), { watched: true, changedAt: hour(index + 1) })
 		);
 		const sources = recommendationSources(library(entries));
-		expect(sources.map((source) => [source.title.id, source.viewed])).toEqual([
-			[7, true],
-			[6, true],
-			[5, true],
-			[4, true],
-			[3, true],
-			[2, true]
-		]);
-		const expectedWeights = [1, 0.85, 0.7225, 0.614125, 0.52200625, 0.4437053125];
+		expect(sources.map((source) => [source.title.id, source.viewed])).toEqual(
+			[14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3].map((id) => [id, true])
+		);
+		const expectedWeights = [
+			1, 0.95, 0.9025, 0.857375, 0.81450625, 0.7737809375, 0.735091890625, 0.69833729609375,
+			0.6634204312890625, 0.6302494097246094, 0.5987369392383789, 0.56880009227646
+		];
 		sources.forEach((source, index) => {
 			expect(source.weight).toBeCloseTo(expectedWeights[index] ?? Number.NaN, 10);
 		});
 	});
 
-	it('adds up to three watchlist titles that aren’t sources yet, at half the weight', () => {
+	it('weighs how much of each title was watched', () => {
+		// Movie 1, started at 12:00, ranks first: 1 × 0.5. Series 2, four episodes watched by
+		// 11:00, ranks second: 0.95 × 1. Movie 3, watched at 8:00, ranks third: 0.9025 × 1.
+		// Series 4, one episode watched at 7:00, ranks fourth: 0.857375 × 0.625 = 0.535859375.
+		const entries = [
+			progress(movie(1), { position: 600, changedAt: hour(12) }),
+			...[1, 2, 3, 4].map((number) =>
+				progress(episode(2, 1, number), { watched: true, changedAt: hour(7 + number) })
+			),
+			progress(movie(3), { watched: true, changedAt: hour(8) }),
+			progress(episode(4, 1, 1), { watched: true, changedAt: hour(7) })
+		];
+		const sources = recommendationSources(library(entries));
+		expect(sources.map((source) => [source.title.kind, source.title.id])).toEqual([
+			['tv', 2],
+			['movie', 3],
+			['tv', 4],
+			['movie', 1]
+		]);
+		const expectedWeights = [0.95, 0.9025, 0.535859375, 0.5];
+		sources.forEach((source, index) => {
+			expect(source.weight).toBeCloseTo(expectedWeights[index] ?? Number.NaN, 10);
+		});
+	});
+
+	it('lets older titles watched through outweigh a recent one only started', () => {
+		// Movie 1, started last, weighs 0.5; the twelfth of the watched movies before it, movie 2,
+		// weighs 0.95¹² ≈ 0.54, so movie 1 is the one left out.
+		const entries = [
+			progress(movie(1), { position: 600, changedAt: hour(14) }),
+			...Array.from({ length: 12 }, (_, index) =>
+				progress(movie(index + 2), { watched: true, changedAt: hour(index + 2) })
+			)
+		];
+		const sources = recommendationSources(library(entries));
+		expect(sources.map((source) => source.title.id)).toEqual([
+			13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2
+		]);
+	});
+
+	it('adds watchlist titles that aren’t sources yet, at half the weight', () => {
 		const sources = recommendationSources(
 			library(
 				[progress(movie(1), { watched: true, changedAt: hour(10) })],
-				[title('tv', 20), title('movie', 1), title('movie', 21), title('tv', 22), title('tv', 23)]
+				[title('tv', 20), title('movie', 1), title('movie', 21), title('tv', 22)]
 			)
 		);
 		expect(sources.map((source) => [source.title.kind, source.title.id, source.viewed])).toEqual([
@@ -96,10 +151,22 @@ describe('recommendationSources', () => {
 			['movie', 21, false],
 			['tv', 22, false]
 		]);
-		const expectedWeights = [1, 0.5, 0.425, 0.36125];
+		const expectedWeights = [1, 0.5, 0.475, 0.45125];
 		sources.forEach((source, index) => {
 			expect(source.weight).toBeCloseTo(expectedWeights[index] ?? Number.NaN, 10);
 		});
+	});
+
+	it('fills sixteen sources in all, the watchlist after twelve viewed titles', () => {
+		const entries = Array.from({ length: 12 }, (_, index) =>
+			progress(movie(index + 1), { watched: true, changedAt: hour(index + 1) })
+		);
+		const watchlist = [30, 31, 32, 33, 34, 35].map((id) => title('tv', id));
+		const sources = recommendationSources(library(entries, watchlist));
+		expect(sources).toHaveLength(16);
+		expect(sources.slice(12).map((source) => source.title.id)).toEqual([30, 31, 32, 33]);
+		const fewViewed = recommendationSources(library(entries.slice(0, 2), watchlist));
+		expect(fewViewed.map((source) => source.title.id)).toEqual([2, 1, 30, 31, 32, 33, 34, 35]);
 	});
 
 	it('starts from the watchlist alone when nothing was viewed', () => {

@@ -28,6 +28,7 @@ import {
 	optionalCountField,
 	optionalDateField,
 	optionalImageField,
+	optionalLanguageField,
 	optionalTextField
 } from './tmdb-fields.ts';
 import type { TmdbRequest } from './tmdb-request.ts';
@@ -71,6 +72,7 @@ export const movieDetailsSchema = v.object({
 	id: tmdbIdSchema,
 	title: nameField,
 	original_title: optionalTextField,
+	original_language: optionalLanguageField,
 	tagline: optionalTextField,
 	overview: optionalTextField,
 	poster_path: optionalImageField,
@@ -116,6 +118,7 @@ export function movieDetails(
 		id: movie.id,
 		name: movie.title,
 		originalName: movie.original_title === movie.title ? undefined : movie.original_title,
+		originalLanguage: movie.original_language,
 		tagline: movie.tagline,
 		overview: movie.overview,
 		posterPath: movie.poster_path,

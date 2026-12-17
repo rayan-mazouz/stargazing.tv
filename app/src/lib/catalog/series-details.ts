@@ -38,6 +38,7 @@ import {
 	optionalCountField,
 	optionalDateField,
 	optionalImageField,
+	optionalLanguageField,
 	optionalTextField
 } from './tmdb-fields.ts';
 import type { TmdbRequest } from './tmdb-request.ts';
@@ -131,6 +132,7 @@ export const seriesDetailsSchema = v.object({
 	id: tmdbIdSchema,
 	name: nameField,
 	original_name: optionalTextField,
+	original_language: optionalLanguageField,
 	tagline: optionalTextField,
 	overview: optionalTextField,
 	poster_path: optionalImageField,
@@ -251,6 +253,7 @@ export function seriesDetails(
 		id: series.id,
 		name: series.name,
 		originalName: series.original_name === series.name ? undefined : series.original_name,
+		originalLanguage: series.original_language,
 		tagline: series.tagline,
 		overview: series.overview,
 		posterPath: series.poster_path,
