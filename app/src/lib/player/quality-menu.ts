@@ -81,7 +81,7 @@ export function qualityMenu(input: QualityMenuInput): QualityMenu {
 	const stream = input.stream;
 	if (stream === undefined || input.qualities.length === 0) return { entries: [], selected: null };
 	const own = new Set(input.qualities.map(qualityKey));
-	const language = playingLanguage(stream, input.tracks, input.track);
+	const language = playingLanguage(stream, input.tracks, input.track, input.language);
 	const playing = input.providers.find(({ name }) => name === stream.provider);
 	const playingShown = playing === undefined ? stream.provider : shownProvider(playing);
 	const others = input.providers

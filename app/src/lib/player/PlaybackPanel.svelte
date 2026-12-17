@@ -2,16 +2,17 @@
 @component
 The player's playback settings (AGENTS.md, Player): the quality (every variant of the provider
 playing that this device decodes, a choice keeping the position; then the qualities only other
-providers offer, a choice switching to that provider: `quality-menu.ts`), the audio languages (the
-stream playing's tracks, or for Vega its versions, the original, Japanese, and the English dub, a
-choice also saved as the "Anime audio" setting; then the languages only other providers play, a
-choice switching to that provider: `audio-menu.ts`), the provider (each one's answer, Vega's versions
-as one; another playable one takes over from the same position), the playback speed for this
-video, and the keyboard shortcuts.
+providers offer, a choice switching to that provider: `quality-menu.ts`), the audio languages in
+the order of their names (the stream playing's tracks, or for Vega its versions, the original,
+Japanese, and the English dub, a choice also saved as the "Anime audio" setting; and the languages
+only other providers play, a choice switching to that provider: `audio-menu.ts`), the provider (each one's answer, Vega's versions
+as one, with the language it would play in when that isn't the one playing; another playable one
+takes over from the same position), the playback speed for this video, and the keyboard shortcuts.
 -->
 <script lang="ts">
 	import { Button, iconButtonVariants, RadioGroup, Sheet } from 'horizon-design';
 	import SettingsIcon from '~icons/mingcute/settings-3-line';
+	import { formatLanguage } from '#lib/i18n/format.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { providerMenu, shownProvider } from '#lib/streams/provider-versions.ts';
 	import type { ProviderState } from '#lib/streams/stream-lookup.ts';
@@ -20,6 +21,7 @@ video, and the keyboard shortcuts.
 	import ShortcutsDialog from './ShortcutsDialog.svelte';
 	import { audioMenu, type AudioChoice } from './audio-menu.ts';
 	import { qualityMenu, type QualityChoice } from './quality-menu.ts';
+	import { changedLanguage, playingLanguage } from './playing-language.ts';
 
 	let { screen, triggerClass }: { screen: PlayerScreen; triggerClass: string } = $props();
 
@@ -32,7 +34,8 @@ video, and the keyboard shortcuts.
 			tracks: player.audioTracks,
 			track: player.audioTrack,
 			quality: player.quality,
-			audio: player.audio
+			audio: player.audio,
+			language: player.audioLanguage
 		})
 	);
 	const quality = $derived(
@@ -52,11 +55,26 @@ video, and the keyboard shortcuts.
 		const playing = player.providers.find(({ name }) => name === player.stream?.provider);
 		return playing === undefined ? (player.stream?.provider ?? null) : shownProvider(playing);
 	});
+	const languagePlaying = $derived(
+		player.stream === undefined
+			? undefined
+			: playingLanguage(player.stream, player.audioTracks, player.audioTrack, player.audioLanguage)
+	);
 
 	function providerLabel(provider: ProviderState): string {
 		switch (provider.status) {
-			case 'playable':
-				return provider.name;
+			case 'playable': {
+				const language =
+					provider.name === playingProvider || languagePlaying === undefined
+						? undefined
+						: changedLanguage(provider.stream, languagePlaying, player.audioLanguage);
+				return language === undefined
+					? provider.name
+					: m.player_provider_audio({
+							provider: provider.name,
+							language: formatLanguage(language)
+						});
+			}
 			case 'pending':
 				return m.player_provider_pending({ provider: provider.name });
 			case 'undecodable':
