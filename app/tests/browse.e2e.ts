@@ -26,7 +26,7 @@ test('the home page features a title and lists the trending ones, each leading t
 	await expect(page.getByRole('link', { name: 'Play', exact: true })).toBeVisible();
 });
 
-test('a finger held on a card opens its preview, and a tap elsewhere closes it', async ({
+test('a finger held on a card opens its preview, and a tap elsewhere closes it as it lifts', async ({
 	page
 }) => {
 	await page.goto('/');
@@ -51,7 +51,10 @@ test('a finger held on a card opens its preview, and a tap elsewhere closes it',
 	// A long touch's dialog takes the focus itself: none of its actions shows as chosen.
 	await expect(preview).toBeFocused();
 	await expect(preview.getByRole('link', { name: 'Play' })).not.toBeFocused();
-	await page.locator('h1').dispatchEvent('pointerdown', { pointerType: 'touch' });
+	await page.locator('h1').dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 7 });
+	// The finger still down, the preview stays: it closes as the finger lifts.
+	await expect(preview).toBeVisible();
+	await page.locator('h1').dispatchEvent('pointerup', { pointerType: 'touch', pointerId: 7 });
 	await expect(preview).toBeHidden();
 	await expect(page).toHaveURL('/');
 	// Closing it puts the page back where the finger left it, not at its top.

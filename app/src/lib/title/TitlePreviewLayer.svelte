@@ -9,7 +9,7 @@ details arriving grow the box, they don't move it). The mouse's preview repeats 
 title page shows: it is hidden from assistive technology and out of the Tab order and of spatial
 navigation. One a held `select` opened is a modal dialog, its first action focused (Play), the
 focus kept in it until Back (the arrows by spatial navigation, Tab here). One a long touch opened
-is a modal dialog too, which takes the focus itself: a tap outside closes it, and the page under
+is a modal dialog too, which takes the focus itself: a tap outside closes it as the finger lifts, and the page under
 the finger stays where it is. Either closes when the page scrolls, and goes with the kit's
 zoom-out (a quick fade with a slight shrink, held at the place it was drawn at). While a card has
 the focus of a keyboard, remote or controller, a hint under it says a held `select` opens it.
@@ -33,7 +33,7 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 	import TitleFacts from './TitleFacts.svelte';
 	import { EDGE_PX, previewPlacement, previewWidth } from './preview-placement.ts';
 	import { titleHref } from './title-links.ts';
-	import { getTitlePreview } from './title-preview.svelte.ts';
+	import { getTitlePreview, type OpenPreview } from './title-preview.svelte.ts';
 
 	const preview = getTitlePreview();
 	const library = getLibrary();
@@ -201,10 +201,11 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 
 	/**
 	 * A press anywhere cancels a hover the pointer has started, and a press outside a preview that
-	 * is open closes it. A tap only closes it: the click of that press is swallowed, so closing
-	 * never opens what was under the finger, which couldn't see past the preview. A mouse's click
-	 * goes on to what it points at, as anywhere else on a desktop. The swallow lasts a moment, for
-	 * the click of the same press; a press that produced no click never eats a later one.
+	 * is open closes it: a mouse's as it goes down, its click going on to what it points at, as
+	 * anywhere else on a desktop; a finger's once it lifts, as a tap ends. A tap only closes it: the
+	 * click of that press is swallowed, so closing never opens what was under the finger, which
+	 * couldn't see past the preview. The swallow lasts a moment, for the click of the same press; a
+	 * press that produced no click never eats a later one.
 	 */
 	function closeIfOutside(event: PointerEvent): void {
 		// A mouse's Back and Forward buttons are no press: Back closes the preview as any Back does.
@@ -213,9 +214,33 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 		const target = event.target;
 		if (target instanceof Element && target.closest('[data-title-preview]') !== null) return;
 		if (preview.current === undefined) return;
+		if (event.pointerType === 'touch') {
+			tapOutside = { pointerId: event.pointerId, preview: preview.current };
+			return;
+		}
 		preview.close();
-		if (event.pointerType === 'touch') swallowClickUntil = performance.now() + CLICK_SWALLOW_MS;
 	}
+
+	/**
+	 * A finger that went down outside the preview lifts: the preview it went down beside closes.
+	 * One the press itself opened meanwhile (held on another card) stays, as its own press ends.
+	 */
+	function closeOnLift(event: PointerEvent): void {
+		if (tapOutside?.pointerId !== event.pointerId) return;
+		const pressed = tapOutside.preview;
+		tapOutside = undefined;
+		if (preview.current !== pressed) return;
+		preview.close();
+		swallowClickUntil = performance.now() + CLICK_SWALLOW_MS;
+	}
+
+	/** A gesture the page took over (a scroll) is no tap: it closes nothing on its own. */
+	function forgetTap(event: PointerEvent): void {
+		if (tapOutside?.pointerId === event.pointerId) tapOutside = undefined;
+	}
+
+	/** The finger down outside the open preview, and that preview, until it lifts. */
+	let tapOutside: { pointerId: number; preview: OpenPreview } | undefined;
 
 	/** Refuses the click of the press that closed the preview. */
 	function swallowClosedClick(event: MouseEvent): void {
@@ -249,6 +274,8 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 	bind:innerHeight={viewportHeight}
 	onresize={preview.close}
 	onpointerdowncapture={closeIfOutside}
+	onpointerupcapture={closeOnLift}
+	onpointercancelcapture={forgetTap}
 />
 <svelte:document onscrollcapture={scrolled} onclickcapture={swallowClosedClick} />
 
