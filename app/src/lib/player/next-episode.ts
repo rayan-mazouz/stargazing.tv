@@ -1,7 +1,7 @@
 /**
  * The next episode: when its card appears (at the credits, or 30 s before the end without skip
  * times), which episode it offers (the next aired one of the season, then the first of the next
- * season, specials excluded), and what happens at the credits: the "Skip outro" setting plays it
+ * season, specials excluded), and what happens at the credits: the "Skip credits automatically" setting plays it
  * at once, otherwise the card counts down when "Autoplay next episode" is on. In a room, the card
  * shows for everyone without a countdown, and nothing starts on its own.
  * @module
@@ -76,7 +76,7 @@ export function nextEpisode(
 
 /** What the next-episode behaviour depends on. */
 export interface NextEpisodeRules {
-	/** The "Skip outro" setting. */
+	/** The "Skip credits automatically" setting. */
 	readonly skipOutros: boolean;
 	/** The "Autoplay next episode" setting. */
 	readonly autoplay: boolean;
@@ -85,7 +85,7 @@ export interface NextEpisodeRules {
 }
 
 /**
- * What happens once the card's moment comes: `playNext` at once ("Skip outro", outside a room),
+ * What happens once the card's moment comes: `playNext` at once ("Skip credits automatically", outside a room),
  * a `countdown` that plays it, or an `offer` only (a press plays it).
  */
 export function nextEpisodeBehaviour(rules: NextEpisodeRules): 'playNext' | 'countdown' | 'offer' {

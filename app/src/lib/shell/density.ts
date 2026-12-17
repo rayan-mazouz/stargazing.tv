@@ -8,7 +8,7 @@
  */
 
 /** The TV layout's media query, the same as `app.css`'s. */
-export const TV_LAYOUT = '(any-pointer: none)';
+const TV_LAYOUT = '(any-pointer: none)';
 
 /** Keeps `data-density` in step with the TV layout, until the returned function is called. */
 export function attachDensity(): () => void {

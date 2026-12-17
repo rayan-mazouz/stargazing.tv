@@ -3,7 +3,8 @@
  * welcome screen (`WelcomeScreen.svelte`) would otherwise cover every page of a fresh browser
  * profile. Before the app's first page loads, the library database gets the device settings of an
  * installation that has seen the welcome screen, and `localStorage` the mark of this version's data
- * reset (`data-reset.ts`), which would delete the database again. Later page loads keep what the
+ * reset (`data-reset.ts`), which would delete the database again. The first start's screen-border
+ * check is done too, so a test's first key press reaches the page. Later page loads keep what the
  * test stored; a page whose storage was cleared meanwhile (Lighthouse clears it before each of its
  * runs) is seeded again.
  * @module
@@ -45,7 +46,7 @@ export async function skipWelcome(page: Page | BrowserContext): Promise<void> {
 					value: {
 						visualEffectsReducedByWatch: false,
 						screenBorder: { top: 0, right: 0, bottom: 0, left: 0 },
-						screenBorderChecked: false,
+						screenBorderChecked: true,
 						welcomed: true,
 						volume: 1,
 						muted: false

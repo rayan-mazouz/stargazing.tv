@@ -174,9 +174,11 @@ the sticky header, the bottom navigation, the dialogs and the page's scroll padd
 
 The setup (`ScreenBorderSetup.svelte`) draws a frame along the border, with a slider per edge
 (`ScreenBorderSliders.svelte`, the setup's own: the settings page opens the setup) to widen it: up and down go from one
-slider to the next, left and right change the focused one. It opens from Settings ("Set up
+slider to the next, left and right change the focused one. It opens from Settings and the welcome screen ("Set up
 screen border"). On the first start, the session's first input
-decides (`screen-border-check.ts`): a direction or `select` from a controller, or from keys on a
-device with no pointing device, shows the setup before anything else, and that press (and its
+decides (`screen-border-check.ts`): a direction or `select` from a controller or from keys shows
+the setup before anything else (keys whatever pointing device the device reports: TVs often
+report one, through their remote's Bluetooth profile or an "air mouse", so a remote's keys can't
+be told from a keyboard's), and that press (and its
 copy from the other source, on Android) does nothing more. Any first input ends the check for good (`screenBorderChecked`), but only when the
 settings are saved: otherwise the check would come back at every start.
