@@ -13,7 +13,7 @@ project owner's approval.
 
 | Budget                                           | Limit           | Checked by                           |
 | ------------------------------------------------ | --------------- | ------------------------------------ |
-| JavaScript for the first screen (gzip)           | 182 KiB at most | `app/scripts/check-bundle-budget.ts` |
+| JavaScript for the first screen (gzip)           | 184 KiB at most | `app/scripts/check-bundle-budget.ts` |
 | Largest JavaScript chunk except hls.js (gzip)    | 80 KiB at most  | `app/scripts/check-bundle-budget.ts` |
 | hls.js's chunk (gzip)                            | 185 KiB at most | `app/scripts/check-bundle-budget.ts` |
 | Lighthouse performance score, the app's pages    | 60 at least     | `app/scripts/check-lighthouse.ts`    |
@@ -22,7 +22,7 @@ project owner's approval.
 
 Why these figures (set in M11, once the player, the library, downloads and backups existed):
 
-- **First screen, 182 KiB**: what the home page needs today (180.1 KiB) with a little room. It
+- **First screen, 184 KiB**: what the home page needs today (182.1 KiB) with a little room. It
   was 175 KiB until
   Vega's versions came in (one provider with an audio menu, the "Anime audio" setting, an
   episode's place), raised by the owner: the player state, which they extend, lives in the root
@@ -31,7 +31,10 @@ Why these figures (set in M11, once the player, the library, downloads and backu
   topic, keyword and person requests live in the catalog client the root layout creates, and the
   recommendation rows in the home page (their loading and scoring load on demand); then 180 KiB
   until Back learned to skip the player's pages, raised by the owner again, with room for the
-  next small changes (Back's history rules load on the first Back). It holds
+  next small changes (Back's history rules load on the first Back); then 182 KiB until the
+  audio language and the menus across providers (the player state switches to another
+  provider's language or quality, and remembers a language picked for a title), raised by the
+  owner again (the stream proxy's `POST`, Betelgeuse's alone, loads on demand). It holds
   the shell, the catalog, the library, input and focus, i18n, and `horizon-design`'s components,
   among them the tooltip's positioning code, which the kit loaded eagerly then (about 18 KiB;
   on demand since `horizon-design` 3.5.0). Everything else (the player, downloads, backups, a
