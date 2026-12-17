@@ -57,12 +57,14 @@ const VEGA_LANGUAGES: ReadonlyMap<string, MegaplayLanguage> = new Map([
  * a version of it (`Provider.versionOf`). MegaPlay serves 1080p at most.
  */
 export const VEGA_PROVIDERS: readonly Provider[] = Object.freeze(
-	[...VEGA_LANGUAGES].map(([name, language]) => ({
+	[...VEGA_LANGUAGES].map(([name, language]): Provider => ({
 		name,
 		supports4k: false,
 		siteStatus: 'ok',
 		audio: audioOf(language),
-		versionOf: name === VEGA ? undefined : VEGA
+		versionOf: name === VEGA ? undefined : VEGA,
+		language: undefined,
+		tier: 1
 	}))
 );
 
@@ -136,8 +138,10 @@ export async function requestVegaReply(
 			headerSet: 'megaplay',
 			captions: parseLabelledCaptions(tracks),
 			thumbnailsUrl: thumbnailsUrlOf(tracks),
+			thumbnails: [],
 			chaptersUrl: undefined,
 			audio: audioOf(language),
+			language: undefined,
 			skipTimes: intro === undefined && outro === undefined ? undefined : skipTimesOf(intro, outro),
 			matchedByName: false
 		}

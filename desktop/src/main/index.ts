@@ -109,8 +109,8 @@ function builtAppPolicy(root: string): string {
 /** The stream proxy's fetch: `net.request` on a session that keeps nothing. */
 function streamFetch(): StreamFetch {
 	const streamSession = session.fromPartition(STREAM_PROXY_PARTITION, { cache: false });
-	return createStreamFetch((url, headers) =>
-		net.request(streamRequestOptions(streamSession, url, headers))
+	return createStreamFetch((url, headers, method) =>
+		net.request(streamRequestOptions(streamSession, url, headers, method))
 	);
 }
 

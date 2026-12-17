@@ -35,8 +35,10 @@ describe('parseProviderReply', () => {
 					}
 				],
 				thumbnailsUrl: `${base}thumbnails/thumbnails.vtt`,
+				thumbnails: [],
 				chaptersUrl: `${base}chapters.vtt`,
 				audio: undefined,
+				language: undefined,
 				skipTimes: undefined,
 				matchedByName: false
 			}
@@ -53,8 +55,10 @@ describe('parseProviderReply', () => {
 				headerSet: 'cinejoy',
 				captions: [],
 				thumbnailsUrl: undefined,
+				thumbnails: [],
 				chaptersUrl: undefined,
 				audio: undefined,
+				language: undefined,
 				skipTimes: undefined,
 				matchedByName: false
 			}
@@ -131,8 +135,10 @@ describe('parseProviderReply', () => {
 					}
 				],
 				thumbnailsUrl: undefined,
+				thumbnails: [],
 				chaptersUrl: undefined,
 				audio: undefined,
+				language: undefined,
 				skipTimes: undefined,
 				matchedByName: false
 			}
@@ -179,28 +185,36 @@ describe('fetchProviders', () => {
 					supports4k: true,
 					siteStatus: 'ok',
 					audio: undefined,
-					versionOf: undefined
+					versionOf: undefined,
+					language: undefined,
+					tier: 1
 				},
 				{
 					name: 'Nebula',
 					supports4k: false,
 					siteStatus: 'ok',
 					audio: undefined,
-					versionOf: undefined
+					versionOf: undefined,
+					language: undefined,
+					tier: 1
 				},
 				{
 					name: 'Sirius',
 					supports4k: true,
 					siteStatus: 'ok',
 					audio: undefined,
-					versionOf: undefined
+					versionOf: undefined,
+					language: undefined,
+					tier: 1
 				},
 				{
 					name: 'Polaris',
 					supports4k: false,
 					siteStatus: 'ok',
 					audio: undefined,
-					versionOf: undefined
+					versionOf: undefined,
+					language: undefined,
+					tier: 1
 				}
 			]
 		});
@@ -219,7 +233,9 @@ describe('fetchProviders', () => {
 					supports4k: false,
 					siteStatus: 'down',
 					audio: undefined,
-					versionOf: undefined
+					versionOf: undefined,
+					language: undefined,
+					tier: 1
 				}
 			]
 		});

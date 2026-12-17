@@ -42,7 +42,9 @@ const CAPELLA_PROVIDER: Provider = Object.freeze({
 	supports4k: false,
 	siteStatus: 'ok',
 	audio: undefined,
-	versionOf: undefined
+	versionOf: undefined,
+	language: undefined,
+	tier: 2
 });
 
 /** Capella, when it can be asked for `media`: with the title's names, and not for a special. */
@@ -97,8 +99,10 @@ export async function requestCapellaReply(
 			headerSet: 'kisskh',
 			captions: kisskhCaptions(subtitles),
 			thumbnailsUrl: undefined,
+			thumbnails: [],
 			chaptersUrl: undefined,
 			audio: undefined,
+			language: undefined,
 			skipTimes: undefined,
 			matchedByName: true
 		}

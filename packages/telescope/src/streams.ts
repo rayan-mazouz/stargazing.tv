@@ -8,6 +8,7 @@
 import type { Caption } from './captions.ts';
 import { startDeadline } from './deadline.ts';
 import { errorMessage, readUpTo } from './http.ts';
+import { betelgeuseProviders } from './betelgeuse.ts';
 import { capellaProviders } from './capella.ts';
 import {
 	assertValidEpisodePlace,
@@ -18,6 +19,7 @@ import {
 	type TitleHints
 } from './media.ts';
 import { readMediaFormat } from './media-format.ts';
+import { miawProviders } from './miaw-providers.ts';
 import { readMuxedAudio, type MuxedAudioTrack } from './muxed-audio.ts';
 import { withOwnProviders, type OwnProviderContext, type OwnProviders } from './own-providers.ts';
 import {
@@ -25,7 +27,9 @@ import {
 	isMasterPlaylist,
 	parseMasterPlaylist,
 	parseMediaPlaylist,
+	resolveUrl,
 	unknownVariant,
+	type MediaPlaylist,
 	type AudioRendition,
 	type Encryption,
 	type Variant
@@ -44,6 +48,9 @@ import { rigelProviders } from './rigel.ts';
 import type { SkipTimes } from './skip-times.ts';
 import {
 	detectSegmentFormat,
+	isLostFile,
+	LOST_FILE_HEAD_LENGTH,
+	LOST_SEGMENTS,
 	mediaHeadOf,
 	type Container,
 	type MediaHead,
@@ -57,6 +64,7 @@ import {
 	type PlaybackHeaderSet,
 	type StreamHostFetch
 } from './stream-hosts.ts';
+import type { Thumbnail } from './thumbnails.ts';
 import { runtimesAgree } from './title-match.ts';
 import type * as Vega from './vega.ts';
 import { verifiedProviders } from './verified-providers.ts';
@@ -71,6 +79,16 @@ import { verifiedProviders } from './verified-providers.ts';
  * long on a provider that is down.
  */
 export const PROVIDER_TIMEOUT_MS = 15_000;
+
+/**
+ * How long a tier-two provider (`Provider.tier`) gets for all its requests: Rigel's and Capella's
+ * lookups take several requests in a row, and Capella's and Deneb's MP4 files a few megabytes of
+ * index (2.9 MiB for a 54-minute episode, 8.3 MiB for a 2 h 25 movie) before their stream is
+ * known. A player keeps them coming in the
+ * background while another provider's stream plays, so they can take this long on a slow
+ * connection without holding anything back.
+ */
+export const TIER_TWO_PROVIDER_TIMEOUT_MS = 60_000;
 
 /**
  * Longest placeholder, in seconds, when the title's runtime is known. Some providers answer a
@@ -125,18 +143,19 @@ export type ProviderReport =
 
 /** A playable stream, read as HLS, with what a player and a downloader need to know about it. */
 export interface Stream {
-	/** Name of the provider, e.g. "Nebula", "Light", "Polaris", "Vega", "Rigel", "Capella". */
+	/** Name of the provider, e.g. "Nebula", "Light", "Polaris", "Vega", "Rigel", "Betelgeuse". */
 	readonly provider: string;
 	/**
 	 * An HLS playlist (a master playlist when the provider offers several qualities, otherwise a
-	 * single media playlist), or one MP4 file (`progressiveMp4`). Polaris's and Rigel's URLs carry
-	 * a signed token that expires after an hour or a few (look the stream up again after that).
-	 * The others have no token, but their host domains may change.
+	 * single media playlist), or one MP4 file (`progressiveMp4`). Polaris's, Rigel's,
+	 * Betelgeuse's and Deneb's URLs carry a signed token that expires after an hour or a few (look
+	 * the stream up again after that). The others have no token, but their host domains may
+	 * change.
 	 */
 	readonly url: string;
 	/**
-	 * When `url` is one MP4 file with its index first (Capella's on some episodes), that index:
-	 * play it as HLS with `progressiveMp4Playlist`, `progressiveMp4InitSegment` and
+	 * When `url` is one MP4 file with its index first (Deneb's, Capella's on some episodes), that
+	 * index: play it as HLS with `progressiveMp4Playlist`, `progressiveMp4InitSegment` and
 	 * `progressiveMp4Fragment`. `undefined` for an HLS playlist.
 	 */
 	readonly progressiveMp4: ProgressiveMp4 | undefined;
@@ -198,6 +217,11 @@ export interface Stream {
 	 * costs a request, so the lookup leaves it to the player.
 	 */
 	readonly thumbnailsUrl: string | undefined;
+	/**
+	 * Seek-preview thumbnails the provider lists in its reply (Rigel's, from Castle's sprites), in
+	 * time order, without an index to fetch; empty otherwise. Fetch their images like segments.
+	 */
+	readonly thumbnails: readonly Thumbnail[];
 	/** WebVTT chapter list (read it with `getChapters`), or `undefined` when the provider has none. */
 	readonly chaptersUrl: string | undefined;
 	/**
@@ -205,6 +229,12 @@ export interface Stream {
 	 * otherwise. A separate rendition names its own language.
 	 */
 	readonly audio: StreamAudio | undefined;
+	/**
+	 * The language of the audio in the segments (ISO 639-1), when the provider says (French for
+	 * the French-dubbed providers); `undefined` otherwise. A separate rendition (`audioRenditions`)
+	 * or a muxed track (`muxedAudio`) names its own.
+	 */
+	readonly language: string | undefined;
 	/**
 	 * The audio tracks of MPEG-TS segments that carry several (Rigel's, one per language), read
 	 * from the best variant's first segment; empty for one. The first plays unless every
@@ -258,7 +288,8 @@ export interface StreamLookup extends AsyncIterable<ProviderReport> {
 	/**
 	 * Every provider asked: the verified ones the site lists, in the site's order, then
 	 * telescope's own (see `OwnProviders`): Vega's when the anime mapping knows the title, Rigel
-	 * and Capella when the title's names are given.
+	 * and Capella when the title's names are given, Betelgeuse, Deneb and Spica for anything but
+	 * a special.
 	 */
 	readonly providers: readonly Provider[];
 	/**
@@ -274,7 +305,8 @@ export interface StreamLookup extends AsyncIterable<ProviderReport> {
  * Looks up a movie or episode on every verified provider of the stream API
  * at once (see `VERIFIED_PROVIDERS`; the others the site lists are never
  * asked), and on telescope's own: Vega's (`VEGA_PROVIDERS`) when the anime
- * mapping knows the title, Rigel and Capella when `options.title` is given.
+ * mapping knows the title, Rigel and Capella when `options.title` is given,
+ * Betelgeuse, Deneb and Spica (French dubs) for anything but a special.
  *
  * Fetches the stream API's provider list first: its failure is the only one
  * returned here (see `TelescopeError`), `invalidResponse` included when the
@@ -283,8 +315,11 @@ export interface StreamLookup extends AsyncIterable<ProviderReport> {
  * the master and media playlists, and the first `MEDIA_HEAD_LENGTH` bytes of
  * the init segment or first segment; Vega one more, its embed page; Rigel and
  * Capella a search and a title's details or two more, Rigel's security key
- * once in a while), two more when the best variant's audio is separate and
- * must be probed, and at most `PROVIDER_TIMEOUT_MS`.
+ * once in a while; Betelgeuse its player page; Spica a player page and its
+ * playlist once more, and with Deneb, one `/api/watch` for both; Deneb its
+ * index instead of the playlists and segment), two more when the best variant's audio is separate and
+ * must be probed, and at most `PROVIDER_TIMEOUT_MS` (`TIER_TWO_PROVIDER_TIMEOUT_MS` for a
+ * tier-two provider, see `Provider.tier`).
  *
  * @throws RangeError when `media` holds an invalid id or number,
  *   `runtimeSeconds` isn't a non-negative finite number, `episodePlace`
@@ -334,7 +369,8 @@ export async function findStreams(
 
 /**
  * The families of telescope's own providers for `media`: Vega's (when its module could be
- * loaded), Rigel and Capella, each with those of its providers that may have it.
+ * loaded), Rigel, Capella, Betelgeuse, and miaw.tv's (Deneb and Spica), each with those of its
+ * providers that may have it.
  */
 export function ownProviderFamilies(
 	media: Media,
@@ -350,7 +386,9 @@ export function ownProviderFamilies(
 	return [
 		...(vega === undefined ? [] : [vega.vegaProviders(media, vega.bundledAnimeMapping(), context)]),
 		rigelProviders(media, context),
-		capellaProviders(media, context)
+		capellaProviders(media, context),
+		betelgeuseProviders(media, context),
+		miawProviders(media, context)
 	];
 }
 
@@ -444,11 +482,12 @@ async function checkProvider(
 			reason: `marked "${provider.siteStatus.slice(0, 50)}" by the site`
 		};
 	}
-	const deadline = startDeadline(signal, PROVIDER_TIMEOUT_MS);
+	const timeout = provider.tier === 2 ? TIER_TWO_PROVIDER_TIMEOUT_MS : PROVIDER_TIMEOUT_MS;
+	const deadline = startDeadline(signal, timeout);
 	const timedOut: ProviderReport = {
 		provider: name,
 		status: 'failed',
-		reason: `no answer within ${String(PROVIDER_TIMEOUT_MS / 1000)} s`
+		reason: `no answer within ${String(timeout / 1000)} s`
 	};
 	try {
 		const reply = await requestReply(name, media, deadline.signal);
@@ -519,6 +558,12 @@ async function inspectStream(
 			: success(undefined)
 	]);
 	if (!head.ok) return head;
+	// Polaris's CDN answers a lost file with an image, not an error: a stream that lost segments
+	// would break partway, so a few more are checked.
+	if (head.value.wrappedInPng) {
+		const sampled = await checkSampleSegments(fetch, media.value, best.url, headerSet, signal);
+		if (!sampled.ok) return sampled;
+	}
 	const probed = rendition.ok ? rendition.value : undefined;
 
 	return {
@@ -542,8 +587,10 @@ async function inspectStream(
 			byteRangeSegments,
 			captions: reply.captions,
 			thumbnailsUrl: reply.thumbnailsUrl,
+			thumbnails: reply.thumbnails,
 			chaptersUrl: reply.chaptersUrl,
 			audio: reply.audio,
+			language: reply.language,
 			muxedAudio: head.value.container === 'mpegTs' ? readMuxedAudio(head.value.data) : [],
 			skipTimes: reply.skipTimes
 		}
@@ -616,8 +663,10 @@ async function inspectProgressiveMp4(
 			byteRangeSegments: true,
 			captions: reply.captions,
 			thumbnailsUrl: reply.thumbnailsUrl,
+			thumbnails: reply.thumbnails,
 			chaptersUrl: reply.chaptersUrl,
 			audio: reply.audio,
+			language: reply.language,
 			muxedAudio: [],
 			skipTimes: reply.skipTimes
 		}
@@ -651,6 +700,33 @@ function providerFailureOf(error: TelescopeError): ProviderFailure {
 			throw new Error(`Unhandled error kind: ${String(unhandled)}`);
 		}
 	}
+}
+
+/**
+ * Reads the first bytes of the sample segments of a media playlist (at `playlistUrl`, see
+ * `MediaPlaylist.sampleSegments`), at once, and fails with "failed" when its host lost one (see
+ * `isLostFile`); see `fetchFromStreamHost` for the rest.
+ */
+async function checkSampleSegments(
+	fetch: StreamHostFetch,
+	playlist: MediaPlaylist,
+	playlistUrl: string,
+	headerSet: PlaybackHeaderSet,
+	signal: AbortSignal
+): Promise<ProviderResult<undefined>> {
+	const results = await Promise.all(
+		playlist.sampleSegments.map(async (segment): Promise<ProviderResult<undefined>> => {
+			const url = resolveUrl(segment, playlistUrl);
+			if (!url.ok) return url;
+			const response = await fetchFromStreamHost(fetch, url.value, headerSet, signal);
+			if (!response.ok) return response;
+			const head = await readUpTo(response.value, LOST_FILE_HEAD_LENGTH);
+			return isLostFile(head)
+				? providerFailure('failed', LOST_SEGMENTS)
+				: { ok: true, value: undefined };
+		})
+	);
+	return results.find((result) => !result.ok) ?? { ok: true, value: undefined };
 }
 
 /**

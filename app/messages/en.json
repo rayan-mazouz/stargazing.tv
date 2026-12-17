@@ -258,6 +258,8 @@
 	"player_audio_heading": "Audio",
 	"player_audio_track": "Track {number}",
 	"player_audio_numbered": "{name} {number}",
+	"player_audio_elsewhere": "{language} ({provider})",
+	"player_audio_provider": "{provider}'s audio",
 	"player_provider_heading": "Provider",
 	"player_provider_audio": "{provider} ({language})",
 	"player_speed_heading": "Speed",

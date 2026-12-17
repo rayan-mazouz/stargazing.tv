@@ -189,6 +189,17 @@ host's status + Content-Type, Content-Length, Content-Range, Accept-Ranges, body
   cancelled) closes the connection. A body that receives nothing for 30 s fails, and the WebView
   fails the request.
 
+**The one POST** (`streams/StreamPost.kt`; [the rules](stream-proxy.md#the-one-post)). Moviez's
+stream request is a `POST`, and `shouldInterceptRequest` never sees a request's body, so the
+WebView's own `POST` to `/stream` is refused (405) like any other method. The page asks our
+plugin instead (`Shell.postStream`, `{ url, headerSet, body }`, on a pool of two threads of its
+own, so a slow host never holds up the plugin's other methods): `parseStreamPostRequest` checks
+the rule (exactly its URL and set, the body's form and size, else 400), and `StreamProxy.post`
+sends it once with the set's headers, `Accept-Encoding: identity` and `Content-Type`, never
+following a redirect (502), with the same timeouts, statuses and cookie refusal as a `GET`. The
+answer is read whole up to 64 KiB (502 past it) and resolves as `{ status, contentType?, body }`,
+the body in base64; the call never rejects.
+
 **No cookies.** Capacitor's cookie plugin would install a process-wide `CookieHandler` when it
 loads, and Android's `HttpURLConnection` sends that handler's cookies (the WebView's). The plugin
 is disabled in `capacitor.config.ts` (`CapacitorCookies.disabled`), so it never loads, and the

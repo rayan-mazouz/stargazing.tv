@@ -4,8 +4,14 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { seconds } from '#lib/seconds.ts';
 import { playable, telescopeStream, telescopeVariant } from './fixtures/streams.ts';
-import { comparePlayableStreams, playableStream, qualityHeight } from './playable-stream.ts';
+import {
+	comparePlayableStreams,
+	languageOf,
+	playableStream,
+	qualityHeight
+} from './playable-stream.ts';
 
 describe('playableStream', () => {
 	const stream = telescopeStream('Light', [
@@ -165,6 +171,50 @@ describe('playableStream', () => {
 		// A track in no named language counts as English, as a separate one does.
 		expect(rigel([undefined, 'ko'])?.englishAudio).toBe(true);
 		expect(rigel([])?.startMuxedAudio).toBeUndefined();
+	});
+
+	it('keeps the thumbnails a provider lists, their images through the stream proxy', () => {
+		const sprite = 'https://img1.host/sprite/1.jpg';
+		const rigel = {
+			...telescopeStream('Rigel', [telescopeVariant(720)]),
+			headerSet: 'castle',
+			thumbnails: [
+				{ start: 0, end: 5, imageUrl: sprite, rectangle: { x: 192, y: 0, width: 192, height: 108 } }
+			]
+		} as const;
+		const playableRigel = playableStream(rigel, rigel.variants);
+		expect(playableRigel?.thumbnails?.at(seconds(2))).toEqual({
+			start: 0,
+			end: 5,
+			imageUrl: `/stream?url=${encodeURIComponent(sprite)}&headers=castle`,
+			rectangle: { x: 192, y: 0, width: 192, height: 108 }
+		});
+		expect(playableStream(stream, stream.variants)?.thumbnails).toBeUndefined();
+	});
+
+	it('names the languages a stream plays, the one it starts on first', () => {
+		const betelgeuse = {
+			...telescopeStream('Betelgeuse', [telescopeVariant(720)]),
+			language: 'fr'
+		};
+		const vf = playableStream(betelgeuse, betelgeuse.variants);
+		expect(vf?.audioLanguages).toEqual(['fr']);
+		expect(vf?.englishAudio).toBe(false);
+		const rigel = {
+			...telescopeStream('Rigel', [telescopeVariant(720)]),
+			muxedAudio: [
+				{ index: 0, language: 'ko' },
+				{ index: 1, language: 'en' }
+			]
+		};
+		expect(playableStream(rigel, rigel.variants)?.audioLanguages).toEqual(['en', 'ko']);
+		expect(playableStream(stream, stream.variants)?.audioLanguages).toEqual([]);
+	});
+
+	it('reads ISO 639-2 and RFC 5646 tags as ISO 639-1', () => {
+		expect(
+			['fre', 'fra', 'eng', 'en-US', 'pt-BR', 'kor', 'und', 'mul', '', 'english'].map(languageOf)
+		).toEqual(['fr', 'fr', 'en', 'en', 'pt', 'ko', undefined, undefined, undefined, undefined]);
 	});
 
 	it('gives nothing when no variant decodes', () => {

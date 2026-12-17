@@ -20,16 +20,37 @@ packages/telescope/src/playback-headers.json   named by rules.json: the header s
 `https://`, the authority, ports, how a redirect's reference names its scheme), the host rules
 (labels, the last starting with a letter, `localhost`), the `Range` accepted, the encoding asked
 (`identity`), redirects (which statuses, how many), the statuses relayed, the headers passed back
-with their valid values, the two timeouts, and the statuses the proxy answers with. The package's
-[README](../../packages/stream-proxy/README.md) describes each.
+with their valid values, the two timeouts, the statuses the proxy answers with, and its one
+`POST` (`post`: the URL, the header set, the `Content-Type` sent, the body's pattern and the two
+size caps). The package's [README](../../packages/stream-proxy/README.md) describes each.
 
 Patterns are plain ASCII regular expressions that mean the same in JavaScript and Java, always
 matched against a whole value. Telescope's playback headers stay in telescope, as JSON, so the
 Android tests can read them too: an `Origin` and a `Referer` per family of stream hosts, by name
 (`cinejoy` for the stream API's providers, `megaplay` for Vega's, whose hosts refuse cinejoy's,
 with the `X-Requested-With` MegaPlay's sources require and its CORS answer lets no page send,
-`kisskh` for Capella's hosts and KissKH's API, which sends no CORS headers), and `castle`, empty,
-for Rigel's hosts, which serve anyone but change domains, so the policy can't list them.
+`kisskh` for Capella's hosts and KissKH's API, which sends no CORS headers, `moviez` for
+Betelgeuse's (Moviez's API and the hosts it hands out), `miaw` for miaw.tv's API and the hosts it
+leads to), and `castle`, empty, for Rigel's hosts, which serve anyone but change domains, so the
+policy can't list them.
+
+## The one POST
+
+```
+desktop   page ── POST app://stargazing/stream?url=…&headers=moviez  {"t":"…"} ──▶ proxyStream
+Android   page ── Shell.postStream({ url, headerSet, body }) ──▶ parseStreamPostRequest ─▶ StreamProxy.post
+                  (the WebView never hands a request's body to shouldInterceptRequest: a POST there is a 405)
+```
+
+Exactly `https://api.moviez.ac/api/v2/stream`, the `moviez` set, and a body `{"t":"<token>"}`
+(the token's characters `[A-Za-z0-9._~+/=-]`, 1 to 2048 of them), at most 4 KiB; anything else
+is a 400, asked of no host, and the app refuses it the same way before asking a shell
+(`#lib/platform/stream-post.ts`). Sent: the set's playback headers, `Accept-Encoding: identity`
+and `Content-Type: application/json`, whatever the page sent. The answer is read whole, at most
+64 KiB (a longer one, or one that stops arriving, is a 502), and only its status and
+`Content-Type` pass back. A redirect is never followed (a 502): it would carry the body elsewhere,
+or turn the request into a `GET`. The timeouts, the relayed statuses and the refusal of a
+compressed body are the `GET`'s.
 
 ## How both sides are held to them
 
@@ -40,15 +61,18 @@ for Rigel's hosts, which serve anyone but change domains, so the policy can't li
   time. `app/build.gradle` passes the repository's
   folder to the JVM unit tests, which read `rules.json` and `conformance.json`:
   `StreamProxyRulesTest` checks each constant equals its rule, and `StreamProxyConformanceTest`
-  runs each case through `parseStreamProxyRequest` and `StreamProxy.fetch` against a local socket
+  runs each case through `parseStreamProxyRequest` and `StreamProxy.fetch` (a `POST` case through
+  `parseStreamPostRequest` and `StreamProxy.post`, what the plugin runs) against a local socket
   that answers as the case's hosts do (`FakeStreamHost`), with a timeout shortened when the case
-  waits for one.
+  waits for one. The bounds the cases leave out (the longest token, body and answer) are each
+  side's unit tests, from the same rules.
 
 A rule changes in `rules.json` and in the Kotlin constant its test names; a behaviour gets a case
 in `conformance.json`, which both sides then run. What stays outside the shared rules is
 platform-specific: on Android, the WebView's range handling (`RangedBody`), the reason phrases
-it requires, the refusal of a main-frame request (403) and of any request while a default
-`CookieHandler` is installed (500); on desktop, the request filter and the `Response`
+it requires, the refusal of a main-frame request (403), of any request while a default
+`CookieHandler` is installed (500) and of the WebView's own `POST` (405), and the plugin's
+answer to the one `POST` (its body in base64); on desktop, the request filter and the `Response`
 constructor's body-less statuses.
 
 ## Decisions
@@ -85,3 +109,9 @@ constructor's body-less statuses.
 - **A deadline for each request's status.** Each request to a host, a redirect's target
   included, has 15 s of its own from asking to its status, then a 504; a redirect chain can take
   up to 15 s for each of its requests. A body that receives nothing for 30 s fails.
+- **One POST, and no other (the owner's decision).** Betelgeuse's stream request is a `POST` to
+  Moviez's API, which checks its `Origin`: a page can't send that header, and Moviez's CORS
+  answer refuses the app's origin anyway. The proxy forwards that one request, named in full in
+  the rules (URL, header set, the body's form), not a family of them: it is not a general `POST`
+  proxy, and a new one would be a new decision. Its answer is small JSON, so it is read whole,
+  under a cap, rather than streamed, which also lets Android's plugin answer it in one call.

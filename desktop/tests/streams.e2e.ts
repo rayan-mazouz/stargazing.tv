@@ -75,11 +75,13 @@ test('plays through the stream proxy, which sends the playback headers and no co
 	await page.goto('app://stargazing/watch/movie/129');
 	await expect.poll(() => playerPosition(page), { timeout: 30_000 }).toBeGreaterThan(1);
 	expect(host.requests.length).toBeGreaterThan(0);
-	// Each host gets its own set: MegaPlay's for Vega's pages (the movie is an anime), KissKH's for
-	// Capella's API, cinejoy's for the stream API's hosts.
+	// Each host gets its own set: MegaPlay's for Vega's pages (the movie is an anime), KissKH's,
+	// Moviez's and miaw.tv's for their APIs, cinejoy's for the stream API's hosts.
 	const origins = new Map([
 		['megaplay.buzz', 'https://megaplay.buzz'],
-		['kisskh.co', 'https://kisskh.co']
+		['kisskh.co', 'https://kisskh.co'],
+		['api.moviez.ac', 'https://api.moviez.ac'],
+		['miaw.tv', 'https://miaw.tv']
 	]);
 	for (const request of host.requests) {
 		const origin = origins.get(request.host ?? '') ?? 'https://cinejoy.pk';

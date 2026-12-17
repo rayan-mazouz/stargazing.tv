@@ -15,6 +15,7 @@ import * as v from 'valibot';
 import { startDeadline } from './deadline.ts';
 import { API_TIMEOUT_MS, describeUrl, errorMessage, readBody } from './http.ts';
 import { providerFailure, type ProviderResult } from './provider-failure.ts';
+import { HttpsUrlSchema } from './schemas.ts';
 
 /** The API's hosts, in the order the app tries them. */
 export const CASTLE_API_URLS: readonly string[] = Object.freeze([
@@ -434,8 +435,30 @@ const VideoSchema = v.object({
 	isPreview: v.optional(v.boolean(), false),
 	permissionDenied: v.optional(v.boolean(), false),
 	versionTooLow: v.optional(v.boolean(), false),
-	subtitles: v.optional(v.array(v.unknown()), [])
+	subtitles: v.optional(v.array(v.unknown()), []),
+	storyboard: v.optional(v.unknown())
 });
+
+/** A count or a size: a positive whole number, within reason. */
+const DimensionSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(100_000));
+
+/**
+ * The seek-preview sprites of a video: `urls` are its JPEG images in order, each a grid of
+ * `columns` × `rows` thumbnails of `thumbWidth` × `thumbHeight`, one every `interval` seconds,
+ * `totalCount` in all.
+ */
+const StoryboardSchema = v.object({
+	urls: v.pipe(v.array(HttpsUrlSchema), v.minLength(1), v.maxLength(1000)),
+	interval: v.pipe(v.number(), v.finite(), v.gtValue(0), v.maxValue(3600)),
+	thumbWidth: DimensionSchema,
+	thumbHeight: DimensionSchema,
+	columns: DimensionSchema,
+	rows: DimensionSchema,
+	totalCount: DimensionSchema
+});
+
+/** A video's seek-preview sprites (see `StoryboardSchema`). */
+export type CastleStoryboard = v.InferOutput<typeof StoryboardSchema>;
 
 /** A subtitle file of an episode. */
 export interface CastleSubtitle {
@@ -452,6 +475,8 @@ export interface CastleVideo {
 	/** True when only a preview (the first minutes) or nothing may be played. */
 	readonly restricted: boolean;
 	readonly subtitles: readonly CastleSubtitle[];
+	/** Its seek-preview sprites; `undefined` when it has none, or none in a known form. */
+	readonly storyboard: CastleStoryboard | undefined;
 }
 
 /**
@@ -500,12 +525,19 @@ export async function fetchCastleVideo(
 						if (!subtitle.success) return [];
 						const { url, abbreviate, title, isAI } = subtitle.output;
 						return [{ url, code: abbreviate, title, machineTranslated: isAI !== 0 }];
-					})
+					}),
+					storyboard: storyboardOf(video.storyboard)
 				}
 			};
 		}
 	}
 	return providerFailure('outdated', 'Castle refused every app version as too old');
+}
+
+/** A video's storyboard, best effort: seek previews never decide whether a stream plays. */
+function storyboardOf(value: unknown): CastleStoryboard | undefined {
+	const storyboard = v.safeParse(StoryboardSchema, value);
+	return storyboard.success ? storyboard.output : undefined;
 }
 
 /** Forgets the security key, so the next request asks for a new one. For tests. */

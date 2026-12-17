@@ -35,9 +35,33 @@ const device: MediaSupport = {
 };
 
 const providers: readonly Provider[] = [
-	{ name: 'Light', supports4k: true, siteStatus: 'ok', audio: undefined, versionOf: undefined },
-	{ name: 'Nebula', supports4k: false, siteStatus: 'ok', audio: undefined, versionOf: undefined },
-	{ name: 'Polaris', supports4k: false, siteStatus: 'ok', audio: undefined, versionOf: undefined }
+	{
+		name: 'Light',
+		supports4k: true,
+		siteStatus: 'ok',
+		audio: undefined,
+		versionOf: undefined,
+		tier: 1,
+		language: undefined
+	},
+	{
+		name: 'Nebula',
+		supports4k: false,
+		siteStatus: 'ok',
+		audio: undefined,
+		versionOf: undefined,
+		tier: 1,
+		language: undefined
+	},
+	{
+		name: 'Polaris',
+		supports4k: false,
+		siteStatus: 'ok',
+		audio: undefined,
+		versionOf: undefined,
+		tier: 1,
+		language: undefined
+	}
 ];
 
 /** Reports the test sends one at a time, as an async iterable ended by `end`. */
@@ -391,20 +415,32 @@ describe('lookUpStreams', () => {
 	it('plays Vega’s stream first, even against a better quality from another provider', async () => {
 		const queue = reportQueue();
 		const asked: readonly Provider[] = [
-			{ name: 'Light', supports4k: true, siteStatus: 'ok', audio: undefined, versionOf: undefined },
+			{
+				name: 'Light',
+				supports4k: true,
+				siteStatus: 'ok',
+				audio: undefined,
+				versionOf: undefined,
+				tier: 1,
+				language: undefined
+			},
 			{
 				name: 'Vega',
 				supports4k: false,
 				siteStatus: 'ok',
 				audio: 'original',
-				versionOf: undefined
+				versionOf: undefined,
+				tier: 1,
+				language: undefined
 			},
 			{
 				name: 'Vega Dub',
 				supports4k: false,
 				siteStatus: 'ok',
 				audio: 'englishDub',
-				versionOf: 'Vega'
+				versionOf: 'Vega',
+				tier: 1,
+				language: undefined
 			}
 		];
 		const result = await lookUpStreams(
@@ -442,7 +478,15 @@ describe('lookUpStreams', () => {
 	it("says the stream API is unavailable when only Vega's providers were asked and had nothing", async () => {
 		const queue = reportQueue();
 		const vega = [
-			{ name: 'Vega', supports4k: false, siteStatus: 'ok', audio: 'original', versionOf: undefined }
+			{
+				name: 'Vega',
+				supports4k: false,
+				siteStatus: 'ok',
+				audio: 'original',
+				versionOf: undefined,
+				tier: 1,
+				language: undefined
+			}
 		] as const;
 		const listFailure = { kind: 'network', message: 'api2.wing.st/servers: offline' } as const;
 		const result = await lookUpStreams(

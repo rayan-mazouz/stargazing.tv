@@ -12,5 +12,13 @@
 	"kisskh": {
 		"Origin": "https://kisskh.co",
 		"Referer": "https://kisskh.co/"
+	},
+	"moviez": {
+		"Origin": "https://api.moviez.ac",
+		"Referer": "https://api.moviez.ac/"
+	},
+	"miaw": {
+		"Origin": "https://miaw.tv",
+		"Referer": "https://miaw.tv/"
 	}
 }

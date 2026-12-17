@@ -94,7 +94,15 @@ describe('PlayerState', () => {
 		const { engines, changeProviders } = await openPlayer([light]);
 		const nebula = playable('Nebula', 1080);
 		changeProviders([
-			{ name: 'Nebula', audio: undefined, versionOf: undefined, status: 'playable', stream: nebula }
+			{
+				name: 'Nebula',
+				audio: undefined,
+				versionOf: undefined,
+				tier: 1,
+				language: undefined,
+				status: 'playable',
+				stream: nebula
+			}
 		]);
 		expect(engines[0]?.variants).toEqual([]);
 
@@ -104,10 +112,20 @@ describe('PlayerState', () => {
 				name: 'Light',
 				audio: undefined,
 				versionOf: undefined,
+				tier: 1,
+				language: undefined,
 				status: 'playable',
 				stream: { ...light, variants }
 			},
-			{ name: 'Nebula', audio: undefined, versionOf: undefined, status: 'playable', stream: nebula }
+			{
+				name: 'Nebula',
+				audio: undefined,
+				versionOf: undefined,
+				tier: 1,
+				language: undefined,
+				status: 'playable',
+				stream: nebula
+			}
 		]);
 		expect(engines[0]?.variants).toEqual([variants]);
 	});
@@ -286,6 +304,8 @@ describe('PlayerState', () => {
 				name: 'Light',
 				audio: undefined,
 				versionOf: undefined,
+				tier: 1,
+				language: undefined,
 				status: 'playable',
 				stream: playable('Light', 720)
 			},
@@ -293,10 +313,20 @@ describe('PlayerState', () => {
 				name: 'Vega',
 				audio: 'original',
 				versionOf: undefined,
+				tier: 1,
+				language: undefined,
 				status: 'playable',
 				stream: original
 			},
-			{ name: 'Vega Dub', audio: 'englishDub', versionOf: 'Vega', status: 'playable', stream: dub }
+			{
+				name: 'Vega Dub',
+				audio: 'englishDub',
+				versionOf: 'Vega',
+				tier: 1,
+				language: undefined,
+				status: 'playable',
+				stream: dub
+			}
 		];
 
 		it('switches to the version in the audio picked, from where playback stands', async () => {
@@ -313,6 +343,25 @@ describe('PlayerState', () => {
 			// The provider menu's Vega plays already: nothing changes.
 			player.switchProvider('Vega');
 			expect(engines).toHaveLength(2);
+		});
+
+		it('switches to another provider’s language, starting on it, and keeps it picked', async () => {
+			const { player, video, engines, changeProviders } = await openPlayer([
+				playable('Light', 720),
+				original,
+				dub
+			]);
+			changeProviders(states);
+			video.playTo(300);
+			player.switchToLanguage('Vega', 'ja');
+			expect(
+				engines.map(({ provider, position, language }) => [provider, position, language])
+			).toEqual([
+				['Light', 120, undefined],
+				['Vega', 300, 'ja']
+			]);
+			expect(player.audioLanguage).toBe('ja');
+			expect(player.audio).toBe('original');
 		});
 
 		it('plays the saved audio’s version when Vega is picked in the provider menu', async () => {

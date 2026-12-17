@@ -7,6 +7,7 @@
  * @module
  */
 
+import { fetchThroughStreamProxy, type StreamHostFetch } from '#lib/platform/stream-proxy.ts';
 import { failure, type Result } from '#lib/result.ts';
 import { base64Of } from './base64.ts';
 import { DownloadRun, type DownloadOutput } from './download-engine.ts';
@@ -30,10 +31,41 @@ const CHUNK_BYTES: Readonly<Record<ChunkEncoding, number>> = {
 	base64: 1024 * 1024
 };
 
-const services = createDownloadServices();
 const runs = new Map<string, AbortController>();
 const answers = new Map<number, (result: Result<undefined, DownloadFileError>) => void>();
+const posts = new Map<number, (response: Response) => void>();
 let lastRequest = 0;
+
+/**
+ * Reaches stream hosts through the stream proxy, as the page does, but asks the page to send its
+ * one `POST`: on Android only the page reaches the shell's plugin, which sends it.
+ */
+const fetchFromWorker: StreamHostFetch = (url, init) => {
+	const { headerSet, signal, body } = init;
+	if (body === undefined) return fetchThroughStreamProxy(url, init);
+	lastRequest += 1;
+	const request = lastRequest;
+	return new Promise((resolve, reject) => {
+		const abort = (): void => {
+			posts.delete(request);
+			reject(
+				signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError')
+			);
+		};
+		if (signal.aborted) {
+			abort();
+			return;
+		}
+		signal.addEventListener('abort', abort, { once: true });
+		posts.set(request, (response) => {
+			signal.removeEventListener('abort', abort);
+			resolve(response);
+		});
+		send({ type: 'post', request, url, headerSet, body });
+	});
+};
+
+const services = createDownloadServices(fetchFromWorker);
 
 function send(message: WorkerMessage, transfer: Transferable[] = []): void {
 	globalThis.postMessage(message, { transfer });
@@ -108,6 +140,16 @@ globalThis.addEventListener('message', (event: MessageEvent<PageMessage>) => {
 			answers.get(message.request)?.(message.result);
 			answers.delete(message.request);
 			return;
+		case 'posted': {
+			const { status, contentType, body } = message;
+			const headers: Record<string, string> =
+				contentType === undefined ? {} : { 'content-type': contentType };
+			// Statuses without a body can't be given one.
+			const content = status === 204 || status === 205 ? null : body;
+			posts.get(message.request)?.(new Response(content, { status, headers }));
+			posts.delete(message.request);
+			return;
+		}
 		default: {
 			const unhandled: never = message;
 			throw new Error(`Unhandled message: ${String(unhandled)}`);

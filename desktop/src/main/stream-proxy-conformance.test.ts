@@ -24,7 +24,9 @@ import { proxyStream } from './stream-proxy.ts';
 /** A request to a host the case asked. */
 interface Asked {
 	readonly url: string;
+	readonly method: string;
 	readonly headers: Readonly<Record<string, string>>;
+	readonly request: FakeRequest;
 }
 
 /** `headers` with their names lowercased, as Electron and `Headers` give them. */
@@ -67,8 +69,8 @@ class ScriptedRequest extends FakeRequest {
 		this.emit('redirect', status, 'GET', resolved, electronHeaders(headers));
 	}
 
-	override end(): void {
-		super.end();
+	override end(body?: string): void {
+		super.end(body);
 		process.nextTick(() => {
 			this.play();
 		});
@@ -111,9 +113,9 @@ class ScriptedRequest extends FakeRequest {
 /** The proxy's `StreamFetch` over requests answered as `hosts`, in order, and what each was asked. */
 function scriptedHosts(hosts: readonly ConformanceHost[]) {
 	const asked: Asked[] = [];
-	const fetchStream = createStreamFetch((url, headers) => {
+	const fetchStream = createStreamFetch((url, headers, method) => {
 		const request = new ScriptedRequest(url, hosts[asked.length]);
-		asked.push({ url: url.href, headers: { ...headers } });
+		asked.push({ url: url.href, method, headers: { ...headers }, request });
 		return request;
 	});
 	return { fetchStream, asked };
@@ -123,20 +125,26 @@ function scriptedHosts(hosts: readonly ConformanceHost[]) {
 function pageRequest({ request }: ConformanceCase): Request {
 	const query = caseQuery(request);
 	const url = `app://stargazing${RULES.path}${query === undefined ? '' : `?${query}`}`;
-	return new Request(url, { method: request.method, headers: request.headers });
+	const init: RequestInit = { method: request.method, headers: request.headers };
+	if (request.body !== undefined) init.body = request.body;
+	return new Request(url, init);
 }
 
 /**
  * The headers every request to a host must carry: the playback headers of the case's set, with
- * `range` when there is one.
+ * `range` when there is one, and the rules' `Content-Type` for the one `POST`.
  */
-function sentHeaders(headerSet: string, range: string | undefined): Record<string, string> {
+function sentHeaders(
+	{ headerSet, method }: ConformanceCase['request'],
+	range: string | undefined
+): Record<string, string> {
 	const set = PLAYBACK_HEADER_SETS.find((name) => name === headerSet);
 	if (set === undefined) throw new Error(`a case asking a host names an unknown set: ${headerSet}`);
 	const headers: Record<string, string> = {
 		...PLAYBACK_HEADERS[set],
 		'Accept-Encoding': RULES.encoding
 	};
+	if (method === RULES.post.method) headers['Content-Type'] = RULES.post.contentType;
 	if (range !== undefined) headers[RULES.range.header] = range;
 	return headers;
 }
@@ -174,8 +182,10 @@ it.each(CONFORMANCE_CASES)('$name', async (testCase) => {
 
 	expect(response.status).toBe(outcome.status);
 	expect(asked.map(({ url }) => url)).toStrictEqual(outcome.asked);
-	for (const { headers } of asked) {
-		expect(headers).toStrictEqual(sentHeaders(testCase.request.headerSet, outcome.range));
+	for (const { method, headers, request } of asked) {
+		expect(method).toBe(testCase.request.method);
+		expect(headers).toStrictEqual(sentHeaders(testCase.request, outcome.range));
+		expect(request.body).toBe(testCase.request.body);
 	}
 	expect(Object.fromEntries(response.headers)).toStrictEqual(lowercased(outcome.passed));
 	if (outcome.bodyFails) {

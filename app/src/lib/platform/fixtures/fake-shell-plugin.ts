@@ -48,6 +48,7 @@ export function fakeShellPlugin(
 		setPictureInPicture: nothing,
 		enterPictureInPicture: nothing,
 		leavePictureInPicture: nothing,
+		postStream: nothing,
 		addListener: (event, listener) => {
 			const set = listeners.get(event) ?? new Set();
 			set.add(listener);

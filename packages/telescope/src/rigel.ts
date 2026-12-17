@@ -18,6 +18,7 @@ import {
 	type CastleDetails,
 	type CastleEpisode,
 	type CastleSearchRow,
+	type CastleStoryboard,
 	type CastleSubtitle
 } from './castle.ts';
 import { HEARING_IMPAIRED_WORDS, languageOfCode, type Caption } from './captions.ts';
@@ -27,6 +28,7 @@ import { providerFailure, type ProviderResult } from './provider-failure.ts';
 import type { ProviderReply } from './provider-reply.ts';
 import { toHttpsUrl } from './schemas.ts';
 import type { Provider } from './stream-api.ts';
+import type { Thumbnail } from './thumbnails.ts';
 import {
 	countriesAgree,
 	namesTitle,
@@ -51,7 +53,9 @@ const RIGEL_PROVIDER: Provider = Object.freeze({
 	supports4k: false,
 	siteStatus: 'ok',
 	audio: undefined,
-	versionOf: undefined
+	versionOf: undefined,
+	language: undefined,
+	tier: 2
 });
 
 /** Rigel, when it can be asked for `media`: with the title's names, and not for a special. */
@@ -109,8 +113,11 @@ export async function requestRigelReply(
 				headerSet: 'castle',
 				captions: castleCaptions(video.value.subtitles),
 				thumbnailsUrl: undefined,
+				thumbnails:
+					video.value.storyboard === undefined ? [] : storyboardThumbnails(video.value.storyboard),
 				chaptersUrl: undefined,
 				audio: undefined,
+				language: undefined,
 				skipTimes: undefined,
 				matchedByName: true
 			}
@@ -244,6 +251,31 @@ function seasonIdOf(series: CastleDetails, number: number): string | undefined {
 function notBefore(year: number | undefined, title: TitleHints): boolean {
 	if (year === undefined || title.year === undefined) return true;
 	return year >= title.year - YEAR_TOLERANCE;
+}
+
+/**
+ * The thumbnails of Castle's storyboard, in time order: thumbnail `index` shows from `index` ×
+ * `interval` seconds, on sprite `index` ÷ (`columns` × `rows`), at its place in that sprite's grid,
+ * row after row. Thumbnails past the last sprite are left out.
+ */
+export function storyboardThumbnails(storyboard: CastleStoryboard): readonly Thumbnail[] {
+	const { urls, interval, thumbWidth: width, thumbHeight: height, columns, rows } = storyboard;
+	const perSprite = columns * rows;
+	const count = Math.min(storyboard.totalCount, urls.length * perSprite);
+	return Array.from({ length: count }, (_, index) => {
+		const place = index % perSprite;
+		return {
+			start: index * interval,
+			end: (index + 1) * interval,
+			imageUrl: urls[Math.floor(index / perSprite)] ?? '',
+			rectangle: {
+				x: (place % columns) * width,
+				y: Math.floor(place / columns) * height,
+				width,
+				height
+			}
+		};
+	});
 }
 
 /**

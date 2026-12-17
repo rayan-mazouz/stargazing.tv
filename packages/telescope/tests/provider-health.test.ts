@@ -27,8 +27,10 @@ function available(provider: string): ProviderReport {
 		byteRangeSegments: false,
 		captions: [],
 		thumbnailsUrl: undefined,
+		thumbnails: [],
 		chaptersUrl: undefined,
 		audio: undefined,
+		language: undefined,
 		muxedAudio: [],
 		skipTimes: undefined
 	};
@@ -101,13 +103,16 @@ describe('judgeProviders', () => {
 	});
 
 	it('fails when the site lists a new provider, serving or not', () => {
-		const quiet = judgeProviders([...LISTED, 'Deneb'], [...HEALTHY, failed('Deneb', 'notFound')]);
+		const quiet = judgeProviders(
+			[...LISTED, 'Antares'],
+			[...HEALTHY, failed('Antares', 'notFound')]
+		);
 		expect(quiet.errors).toStrictEqual([
-			'New provider "Deneb": check it, then add it to VERIFIED_PROVIDERS or KNOWN_UNVERIFIED_PROVIDERS'
+			'New provider "Antares": check it, then add it to VERIFIED_PROVIDERS or KNOWN_UNVERIFIED_PROVIDERS'
 		]);
-		const serving = judgeProviders([...LISTED, 'Deneb'], [...HEALTHY, available('Deneb')]);
+		const serving = judgeProviders([...LISTED, 'Antares'], [...HEALTHY, available('Antares')]);
 		expect(serving.errors).toStrictEqual([
-			"Deneb serves the reference titles but isn't verified: check its streams, then add it to VERIFIED_PROVIDERS"
+			"Antares serves the reference titles but isn't verified: check its streams, then add it to VERIFIED_PROVIDERS"
 		]);
 	});
 

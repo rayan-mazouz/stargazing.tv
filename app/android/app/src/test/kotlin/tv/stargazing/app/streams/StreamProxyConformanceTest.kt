@@ -1,7 +1,8 @@
 /*
  * Runs every conformance case of packages/stream-proxy/conformance.json against the Android stream
  * proxy: the page's request through parseStreamProxyRequest, then StreamProxy.fetch against a
- * local socket that behaves as each of the case's hosts in turn (FakeStreamHost). The desktop
+ * local socket that behaves as each of the case's hosts in turn (FakeStreamHost); the one POST
+ * through what our plugin runs instead, parseStreamPostRequest and StreamProxy.post. The desktop
  * proxy runs the same cases. A case whose host never answers, or stalls in a body, runs with that
  * timeout shortened, so it ends in seconds whatever the machine's load.
  */
@@ -26,7 +27,8 @@ class StreamProxyConformanceTest(
 ) {
     companion object {
         /** Headers the JVM's HttpURLConnection sends on its own, which the proxy doesn't choose. */
-        private val TRANSPORT_HEADERS = setOf("host", "user-agent", "accept", "connection", "cache-control", "pragma")
+        private val TRANSPORT_HEADERS =
+            setOf("host", "user-agent", "accept", "connection", "cache-control", "pragma", "content-length")
 
         /** The shortened timeouts, long enough for any answer on a local socket. */
         private const val SHORT_TIMEOUT_MS = 2_000
@@ -47,6 +49,12 @@ class StreamProxyConformanceTest(
     /** The header set the request names, `cinejoy` unless the case says. */
     private val headerSet = request["headerSet"]?.let(::jsonString) ?: "cinejoy"
 
+    /** The request's method, `GET` unless the case says. */
+    private val method = request["method"]?.let(::jsonString) ?: STREAM_PROXY_METHOD
+
+    /** The page's body, the one POST's. */
+    private val body = request["body"]?.let(::jsonString)
+
     /** [value] encoded as the page's encodeURIComponent writes it. */
     private fun encoded(value: String): String = URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
 
@@ -54,11 +62,12 @@ class StreamProxyConformanceTest(
     fun conforms() {
         val status = jsonInt(expect["status"])
         val asked = expect["asked"]?.let { jsonArray(it).map { url -> URI(jsonString(url)) } } ?: emptyList()
+        if (method == STREAM_POST_METHOD) return conformsAsPost(status, asked)
         val query = request["url"]?.let { "url=${encoded(jsonString(it))}&headers=${encoded(headerSet)}" }
             ?: request["query"]?.let(::jsonString)
         val parsed =
             parseStreamProxyRequest(
-                request["method"]?.let(::jsonString) ?: "GET",
+                method,
                 query,
                 request["headers"]?.let(::jsonStrings) ?: emptyMap(),
             )
@@ -67,11 +76,22 @@ class StreamProxyConformanceTest(
                 assertEquals(name, status, parsed.status)
                 assertEquals(name, emptyList<URI>(), asked)
             }
-            is StreamProxyRequest.Accepted -> FakeStreamHost().use { host -> fetch(parsed, host, status, asked) }
+            is StreamProxyRequest.Accepted -> FakeStreamHost().use { host -> fetch(host, status, asked) { it.fetch(parsed) } }
         }
     }
 
-    private fun fetch(accepted: StreamProxyRequest.Accepted, host: FakeStreamHost, status: Int, asked: List<URI>) {
+    /** Runs the case's POST as our plugin does, the WebView never handing over its body. */
+    private fun conformsAsPost(status: Int, asked: List<URI>) {
+        when (val parsed = parseStreamPostRequest(request["url"]?.let(::jsonString), headerSet, body)) {
+            is StreamPostRequest.Refused -> {
+                assertEquals(name, status, parsed.status)
+                assertEquals(name, emptyList<URI>(), asked)
+            }
+            is StreamPostRequest.Accepted -> FakeStreamHost().use { host -> fetch(host, status, asked) { it.post(parsed) } }
+        }
+    }
+
+    private fun fetch(host: FakeStreamHost, status: Int, asked: List<URI>, send: (StreamProxy) -> ProxyResponse) {
         val opened = mutableListOf<URI>()
         val unreachable = ServerSocket(0).use { it.localPort }
         hosts.filter { jsonString(it["kind"]) != "unreachable" }.forEach { host.answer(answerOf(it)) }
@@ -91,12 +111,14 @@ class StreamProxyConformanceTest(
                 bodyIdleTimeoutMs = if ("stalledBody" in kinds) SHORT_TIMEOUT_MS else BODY_IDLE_TIMEOUT_MS,
                 openConnection = openConnection,
             )
-        val response = proxy.fetch(accepted)
+        val response = send(proxy)
 
         assertEquals(name, status, response.status)
         assertEquals(name, asked, opened)
         val sent = sentHeaders(expect["range"]?.let(::jsonString))
         for (received in host.requests) assertEquals(name, sent, received.filterKeys { it !in TRANSPORT_HEADERS })
+        for (received in host.methods) assertEquals(name, method, received)
+        for (received in host.bodies) assertEquals(name, body ?: "", received)
         val expectedPassed = expect["passed"]?.let(::jsonStrings) ?: emptyMap()
         assertEquals(name, expectedPassed, passedHeaders(response))
         response.body.use { body ->
@@ -109,11 +131,13 @@ class StreamProxyConformanceTest(
 
     /**
      * The headers every request to a host carries (names lowercased): the playback headers of the
-     * case's set, with [range] if any.
+     * case's set, with [range] if any, and the POST's Content-Type.
      */
     private fun sentHeaders(range: String?): Map<String, String> {
         val playback = PLAYBACK_HEADERS[headerSet] ?: error("a case asking a host names an unknown set: $headerSet")
-        val headers = playback + ("Accept-Encoding" to ENCODING) + listOfNotNull(range?.let { RANGE_HEADER to it })
+        val contentType = ("Content-Type" to STREAM_POST_CONTENT_TYPE).takeIf { method == STREAM_POST_METHOD }
+        val headers =
+            playback + ("Accept-Encoding" to ENCODING) + listOfNotNull(range?.let { RANGE_HEADER to it }, contentType)
         return headers.mapKeys { it.key.lowercase() }
     }
 

@@ -1,12 +1,13 @@
 /**
  * fMP4 init segments (ISO/IEC 14496-12 and 14496-15, and QuickTime's variant of them): the sample
- * entries of each track, read for their codec configuration (`avcC` for H.264 video, `esds` for
- * AAC audio).
+ * entries of each track, read for their codec configuration (`avcC` for H.264 video, `hvcC` for
+ * HEVC, `esds` for AAC audio).
  *
  * @module
  */
 import { parseElementaryStreamDescriptor } from './aac.ts';
 import { parseSequenceParameterSet } from './h264.ts';
+import { HEVC_SAMPLE_ENTRIES, hevcCodec, isHdrColour } from './hevc.ts';
 import type { AudioFormat, MediaFormat, VideoFormat } from './media-format.ts';
 import { readBoxes, readBoxHeader, readType, type Mp4Box } from './mp4-boxes.ts';
 import { failure, success, type Result } from './result.ts';
@@ -20,6 +21,8 @@ const AUDIO_HANDLER = 'soun';
 const H264_SAMPLE_ENTRIES = new Set(['avc1', 'avc3']);
 /** Sample entry of MPEG-4 audio. */
 const AUDIO_SAMPLE_ENTRY = 'mp4a';
+/** Where a visual sample entry's content holds its width and height (16 bits each). */
+const VISUAL_SAMPLE_ENTRY_WIDTH_OFFSET = 24;
 /** Bytes between a sample entry's header and its child boxes (ISO/IEC 14496-12, 12.1.3 and 12.2.3). */
 const VISUAL_SAMPLE_ENTRY_FIELDS = 78;
 const AUDIO_SAMPLE_ENTRY_FIELDS = 28;
@@ -31,11 +34,11 @@ const QUICKTIME_DECOMPRESSION_PARAMETERS = 'wave';
 const QUICKTIME_TERMINATOR_LENGTH = 4;
 
 /**
- * Reads the tracks of an fMP4 init segment: the first H.264 video track and the first AAC audio
- * track. The bytes may go on after the init segment's `moov`, and end anywhere there.
+ * Reads the tracks of an fMP4 init segment: the first video track (H.264 or HEVC) and the first
+ * AAC audio track. The bytes may go on after the init segment's `moov`, and end anywhere there.
  *
  * Fails with `invalidResponse` when a box is malformed or cut short, no track is found, or a
- * track uses a codec this library can't describe (HEVC, AV1, AC-3, encrypted…).
+ * track uses a codec this library can't describe (AV1, AC-3, encrypted…).
  */
 export function parseInitSegment(bytes: Uint8Array): Result<MediaFormat> {
 	const boxes = readTopLevelBoxes(bytes);
@@ -107,8 +110,9 @@ function findBox(bytes: Uint8Array, type: string): Result<Uint8Array> {
 	return success(box.content);
 }
 
-/** The video of an `avc1` or `avc3` sample entry, from the first parameter set of its `avcC`. */
+/** The video of an H.264 (`avc1`, `avc3`) or HEVC (`hvc1`, `hev1`) sample entry. */
 function readVideoEntry(entry: Mp4Box): Result<VideoFormat> {
+	if (HEVC_SAMPLE_ENTRIES.has(entry.type)) return readHevcEntry(entry);
 	if (!H264_SAMPLE_ENTRIES.has(entry.type)) {
 		return failure('invalidResponse', `MP4: unknown video sample entry ${entry.type}`);
 	}
@@ -126,6 +130,34 @@ function readVideoEntry(entry: Mp4Box): Result<VideoFormat> {
 	if (!video.ok) return video;
 	// The sample entry names the codec: avc3 carries parameter sets in the samples too.
 	return success({ ...video.value, codec: video.value.codec.replace('avc1', entry.type) });
+}
+
+/**
+ * The video of an HEVC sample entry: its codec from `hvcC`, its picture size from the entry's
+ * own fields, HDR from its colour box (see `isHdrColour`). The frame rate is left unknown: it is
+ * only in the parameter sets, which this library doesn't read for HEVC.
+ */
+function readHevcEntry(entry: Mp4Box): Result<VideoFormat> {
+	const content = entry.content;
+	if (content.length < VISUAL_SAMPLE_ENTRY_FIELDS) {
+		return failure('invalidResponse', `MP4: ${entry.type} sample entry is cut short`);
+	}
+	const children = readSampleEntryBoxes(content.subarray(VISUAL_SAMPLE_ENTRY_FIELDS));
+	if (!children.ok) return children;
+	const configuration = children.value.find((box) => box.type === 'hvcC')?.content;
+	if (configuration === undefined) {
+		return failure('invalidResponse', `MP4: ${entry.type} has no hvcC box`);
+	}
+	const codec = hevcCodec(entry.type, configuration);
+	if (!codec.ok) return codec;
+	const view = new DataView(content.buffer, content.byteOffset, content.byteLength);
+	return success({
+		codec: codec.value,
+		width: view.getUint16(VISUAL_SAMPLE_ENTRY_WIDTH_OFFSET),
+		height: view.getUint16(VISUAL_SAMPLE_ENTRY_WIDTH_OFFSET + 2),
+		frameRate: undefined,
+		hdr: isHdrColour(children.value)
+	});
 }
 
 /** The audio of an `mp4a` sample entry, from its `esds` box. */

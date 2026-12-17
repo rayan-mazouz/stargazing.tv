@@ -12,7 +12,7 @@ import { VERIFIED_PROVIDERS } from '../src/verified-providers.ts';
 
 /**
  * The providers held to the verified ones' standard: the stream API's verified providers, and
- * telescope's own (Vega's, Rigel, Capella), which the site doesn't list.
+ * telescope's own (Vega's, Rigel, Capella, Betelgeuse, Deneb, Spica), which the site doesn't list.
  */
 const CHECKED_PROVIDERS: readonly string[] = [...VERIFIED_PROVIDERS, ...OWN_PROVIDER_NAMES];
 

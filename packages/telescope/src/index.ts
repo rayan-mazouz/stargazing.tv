@@ -38,6 +38,10 @@
  *   `api.fstcy.com`), and Capella (`capella.ts`): KissKH's (`kisskh.co`), found
  *   by the title's name; Capella's MP4 files are read as HLS
  *   (`progressive-mp4.ts`).
+ * - French-dubbed streams also from Betelgeuse (`betelgeuse.ts`): Moviez
+ *   (`api.moviez.ac`), Uqload's files, and from Deneb and Spica
+ *   (`miaw-providers.ts`): miaw.tv's API (`miaw.tv/api/watch`), BlinkFlux's MP4
+ *   files and the Sharecloudy host's HLS, all by TMDB id.
  * - Subtitles: `subs2.wing.st/subtitles`.
  * - Skip times: TheIntroDB (`api.theintrodb.org`).
  *
@@ -45,7 +49,8 @@
  * `Intl` and `atob`: Chromium 111 and later (Electron, Android WebView), Node
  * 20 and later. The APIs (the stream API, the subtitle service, TheIntroDB,
  * Castle's) allow cross-origin requests; stream hosts, MegaPlay's pages and
- * sources, and KissKH's API need the headers of their set
+ * sources, KissKH's API, Moviez's pages and its one `POST`
+ * (`MOVIEZ_STREAM_URL`), and miaw.tv's API need the headers of their set
  * (`PLAYBACK_HEADERS`), or go through the same proxy, which a page can't do
  * itself (see `StreamHostFetch`).
  *
@@ -57,6 +62,7 @@ export type { Result, TelescopeError, TelescopeErrorKind } from './result.ts';
 export type { FailureStatus } from './provider-failure.ts';
 export type { StreamAudio } from './provider-reply.ts';
 export { CASTLE_API_URLS } from './castle.ts';
+export { MOVIEZ_STREAM_URL } from './moviez.ts';
 export { selectMuxedAudio, type MuxedAudioTrack } from './muxed-audio.ts';
 export type { Provider } from './stream-api.ts';
 export {
@@ -85,6 +91,7 @@ export {
 	PLACEHOLDER_MAX_DURATION_WITHOUT_RUNTIME,
 	PLACEHOLDER_MAX_SHARE_OF_RUNTIME,
 	PROVIDER_TIMEOUT_MS,
+	TIER_TWO_PROVIDER_TIMEOUT_MS,
 	type LookupOptions,
 	type ProviderReport,
 	type Stream,

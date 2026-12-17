@@ -20,7 +20,13 @@ import {
 	VEGA_PROVIDERS,
 	vegaProviders
 } from '../src/vega.ts';
-import { fakeStreamHost, fixtureBytes, fixtureJson, fixtureText } from './helpers.ts';
+import {
+	fakeStreamHost,
+	fixtureBytes,
+	fixtureJson,
+	fixtureText,
+	FRENCH_PROVIDERS
+} from './helpers.ts';
 
 const FILES =
 	'https://fetch1.nexabloom.top/anime/f899139df5e1059396431415e770c6dd/49eabe593edfbe00d302e469f1807612/';
@@ -289,11 +295,22 @@ describe('Vega in a lookup', () => {
 			episodePlace: ONE_PIECE_593_PLACE
 		});
 		if (!lookup.ok) expect.unreachable('Vega must be asked');
-		expect(lookup.value.providers.map(({ name }) => name)).toStrictEqual(['Vega', 'Vega Dub']);
+		expect(lookup.value.providers.map(({ name }) => name)).toStrictEqual([
+			'Vega',
+			'Vega Dub',
+			...FRENCH_PROVIDERS
+		]);
 		expect(lookup.value.providerListFailure?.kind).toBe('network');
 		const statuses: string[] = [];
 		for await (const report of lookup.value) statuses.push(`${report.provider}: ${report.status}`);
-		expect([...statuses].sort()).toStrictEqual(['Vega Dub: blocked', 'Vega: notFound']);
+		// The French providers' services answer 404 on the fake host: they don't have it.
+		expect([...statuses].sort()).toStrictEqual([
+			'Betelgeuse: notFound',
+			'Deneb: notFound',
+			'Spica: notFound',
+			'Vega Dub: blocked',
+			'Vega: notFound'
+		]);
 	});
 
 	it('says why when the stream API lists none of the verified providers', async () => {
@@ -306,7 +323,11 @@ describe('Vega in a lookup', () => {
 			episodePlace: ONE_PIECE_593_PLACE
 		});
 		if (!lookup.ok) expect.unreachable('Vega must be asked');
-		expect(lookup.value.providers.map(({ name }) => name)).toStrictEqual(['Vega', 'Vega Dub']);
+		expect(lookup.value.providers.map(({ name }) => name)).toStrictEqual([
+			'Vega',
+			'Vega Dub',
+			...FRENCH_PROVIDERS
+		]);
 		expect(lookup.value.providerListFailure?.kind).toBe('invalidResponse');
 	});
 });

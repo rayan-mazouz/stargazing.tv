@@ -15,8 +15,12 @@ import {
 import type { PlaybackHeaderSet } from '#lib/platform/stream-proxy.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
 import type { ProgressiveFile } from './segments.ts';
+import { SeekThumbnails } from './thumbnails.ts';
 import { skipSegmentsOf, type SkipSegments } from './skip-times.ts';
-import type { StreamAudio } from './stream-audio.ts';
+import { STREAM_AUDIO_LANGUAGES, type StreamAudio } from './stream-audio.ts';
+
+/** A provider's tier: 1 for those a player starts with, 2 for those that may take long. */
+export type ProviderTier = 1 | 2;
 
 /** A quality of a stream that this device decodes. */
 export interface PlayableVariant {
@@ -76,6 +80,11 @@ export interface PlayableStream {
 	 */
 	readonly preferred: boolean;
 	/**
+	 * Its provider's tier (telescope's `Provider.tier`): a tier-two provider's stream (Rigel's,
+	 * Capella's) plays only when no tier-one provider has one (the owner's decision).
+	 */
+	readonly tier: ProviderTier;
+	/**
 	 * The HLS playlist (master or media) on the stream host, or the MP4 file when
 	 * `progressiveFile` is set.
 	 */
@@ -100,6 +109,11 @@ export interface PlayableStream {
 	readonly captions: readonly ProviderCaption[];
 	/** The seek-preview thumbnail index, when the provider has one. */
 	readonly thumbnailsUrl: string | undefined;
+	/**
+	 * The seek-preview thumbnails the provider listed itself (Rigel's), without an index to fetch;
+	 * `undefined` otherwise.
+	 */
+	readonly thumbnails: SeekThumbnails | undefined;
 	/** The audio in its segments, when the provider says (a separate track says its own). */
 	readonly audio: StreamAudio | undefined;
 	/**
@@ -115,10 +129,17 @@ export interface PlayableStream {
 	readonly startMuxedAudio: number | undefined;
 	/**
 	 * Whether the audio it starts on counts as English (the owner's decision): Vega's original
-	 * version doesn't (Japanese), its dub does; another provider's does, unless the separate
-	 * track it starts on names another language (English plays first when the stream has it).
+	 * version doesn't (Japanese), its dub does; another provider's does, unless its provider, or
+	 * the separate or muxed track it starts on, names another language (English plays first when
+	 * the stream has it).
 	 */
 	readonly englishAudio: boolean;
+	/**
+	 * The languages it can play (ISO 639-1), the one it starts on first: its provider's (Vega's
+	 * versions, the French-dubbed providers), its separate tracks', its muxed tracks'; empty when
+	 * none is named.
+	 */
+	readonly audioLanguages: readonly string[];
 	/**
 	 * The intro and outro of this provider's cut, when it gives them (Vega's): the player uses
 	 * them while this stream plays, when TheIntroDB has none.
@@ -193,9 +214,40 @@ function startMuxedAudio(stream: Stream): number | undefined {
 	return (english ?? first).index;
 }
 
+/**
+ * A language tag (RFC 5646, or ISO 639-2 as some playlists and segments write it: `eng`, `fre`) as
+ * ISO 639-1; `undefined` for one that names no language (`und`) or isn't one.
+ */
+export function languageOf(tag: string | undefined): string | undefined {
+	const primary = tag?.toLowerCase().split('-')[0] ?? '';
+	if (!/^[a-z]{2,3}$/.test(primary) || NO_LANGUAGE_CODES.has(primary)) return undefined;
+	try {
+		const language = new Intl.Locale(primary).language;
+		return /^[a-z]{2}$/.test(language) ? language : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** See `PlayableStream.audioLanguages`: of `stream`, starting at `variant`. */
+function audioLanguages(stream: Stream, variant: PlayableVariant): readonly string[] {
+	const start = stream.audioRenditions.find(({ url }) => url === variant.audioPlaylistUrl);
+	const muxed = stream.muxedAudio.find(({ index }) => index === startMuxedAudio(stream));
+	const named = [
+		stream.audio === undefined ? undefined : STREAM_AUDIO_LANGUAGES[stream.audio],
+		stream.language,
+		languageOf(start?.language),
+		muxed?.language,
+		...stream.audioRenditions.map(({ language }) => languageOf(language)),
+		...stream.muxedAudio.map(({ language }) => language)
+	];
+	return [...new Set(named.filter((language) => language !== undefined))];
+}
+
 /** See `PlayableStream.englishAudio`: of `stream`, starting at `variant`. */
 function englishAudio(stream: Stream, variant: PlayableVariant): boolean {
 	if (stream.audio !== undefined) return stream.audio === 'englishDub';
+	if (stream.language !== undefined) return stream.language === 'en';
 	// The muxed track it starts on: English when carried; one in no named language counts as English.
 	const muxed = stream.muxedAudio.find(({ index }) => index === startMuxedAudio(stream));
 	if (muxed !== undefined) return muxed.language === undefined || muxed.language === 'en';
@@ -224,7 +276,8 @@ function compareVariants(first: PlayableVariant, second: PlayableVariant): numbe
 export function playableStream(
 	stream: Stream,
 	decodable: readonly Variant[],
-	preferred = false
+	preferred = false,
+	tier: ProviderTier = 1
 ): PlayableStream | undefined {
 	const variants = decodable
 		.map((variant) => playableVariant(stream, variant))
@@ -235,6 +288,7 @@ export function playableStream(
 	return {
 		provider: stream.provider,
 		preferred,
+		tier,
 		playlistUrl: stream.url,
 		progressiveFile: stream.progressiveMp4,
 		headerSet,
@@ -244,10 +298,13 @@ export function playableStream(
 		segmentsWrappedInPng: stream.segmentsWrappedInPng,
 		captions: stream.captions.map((caption) => ({ ...caption, headerSet })),
 		thumbnailsUrl: stream.thumbnailsUrl,
+		thumbnails:
+			stream.thumbnails.length === 0 ? undefined : new SeekThumbnails(stream.thumbnails, headerSet),
 		audio: stream.audio,
 		muxedAudio: stream.muxedAudio,
 		startMuxedAudio: startMuxedAudio(stream),
 		englishAudio: englishAudio(stream, best),
+		audioLanguages: audioLanguages(stream, best),
 		skipSegments: skipTimes === undefined ? undefined : skipSegmentsOf(skipTimes)
 	};
 }
@@ -262,21 +319,45 @@ export function audioRank(audio: StreamAudio | undefined, preferred: StreamAudio
 }
 
 /**
- * Orders playable streams best first: a preferred provider's (Vega's, the owner's decision) before
- * any other, and between Vega's versions, the one in the audio the user picked (`preferred`, the
- * "Anime audio" setting, the original by default) first, whatever their quality; then by the
+ * How a stream's audio ranks for the audio language the user picked in the player (`language`):
+ * one that plays it first (0 before 1). Without a pick, one whose audio counts as English first
+ * (the owner's decision: a French-dubbed provider's plays only when chosen, or alone).
+ */
+export function languageRank(
+	stream: Pick<PlayableStream, 'audioLanguages' | 'englishAudio'>,
+	language: string | undefined
+): number {
+	if (language === undefined) return stream.englishAudio ? 0 : 1;
+	return stream.audioLanguages.includes(language) ? 0 : 1;
+}
+
+/**
+ * Orders playable streams best first. With an audio language the user picked in the player
+ * (`language`), the streams that play it first, whatever else. Then a preferred provider's (Vega's,
+ * the owner's decision) before any other, a tier-one provider's before a tier-two one's (the
+ * owner's decision), and between Vega's versions, the one in the audio the user picked
+ * (`preferred`, the "Anime audio" setting, the original by default) first, whatever their quality;
+ * without a language picked, one whose audio counts as English before one that doesn't; then by the
  * variant each starts with: higher quality (the height its menu names it by), then higher nominal
  * height and bandwidth; an unknown size ranks last.
  */
 export function comparePlayableStreams(
 	first: PlayableStream,
 	second: PlayableStream,
-	preferred: StreamAudio
+	preferred: StreamAudio,
+	language?: string
 ): number {
 	const quality = (stream: PlayableStream): number => qualityHeight(stream.startVariant) ?? 0;
+	const picked =
+		language === undefined ? 0 : languageRank(first, language) - languageRank(second, language);
+	const english =
+		language === undefined ? languageRank(first, undefined) - languageRank(second, undefined) : 0;
 	return (
+		picked ||
 		Number(second.preferred) - Number(first.preferred) ||
+		first.tier - second.tier ||
 		audioRank(first.audio, preferred) - audioRank(second.audio, preferred) ||
+		english ||
 		quality(second) - quality(first) ||
 		compareVariants(first.startVariant, second.startVariant)
 	);

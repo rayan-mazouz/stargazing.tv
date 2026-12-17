@@ -2,10 +2,12 @@
  * The page's side of the downloads worker: starts the worker on demand when a download runs, and
  * ends it once none does, so the engine (telescope included) costs nothing while nothing
  * downloads. Each run's file operations come back here, for the page to carry out with the
- * shell; their answers, and stop requests, go back to the worker.
+ * shell, and so does the stream proxy's one `POST`; their answers, and stop requests, go back to
+ * the worker.
  * @module
  */
 
+import { postThroughStreamProxy } from '#lib/platform/stream-post.ts';
 import { failure, success, type Result } from '#lib/result.ts';
 import type { DownloadJob } from './download-engine.ts';
 import type { DownloadError, DownloadFileError } from './download-error.ts';
@@ -23,6 +25,9 @@ export interface RunHandlers {
 	readonly file: (operation: FileOperation) => Promise<Result<undefined, DownloadFileError>>;
 	readonly progress: (point: ResumePoint, fraction: number) => void;
 }
+
+/** The proxies' status for a request they couldn't send (the rules' `badGateway`). */
+const BAD_GATEWAY_STATUS = 502;
 
 interface Run {
 	readonly handlers: RunHandlers;
@@ -82,7 +87,45 @@ export class DownloadWorkerClient {
 		this.#worker = undefined;
 	}
 
+	/**
+	 * Sends the worker's `POST` through the stream proxy and hands its answer back; a failure to
+	 * send it is the proxies' `502`.
+	 */
+	async #sendPost(message: Extract<WorkerMessage, { type: 'post' }>): Promise<void> {
+		const { request, url, headerSet, body } = message;
+		let answer: Extract<PageMessage, { type: 'posted' }>;
+		try {
+			// The worker stops waiting on its own when its download stops; the answer then goes unread.
+			const response = await postThroughStreamProxy(
+				url,
+				headerSet,
+				body,
+				new AbortController().signal
+			);
+			answer = {
+				type: 'posted',
+				request,
+				status: response.status,
+				contentType: response.headers.get('content-type') ?? undefined,
+				body: await response.arrayBuffer()
+			};
+		} catch {
+			answer = {
+				type: 'posted',
+				request,
+				status: BAD_GATEWAY_STATUS,
+				contentType: undefined,
+				body: new ArrayBuffer(0)
+			};
+		}
+		this.#worker?.postMessage(answer, [answer.body]);
+	}
+
 	#receive(message: WorkerMessage): void {
+		if (message.type === 'post') {
+			void this.#sendPost(message);
+			return;
+		}
 		const run = this.#runs.get(message.id);
 		switch (message.type) {
 			case 'file': {

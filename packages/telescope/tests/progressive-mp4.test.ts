@@ -301,6 +301,59 @@ function mediaStart(tracks: readonly number[][]): number {
 	return smallFile(tracks, []).length;
 }
 
+describe('parseProgressiveMp4 on HEVC files', () => {
+	/** FFmpeg's HEVC fast start fixture: its `hvc1` sample entry's type sits at byte 457. */
+	const HEVC = fixtureBytes('progressive-hevc.mp4');
+
+	it("reads FFmpeg's HEVC file: its codec from hvcC, size from the sample entry", () => {
+		const mp4 = valueOf(parseProgressiveMp4(HEVC, URL_OF_FILE));
+		// trace_headers: Main profile (1), compatible with Main and Main 10 (flags 1 and 2, so 6
+		// reversed), Main tier, level 30, progressive and frame only (0x90), the rest zero.
+		expect(mp4.video).toStrictEqual({
+			codec: 'hvc1.1.6.L30.90',
+			width: 64,
+			height: 48,
+			frameRate: undefined,
+			hdr: false
+		});
+		expect(mp4.audio).toStrictEqual({ codec: 'mp4a.40.2', channels: 1 });
+		expect(mp4.duration).toBe(13);
+		// x265 put keyframes at samples 0, 49, 98, 150, 198, 248 and 298 (ffprobe's K flags), whose
+		// decode times are 512 ticks of 12,800 apiece: only 150 (6 s) is 6 s after a fragment's start
+		// before the end at 325 samples (13 s).
+		expect(
+			mp4.fragments.map(({ start, duration, videoSamples }) => [start, duration, videoSamples])
+		).toStrictEqual([
+			[0, 6, { first: 0, end: 150 }],
+			[6, 7, { first: 150, end: 325 }]
+		]);
+		expect(parseInitSegment(progressiveMp4InitSegment(mp4))).toStrictEqual({
+			ok: true,
+			value: { video: mp4.video, audio: mp4.audio }
+		});
+	});
+
+	it('names the codec after an hev1 sample entry', () => {
+		const hev1 = HEVC.slice();
+		hev1.set(ascii('hev1'), 457);
+		expect(valueOf(parseProgressiveMp4(hev1, URL_OF_FILE)).video.codec).toBe('hev1.1.6.L30.90');
+	});
+
+	it('reads HDR from the colour box, a Main 10 profile, and a file without audio', () => {
+		const mp4 = valueOf(parseProgressiveMp4(fixtureBytes('progressive-hevc-hdr.mp4'), URL_OF_FILE));
+		// trace_headers: Main 10 (2), compatible with Main 10 alone (flag 2, so 4 reversed); colr
+		// nclx: BT.2020 primaries, PQ transfer (16).
+		expect(mp4.video).toStrictEqual({
+			codec: 'hvc1.2.4.L30.90',
+			width: 64,
+			height: 48,
+			frameRate: undefined,
+			hdr: true
+		});
+		expect(mp4.audio).toBeUndefined();
+	});
+});
+
 describe('parseProgressiveMp4 on files built here', () => {
 	it('reads 64-bit chunk offsets, one size for all samples, and no sync table', () => {
 		// No stss: every sample is a sync sample, so fragments split at 6 s exactly.
@@ -374,7 +427,7 @@ describe('parseProgressiveMp4 on files built here', () => {
 		]);
 	});
 
-	it('refuses a file with no H.264 video track', () => {
+	it('refuses a file with no H.264 or HEVC video track', () => {
 		const audioOnly = box(
 			'trak',
 			fullBox('tkhd', 3, uint32(0, 0, 1, 0, 12000, 0, 0, 0, 0), new Uint8Array(36), uint32(0, 0)),
@@ -396,7 +449,7 @@ describe('parseProgressiveMp4 on files built here', () => {
 			)
 		);
 		expect(invalidMessage(parseProgressiveMp4(smallFile([audioOnly], []), URL_OF_FILE))).toBe(
-			'MP4: no H.264 video track'
+			'MP4: no H.264 or HEVC video track'
 		);
 	});
 

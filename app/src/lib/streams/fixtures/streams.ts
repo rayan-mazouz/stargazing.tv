@@ -46,8 +46,10 @@ export function telescopeStream(provider: string, variants: readonly Variant[]):
 		byteRangeSegments: false,
 		captions: [],
 		thumbnailsUrl: undefined,
+		thumbnails: [],
 		chaptersUrl: undefined,
 		audio: undefined,
+		language: undefined,
 		muxedAudio: [],
 		skipTimes: undefined
 	};
@@ -77,6 +79,7 @@ export function playable(
 	return {
 		provider,
 		preferred: false,
+		tier: 1,
 		playlistUrl: `https://${provider.toLowerCase()}.example.com/master.m3u8`,
 		progressiveFile: undefined,
 		headerSet: 'cinejoy',
@@ -86,10 +89,12 @@ export function playable(
 		segmentsWrappedInPng: false,
 		captions: [],
 		thumbnailsUrl: undefined,
+		thumbnails: undefined,
 		audio: undefined,
 		muxedAudio: [],
 		startMuxedAudio: undefined,
 		englishAudio: true,
+		audioLanguages: [],
 		skipSegments: undefined
 	};
 }

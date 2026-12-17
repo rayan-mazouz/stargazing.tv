@@ -1,0 +1,16 @@
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-TARGETDURATION:129
+#EXT-X-MEDIA-SEQUENCE:0
+#EXT-X-PLAYLIST-TYPE:VOD
+#EXTINF:16.141,
+https://sha.miaw.life/D3Qsd8srY-YACZA1cga37Vv-lfelY_NQtVjUbSLplftGBH28k7gPlXzrXitAagTo7ajHzWvgu6NvHnI-WGc5dpABEYDh8PwwRWuq8-h4su1CTFod2CPrkfLO/0-2.ts
+#EXTINF:27.986,
+https://sha.miaw.life/D3Qsd8srY-YACZA1cga37Vv-lfelY_NQtVjUbSLplftGBH28k7gPlXzrXitAagTo7ajHzWvgu6NvHnI-WGc5dpABEYDh8PwwRWuq8-h4su1CTFod2CPrkfLO/2-6.ts
+#EXTINF:124.124,
+https://sha.miaw.life/D3Qsd8srY-YACZA1cga37Vv-lfelY_NQtVjUbSLplftGBH28k7gPlXzrXitAagTo7ajHzWvgu6NvHnI-WGc5dpABEYDh8PwwRWuq8-h4su1CTFod2CPrkfLO/8-27.ts
+#EXTINF:107.274,
+https://sha.miaw.life/D3Qsd8srY-YACZA1cga37Vv-lfelY_NQtVjUbSLplftGBH28k7gPlXzrXitAagTo7ajHzWvgu6NvHnI-WGc5dpABEYDh8PwwRWuq8-h4su1CTFod2CPrkfLO/35-30.ts
+#EXTINF:105.063,
+https://sha.miaw.life/D3Qsd8srY-YACZA1cga37Vv-lfelY_NQtVjUbSLplftGBH28k7gPlXzrXitAagTo7ajHzWvgu6NvHnI-WGc5dpABEYDh8PwwRWuq8-h4su1CTFod2CPrkfLO/65-30.ts
+#EXT-X-ENDLIST

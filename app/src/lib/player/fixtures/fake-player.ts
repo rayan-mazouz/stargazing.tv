@@ -95,6 +95,8 @@ export class FakeVideo extends EventTarget implements PlayerVideo {
 /** An engine started by the fake services. */
 export interface StartedEngine {
 	readonly provider: string;
+	/** The audio language it was asked to start on. */
+	readonly language: string | undefined;
 	readonly position: Seconds;
 	readonly fail: () => void;
 	/** The engine rebuilds the media source after a media error. */
@@ -154,6 +156,8 @@ export function fakeServices(
 		name: stream.provider,
 		audio: stream.audio,
 		versionOf: undefined,
+		tier: 1,
+		language: undefined,
 		status: 'playable',
 		stream
 	}));
@@ -185,10 +189,11 @@ export function fakeServices(
 				success({ ...NO_SKIP_SEGMENTS, intro: [{ start: seconds(30), end: seconds(90) }] })
 			),
 		fetchListedSubtitles: () => Promise.resolve(failure({ kind: 'network' })),
-		startEngine: (video, stream, position, listener: (event: EngineEvent) => void) => {
+		startEngine: (video, stream, position, listener: (event: EngineEvent) => void, language) => {
 			const engine: StartedEngine = {
 				provider: stream.provider,
 				position,
+				language,
 				fail: () => {
 					listener({ type: 'failed', reason: 'fatal network error' });
 				},

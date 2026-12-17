@@ -17,7 +17,11 @@ import Hls, { ErrorTypes, Events, FetchLoader, LoaderContextType, type HlsConfig
 import hlsWorkerUrl from 'hls.js/dist/hls.worker.js?url';
 import { streamProxyUrl } from '#lib/platform/stream-proxy.ts';
 import type { Seconds } from '#lib/seconds.ts';
-import type { PlayableStream, PlayableVariant } from '#lib/streams/playable-stream.ts';
+import {
+	languageOf,
+	type PlayableStream,
+	type PlayableVariant
+} from '#lib/streams/playable-stream.ts';
 import {
 	progressiveFileFragment,
 	progressiveFileInitSegment,
@@ -155,17 +159,22 @@ function configurationFor(
 }
 
 /**
- * Starts playing `stream` in `video` from `startPosition`, at its start variant. `listener`
- * hears of the qualities, the audio tracks, a recovery and a fatal failure.
+ * Starts playing `stream` in `video` from `startPosition`, at its start variant, on its audio
+ * track in `language` (the one the user picked in the player) when it has one, otherwise its own
+ * start track. `listener` hears of the qualities, the audio tracks, a recovery and a fatal
+ * failure.
  */
 export function startPlaybackEngine(
 	video: HTMLVideoElement,
 	stream: PlayableStream,
 	startPosition: Seconds,
-	listener: (event: EngineEvent) => void
+	listener: (event: EngineEvent) => void,
+	language?: string
 ): PlaybackEngine {
 	/** The muxed audio track playing (see `PlayableStream.muxedAudio`). */
-	let muxedTrack = stream.startMuxedAudio;
+	let muxedTrack =
+		stream.muxedAudio.find((track) => language !== undefined && track.language === language)
+			?.index ?? stream.startMuxedAudio;
 	const hls = new Hls(configurationFor(stream, startPosition, () => muxedTrack));
 	let variants = stream.variants;
 	let options: readonly QualityOption[] = [];
@@ -192,15 +201,17 @@ export function startPlaybackEngine(
 		options.find((option) => option.level === hls.currentLevel)?.variant;
 	let audioChosen = false;
 	/**
-	 * Starts on the audio the variant plays by default (English when the stream has it, see
-	 * `PlayableVariant.audioPlaylistUrl`), not the one the playlist marks: once, before the user
-	 * may choose another.
+	 * Starts on the track in `language` when the stream has one, otherwise on the audio the variant
+	 * plays by default (English when the stream has it, see `PlayableVariant.audioPlaylistUrl`),
+	 * not the one the playlist marks: once, before the user may choose another.
 	 */
 	const chooseAudio = (): void => {
 		if (audioChosen) return;
 		audioChosen = true;
 		const wanted = (chosen ?? stream.startVariant).audioPlaylistUrl;
-		const track = hls.audioTracks.find(({ url }) => url === wanted);
+		const track =
+			hls.audioTracks.find(({ lang }) => language !== undefined && languageOf(lang) === language) ??
+			hls.audioTracks.find(({ url }) => url === wanted);
 		if (track !== undefined && track.id !== hls.audioTrack) hls.audioTrack = track.id;
 	};
 	const reportAudioTracks = (): void => {

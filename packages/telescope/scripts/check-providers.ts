@@ -5,8 +5,9 @@
  * the one place that does.
  *
  * Looks up reference titles on every provider the site lists, verified or not, and on telescope's
- * own (Vega's for the anime ones, Rigel and Capella), and prints a provider × title table (also added to the GitHub Actions job
- * summary). Exits with code 1 when something broke:
+ * own (Vega's for the anime ones, Rigel, Capella, and the French Betelgeuse, Deneb and Spica), and
+ * prints a provider × title table (also added to the GitHub Actions job summary). Exits with code
+ * 1 when something broke:
  * - a provider verdict of `judgeProviders` (`provider-health.ts`): a verified provider or one of
  *   telescope's own `outdated` (MegaPlay's sources or Castle's replies no longer decrypt, or a
  *   service changed its pages or replies), `blocked` (KissKH refusing its `kkey`) or missing
@@ -27,6 +28,7 @@
  *
  * Only warns (exit code 0) on a verified provider `failed` (usually a temporary outage), on
  * streams that start using encryption or byte ranges (downloads and probing may need work), on
+ * an MP4 file's host answering a range request with the whole file, on
  * codecs that couldn't be read for a temporary reason, and on captions, thumbnails or chapters
  * that stop being listed or fetched. Only notes
  * (`::notice::`) when no provider currently answers a candidate with a placeholder, since that
@@ -57,7 +59,10 @@ import { VERIFIED_PROVIDERS, verifiedProviders } from '../src/verified-providers
 import { judgeProviders } from './provider-health.ts';
 import { lookUpReferenceTitle, REFERENCE_TITLES } from './reference-titles.ts';
 
-/** An announced title, and the date it comes out (the first, in the US). */
+/**
+ * An announced title, and the date it comes out: TMDB's primary release date, its first cinema
+ * release anywhere, from which the app shows it (and copies filmed in cinemas may appear).
+ */
 interface PlaceholderCandidate {
 	readonly name: string;
 	readonly media: Media;
@@ -73,36 +78,42 @@ const CANDIDATE_RUNTIME_SECONDS = 90 * 60;
 
 /**
  * Announced titles a provider may answer with a "not out until …"
- * placeholder before their release date (the first in the US). Providers
- * make placeholders for only a few titles: in December 2026, Nebula had one
- * for Avengers: Doomsday and none for the others, nor for any later title
- * tried. Each one is looked up until its date; the check notes when none
- * gets a placeholder. To refresh the list, add announced titles (the ones
- * most awaited, a few weeks out, are the likeliest) with their TMDB id and
- * date, and remove those whose date has passed.
+ * placeholder before their release date (TMDB's primary one: a later date,
+ * such as the US one, would take a copy filmed in a cinema abroad for a
+ * placeholder the library missed, as Avengers: Doomsday's and Dune: Part
+ * Three's were in December 2026, out abroad before the US). Providers make
+ * placeholders for only a few titles: in December 2026, Nebula had one for
+ * Avengers: Doomsday before its release and none for the others, nor for any
+ * later title tried. Each one is looked up until its date; the check notes
+ * when none gets a placeholder. To refresh the list, add announced titles
+ * (the ones most awaited, a few weeks out, are the likeliest) with their TMDB
+ * id and primary release date, and remove those whose date has passed.
  */
 const PLACEHOLDER_CANDIDATES: readonly PlaceholderCandidate[] = [
 	{
-		name: 'Avengers: Doomsday',
-		media: { kind: 'movie', tmdbId: 1003596 },
-		releaseDate: '2026-12-18'
+		name: 'Jumanji: Open World',
+		media: { kind: 'movie', tmdbId: 1260649 },
+		releaseDate: '2026-12-23'
 	},
 	{
-		name: 'Dune: Part Three',
-		media: { kind: 'movie', tmdbId: 1170608 },
-		releaseDate: '2026-12-18'
+		name: 'Sonic the Hedgehog 4',
+		media: { kind: 'movie', tmdbId: 1401586 },
+		releaseDate: '2027-03-11'
 	},
 	{
 		name: 'Avengers: Secret Wars',
 		media: { kind: 'movie', tmdbId: 1003598 },
-		releaseDate: '2027-12-17'
+		releaseDate: '2027-12-15'
 	},
-	{ name: 'Avatar 4', media: { kind: 'movie', tmdbId: 216527 }, releaseDate: '2029-12-21' },
-	{ name: 'Avatar 5', media: { kind: 'movie', tmdbId: 393209 }, releaseDate: '2031-12-19' }
+	{ name: 'Avatar 4', media: { kind: 'movie', tmdbId: 216527 }, releaseDate: '2029-12-19' },
+	{ name: 'Avatar 5', media: { kind: 'movie', tmdbId: 393209 }, releaseDate: '2031-12-17' }
 ];
 
-/** Providers known to serve byte-range segments, which downloads and probing handle (Capella's HLS). */
-const BYTE_RANGE_PROVIDERS: readonly string[] = ['Capella'];
+/**
+ * Providers known to serve byte-range segments, which downloads and probing handle: Capella's HLS
+ * and MP4 files, and Deneb's MP4 files, read as HLS in byte ranges.
+ */
+const BYTE_RANGE_PROVIDERS: readonly string[] = ['Capella', 'Deneb'];
 
 /** The first byte of every MPEG-TS packet, and the length of a packet. */
 const MPEG_TS_SYNC_BYTE = 0x47;
@@ -135,6 +146,7 @@ if (listed.ok) {
 for (const report of allReports) {
 	if (report.status !== 'available' || !isChecked(report.provider)) continue;
 	checkDownloadFacts(report.stream);
+	await checkRangeRequests(report.stream);
 	await checkCodecs(report.stream);
 	await checkFirstSegment(report.stream);
 	await checkStreamFiles(report.stream);
@@ -172,6 +184,31 @@ function checkDownloadFacts(stream: Stream): void {
 	}
 	if (stream.byteRangeSegments && !BYTE_RANGE_PROVIDERS.includes(stream.provider)) {
 		warnings.push(`${stream.provider} now uses byte-range segments: check downloads and probing`);
+	}
+}
+
+/**
+ * An MP4 file is played by range requests of its fragments: warn when its host answers one with
+ * the whole file (BlinkFlux's did now and then in December 2026), which a stream proxy refuses.
+ */
+async function checkRangeRequests(stream: Stream): Promise<void> {
+	const [fragment] = stream.progressiveMp4?.fragments ?? [];
+	if (fragment === undefined) return;
+	const { offset, length } = fragment.byteRange;
+	const range = `bytes=${String(offset)}-${String(offset + length - 1)}`;
+	try {
+		const response = await fetch(stream.url, {
+			headers: { ...PLAYBACK_HEADERS[stream.headerSet], Range: range }
+		});
+		await response.body?.cancel();
+		if (response.status !== 206) {
+			const status = String(response.status);
+			warnings.push(
+				`${stream.provider} answers a range of its MP4 file with HTTP ${status}, not 206`
+			);
+		}
+	} catch (error) {
+		warnings.push(`${stream.provider}'s range requests not checked: ${errorMessage(error)}`);
 	}
 }
 

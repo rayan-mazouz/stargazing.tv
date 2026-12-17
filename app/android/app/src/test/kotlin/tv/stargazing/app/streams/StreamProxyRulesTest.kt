@@ -64,6 +64,17 @@ class StreamProxyRulesTest {
     }
 
     @Test
+    fun thePostRule() {
+        assertEquals(jsonString(rule("post", "method")), STREAM_POST_METHOD)
+        assertEquals(jsonString(rule("post", "url")), STREAM_POST_URL)
+        assertEquals(jsonString(rule("post", "headerSet")), STREAM_POST_HEADER_SET)
+        assertEquals(jsonString(rule("post", "contentType")), STREAM_POST_CONTENT_TYPE)
+        assertEquals(pattern("post", "body"), STREAM_POST_BODY.pattern)
+        assertEquals(jsonInt(rule("post", "maxBodyBytes")), MAX_STREAM_POST_BODY_BYTES)
+        assertEquals(jsonInt(rule("post", "maxResponseBytes")), MAX_STREAM_POST_RESPONSE_BYTES)
+    }
+
+    @Test
     fun theStatuses() {
         assertEquals(jsonInt(rule("statuses", "methodNotAllowed")), METHOD_NOT_ALLOWED)
         assertEquals(jsonInt(rule("statuses", "badRequest")), BAD_REQUEST)

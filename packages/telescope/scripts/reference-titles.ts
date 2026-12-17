@@ -25,13 +25,15 @@ export interface ReferenceTitle {
 }
 
 /**
- * Titles the providers have carried for years: a movie, series episodes, and two anime episodes,
+ * Titles the providers have carried for years: two movies, series episodes, and two anime episodes,
  * of which One Piece's is found on Vega through the anime mapping's per-season runs (MyAnimeList's
  * episode 593, anisuge.tv's `one-piece-odmau/ep-593`). Squid Game's carries five languages' audio
  * on Rigel; Sweet Home is on Capella (KissKH has Asian titles only), which names its seasons
  * "Sweet Home Season 1" to "Season 3". Many Korean titles make Polaris `outdated` (segments in a
  * format it doesn't read, December 2026), which would fail the check every day: Sweet Home isn't
- * on Polaris.
+ * on Polaris. Intouchables, a French movie, is for the French providers: Betelgeuse serves every
+ * title but One Piece, Deneb the movies and series, Spica only Inception and Intouchables (miaw.tv
+ * lists few Sharecloudy files, and their hosts lose some: miaw.tv's copy then plays).
  */
 export const REFERENCE_TITLES: readonly ReferenceTitle[] = [
 	{
@@ -39,6 +41,17 @@ export const REFERENCE_TITLES: readonly ReferenceTitle[] = [
 		media: { kind: 'movie', tmdbId: 27205 },
 		runtimeSeconds: 148 * 60,
 		title: { name: 'Inception', originalName: 'Inception', year: 2010, countries: ['GB', 'US'] }
+	},
+	{
+		name: 'Intouchables (French movie)',
+		media: { kind: 'movie', tmdbId: 77338 },
+		runtimeSeconds: 112 * 60,
+		title: {
+			name: 'The Intouchables',
+			originalName: 'Intouchables',
+			year: 2011,
+			countries: ['FR']
+		}
 	},
 	{
 		name: 'Breaking Bad S1E1 (TV)',

@@ -1,6 +1,6 @@
 /**
  * Shared pieces of the Valibot schemas that validate what comes from outside the library: `https:`
- * URLs, and a short description of why a value failed its schema. Every reply is `unknown` until a
+ * URLs, JSON text, and a short description of why a value failed its schema. Every reply is `unknown` until a
  * schema validates it.
  *
  * @module
@@ -44,4 +44,17 @@ export function describeIssues(
 	const [first] = issues;
 	const path = v.getDotPath(first);
 	return (path === null ? first.message : `${first.message} at ${path}`).slice(0, 200);
+}
+
+/**
+ * `text` parsed as JSON, still unvalidated, or `undefined` when it isn't JSON: the schema that
+ * validates it then refuses it.
+ */
+export function parseJson(text: string): unknown {
+	try {
+		const value: unknown = JSON.parse(text);
+		return value;
+	} catch {
+		return undefined;
+	}
 }

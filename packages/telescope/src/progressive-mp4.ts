@@ -5,10 +5,11 @@
  * file's fragments as byte ranges of the file itself, an init segment is synthesized from the
  * index, and each fragment's bytes, once fetched, are rewritten as `moof` and `mdat`.
  *
- * Only the first H.264 video track and the first AAC audio track are kept.
+ * Only the first H.264 or HEVC video track and the first AAC audio track are kept.
  *
  * @module
  */
+import { HEVC_SAMPLE_ENTRIES } from './hevc.ts';
 import { describeUrl } from './http.ts';
 import type { AudioFormat, VideoFormat } from './media-format.ts';
 import { readBoxes, readBoxHeader, requireBox } from './mp4-boxes.ts';
@@ -39,13 +40,19 @@ import { readStreamHostFile, type StreamHostOptions } from './stream-hosts.ts';
 export const PROGRESSIVE_MP4_FRAGMENT_SECONDS = 6;
 
 /**
+ * How long reading an index may take: 40 s reads 10 MiB (a three-hour movie's) at 2 Mbit/s. A
+ * lookup's own deadline still applies (`TIER_TWO_PROVIDER_TIMEOUT_MS`).
+ */
+export const PROGRESSIVE_MP4_INDEX_TIMEOUT_MS = 40_000;
+
+/**
  * Largest index read: the bytes up to the end of `moov`. A three-hour movie's is about 10 MiB
  * (a 54-minute episode's was 2.9 MiB); past it, the file isn't worth reading for its index.
  */
 export const PROGRESSIVE_MP4_MAX_INDEX_BYTES = 32 * 1024 * 1024;
 
-/** Sample entries of H.264 video and AAC audio (`mp4a`, checked to be AAC by its `esds`). */
-const VIDEO_SAMPLE_ENTRIES = new Set(['avc1', 'avc3']);
+/** Sample entries of H.264 and HEVC video, and AAC audio (`mp4a`, checked to be AAC by its `esds`). */
+const VIDEO_SAMPLE_ENTRIES: ReadonlySet<string> = new Set(['avc1', 'avc3', ...HEVC_SAMPLE_ENTRIES]);
 const AUDIO_SAMPLE_ENTRY = 'mp4a';
 /** Track numbers in the generated segments. */
 const VIDEO_TRACK_ID = 1;
@@ -125,7 +132,7 @@ function locateMovie(bytes: Uint8Array): Result<MovieLocation> {
  * and may go on into `mdat`. `url` is the file's, which the playlist names.
  *
  * Fails with `invalidResponse` when `url` isn't `https:`, the file isn't fast start, `moov` is
- * cut short or malformed, it has no H.264 video track, a codec can't be described (an `mp4a`
+ * cut short or malformed, it has no H.264 or HEVC video track, a codec can't be described (an `mp4a`
  * track whose `esds` doesn't parse, see `parseInitSegment`), or a fragment would hold no bytes.
  */
 export function parseProgressiveMp4(bytes: Uint8Array, url: string): Result<ProgressiveMp4> {
@@ -179,7 +186,7 @@ export function parseProgressiveMp4(bytes: Uint8Array, url: string): Result<Prog
 }
 
 /**
- * The contents of the first `trak` of H.264 video and of the first of AAC audio (`mp4a`), the
+ * The contents of the first `trak` of H.264 or HEVC video and of the first of AAC audio (`mp4a`), the
  * others skipped unread.
  */
 function selectTracks(
@@ -201,7 +208,7 @@ function selectTracks(
 			audio = content;
 		}
 	}
-	if (video === undefined) return failure('invalidResponse', 'MP4: no H.264 video track');
+	if (video === undefined) return failure('invalidResponse', 'MP4: no H.264 or HEVC video track');
 	return success({ video, audio });
 }
 
@@ -313,7 +320,7 @@ function coveringRange(
 
 /**
  * Reads a progressive MP4's index from its stream host (with its set's headers, a timeout of
- * `API_TIMEOUT_MS` and no `Range`, see `readUpTo`): its boxes up to the end of `moov`, then
+ * `PROGRESSIVE_MP4_INDEX_TIMEOUT_MS` and no `Range`, see `readUpTo`): its boxes up to the end of `moov`, then
  * cancels the rest of the body (see `parseProgressiveMp4`).
  *
  * Fails with `notFound` or `upstream` on an error status, `timeout`, `aborted` or `network` when
@@ -324,7 +331,7 @@ export function readProgressiveMp4(
 	url: string,
 	options: StreamHostOptions
 ): Promise<Result<ProgressiveMp4>> {
-	return readStreamHostFile(url, options, async (response) => {
+	return readStreamHostFile(url, options, PROGRESSIVE_MP4_INDEX_TIMEOUT_MS, async (response) => {
 		const index = await readIndex(response, url);
 		return index.ok ? parseProgressiveMp4(index.value, url) : index;
 	});

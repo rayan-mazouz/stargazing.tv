@@ -674,6 +674,10 @@ export class PlayerScreen {
 		this.#thumbnailsController?.abort();
 		this.#thumbnails = undefined;
 		const stream = this.player.stream;
+		if (stream?.thumbnails !== undefined) {
+			this.#thumbnails = stream.thumbnails;
+			return;
+		}
 		const indexUrl = stream?.thumbnailsUrl;
 		if (stream === undefined || indexUrl === undefined) return;
 		const controller = new AbortController();

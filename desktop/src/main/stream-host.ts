@@ -46,21 +46,30 @@ export interface HostRequest {
 	on(event: 'error', listener: (error: Error) => void): unknown;
 	on(event: 'abort', listener: () => void): unknown;
 	abort(): void;
-	end(): void;
+	/** Sends the request, with `body` if there is one. */
+	end(body?: string): void;
 }
 
-/** Opens a request to a host for `url` with exactly `headers`, not yet sent. */
-export type OpenHostRequest = (url: URL, headers: Readonly<Record<string, string>>) => HostRequest;
+/**
+ * Opens a request to a host for `url` with exactly `headers` and `method` (`GET`, or the rules'
+ * one `POST`), not yet sent.
+ */
+export type OpenHostRequest = (
+	url: URL,
+	headers: Readonly<Record<string, string>>,
+	method: string
+) => HostRequest;
 
-/** The options of `net.request` for `url` with `headers`, through `session`. */
+/** The options of `net.request` for `url` with `headers` and `method`, through `session`. */
 export function streamRequestOptions(
 	session: Session,
 	url: URL,
-	headers: Readonly<Record<string, string>>
+	headers: Readonly<Record<string, string>>,
+	method: string
 ): ClientRequestConstructorOptions {
 	return {
 		session,
-		method: 'GET',
+		method,
 		url: url.href,
 		headers: { ...headers },
 		credentials: 'omit',
@@ -177,13 +186,16 @@ function responseOf(message: HostMessage, request: HostRequest): Response {
 
 /**
  * Creates the proxy's {@link StreamFetch}, asking hosts through `openRequest`: in the app,
- * `net.request` with {@link streamRequestOptions}. A host that sends neither a response nor a
- * redirect within the rules' response timeout is answered `timeout`, its request aborted.
+ * `net.request` with {@link streamRequestOptions}. A request with a body is the rules' one `POST`
+ * (Electron sends it whole, with its `Content-Length`). A host that sends neither a response nor
+ * a redirect within the rules' response timeout is answered `timeout`, its request aborted.
  */
 export function createStreamFetch(openRequest: OpenHostRequest): StreamFetch {
-	return (url, headers) =>
+	return (url, headers, body) =>
 		new Promise<HostAnswer>((resolve, reject) => {
-			const request = openRequest(url, headers);
+			const method =
+				body === undefined ? STREAM_PROXY_RULES.method : STREAM_PROXY_RULES.post.method;
+			const request = openRequest(url, headers, method);
 			const timer = setTimeout(() => {
 				resolve({ kind: 'timeout' });
 				request.abort();
@@ -219,6 +231,6 @@ export function createStreamFetch(openRequest: OpenHostRequest): StreamFetch {
 			request.on('abort', () => {
 				fail(new Error('the stream host request was aborted'));
 			});
-			request.end();
+			request.end(body);
 		});
 }

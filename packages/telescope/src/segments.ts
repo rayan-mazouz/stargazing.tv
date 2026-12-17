@@ -33,6 +33,20 @@ const MP4_FIRST_BOXES = new Set(['ftyp', 'moov', 'styp', 'moof', 'sidx', 'emsg',
 const MPEG_TS_SYNC_BYTE = 0x47;
 const MPEG_TS_PACKET_LENGTH = 188;
 
+/**
+ * How many bytes tell a lost file (`isLostFile`): a RIFF header, its length and `WEBP`.
+ */
+export const LOST_FILE_HEAD_LENGTH = 12;
+
+/**
+ * Whether `head` starts a WebP image: what Polaris's CDN (TikTok's, `ttcdn-us.com`) answers, with
+ * a 200, for a file it no longer has (a 72-byte, 1×1 image, December 2026), where other hosts
+ * answer 404. A stream whose segments are such images has lost them: it can't play there.
+ */
+export function isLostFile(head: Uint8Array): boolean {
+	return readAscii(head, 0, 4) === 'RIFF' && readAscii(head, 8, 12) === 'WEBP';
+}
+
 /** Container of a stream's segments. */
 export type Container = 'mpegTs' | 'fragmentedMp4';
 
@@ -116,9 +130,11 @@ export function unwrapSegment(bytes: Uint8Array): Result<Uint8Array> {
  * Recognises a segment's format from its first bytes (an init segment's, or a media
  * segment's); a few hundred are enough.
  *
- * Fails with "outdated" when the format is unknown.
+ * Fails with "failed" when the host answers with the image it gives for a file it lost (see
+ * `isLostFile`), "outdated" when the format is unknown.
  */
 export function detectSegmentFormat(head: Uint8Array): ProviderResult<SegmentFormat> {
+	if (isLostFile(head)) return providerFailure('failed', LOST_SEGMENTS);
 	if (!isPng(head)) return withContainer(head, false);
 	const chunk = findPngChunk(head, WRAPPED_SEGMENT_CHUNK);
 	if (chunk === undefined) {
@@ -127,6 +143,9 @@ export function detectSegmentFormat(head: Uint8Array): ProviderResult<SegmentFor
 	}
 	return withContainer(head.subarray(chunk.start, chunk.start + chunk.length), true);
 }
+
+/** Why a stream whose host lost some of its segments can't play. */
+export const LOST_SEGMENTS = 'its host no longer has some of its segments';
 
 /** The format of segments whose (unwrapped) data starts with `data`. */
 function withContainer(data: Uint8Array, wrappedInPng: boolean): ProviderResult<SegmentFormat> {

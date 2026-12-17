@@ -1,8 +1,8 @@
 /**
  * telescope's own providers, beside the stream API's: Vega and Vega Dub (`vega.ts`), Rigel
- * (`rigel.ts`) and Capella (`capella.ts`). Each family says which of its providers may have a
- * movie or episode, and asks them; a lookup lists them after the stream API's and sends each
- * request to its family.
+ * (`rigel.ts`), Capella (`capella.ts`), Betelgeuse (`betelgeuse.ts`), Deneb and Spica
+ * (`miaw-providers.ts`). Each family says which of its providers may have a movie or episode, and
+ * asks them; a lookup lists them after the stream API's and sends each request to its family.
  *
  * @module
  */
@@ -52,5 +52,8 @@ export const OWN_PROVIDER_NAMES: readonly string[] = Object.freeze([
 	'Vega',
 	'Vega Dub',
 	'Rigel',
-	'Capella'
+	'Capella',
+	'Betelgeuse',
+	'Deneb',
+	'Spica'
 ]);

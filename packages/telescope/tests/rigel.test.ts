@@ -9,7 +9,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TitleHints } from '../src/index.ts';
 import { decryptReply, forgetCastleSecurityKey, parseJson } from '../src/castle.ts';
 import { providerFailure } from '../src/provider-failure.ts';
-import { castleCaptions, requestRigelReply, rigelProviders } from '../src/rigel.ts';
+import {
+	castleCaptions,
+	requestRigelReply,
+	rigelProviders,
+	storyboardThumbnails
+} from '../src/rigel.ts';
 import { fakeStreamHost, fixtureJson, fixtureText } from './helpers.ts';
 
 /** The security key Castle handed out when the fixtures were recorded. */
@@ -302,5 +307,73 @@ describe('castleCaptions', () => {
 				{ ...file, url: 'https://host/English.srt' }
 			]).map(({ url, format }) => [url, format])
 		).toStrictEqual([['https://host/English.srt', 'srt']]);
+	});
+});
+
+describe('storyboardThumbnails', () => {
+	/** Squid Game S1E1's storyboard: 729 thumbnails of 192 × 108, 10 × 10 a sprite, one every 5 s. */
+	const storyboard = {
+		urls: Array.from(
+			{ length: 8 },
+			(_, index) => `https://img1.host/sprite/${String(index + 1)}.jpg`
+		),
+		interval: 5,
+		thumbWidth: 192,
+		thumbHeight: 108,
+		columns: 10,
+		rows: 10,
+		totalCount: 729
+	};
+
+	it('places each thumbnail in its sprite’s grid, row after row', () => {
+		const thumbnails = storyboardThumbnails(storyboard);
+		expect(thumbnails).toHaveLength(729);
+		expect(thumbnails[0]).toStrictEqual({
+			start: 0,
+			end: 5,
+			imageUrl: 'https://img1.host/sprite/1.jpg',
+			rectangle: { x: 0, y: 0, width: 192, height: 108 }
+		});
+		// The 124th: the second sprite's 24th, its third row's fourth.
+		expect(thumbnails[123]).toStrictEqual({
+			start: 615,
+			end: 620,
+			imageUrl: 'https://img1.host/sprite/2.jpg',
+			rectangle: { x: 576, y: 216, width: 192, height: 108 }
+		});
+		expect(thumbnails[728]).toStrictEqual({
+			start: 3640,
+			end: 3645,
+			imageUrl: 'https://img1.host/sprite/8.jpg',
+			rectangle: { x: 1536, y: 216, width: 192, height: 108 }
+		});
+	});
+
+	it('leaves out thumbnails past the last sprite', () => {
+		expect(storyboardThumbnails({ ...storyboard, urls: storyboard.urls.slice(0, 2) })).toHaveLength(
+			200
+		);
+	});
+
+	it('comes with Rigel’s reply', async () => {
+		const video = v.parse(
+			v.record(v.string(), v.unknown()),
+			fixtureJson('rigel-video-squid-game-s1e1.json')
+		);
+		fakeCastle({ ...SQUID_GAME_API, video: { ...video, storyboard } });
+		const reply = await requestRigelReply(
+			SQUID_GAME_S1E1,
+			{ title: SQUID_GAME, runtime: undefined },
+			AbortSignal.timeout(1000)
+		);
+		expect(reply.ok && reply.value.thumbnails.length).toBe(729);
+		fakeCastle({ ...SQUID_GAME_API, video: { ...video, storyboard: { urls: [] } } });
+		forgetCastleSecurityKey();
+		const without = await requestRigelReply(
+			SQUID_GAME_S1E1,
+			{ title: SQUID_GAME, runtime: undefined },
+			AbortSignal.timeout(1000)
+		);
+		expect(without.ok && without.value.thumbnails).toStrictEqual([]);
 	});
 });

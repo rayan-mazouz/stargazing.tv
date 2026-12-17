@@ -190,13 +190,365 @@
 		}
 	},
 	{
-		"name": "POST is refused",
+		"name": "Moviez's stream request is the one POST forwarded, with its body and Moviez's headers",
 		"request": {
 			"method": "POST",
-			"url": "https://cdn.example.com/hls/master.m3u8"
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez",
+			"body": "{\"t\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MTIzNDV9.c2lnbmF0dXJl_-+/=\"}"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json; charset=utf-8",
+					"Content-Length": "132",
+					"Accept-Ranges": "bytes"
+				},
+				"body": "{\"duration\":5400,\"expires\":1765929600,\"hls\":\"https://cdn.example.com/hls/master.m3u8\",\"thumbs\":\"https://cdn.example.com/thumbs.vtt\"}"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://api.moviez.ac/api/v2/stream"],
+			"passed": {
+				"Content-Type": "application/json; charset=utf-8"
+			},
+			"body": "{\"duration\":5400,\"expires\":1765929600,\"hls\":\"https://cdn.example.com/hls/master.m3u8\",\"thumbs\":\"https://cdn.example.com/thumbs.vtt\"}"
+		}
+	},
+	{
+		"name": "the POST passes back the host's error status and Content-Type",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez",
+			"body": "{\"t\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MTIzNDV9.c2lnbmF0dXJl_-+/=\"}"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 403,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": "{\"error\":\"expired\"}"
+			}
+		],
+		"expect": {
+			"status": 403,
+			"asked": ["https://api.moviez.ac/api/v2/stream"],
+			"passed": {
+				"Content-Type": "application/json"
+			},
+			"body": "{\"error\":\"expired\"}"
+		}
+	},
+	{
+		"name": "the POST passes back an answer without Content-Type",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez",
+			"body": "{\"t\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MTIzNDV9.c2lnbmF0dXJl_-+/=\"}"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"body": "{\"duration\":5400,\"expires\":1765929600,\"hls\":\"https://cdn.example.com/hls/master.m3u8\",\"thumbs\":\"https://cdn.example.com/thumbs.vtt\"}"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://api.moviez.ac/api/v2/stream"],
+			"body": "{\"duration\":5400,\"expires\":1765929600,\"hls\":\"https://cdn.example.com/hls/master.m3u8\",\"thumbs\":\"https://cdn.example.com/thumbs.vtt\"}"
+		}
+	},
+	{
+		"name": "a POST of another URL is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://cdn.example.com/hls/master.m3u8",
+			"headerSet": "moviez",
+			"body": "{\"t\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MTIzNDV9.c2lnbmF0dXJl_-+/=\"}"
 		},
 		"expect": {
-			"status": 405
+			"status": 400
+		}
+	},
+	{
+		"name": "a POST of another path of Moviez's API is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/streams",
+			"headerSet": "moviez",
+			"body": "{\"t\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MTIzNDV9.c2lnbmF0dXJl_-+/=\"}"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a POST of Moviez's stream URL with a query is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream?t=1",
+			"headerSet": "moviez",
+			"body": "{\"t\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MTIzNDV9.c2lnbmF0dXJl_-+/=\"}"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a POST of Moviez's stream URL in capitals is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://API.MOVIEZ.AC/api/v2/stream",
+			"headerSet": "moviez",
+			"body": "{\"t\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MTIzNDV9.c2lnbmF0dXJl_-+/=\"}"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a POST naming another header set is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "cinejoy",
+			"body": "{\"t\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MTIzNDV9.c2lnbmF0dXJl_-+/=\"}"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a POST naming an unknown header set is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "other",
+			"body": "{\"t\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MTIzNDV9.c2lnbmF0dXJl_-+/=\"}"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a POST without a body is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a POST with an empty body is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez",
+			"body": ""
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a POST with an empty token is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez",
+			"body": "{\"t\":\"\"}"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a POST whose token holds a space is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez",
+			"body": "{\"t\":\"a b\"}"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a POST whose token holds a quote is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez",
+			"body": "{\"t\":\"a\\\"b\"}"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a POST whose token holds a non-ASCII character is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez",
+			"body": "{\"t\":\"café\"}"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a POST with another field is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez",
+			"body": "{\"t\":\"abc\",\"u\":\"d\"}"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a POST with another field name is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez",
+			"body": "{\"token\":\"abc\"}"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a POST with whitespace in its body is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez",
+			"body": "{ \"t\":\"abc\"}"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a POST with a line break after its body is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez",
+			"body": "{\"t\":\"abc\"}\n"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a POST with a body that is not JSON is refused",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez",
+			"body": "t=abc"
+		},
+		"expect": {
+			"status": 400
+		}
+	},
+	{
+		"name": "a POST answered with a redirect is not followed",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez",
+			"body": "{\"t\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MTIzNDV9.c2lnbmF0dXJl_-+/=\"}"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 302,
+				"headers": {
+					"Location": "https://api.moviez.ac/api/v2/other"
+				}
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://api.moviez.ac/api/v2/stream"]
+		}
+	},
+	{
+		"name": "a POST answered with a compressed body is a bad gateway",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez",
+			"body": "{\"t\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MTIzNDV9.c2lnbmF0dXJl_-+/=\"}"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json",
+					"Content-Encoding": "gzip"
+				},
+				"body": "x"
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://api.moviez.ac/api/v2/stream"]
+		}
+	},
+	{
+		"name": "a POST to an unreachable host is a bad gateway",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez",
+			"body": "{\"t\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MTIzNDV9.c2lnbmF0dXJl_-+/=\"}"
+		},
+		"hosts": [
+			{
+				"kind": "unreachable"
+			}
+		],
+		"expect": {
+			"status": 502,
+			"asked": ["https://api.moviez.ac/api/v2/stream"]
+		}
+	},
+	{
+		"name": "a POST to a silent host times out",
+		"request": {
+			"method": "POST",
+			"url": "https://api.moviez.ac/api/v2/stream",
+			"headerSet": "moviez",
+			"body": "{\"t\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MTIzNDV9.c2lnbmF0dXJl_-+/=\"}"
+		},
+		"hosts": [
+			{
+				"kind": "silent"
+			}
+		],
+		"expect": {
+			"status": 504,
+			"asked": ["https://api.moviez.ac/api/v2/stream"]
 		}
 	},
 	{

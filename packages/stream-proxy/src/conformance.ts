@@ -2,8 +2,8 @@
  * The stream proxy's conformance cases (`conformance.json`): requests to the proxy, how the stream
  * hosts behave, and what the page must get back. Both shells run every case against their real
  * proxy: desktop's Vitest tests through this module, Android's JVM tests by reading the file. A
- * case's defaults (method `GET`, no headers, no hosts asked) are part of the format, so both
- * readers apply them.
+ * case's defaults (method `GET`, no headers, no body, no hosts asked) are part of the format, so
+ * both readers apply them.
  * @module
  */
 
@@ -54,7 +54,12 @@ export const conformanceCaseSchema = v.strictObject({
 		 */
 		headerSet: v.optional(v.string(), 'cinejoy'),
 		/** The page's request headers. */
-		headers: headersSchema
+		headers: headersSchema,
+		/**
+		 * The page's body, sent only with the rules' `post.method`. Such a case names its URL with
+		 * `url`, never a raw `query`: Android's plugin takes the URL and the set apart.
+		 */
+		body: v.optional(v.string())
 	}),
 	/** How each host asked behaves, in order: the first request's, then each redirect's. */
 	hosts: v.optional(v.array(hostSchema), []),
@@ -66,7 +71,7 @@ export const conformanceCaseSchema = v.strictObject({
 		/**
 		 * The `Range` sent with every request asked. Besides it, every request carries exactly the
 		 * playback headers of the request's header set and `Accept-Encoding` (the rules'
-		 * `encoding`).
+		 * `encoding`), and a `POST` the rules' `post.contentType` and the page's body.
 		 */
 		range: v.optional(v.string()),
 		/** The response headers the page gets, named as in the rules. */

@@ -3,9 +3,9 @@
  * whose shell fetches stream hosts itself (its stream proxy). Its certificate, made for the test
  * by `openssl`, names every host name of `stream-host.ts`; the test maps those names to this
  * machine (Chromium's `--host-resolver-rules`) and trusts the certificate for them only.
- * MegaPlay's pages and KissKH's API are asked on the default port, which the server can't listen
- * on: a tunnel beside it (an HTTP `CONNECT` proxy) leads there, and the test makes it the stream
- * proxy's session's proxy for every host but the stream hosts (`serviceProxyRules`). Chromium's
+ * MegaPlay's pages, KissKH's API and Moviez's are asked on the default port, which the server
+ * can't listen on: a tunnel beside it (an HTTP `CONNECT` proxy) leads there, and the test makes it
+ * the stream proxy's session's proxy for every host but the stream hosts (`serviceProxyRules`). Chromium's
  * `--host-rules`, which would map the port, isn't applied to Electron's requests.
  * @module
  */
@@ -30,8 +30,16 @@ export const STREAM_HOST_NAMES: readonly StreamHostName[] = [
 	'failing.stream.test'
 ];
 
-/** The services the stream proxy asks, which the server answers too: MegaPlay's, KissKH's. */
-export const SERVICE_HOST_NAMES: readonly string[] = ['megaplay.buzz', 'kisskh.co'];
+/**
+ * The services the stream proxy asks, which the server answers too: MegaPlay's, KissKH's, Moviez's,
+ * miaw.tv's.
+ */
+export const SERVICE_HOST_NAMES: readonly string[] = [
+	'megaplay.buzz',
+	'kisskh.co',
+	'api.moviez.ac',
+	'miaw.tv'
+];
 
 /** What the server received: the host it was asked as, the path and the headers that matter. */
 export interface ReceivedRequest {

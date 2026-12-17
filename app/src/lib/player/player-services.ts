@@ -51,7 +51,8 @@ export interface StreamSource {
 	subscribe(listener: () => void): () => void;
 	pick(
 		excluded: ReadonlySet<string>,
-		audio: StreamAudio
+		audio: StreamAudio,
+		language: string | undefined
 	): Promise<Result<PlayableStream, StreamsError>>;
 }
 
@@ -74,7 +75,8 @@ export interface PlayerServices {
 		video: PlayerVideo,
 		stream: PlayableStream,
 		startPosition: Seconds,
-		listener: (event: EngineEvent) => void
+		listener: (event: EngineEvent) => void,
+		language: string | undefined
 	) => PlaybackEngine;
 	readonly keepScreenAwake: () => () => void;
 	/**
@@ -107,11 +109,11 @@ export function createPlayerServices(): PlayerServices {
 		},
 		fetchSkipSegments,
 		fetchListedSubtitles,
-		startEngine: (video, stream, startPosition, listener) => {
+		startEngine: (video, stream, startPosition, listener, language) => {
 			if (!(video instanceof HTMLVideoElement)) {
 				throw new TypeError('the player plays in a <video> element');
 			}
-			return startPlaybackEngine(video, stream, startPosition, listener);
+			return startPlaybackEngine(video, stream, startPosition, listener, language);
 		},
 		keepScreenAwake: () => keepScreenAwake(),
 		connectPictureInPicture: async (video, listener) =>

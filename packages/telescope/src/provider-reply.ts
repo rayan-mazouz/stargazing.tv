@@ -10,6 +10,7 @@ import type { Media } from './media.ts';
 import type { ProviderResult } from './provider-failure.ts';
 import type { SkipTimes } from './skip-times.ts';
 import type { PlaybackHeaderSet } from './stream-hosts.ts';
+import type { Thumbnail } from './thumbnails.ts';
 
 /**
  * The audio carried in a stream's segments, when its provider says: `original`, the title's own
@@ -35,9 +36,16 @@ export interface ProviderReply {
 	readonly captions: readonly Caption[];
 	/** WebVTT index of seek-preview thumbnails, when the provider has one. */
 	readonly thumbnailsUrl: string | undefined;
+	/** Seek-preview thumbnails the reply lists itself (Rigel's); empty otherwise. */
+	readonly thumbnails: readonly Thumbnail[];
 	/** WebVTT chapter list, when the provider has one. */
 	readonly chaptersUrl: string | undefined;
 	readonly audio: StreamAudio | undefined;
+	/**
+	 * The language of the audio in the segments (ISO 639-1), when the provider says (Betelgeuse's
+	 * VF, miaw.tv's: French); `undefined` otherwise.
+	 */
+	readonly language: string | undefined;
 	/** The intro and outro, timed to this provider's cut, when it gives them (Vega). */
 	readonly skipTimes: SkipTimes | undefined;
 	/**

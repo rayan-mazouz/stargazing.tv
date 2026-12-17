@@ -14,9 +14,10 @@ import type { Result } from './result.ts';
  * The sets of headers a stream host's files are requested with, one per family of hosts: most
  * serve only requests that appear to come from the site they serve (`cinejoy`: the stream API's
  * hosts, which refuse other origins; `megaplay`: Vega's, which refuse cinejoy's; `kisskh`:
- * Capella's, whose API has no CORS headers, so a page can't read it). `castle` (Rigel's hosts)
- * is empty: they serve anyone, but their domains change, so a page reaches them through the
- * same proxy. A stream names its set (`Stream.headerSet`), and every request for its files
+ * Capella's, whose API has no CORS headers, so a page can't read it; `moviez`: Betelgeuse's,
+ * Moviez's API and the Uqload hosts it hands out; `miaw`: miaw.tv's API and the hosts it leads
+ * to, which refuse other referrers). `castle` (Rigel's hosts) is empty: they serve anyone, but
+ * their domains change, so a page reaches them through the same proxy. A stream names its set (`Stream.headerSet`), and every request for its files
  * carries it. A page can't set these headers; see `StreamHostFetch`.
  */
 export type PlaybackHeaderSet = keyof typeof playbackHeaders;
@@ -26,7 +27,9 @@ export const PLAYBACK_HEADER_SETS: readonly PlaybackHeaderSet[] = Object.freeze(
 	'cinejoy',
 	'megaplay',
 	'castle',
-	'kisskh'
+	'kisskh',
+	'moviez',
+	'miaw'
 ]);
 
 /**
@@ -40,7 +43,9 @@ export const PLAYBACK_HEADERS: Readonly<{
 	cinejoy: Object.freeze({ ...playbackHeaders.cinejoy }),
 	megaplay: Object.freeze({ ...playbackHeaders.megaplay }),
 	castle: Object.freeze({ ...playbackHeaders.castle }),
-	kisskh: Object.freeze({ ...playbackHeaders.kisskh })
+	kisskh: Object.freeze({ ...playbackHeaders.kisskh }),
+	moviez: Object.freeze({ ...playbackHeaders.moviez }),
+	miaw: Object.freeze({ ...playbackHeaders.miaw })
 });
 
 /**
@@ -61,12 +66,25 @@ export type StreamHostFetch = (
 		readonly headers: Readonly<Record<string, string>>;
 		readonly headerSet: PlaybackHeaderSet;
 		readonly signal: AbortSignal;
+		/**
+		 * A JSON body: the request is then a `POST` of it, with `Content-Type: application/json`.
+		 * Only Betelgeuse's stream request (`MOVIEZ_STREAM_URL`, `moviez` headers) sends one: the
+		 * app's proxies forward that single `POST` and no other.
+		 */
+		readonly body?: string;
 	}
 ) => Promise<Response>;
 
 /** The global `fetch`, sending the set's headers itself: what Node and servers use. */
-export const globalStreamHostFetch: StreamHostFetch = (url, { headers, signal }) =>
-	fetch(url, { headers, signal });
+export const globalStreamHostFetch: StreamHostFetch = (url, { headers, signal, body }) =>
+	body === undefined
+		? fetch(url, { headers, signal })
+		: fetch(url, {
+				method: 'POST',
+				headers: { ...headers, 'Content-Type': 'application/json' },
+				body,
+				signal
+			});
 
 /** Largest playlist accepted (the longest seen, a three-hour movie in 4-second segments, is about 100 KiB). */
 export const MAX_PLAYLIST_BYTES = 4 * 1024 * 1024;
@@ -158,16 +176,18 @@ export function getStreamHostText(
 }
 
 /**
- * GETs a file from a stream host with its set's headers and a timeout, and reads a successful
- * answer with `read` (see `requestFile`).
+ * GETs a file from a stream host with its set's headers and a timeout of `timeoutMs`, and reads a
+ * successful answer with `read` (see `requestFile`).
  */
 export function readStreamHostFile<Value>(
 	url: string,
 	options: StreamHostOptions,
+	timeoutMs: number,
 	read: (response: Response) => Promise<Result<Value>>
 ): Promise<Result<Value>> {
 	// `maxBytes` is `read`'s to enforce.
-	return requestFile(url, streamHostRequest(options, Number.POSITIVE_INFINITY), read);
+	const request = streamHostRequest(options, Number.POSITIVE_INFINITY);
+	return requestFile(url, { ...request, timeoutMs }, read);
 }
 
 /**
