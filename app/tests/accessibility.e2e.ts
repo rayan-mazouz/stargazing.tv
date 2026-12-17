@@ -3,8 +3,7 @@
  * violation on any page of the app, in the light and the dark theme, nor with the title preview,
  * a confirmation or the screen-border setup open; every control the user can reach is 48 × 48
  * CSS pixels at least, on a phone and on a TV; with a remote, the arrows move a visible focus
- * through the home page into a title, and going back puts it back on the card it left, and
- * Left enters the sidebar at the current page's link, which Right leaves; Back
+ * through the home page into a title, and going back puts it back on the card it left; Back
  * closes a confirmation and hands focus back to what opened it; clearing the library is
  * announced; with a keyboard, Tab reaches the header's controls with a visible focus. The player
  * is checked by `player-accessibility.e2e.ts`, which fakes the stream services.
@@ -226,20 +225,6 @@ test.describe('with a remote', () => {
 		await expect(page).toHaveURL('/');
 		await expect.poll(async () => (await focused(page))?.id).toBe(afterRight);
 		expect((await focused(page))?.visible).toBe(true);
-	});
-
-	test('Left enters the sidebar at the current page, and Right leaves it', async ({ page }) => {
-		await page.goto('/movies');
-		await settle(page, 'Movies');
-		await pressAndExpectVisibleFocus(page, 'ArrowDown');
-		expect(await pressAndExpectVisibleFocus(page, 'ArrowLeft')).toBe('/movies');
-		expect(await pressAndExpectVisibleFocus(page, 'ArrowDown')).toBe('/series');
-		await pressAndExpectVisibleFocus(page, 'ArrowRight');
-		await expect
-			.poll(() =>
-				page.evaluate(() => document.activeElement?.closest('[data-side-navigation]') === null)
-			)
-			.toBe(true);
 	});
 
 	test('Back closes a confirmation and gives focus back to what opened it', async ({ page }) => {

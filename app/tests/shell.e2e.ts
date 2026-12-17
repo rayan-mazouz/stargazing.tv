@@ -20,8 +20,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 			test(`${path} renders`, async ({ page }) => {
 				await page.goto(path);
 				await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
-				// The wordmark: in the sidebar on a wide window, else in the header.
-				await expect(page.getByText('stargazing.tv', { exact: true })).toBeVisible();
+				await expect(page.getByRole('banner').getByText('stargazing.tv')).toBeVisible();
 				await expect(page).toHaveTitle(title);
 				await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
 			});

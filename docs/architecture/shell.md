@@ -13,41 +13,33 @@ functions run in the browser only.
 
 - A "Skip to content" link (`horizon-design`'s `SkipNav`), first in the tab order, that moves
   focus to `<main id="content">`.
-- The main navigation (Home, All, Movies, Series, Anime, Library), whose current entry carries
-  `aria-current="page"`, with Watch together, Downloads and Settings. From the `md` breakpoint
-  (48 rem) it is `horizon-design`'s `Sidebar` on the left, sticky like the header, as on a TV's
-  home screen: from 80 rem it names its links and the wordmark tops it, below it narrows to its
-  icons, each with a tooltip (a TV's layout is 48 rem wide, so a TV gets the icons whatever its
-  CSS width: the 80 rem query also asks for a pointing device, since a media query's rem is the
-  default font size, not the TV layout's). Below `md`
-  it is `horizon-design`'s `BottomNavigation`, Watch together, Downloads and Settings are icons
-  at the header's end, and the search field takes a row of its own under them, so a phone's field
-  has room to type (beside the Back button and the icons, it would be a few characters wide). Each target is at least 48 px tall. `horizon-design`'s collapsed sidebar
-  hides its links' names by its width, which the touch densities let overflow: `app.css` hides
-  them instead, a fix that belongs in `horizon-design`.
 - The header, a translucent `glass` surface that stays at the top: a Back button on a title's or a
   person's page and on the search page (back to the latest page of the history that is neither
   this one nor a player's page, as every Back goes, see `history-back.ts`, shown as it was left,
-  its search, filters and sort included; home when there is none), the wordmark (branding only:
-  not a link, not focusable, not selectable) unless the sidebar shows it, and the search field. It
-  shows the wordmark only where its width has room for it beside the search field (beside the
-  icons, on narrow screens), measured in
-  rem (a `ResizeObserver`), not by breakpoints: the TV layout raises the root font size, so a TV's
-  header is always 48 rem wide whatever its CSS width. The frame keeps the header's height in
-  `--header-height` on `<html>`, which the page's `scroll-padding` keeps clear.
+  its search, filters and sort included; home when there is none), the wordmark (branding only: not
+  a link, not focusable, not selectable), the main navigation (Home, All, Movies, Series, Anime,
+  Library), whose current entry carries `aria-current="page"`, and Watch together, Downloads and
+  Settings. Below the `md` breakpoint
+  the navigation moves to `horizon-design`'s `BottomNavigation`. Links use `horizon-design`'s button
+  styles, which carry its focus ring on `:focus-visible` only. Each target is at least 48 px tall.
+- The header shows what its width has room for, measured in rem (a `ResizeObserver`), not by
+  breakpoints: the TV layout raises the root font size, so a TV's header is always 48 rem wide
+  whatever its CSS width, which media queries can't see. The navigation's links show their names
+  only on a wide header (otherwise their icons, each with a tooltip), and the wordmark only where
+  it fits.
 - The welcome screen (`WelcomeScreen.svelte`), over the app on the first start until the user
   starts (the device setting `welcomed`): light, dark or the system's theme and a colour theme,
   applied live; Back starts too. It shows only while the settings are saved, so it never comes
   back at every start.
-- The search field (`SearchField.svelte`), in the header of every page but the player's, rendered
-  by the root layout so it stays the same field from page to page, searches movies, series, anime
-  and people together (see [search](search.md)). It searches as the user types: after a short
-  pause it opens the search page (`/search?query=…`) as a new history entry, then replaces it as
-  the query changes, keeping the focus and the text in the field; Back returns to the page the
-  search started from. The keyboard's search key and the search button inside the field's right
-  end (a magnifier alone on a narrow screen) search at once and move the focus to that button,
-  which closes an on-screen keyboard. The field shows the search page's query, and is empty on
-  any other page.
+- The search field (`SearchField.svelte`) sits at the top of the browse pages (All, Movies, Series,
+  Anime) and of the search page, rendered by the root layout so it stays the same field between
+  them. It searches among the page's own titles (Movies, Series, Anime; from All, movies, series and
+  people), a scope the search page keeps in its URL (`/search?query=…&in=movies`): TMDB's multi
+  search, filtered to the scope (anime by TMDB's Animation genre, since search results carry no
+  keywords). It searches as the user types: after a short pause it opens the search page as a new
+  history entry, then replaces it as the query changes, keeping the focus and the text in the
+  field; Back returns to the page the search started from. The field shows the search page's
+  query, and is empty on a browse page.
 - The Anime page's genre filter lists its own genres (`anime-genres.ts`): TMDB's genres are the
   same broad ones for every title, so each anime genre is a TMDB keyword (isekai, shounen,
   mecha…), compiled from the keywords of TMDB's 1,000 most popular anime, ANDed with the

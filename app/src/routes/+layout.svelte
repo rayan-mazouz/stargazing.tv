@@ -121,6 +121,11 @@ once.
 		return true;
 	}
 
+	/** The pages the search field shows above: the browse pages and the search page itself. */
+	const searchShown = $derived(
+		page.route.id === '/[category=browse-category]' || page.route.id === '/search'
+	);
+
 	const player = new PlayerState(undefined, () => services.settings.player.animeAudio);
 	const nowPlaying = new NowPlaying(
 		player,
@@ -228,12 +233,15 @@ once.
 >
 	<div class="contents" inert={screenBorder.setupOpen || welcomeOpen}>
 		<AppFrame immersive={nowPlaying.immersive}>
-			{#snippet search()}
-				<SearchField understanding={services.searchUnderstanding} class="w-full max-w-2xl" />
-			{/snippet}
 			<RoomBanner />
 			<PlayerHost />
 			<div class={nowPlaying.immersive ? 'hidden' : 'contents'}>
+				{#if searchShown}
+					<SearchField
+						understanding={services.searchUnderstanding}
+						class="max-w-xl px-4 pt-8 sm:px-8"
+					/>
+				{/if}
 				{@render children()}
 			</div>
 		</AppFrame>
