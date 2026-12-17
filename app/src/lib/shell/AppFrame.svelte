@@ -9,8 +9,9 @@ link nor focusable) and the search field (`search`), so it is on every page, the
 the failing-backups banner and the update banner, and the page in `<main>`. From 48 rem wide, the
 navigation is a sidebar on the left, as on a TV's home screen, its links named on a wide screen
 (80 rem, never in the TV layout) and narrowed to their icons, each with a tooltip, below; on narrow screens it is a bar at
-the bottom, and the three other links are icons at the header's end. The wordmark tops the sidebar while it
-names its links; otherwise the header shows it, only where it fits beside the search field,
+the bottom, the three other links are icons at the header's end, and the search field takes a
+row of its own under them. The wordmark tops the sidebar while it names its links; otherwise the
+header shows it, only where it fits beside the search field (or the links, on narrow screens),
 measured in rem, so the TV layout's larger rem counts. The header is a translucent surface over
 the page's artwork. The frame keeps within the screen
 border (the page scrolls under the header out of sight, the border above it included), and within
@@ -162,15 +163,21 @@ dark theme in effect (the page background, see `page-background`). On the player
 		'(min-width: 80rem) and (any-pointer: fine), (min-width: 80rem) and (any-pointer: coarse)'
 	);
 
-	/** The header widths, in rem without its padding, from which the wordmark fits beside the search. */
-	const WORDMARK_WIDTH = 40;
+	/**
+	 * The header widths, in rem without its padding, from which the wordmark fits: beside the
+	 * search field, or on narrow screens, where the field has a row of its own, beside the links.
+	 */
+	const WORDMARK_BESIDE_SEARCH_WIDTH = 40;
+	const WORDMARK_BESIDE_LINKS_WIDTH = 22;
 	/** The room the Back button takes, in rem, when it shows. */
 	const BACK_WIDTH = 3.5;
 
 	let headerWidth = $state(0);
 	const wordmarkInSidebar = $derived(sidebarShown.current && sidebarWide.current);
 	const wordmarkShown = $derived(
-		!wordmarkInSidebar && headerWidth - (backShown ? BACK_WIDTH : 0) >= WORDMARK_WIDTH
+		!wordmarkInSidebar &&
+			headerWidth - (backShown ? BACK_WIDTH : 0) >=
+				(sidebarShown.current ? WORDMARK_BESIDE_SEARCH_WIDTH : WORDMARK_BESIDE_LINKS_WIDTH)
 	);
 
 	/** The custom property of `<html>` holding the header's height, which scrolling keeps clear. */
@@ -237,7 +244,7 @@ dark theme in effect (the page background, see `page-background`). On the player
 		<header
 			hidden={immersive}
 			data-always-in-view
-			class="sticky top-[calc(env(safe-area-inset-top)+var(--screen-border-top))] z-30 flex h-16 items-center gap-2 border-b border-border glass px-4 before:absolute before:inset-x-0 before:bottom-full before:h-(--screen-border-top) before:bg-background sm:gap-4 sm:px-8 touch:h-20"
+			class="sticky top-[calc(env(safe-area-inset-top)+var(--screen-border-top))] z-30 flex flex-wrap items-center gap-2 border-b border-border glass px-4 py-2 before:absolute before:inset-x-0 before:bottom-full before:h-(--screen-border-top) before:bg-background sm:gap-x-4 sm:px-8 md:h-16 md:flex-nowrap md:py-0 md:touch:h-20"
 			{@attach measureHeader}
 		>
 			{#if backShown}
@@ -249,11 +256,8 @@ dark theme in effect (the page background, see `page-background`). On the player
 			{#if wordmarkShown}
 				{@render wordmark()}
 			{/if}
-			<div class="flex min-w-0 flex-1 justify-center">
-				{@render search()}
-			</div>
 			{#if !sidebarShown.current}
-				<span class="flex shrink-0 items-center gap-1">
+				<span class="ms-auto flex shrink-0 items-center gap-1">
 					{#each otherLinks as link (link.id)}
 						<Tooltip content={link.label}>
 							{#snippet trigger(props)}
@@ -271,6 +275,10 @@ dark theme in effect (the page background, see `page-background`). On the player
 					{/each}
 				</span>
 			{/if}
+			<!-- On narrow screens, a row of its own, under the links, with room to type. -->
+			<div class="flex min-w-0 flex-1 justify-center max-md:basis-full">
+				{@render search()}
+			</div>
 		</header>
 		{#if !immersive}
 			<StorageNotice />

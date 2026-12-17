@@ -20,8 +20,9 @@ functions run in the browser only.
   icons, each with a tooltip (a TV's layout is 48 rem wide, so a TV gets the icons whatever its
   CSS width: the 80 rem query also asks for a pointing device, since a media query's rem is the
   default font size, not the TV layout's). Below `md`
-  it is `horizon-design`'s `BottomNavigation`, and Watch together, Downloads and Settings are icons
-  at the header's end. Each target is at least 48 px tall. `horizon-design`'s collapsed sidebar
+  it is `horizon-design`'s `BottomNavigation`, Watch together, Downloads and Settings are icons
+  at the header's end, and the search field takes a row of its own under them, so a phone's field
+  has room to type (beside the Back button and the icons, it would be a few characters wide). Each target is at least 48 px tall. `horizon-design`'s collapsed sidebar
   hides its links' names by its width, which the touch densities let overflow: `app.css` hides
   them instead, a fix that belongs in `horizon-design`.
 - The header, a translucent `glass` surface that stays at the top: a Back button on a title's or a
@@ -29,7 +30,8 @@ functions run in the browser only.
   this one nor a player's page, as every Back goes, see `history-back.ts`, shown as it was left,
   its search, filters and sort included; home when there is none), the wordmark (branding only:
   not a link, not focusable, not selectable) unless the sidebar shows it, and the search field. It
-  shows the wordmark only where its width has room for it beside the search field, measured in
+  shows the wordmark only where its width has room for it beside the search field (beside the
+  icons, on narrow screens), measured in
   rem (a `ResizeObserver`), not by breakpoints: the TV layout raises the root font size, so a TV's
   header is always 48 rem wide whatever its CSS width. The frame keeps the header's height in
   `--header-height` on `<html>`, which the page's `scroll-padding` keeps clear.
