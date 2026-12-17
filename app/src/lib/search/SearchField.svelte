@@ -7,7 +7,9 @@ movies, series and people), a scope the search page keeps, or at once on the key
 search key (a TV's on-screen keyboard included) or the search button inside the field (a
 magnifier alone on a narrow screen, with its tooltip: the field has no icon of its own, so one
 magnifier shows), which also move the focus to the button:
-out of the field, an on-screen keyboard closes, and a remote's Down reaches the results. The first search from a browse page opens the
+out of the field, an on-screen keyboard closes, and a remote's Down reaches the results. Once
+something is typed, a clear button before it empties the field (in place of the browser's own,
+which no remote reaches). The first search from a browse page opens the
 search page as a new history entry, at its top, so Back returns to that page; the next ones
 replace it. The field keeps the focus and what the user typed meanwhile. It shows the query of
 the search page's URL (going back or forward to it), and is empty on a browse page; leaving for
@@ -15,8 +17,9 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 (see `search-understanding`), so the first search doesn't wait for it.
 -->
 <script lang="ts">
-	import { Button, Input, Tooltip } from 'horizon-design';
+	import { Button, IconButton, Input, Tooltip } from 'horizon-design';
 	import { MediaQuery } from 'svelte/reactivity';
+	import CloseIcon from '~icons/mingcute/close-line';
 	import SearchIcon from '~icons/mingcute/search-line';
 	import { afterNavigate, beforeNavigate, goto, type NavigationTarget } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -41,6 +44,7 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 	const SEARCH_ROUTE = '/search';
 
 	const buttonId = $props.id();
+	const fieldId = `${buttonId}-field`;
 
 	/** Where the search button shows its icon alone (Tailwind's `max-sm`), and so its tooltip. */
 	const iconOnly = new MediaQuery('width < 40rem');
@@ -109,6 +113,13 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 		}, SEARCH_DEBOUNCE_MS);
 	}
 
+	/** Empties the field, as typing it away would, and leaves the focus in it to type again. */
+	function clear(): void {
+		text = '';
+		document.getElementById(fieldId)?.focus();
+		follow();
+	}
+
 	async function search(): Promise<void> {
 		const query = querySearch(text, scope);
 		// A blank query empties the search page; elsewhere it has nothing to search.
@@ -140,8 +151,10 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 		void search();
 	}}
 >
+	<!-- The browser's own clear button takes no focus, so a remote can't reach it: ours replaces it. -->
 	<Input
-		class="w-full rounded-full ps-5 pe-0"
+		id={fieldId}
+		class="w-full rounded-full ps-5 pe-0 [&_input::-webkit-search-cancel-button]:hidden"
 		type="search"
 		size="lg"
 		bind:value={text}
@@ -153,6 +166,11 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 		oninput={follow}
 	>
 		{#snippet end()}
+			{#if text !== ''}
+				<IconButton label={m.search_clear()} size="md" class="rounded-full" onclick={clear}>
+					<CloseIcon />
+				</IconButton>
+			{/if}
 			<Tooltip content={m.search_action()} triggerId={buttonId} disabled={!iconOnly.current}>
 				{#snippet trigger(props)}
 					<Button
