@@ -441,8 +441,8 @@ const NOT_RESPONDING_WAIT =
 
 /**
  * Taps the centre of `tree`'s node whose text is `text`, a button of the app's own: the welcome
- * screen's "Start watching", which a fresh installation shows over every page, and which only a
- * press ends (see `WelcomeScreen.svelte`). A button below the screen's lower edge (the bounds of
+ * screen's "Next" and "Start watching", which a fresh installation shows over every page, and
+ * which only presses end (see `WelcomeScreen.svelte`). A button below the screen's lower edge (the bounds of
  * the tree's first node, the screen), which the tree gives no height or places past that edge, is
  * scrolled into view first (a swipe up over the screen), and tapped the next time.
  */
@@ -560,8 +560,9 @@ async function tryApp(device: Device, apk: string): Promise<void> {
 		const tree = screenTree(device.port);
 		if (HOME_ENTRY.test(tree)) return true;
 		// The welcome screen of a fresh installation (this release's data reset included) covers
-		// everything and leaves the navigation inert, so the Home entry waits behind it.
-		if (tapButton(device, tree, 'Start watching')) return false;
+		// everything and leaves the navigation inert, so the Home entry waits behind it: its first
+		// step ends on Next, its second on Start watching.
+		if (tapButton(device, tree, 'Next') || tapButton(device, tree, 'Start watching')) return false;
 		dismissNotResponding(device, tree);
 		return false;
 	});
