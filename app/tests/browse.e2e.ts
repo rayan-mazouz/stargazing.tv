@@ -254,6 +254,25 @@ test('the search field shows results as the user types, and Back returns', async
 	await expect(field).toHaveValue('');
 });
 
+test('the arrows reach the clear button, which empties the field', async ({ page }) => {
+	await page.goto('/movies');
+	const field = page.getByRole('searchbox', { name: 'Search movies' });
+	const clear = page.getByRole('button', { name: 'Clear search' });
+	await expect(clear).toHaveCount(0);
+	await field.fill('dune');
+	await expect(page).toHaveURL('/search?query=dune&in=movies');
+	// Right past the caret's end leaves the field for the clear button, then the search button.
+	await page.keyboard.press('ArrowRight');
+	await expect(clear).toBeFocused();
+	await page.keyboard.press('ArrowRight');
+	await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeFocused();
+	await page.keyboard.press('ArrowLeft');
+	await page.keyboard.press('Enter');
+	await expect(field).toHaveValue('');
+	await expect(field).toBeFocused();
+	await expect(clear).toHaveCount(0);
+});
+
 test('a search describing titles lists the titles about it', async ({ page }) => {
 	await page.goto('/series');
 	await page.getByRole('searchbox', { name: 'Search series' }).fill('k drama');
