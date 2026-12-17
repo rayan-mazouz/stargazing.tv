@@ -119,6 +119,7 @@
 	"search_label_movies": "Search movies",
 	"search_label_series": "Search series",
 	"search_label_anime": "Search anime",
+	"search_action": "Search",
 	"search_prompt": "Type a title, a name, or what you feel like watching: “k drama”, “space movies”, “90s action”.",
 	"search_empty": "Nothing found for “{query}”",
 	"search_empty_hint": "Check the spelling, or describe it in other words.",

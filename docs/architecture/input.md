@@ -156,7 +156,9 @@ as their larger text needs, with little space around it, and whose focus rings a
 3 px out. The app's own targets use the kit's `touch-target` size (`min-h-touch-target`).
 
 Text entry uses the system's on-screen keyboard: Android TV has one, opened by selecting the
-field, and its search key submits the search at once. A keyboard of our own would duplicate the
+field, and its search key, like the search button inside the field, submits the search at once
+and moves the focus to that button, which closes the keyboard (it would otherwise stay open over
+the results) and leaves Down to reach them. A keyboard of our own would duplicate the
 system's and break with its languages and voice input, so there is none.
 
 ## Screen border

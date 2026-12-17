@@ -4,7 +4,9 @@ The search field, above the browse pages (All, Movies, Series, Anime) and the se
 root layout so it stays the same field from one to the other: what is typed shows the search
 page's results after a short pause, among the page's own titles (movies, series, anime; from All,
 movies, series and people), a scope the search page keeps, or at once on the keyboard's
-search key (a TV's on-screen keyboard included). The first search from a browse page opens the
+search key (a TV's on-screen keyboard included) or the search button inside the field (a
+magnifier alone on a narrow screen, with its tooltip), which also move the focus to the button:
+out of the field, an on-screen keyboard closes, and a remote's Down reaches the results. The first search from a browse page opens the
 search page as a new history entry, at its top, so Back returns to that page; the next ones
 replace it. The field keeps the focus and what the user typed meanwhile. It shows the query of
 the search page's URL (going back or forward to it), and is empty on a browse page; leaving for
@@ -12,7 +14,8 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 (see `search-understanding`), so the first search doesn't wait for it.
 -->
 <script lang="ts">
-	import { Input } from 'horizon-design';
+	import { Button, Input, Tooltip } from 'horizon-design';
+	import { MediaQuery } from 'svelte/reactivity';
 	import SearchIcon from '~icons/mingcute/search-line';
 	import { afterNavigate, beforeNavigate, goto, type NavigationTarget } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -35,6 +38,11 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 	}: { understanding: Pick<SearchUnderstanding, 'index'>; class?: string } = $props();
 
 	const SEARCH_ROUTE = '/search';
+
+	const buttonId = $props.id();
+
+	/** Where the search button shows its icon alone (Tailwind's `max-sm`), and so its tooltip. */
+	const iconOnly = new MediaQuery('width < 40rem');
 
 	let text = $state('');
 	/** The query of the search this field started, until its navigation ends. */
@@ -123,14 +131,16 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 	}}
 	onsubmit={(event) => {
 		event.preventDefault();
-		// The search key searches at once, unless the results shown are the field's already.
+		// Out of the field, an on-screen keyboard closes: the user is done typing.
+		document.getElementById(buttonId)?.focus();
+		// The search searches at once, unless the results shown are the field's already.
 		if (pending === undefined && onSearchPage) return;
 		cancelPending();
 		void search();
 	}}
 >
 	<Input
-		class="w-full"
+		class="w-full pe-1"
 		type="search"
 		size="lg"
 		bind:value={text}
@@ -142,5 +152,24 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 		oninput={follow}
 	>
 		{#snippet start()}<SearchIcon aria-hidden="true" />{/snippet}
+		{#snippet end()}
+			<Tooltip content={m.search_action()} triggerId={buttonId} disabled={!iconOnly.current}>
+				{#snippet trigger(props)}
+					<Button
+						{...props}
+						id={buttonId}
+						type="submit"
+						variant="tint"
+						size="md"
+						pill
+						class="shrink-0 px-4 max-sm:w-control-md max-sm:px-0"
+					>
+						<!-- On a narrow screen, the field keeps the room: the button shows a magnifier alone. -->
+						<SearchIcon aria-hidden="true" class="text-current! sm:hidden" />
+						<span class="max-sm:sr-only">{m.search_action()}</span>
+					</Button>
+				{/snippet}
+			</Tooltip>
+		{/snippet}
 	</Input>
 </form>
