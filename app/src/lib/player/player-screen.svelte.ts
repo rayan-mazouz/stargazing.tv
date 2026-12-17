@@ -16,6 +16,7 @@ import { formatLanguage } from '#lib/i18n/format.ts';
 import type { SettingsState } from '#lib/library/settings-state.svelte.ts';
 import { fetchThroughStreamProxy } from '#lib/platform/stream-proxy.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
+import { isPreferredProvider } from '#lib/streams/stream-choice.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
 import { fetchSeekThumbnails, type SeekThumbnails } from '#lib/streams/thumbnails.ts';
 import { ADJUST_END_EVENT } from '#lib/input/focused-control.ts';
@@ -31,7 +32,10 @@ import { fasterSpeed, slowerSpeed } from './playback-speed.ts';
 import type { PlayerEvent, PlayerState } from './player-state.svelte.ts';
 import { providerLabel } from './provider-labels.ts';
 import { activeSkip, skipKey, skipsAutomatically, type ActiveSkip } from './skip-segments.ts';
-import { automaticSubtitleLanguage } from './subtitles/automatic-subtitles.ts';
+import {
+	automaticSubtitleLanguage,
+	preferredSubtitleLanguage
+} from './subtitles/automatic-subtitles.ts';
 import { SubtitleTrack } from './subtitles/subtitle-track.svelte.ts';
 import { nextTimeDisplayMode, timeDisplay, type TimeDisplay } from './time-display.ts';
 import type { WatchItem } from './watch-item.ts';
@@ -177,6 +181,8 @@ export class PlayerScreen {
 	#announcement = $state.raw<Announcement>({ text: '', id: 0 });
 	#tapFeedback = $state.raw<TapFeedback | undefined>();
 	#tapFeedbackTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Whether the video was an anime when its subtitles were last picked automatically. */
+	#pickedForAnime: boolean | undefined;
 	#taps: TapState = NO_TAPS;
 	#now = $state(Date.now());
 	#volumeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -480,7 +486,7 @@ export class PlayerScreen {
 				this.toggleMute();
 				return;
 			case 'subtitles':
-				this.subtitles.toggle(this.player.subtitles, this.settings.subtitles.subtitleLanguage);
+				this.subtitles.toggle(this.player.subtitles, this.preferredSubtitleLanguage);
 				return;
 			case 'nextEpisode':
 				this.playNextEpisode();
@@ -623,6 +629,11 @@ export class PlayerScreen {
 			case 'leftPictureInPicture':
 			case 'waitingChanged':
 			case 'providersChanged':
+				// Vega may answer after the stream started (its last lookups failed): the video
+				// turns out to be an anime, whose subtitles follow their own setting.
+				if (this.player.stream !== undefined && this.#anime !== this.#pickedForAnime) {
+					this.#autoPickSubtitles();
+				}
 				return;
 			default: {
 				const unhandled: never = event;
@@ -664,10 +675,23 @@ export class PlayerScreen {
 		if (this.#announcement.text !== text) this.#announce(text);
 	}
 
+	/** The subtitle language the settings prefer for the video: an anime's own, or the other. */
+	get preferredSubtitleLanguage(): string | undefined {
+		return preferredSubtitleLanguage(this.settings.subtitles, this.#anime);
+	}
+
+	/** Whether the video is an anime: Vega (the anime provider) has a stream of it here. */
+	get #anime(): boolean {
+		return this.player.providers.some(
+			(provider) => provider.status === 'playable' && isPreferredProvider(provider)
+		);
+	}
+
 	#autoPickSubtitles(): void {
-		const preferred = this.settings.subtitles.subtitleLanguage;
+		this.#pickedForAnime = this.#anime;
 		const language = automaticSubtitleLanguage(
-			preferred,
+			this.settings.subtitles,
+			this.#pickedForAnime,
 			this.player.stream,
 			this.settings.player.audioLanguage
 		);

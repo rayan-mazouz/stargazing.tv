@@ -288,11 +288,12 @@ root layout ── PlayerState, NowPlaying (now-playing.svelte.ts)   light: in t
   their rank (`subtitle-merge.ts`); the first shows. A gear beside each
   language opens its files to pick one (`selectFile`), the others following when the picked one
   can't be read. Downloads keep the simpler rule: the first of the ranked files that can be read,
-  three tried at most (`MAXIMUM_SUBTITLE_TRIES`). The preferred language is
-  picked automatically, unless the user chose for the video; without one, the audio language
-  is (English by default), when the stream's audio isn't in it (`automaticSubtitleLanguage`, the
-  owner's rule: Vega's original version counts as Japanese, the other providers' audio as English
-  unless the provider or the track it starts on names another language). The automatic pick
+  three tried at most (`MAXIMUM_SUBTITLE_TRIES`). For an anime (a video Vega has a playable
+  stream of), the "Anime subtitles" setting's language is picked automatically (English by
+  default, the owner's decision), or none. For any other video, the preferred language is, unless
+  the user chose for the video; without one, the audio language is (English by default), when the
+  stream's audio isn't in it (`automaticSubtitleLanguage`, the owner's rule: a provider's audio
+  counts as English unless the provider or the track it starts on names another language). The automatic pick
   follows the stream that plays: a fallback to a dub in the audio language turns it off; the timing offset is the video's only; the style is a setting, edited in the
   settings page and in the player's panel (`SubtitleStyleSettings`).
 - **Audio tracks** are named by language, numbered within one: the providers' own names claim

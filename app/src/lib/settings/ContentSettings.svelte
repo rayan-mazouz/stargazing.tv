@@ -1,7 +1,7 @@
 <!--
 @component
-The content settings, in Settings > Content and on the welcome screen: whether specials, adult
-titles and sexually suggestive titles show (AGENTS.md, Data: TMDB).
+The content settings, in Settings > Content and on the welcome screen: whether specials, sexually
+suggestive titles and adult titles show (AGENTS.md, Data: TMDB).
 -->
 <script lang="ts">
 	import { m } from '#lib/i18n/messages/messages.js';
@@ -20,17 +20,17 @@ titles and sexually suggestive titles show (AGENTS.md, Data: TMDB).
 		}}
 	/>
 	<SwitchSetting
-		label={m.settings_show_adult()}
-		get={() => settings.showAdult}
-		set={(value: boolean) => {
-			settings.update({ showAdult: value });
-		}}
-	/>
-	<SwitchSetting
 		label={m.settings_show_softcore()}
 		get={() => settings.showSoftcore}
 		set={(value: boolean) => {
 			settings.update({ showSoftcore: value });
+		}}
+	/>
+	<SwitchSetting
+		label={m.settings_show_adult()}
+		get={() => settings.showAdult}
+		set={(value: boolean) => {
+			settings.update({ showAdult: value });
 		}}
 	/>
 </div>

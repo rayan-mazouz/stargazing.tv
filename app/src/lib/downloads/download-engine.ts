@@ -8,8 +8,8 @@
  * file's ranges as fragmented MP4, muxes separate audio into the video (`fragmented-mp4.ts`),
  * and hands each piece to the page to write at its offset, reporting
  * where it stands after each one. A saved point resumes the same provider and quality from the
- * next piece; anything else starts over. Last, the preferred language's subtitles are saved next
- * to the file, as SRT: their failure never fails the download.
+ * next piece; anything else starts over. Last, the preferred language's subtitles (an anime's own, for
+ * Vega's stream) are saved next to the file, as SRT: their failure never fails the download.
  * @module
  */
 
@@ -38,7 +38,9 @@ import {
 	type ListedSubtitle,
 	type SubtitleSource
 } from '#lib/streams/subtitle-sources.ts';
+import { preferredSubtitleLanguage } from '#lib/player/subtitles/automatic-subtitles.ts';
 import type { SubtitleFileResult } from '#lib/player/subtitles/subtitle-file.ts';
+import type { SubtitleLanguages } from '#lib/player/subtitles/subtitle-style.ts';
 import type { DownloadError, DownloadFileError } from './download-error.ts';
 import {
 	downloadOrder,
@@ -66,8 +68,11 @@ export interface DownloadJob {
 	readonly media: StreamMedia;
 	/** What the lookup knows of it besides its ids: its runtime on TMDB, its number across seasons. */
 	readonly hints: StreamHints;
-	/** The subtitles' language to save beside the file (the preferred one), if any. */
-	readonly subtitleLanguage: string | undefined;
+	/**
+	 * The subtitles' languages the settings prefer: the one saved beside the file, if any, is the
+	 * anime one when the stream downloaded is Vega's (the anime provider's), else the other.
+	 */
+	readonly subtitles: SubtitleLanguages;
 	/** The audio picked for Vega (the "Anime audio" setting): its version in it is fetched first. */
 	readonly audio: StreamAudio;
 	/**
@@ -444,7 +449,8 @@ export class DownloadRun {
 	 * be read, {@link MAXIMUM_SUBTITLE_TRIES} at most.
 	 */
 	async #saveSubtitles(stream: PlayableStream): Promise<void> {
-		const { media, subtitleLanguage } = this.#job;
+		const { media, subtitles } = this.#job;
+		const subtitleLanguage = preferredSubtitleLanguage(subtitles, stream.preferred);
 		if (subtitleLanguage === undefined) return;
 		const listed = await this.#services.fetchListedSubtitles(media, this.#signal);
 		const sources = subtitleSources(stream.captions, listed.ok ? listed.value : []);

@@ -117,7 +117,7 @@ function job(resume: ResumePoint | undefined): DownloadJob {
 	return {
 		media: { kind: 'movie', id: tmdbId(27205) },
 		hints: { runtime: undefined, episodePlace: undefined, title: undefined },
-		subtitleLanguage: undefined,
+		subtitles: { subtitleLanguage: undefined, animeSubtitleLanguage: undefined },
 		audio: 'original',
 		audioLanguage: 'en',
 		resume

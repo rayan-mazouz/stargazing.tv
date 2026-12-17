@@ -1,8 +1,8 @@
 /**
  * The subtitles of the video playing: which file shows (off, one of the list, or a file the user
  * opened), its cues once read, and the timing offset, all for the current video only. The
- * preferred language from the settings, or English over audio in another, is picked
- * automatically, and follows the stream that plays, unless the user chose first. A language's files are read whole, the same-cues ones merged into one and the
+ * language the settings prefer (an anime's own), or the audio language's over audio in another,
+ * is picked automatically, and follows the stream that plays, unless the user chose first. A language's files are read whole, the same-cues ones merged into one and the
  * rest in rank order, the first showing; when a file can't be read, the
  * language's other files are tried, and when none can, the subtitles stay off with the error,
  * never touching playback.
@@ -165,8 +165,8 @@ export class SubtitleTrack {
 	}
 
 	/**
-	 * Shows `language`'s files among `sources`, picked automatically (the preferred language, or
-	 * the audio language's over audio in another: see `automaticSubtitleLanguage`), unless the user
+	 * Shows `language`'s files among `sources`, picked automatically (the preferred language, an
+	 * anime's own, or the audio language's over audio in another: see `automaticSubtitleLanguage`), unless the user
 	 * chose for this video. What showed until then was picked automatically too: it gives way to
 	 * `language`, and goes off when there is none (the stream playing now has audio in the audio
 	 * language).

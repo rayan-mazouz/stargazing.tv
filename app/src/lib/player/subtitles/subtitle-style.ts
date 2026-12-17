@@ -1,6 +1,7 @@
 /**
  * The subtitle settings (AGENTS.md, Player): the preferred language, picked automatically when a
- * video offers it (none: subtitles start off), and the style of our overlay: size, text colour,
+ * video offers it (none: subtitles start off), the one picked for anime instead (English by
+ * default, the owner's decision), and the style of our overlay: size, text colour,
  * background colour and opacity, edge, weight and vertical position. Colours come from a fixed
  * palette of `horizon-design` tokens, never a literal. Their stored form is part of the
  * settings' format.
@@ -80,8 +81,16 @@ export interface SubtitleStyle {
 export interface SubtitleSettings {
 	/** The language picked automatically (ISO 639-1); none: subtitles start off. */
 	readonly subtitleLanguage?: string | undefined;
+	/** The language picked automatically for an anime, in place of the one above; none: off. */
+	readonly animeSubtitleLanguage?: string | undefined;
 	readonly subtitleStyle: SubtitleStyle;
 }
+
+/** The languages of the subtitle settings: the preferred one, and the one for anime. */
+export type SubtitleLanguages = Pick<
+	SubtitleSettings,
+	'subtitleLanguage' | 'animeSubtitleLanguage'
+>;
 
 /** The style of a new installation: white on a half-opaque black, with a shadow, near the bottom. */
 export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = {
@@ -94,15 +103,16 @@ export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = {
 	position: 'bottom-4'
 };
 
-/** The subtitle settings of a new installation: subtitles off. */
+/** The subtitle settings of a new installation: subtitles off, except English ones for anime. */
 export const DEFAULT_SUBTITLE_SETTINGS: SubtitleSettings = {
+	animeSubtitleLanguage: 'en',
 	subtitleStyle: DEFAULT_SUBTITLE_STYLE
 };
 
 /** The subtitle settings among `settings` (which may hold others). */
 export function subtitleSettingsOf(settings: SubtitleSettings): SubtitleSettings {
-	const { subtitleLanguage, subtitleStyle } = settings;
-	return { subtitleLanguage, subtitleStyle };
+	const { subtitleLanguage, animeSubtitleLanguage, subtitleStyle } = settings;
+	return { subtitleLanguage, animeSubtitleLanguage, subtitleStyle };
 }
 
 /** The token behind each colour, drawn in the player's dark theme. */
@@ -130,6 +140,7 @@ const languageSchema = v.pipe(v.string(), v.regex(/^[a-z]{2}$/));
 /** The schemas of the subtitle settings, within the settings' stored format. */
 export const SUBTITLE_SETTINGS_ENTRIES = {
 	subtitleLanguage: v.optional(languageSchema),
+	animeSubtitleLanguage: v.optional(languageSchema),
 	subtitleStyle: v.object({
 		size: v.picklist(SUBTITLE_SIZES),
 		textColour: v.picklist(SUBTITLE_TEXT_COLOURS),

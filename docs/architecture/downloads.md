@@ -39,7 +39,8 @@ call to a shell.
    Crypto when encrypted, then written at its offset. After each piece, the page saves the
    **resume point**: provider, quality (size and bandwidth: a URL may change), each track's
    segment count, pieces written, the file's length, fragments numbered.
-4. **The subtitles**: when a preferred subtitle language is set, its first file (the provider's
+4. **The subtitles**: when a preferred subtitle language is set (the "Anime subtitles" one when
+   the stream downloaded is Vega's), its first file (the provider's
    captions first, then the subtitle service's; up to three tried) is converted to SRT
    (`subtitle-text.ts`) and saved beside the file when it is finished. Their failure never fails
    the download.

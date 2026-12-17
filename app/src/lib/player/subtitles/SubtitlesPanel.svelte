@@ -52,7 +52,7 @@ video), and the subtitle style.
 	 * until the panel closes; and from the start while a language other than English shows.
 	 */
 	let allLanguages = $state(false);
-	const preferred = $derived(screen.settings.subtitles.subtitleLanguage);
+	const preferred = $derived(screen.preferredSubtitleLanguage);
 	/** English, the preferred language and the one chosen, then the others behind "More". */
 	const shownGroups = $derived(
 		allLanguages
