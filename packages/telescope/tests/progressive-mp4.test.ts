@@ -466,6 +466,19 @@ describe('parseProgressiveMp4 on files built here', () => {
 			'MP4: stts lists fewer samples than stsz'
 		);
 	});
+
+	it('refuses a track claiming more samples than any real file has', () => {
+		const file = smallFile([videoTrack([5000, 5200], { wide: false })], []);
+		// A fixed-size stsz lets a tiny index claim any count: 2^20 + 1 samples of 100 bytes.
+		const stsz = file.findIndex(
+			(_, index) => String.fromCharCode(...file.subarray(index, index + 4)) === 'stsz'
+		);
+		const patched = file.slice();
+		patched.set(uint32(1_048_577), stsz + 12);
+		expect(invalidMessage(parseProgressiveMp4(patched, URL_OF_FILE))).toBe(
+			'MP4: track has too many samples'
+		);
+	});
 });
 
 describe('progressiveMp4Playlist', () => {

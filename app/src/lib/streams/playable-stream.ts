@@ -144,9 +144,9 @@ export interface PlayableStream {
 	 */
 	readonly startLanguage: string | undefined;
 	/**
-	 * The languages it can play (ISO 639-1), the one it starts on first: its provider's (Vega's
-	 * versions, the French-dubbed providers), its separate tracks', its muxed tracks'; empty when
-	 * none is named.
+	 * The languages it can play (ISO 639-1), the one it starts on first (English when its audio
+	 * names none, the owner's decision): its provider's (Vega's versions, the French-dubbed
+	 * providers), its separate tracks', its muxed tracks'; never empty.
 	 */
 	readonly audioLanguages: readonly string[];
 	/**
@@ -251,19 +251,14 @@ export function languageOf(tag: string | undefined): string | undefined {
 	}
 }
 
-/** See `PlayableStream.audioLanguages`: of `stream`, starting at `variant` on `muxedStart`. */
-function audioLanguages(
-	stream: Stream,
-	variant: PlayableVariant,
-	muxedStart: number | undefined
-): readonly string[] {
-	const start = stream.audioRenditions.find(({ url }) => url === variant.audioPlaylistUrl);
-	const muxed = stream.muxedAudio.find(({ index }) => index === muxedStart);
+/**
+ * See `PlayableStream.audioLanguages`: of `stream`, whose audio starts in `start` (`undefined`
+ * when it names none, which counts as English).
+ */
+function audioLanguages(stream: Stream, start: string | undefined): readonly string[] {
 	const named = [
-		stream.audio === undefined ? undefined : STREAM_AUDIO_LANGUAGES[stream.audio],
+		start ?? 'en',
 		stream.language,
-		languageOf(start?.language),
-		muxed?.language,
 		...stream.audioRenditions.map(({ language }) => languageOf(language)),
 		...stream.muxedAudio.map(({ language }) => language)
 	];
@@ -272,7 +267,9 @@ function audioLanguages(
 
 /**
  * The language of the audio `stream` starts on at `variant` (on the muxed track `muxedStart`), as
- * ISO 639-1; `undefined` when it names none.
+ * ISO 639-1: Vega's version's, else the track it starts on when that names one (a French-dubbed
+ * provider's "multi" file may start on its original track), else its provider's; `undefined` when
+ * none is named.
  */
 function startLanguage(
 	stream: Stream,
@@ -280,11 +277,10 @@ function startLanguage(
 	muxedStart: number | undefined
 ): string | undefined {
 	if (stream.audio !== undefined) return STREAM_AUDIO_LANGUAGES[stream.audio];
-	if (stream.language !== undefined) return stream.language;
 	const muxed = stream.muxedAudio.find(({ index }) => index === muxedStart);
-	if (muxed !== undefined) return muxed.language;
+	if (muxed?.language !== undefined) return muxed.language;
 	const track = stream.audioRenditions.find(({ url }) => url === variant.audioPlaylistUrl);
-	return languageOf(track?.language);
+	return languageOf(track?.language) ?? stream.language;
 }
 
 /**
@@ -339,7 +335,7 @@ export function playableStream(
 		startMuxedAudio: muxedStart,
 		inAudioLanguage: (starts ?? 'en') === language,
 		startLanguage: starts,
-		audioLanguages: audioLanguages(stream, best, muxedStart),
+		audioLanguages: audioLanguages(stream, starts),
 		skipSegments: skipTimes === undefined ? undefined : skipSegmentsOf(skipTimes)
 	};
 }

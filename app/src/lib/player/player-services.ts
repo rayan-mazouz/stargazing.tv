@@ -52,7 +52,8 @@ export interface StreamSource {
 	pick(
 		excluded: ReadonlySet<string>,
 		audio: StreamAudio,
-		language: string | undefined
+		language: string | undefined,
+		languageProvider: string | undefined
 	): Promise<Result<PlayableStream, StreamsError>>;
 }
 

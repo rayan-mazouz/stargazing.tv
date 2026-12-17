@@ -25,6 +25,12 @@ export type StreamMedia =
 			readonly episode: EpisodeNumber;
 	  };
 
+/** Whether two medias are of the same title: the same movie, or episodes of the same series. */
+export function sameTitle(first: StreamMedia, second: StreamMedia): boolean {
+	if (first.kind === 'movie') return second.kind === 'movie' && first.id === second.id;
+	return second.kind === 'episode' && first.seriesId === second.seriesId;
+}
+
 /** Validates a stored movie or episode (the library's records, downloads). */
 export const streamMediaSchema = v.variant('kind', [
 	v.object({ kind: v.literal('movie'), id: tmdbIdSchema }),

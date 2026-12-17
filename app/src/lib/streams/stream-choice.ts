@@ -84,11 +84,13 @@ function couldBeat(
 	best: PlayableStream,
 	preferred: StreamAudio,
 	language: string | undefined,
-	usual: string
+	usual: string,
+	languageProvider: string | undefined
 ): boolean {
 	if (language !== undefined) {
-		// Only a provider known to play the language picked is worth waiting for it.
-		const plays = provider.language === language;
+		// Only a provider known to play the language picked is worth waiting for it: one that
+		// declares it, or the one whose stream played it when it was picked.
+		const plays = provider.language === language || provider.name === languageProvider;
 		if (plays !== best.audioLanguages.includes(language)) return plays;
 	}
 	if (provider.preferred !== best.preferred) return provider.preferred;
@@ -113,7 +115,8 @@ function couldBeat(
  * providers to leave out (those whose stream already failed to play), the audio the user picked
  * for Vega, the audio language the user picked in the player, if any (see
  * `comparePlayableStreams`), and the "Audio language" setting's (`usual`), which the streams were
- * made for.
+ * made for; `languageProvider` is the provider whose stream played `language` when it was
+ * picked, known to play it even when it declares no language (Rigel's tracks).
  */
 export function decideStream(
 	streams: readonly PlayableStream[],
@@ -121,7 +124,8 @@ export function decideStream(
 	excluded: ReadonlySet<string>,
 	preferred: StreamAudio,
 	language?: string,
-	usual: string = DEFAULT_AUDIO_LANGUAGE
+	usual: string = DEFAULT_AUDIO_LANGUAGE,
+	languageProvider?: string
 ): StreamDecision {
 	const [best] = streams
 		.filter((stream) => !excluded.has(stream.provider))
@@ -129,7 +133,9 @@ export function decideStream(
 	const waiting = pending.filter((provider) => !excluded.has(provider.name));
 	if (best === undefined) return waiting.length > 0 ? { kind: 'wait' } : { kind: 'exhausted' };
 	const holding = waiting.filter((provider) => !provider.unreliable);
-	return holding.some((provider) => couldBeat(provider, best, preferred, language, usual))
+	return holding.some((provider) =>
+		couldBeat(provider, best, preferred, language, usual, languageProvider)
+	)
 		? { kind: 'wait' }
 		: { kind: 'start', stream: best };
 }

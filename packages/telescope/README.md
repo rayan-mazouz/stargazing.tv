@@ -85,14 +85,14 @@ type Result<Value> = { ok: true; value: Value } | { ok: false; error: TelescopeE
 
 ### Provider reports
 
-| Status       | Meaning                                                                                                      |
-| ------------ | ------------------------------------------------------------------------------------------------------------ |
-| `available`  | Has the title; `stream` describes it                                                                         |
-| `notFound`   | Doesn't have it                                                                                              |
-| `unreleased` | Answered with a "not out until …" placeholder video instead of the title (see [Placeholders](#placeholders)) |
-| `failed`     | The provider or its host failed, or didn't answer within 15 s (`PROVIDER_TIMEOUT_MS`); usually temporary     |
-| `blocked`    | The host refused the playlist or a segment: the playback headers didn't reach it                             |
-| `outdated`   | The site changed something this library doesn't understand yet                                               |
+| Status       | Meaning                                                                                                                                                                |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `available`  | Has the title; `stream` describes it                                                                                                                                   |
+| `notFound`   | Doesn't have it                                                                                                                                                        |
+| `unreleased` | Answered with a "not out until …" placeholder video instead of the title (see [Placeholders](#placeholders))                                                           |
+| `failed`     | The provider or its host failed, or didn't answer within 15 s (`PROVIDER_TIMEOUT_MS`; 60 s for a tier-two provider, `TIER_TWO_PROVIDER_TIMEOUT_MS`); usually temporary |
+| `blocked`    | The host refused the playlist or a segment: the playback headers didn't reach it                                                                                       |
+| `outdated`   | The site changed something this library doesn't understand yet                                                                                                         |
 
 To start playing before the slowest provider answers, compare the streams received so far (`compareStreams`, best first) with the providers still pending: one without `supports4k` won't beat a 1080p stream.
 

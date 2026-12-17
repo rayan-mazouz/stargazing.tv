@@ -66,7 +66,8 @@ player state class, never bundles telescope.
   is a 1080p too), and a stream of unknown size (Polaris, when its media can't be read) can be
   beaten by anyone. A provider whose last two lookups failed (`ProviderHistory`, kept for the
   session) doesn't hold the start back. A language picked in the audio menu ranks before all of
-  it, for the rest of the player's life.
+  it, for that title (its next episodes; another title forgets it), and holds the start for the
+  provider whose track played it too.
 - **Audio language.** The "Audio language" setting (English by default) is read as each video
   opens and given to its lookup: each stream starts on its track in that language when it has
   one (a separate rendition, `startRendition`, or a muxed track, `startMuxedAudio`; English

@@ -109,6 +109,18 @@ describe('decideStream', () => {
 		).toEqual({ kind: 'start', stream: rigel });
 	});
 
+	it('waits for the provider whose track played the language picked, though it declares none', () => {
+		const light = playable('Light', 1080);
+		const rigel = pending('Rigel', false, false, undefined, 2);
+		expect(decideStream([light], [rigel], none, 'original', 'hi', 'en', 'Rigel')).toEqual({
+			kind: 'wait'
+		});
+		expect(decideStream([light], [rigel], none, 'original', 'hi', 'en')).toEqual({
+			kind: 'start',
+			stream: light
+		});
+	});
+
 	it('never waits on a tier-two provider when a tier-one provider has a stream', () => {
 		const nebula = playable('Nebula', 720);
 		expect(

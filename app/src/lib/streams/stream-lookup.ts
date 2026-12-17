@@ -169,13 +169,14 @@ export class StreamLookup {
 	/**
 	 * The stream to play, leaving out the providers in `excluded` (those whose stream failed to
 	 * play), Vega's version in `audio` first, and one playing `language` (the audio language the
-	 * user picked in the player) before any other when given: as soon as the early-start rule
-	 * allows, or the reason none is left.
+	 * user picked in the player, from `languageProvider`'s stream) before any other when given: as
+	 * soon as the early-start rule allows, or the reason none is left.
 	 */
 	pick(
 		excluded: ReadonlySet<string>,
 		audio: StreamAudio,
-		language?: string
+		language?: string,
+		languageProvider?: string
 	): Promise<Result<PlayableStream, StreamsError>> {
 		return new Promise((resolve) => {
 			const decide = (): boolean => {
@@ -189,7 +190,8 @@ export class StreamLookup {
 					excluded,
 					audio,
 					language,
-					this.#options.audioLanguage
+					this.#options.audioLanguage,
+					languageProvider
 				);
 				switch (decision.kind) {
 					case 'start':

@@ -248,7 +248,30 @@ describe('playableStream', () => {
 			]
 		};
 		expect(playableStream(rigel, rigel.variants)?.audioLanguages).toEqual(['en', 'ko']);
-		expect(playableStream(stream, stream.variants)?.audioLanguages).toEqual([]);
+		// Audio that names no language counts as English.
+		expect(playableStream(stream, stream.variants)?.audioLanguages).toEqual(['en']);
+	});
+
+	it('names the track a dubbed provider’s file starts on, before the provider’s language', () => {
+		const track = (language: string) => ({
+			url: `https://a/${language}`,
+			name: language,
+			language,
+			group: 'aac',
+			isDefault: language === 'fr',
+			channels: undefined,
+			codec: undefined
+		});
+		const multi = {
+			...telescopeStream('Betelgeuse', [telescopeVariant(1080, { audioGroup: 'aac' })]),
+			language: 'fr',
+			audioRenditions: [track('fr'), track('en')]
+		};
+		const english = playableStream(multi, multi.variants, false, 2, 'en');
+		expect([english?.startLanguage, english?.inAudioLanguage]).toEqual(['en', true]);
+		expect(english?.audioLanguages).toEqual(['en', 'fr']);
+		const french = playableStream(multi, multi.variants, false, 2, 'fr');
+		expect([french?.startLanguage, french?.inAudioLanguage]).toEqual(['fr', true]);
 	});
 
 	it('reads ISO 639-2 and RFC 5646 tags as ISO 639-1', () => {

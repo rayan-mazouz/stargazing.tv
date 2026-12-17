@@ -50,7 +50,7 @@ import {
 	type SkipSegments
 } from '#lib/streams/skip-times.ts';
 import type { ProviderState } from '#lib/streams/stream-lookup.ts';
-import type { StreamMedia, TitleNames } from '#lib/streams/stream-media.ts';
+import { sameTitle, type StreamMedia, type TitleNames } from '#lib/streams/stream-media.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
 import {
 	subtitleSources,
@@ -176,10 +176,15 @@ export class PlayerState {
 	/** The "Audio language" setting's language as the video opened, which its lookup is made for. */
 	#settingLanguage: string = DEFAULT_AUDIO_LANGUAGE;
 	/**
-	 * The audio language the user picked in the audio menu, while the player lasts (the next
-	 * episode keeps it): streams playing it come first, and start on it.
+	 * The audio language the user picked in the audio menu, for the title open (its next episodes
+	 * keep it; another title forgets it): streams playing it come first, and start on it.
 	 */
 	#audioLanguage = $state<string | undefined>();
+	/**
+	 * The provider whose stream played `#audioLanguage` when it was picked: one that declares no
+	 * language (Rigel's tracks) is then known to play it, and the next episode's start waits for it.
+	 */
+	#languageProvider: string | undefined;
 	/**
 	 * The quality picked from another provider's in the quality menu, until that provider's
 	 * stream starts (here, or once the room switches to it): it starts on that quality.
@@ -463,7 +468,13 @@ export class PlayerState {
 	 * one from `options.startPosition`, at normal speed, without a nudge.
 	 */
 	open(options: OpenOptions): void {
+		const previous = this.#media;
 		this.close();
+		if (previous === undefined || !sameTitle(previous, options.media)) {
+			this.#audioLanguage = undefined;
+			this.#languageProvider = undefined;
+		}
+		this.#wantedQuality = undefined;
 		const session = createPlayerSession(
 			options.media,
 			{
@@ -676,6 +687,7 @@ export class PlayerState {
 		const state = this.#providers.find((provider) => provider.name === name);
 		if (state?.status !== 'playable') return;
 		this.#audioLanguage = language;
+		this.#languageProvider = name;
 		if (state.audio !== undefined) this.#audio = state.audio;
 		if (name !== this.#stream?.provider) this.#switchTo(name);
 	}
@@ -693,7 +705,10 @@ export class PlayerState {
 
 	/** Switches to the audio track `id` (one of `audioTracks`), in `language` when it names one. */
 	setAudioTrack(id: number, language?: string): void {
-		if (language !== undefined) this.#audioLanguage = language;
+		if (language !== undefined) {
+			this.#audioLanguage = language;
+			this.#languageProvider = this.#stream?.provider;
+		}
 		this.#session?.engine?.setAudioTrack(id);
 	}
 
@@ -716,6 +731,7 @@ export class PlayerState {
 		this.#audio = audio;
 		this.#audioLanguage = STREAM_AUDIO_LANGUAGES[audio];
 		const version = this.audioVersions.find((each) => each.audio === audio);
+		this.#languageProvider = version?.name;
 		if (version !== undefined && version.name !== this.#stream?.provider) {
 			this.#switchTo(version.name);
 		}
@@ -815,7 +831,12 @@ export class PlayerState {
 		reason: StreamStartReason
 	): Promise<void> {
 		if (session.source === undefined) return;
-		const picked = await session.source.pick(session.failed, this.#audio, this.#audioLanguage);
+		const picked = await session.source.pick(
+			session.failed,
+			this.#audio,
+			this.#audioLanguage,
+			this.#languageProvider
+		);
 		if (session !== this.#session) return;
 		if (!picked.ok) {
 			if (picked.error.kind !== 'aborted') this.#fail(picked.error);

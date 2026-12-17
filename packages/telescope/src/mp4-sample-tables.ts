@@ -16,11 +16,12 @@ import {
 import { failure, success, type Result } from './result.ts';
 
 /**
- * Most samples a track may have. A variable-size `stsz` takes 4 bytes a sample, so an index of
- * at most 32 MiB lists fewer; a three-hour movie has about 260,000 video and 500,000 audio
- * samples. It keeps a malformed count from allocating gigabytes.
+ * Most samples a track may have: a three-hour movie has about 260,000 video and 500,000 audio
+ * samples, so this allows about six hours of AAC audio at 48 kHz. Each sample takes about 30 bytes
+ * of tables once expanded, and a fixed-size `stsz` lets a tiny index claim any count: this keeps
+ * a malformed or hostile file to about 30 MiB a track on a cheap TV.
  */
-const MAX_SAMPLES = 2 ** 23;
+const MAX_SAMPLES = 2 ** 20;
 /** `elst`'s media time of an empty edit, which delays the track instead of showing media. */
 const EMPTY_EDIT = -1;
 

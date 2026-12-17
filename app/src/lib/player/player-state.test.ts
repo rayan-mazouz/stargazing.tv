@@ -364,6 +364,24 @@ describe('PlayerState', () => {
 			expect(player.audio).toBe('original');
 		});
 
+		it('keeps the language picked for the same title, and forgets it for another', async () => {
+			const { player, engines, changeProviders } = await openPlayer([
+				playable('Light', 720),
+				original,
+				dub
+			]);
+			changeProviders(states);
+			player.switchToLanguage('Vega', 'ja');
+			player.open({ media, runtime: seconds(8880), startPosition: seconds(0) });
+			await settle();
+			expect(engines.at(-1)?.language).toBe('ja');
+			const matrix = { kind: 'movie', id: v.parse(tmdbIdSchema, 603) } as const;
+			player.open({ media: matrix, runtime: seconds(8160), startPosition: seconds(0) });
+			await settle();
+			expect(engines.at(-1)?.language).toBeUndefined();
+			expect(player.audioLanguage).toBeUndefined();
+		});
+
 		it('plays the saved audio’s version when Vega is picked in the provider menu', async () => {
 			const fake = fakeServices([playable('Light', 720), original, dub]);
 			const player = new PlayerState(
