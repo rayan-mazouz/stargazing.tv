@@ -45,12 +45,7 @@ release, shows nothing here: the settings tell.
 <div role="status" class="contents">
 	{#if shown && message !== undefined}
 		{#await import('#lib/shell/NoticeAlert.svelte') then { default: NoticeAlert }}
-			<NoticeAlert
-				variant="info"
-				title={m.updates_banner_title()}
-				description={message}
-				class="mx-4 mt-3 sm:mx-8"
-			>
+			<NoticeAlert variant="info" title={m.updates_banner_title()} description={message}>
 				<div class="mt-2 flex flex-wrap gap-2 empty:hidden">
 					<UpdateActions />
 				</div>

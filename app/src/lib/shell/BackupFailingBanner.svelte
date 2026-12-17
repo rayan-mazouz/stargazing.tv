@@ -28,7 +28,6 @@ goes once a backup succeeds or automatic backups are turned off.
 					count: String(backups.backupSettings.current.failuresInARow),
 					reason: problemMessage(backups.failing)
 				})}
-				class="mx-4 mt-3 sm:mx-8"
 			>
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the resolved path, with the section's fragment -->
 				<a href={settingsHref} class={linkClass}>{m.backups_failing_open()}</a>

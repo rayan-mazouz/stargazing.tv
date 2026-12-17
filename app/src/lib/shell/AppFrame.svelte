@@ -276,9 +276,13 @@ the notice and the navigation are hidden.
 		</span>
 	</header>
 	{#if !immersive}
-		<StorageNotice />
-		<BackupFailingBanner />
-		<UpdateBanner />
+		<!-- Spaced above and below once one shows, so a notice never touches a page that starts
+		with full-width artwork. -->
+		<div class="flex flex-col gap-3 px-4 has-[[data-slot=alert]]:py-3 sm:px-8">
+			<StorageNotice />
+			<BackupFailingBanner />
+			<UpdateBanner />
+		</div>
 	{/if}
 	<main id="content" tabindex="-1" class="flex-1 focus-visible:outline-none">
 		{@render children()}

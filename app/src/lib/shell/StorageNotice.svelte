@@ -81,17 +81,12 @@ live region, so it is announced when it appears.
 	const settingsDescription = $derived(describeSettings(settings.storage));
 	const libraryDescription = $derived(describe(library.storage, LIBRARY_MESSAGES));
 
-	const shown = $derived(
-		unavailable || settingsDescription !== undefined || libraryDescription !== undefined
-	);
-
 	function isUnread(status: StorageStatus): boolean {
 		return status.kind === 'unread' || status.kind === 'unreadable';
 	}
 </script>
 
-<!-- Spaced above and below, so the notices never touch a page that starts with full-width artwork. -->
-<div role="status" class={['flex flex-col gap-3 px-4 sm:px-8', shown && 'py-3']}>
+<div role="status" class="contents">
 	{#if unavailable}
 		{#await import('./NoticeAlert.svelte') then { default: NoticeAlert }}
 			<NoticeAlert
