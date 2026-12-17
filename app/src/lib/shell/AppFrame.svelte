@@ -3,8 +3,8 @@
 The app's frame around every page: a link that skips to the content, the main navigation (home,
 the browse pages and the Library page) with the links to watch together and the Downloads and
 Settings pages, the header with a Back button on a title's or a person's page and on the search
-page (back in history, to the page the user came from as they left it, its search, filters and
-sort included; home when the app opened on that page), the wordmark (plain branding, neither a
+page (see `BackButton`: the latest page of the history that is neither this one nor a player's,
+as it was left, its search, filters and sort included; home when there is none), the wordmark (plain branding, neither a
 link nor focusable) and the search field (`search`), so it is on every page, the storage notice,
 the failing-backups banner and the update banner, and the page in `<main>`. From 48 rem wide, the
 navigation is a sidebar on the left, as on a TV's home screen, its links named on a wide screen
