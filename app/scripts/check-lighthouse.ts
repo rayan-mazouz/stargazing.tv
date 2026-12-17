@@ -2,7 +2,8 @@
  * Runs Lighthouse's mobile profile (simulated slow CPU and network, the project's performance
  * reference) on the production builds' key pages, and checks the performance and accessibility
  * scores against the budgets in `docs/architecture/performance.md`: the app's home and title
- * pages, with TMDB answered from the recorded fixtures (`tests/tmdb-fixtures.ts`), and the
+ * pages, as an installation past its welcome screen (`tests/welcome.ts`), with TMDB answered from
+ * the recorded fixtures (`tests/tmdb-fixtures.ts`), and the
  * website's landing and download pages. Each page is measured several times and judged on its
  * median score, so one run slowed by a busy machine doesn't fail the check; the median of the
  * main metrics is printed with it.
@@ -29,6 +30,7 @@ import type { Result } from 'lighthouse';
 import { chromium } from 'playwright';
 import { preview, type PreviewServer } from 'vite';
 import { routeTmdbFixtures } from '../tests/tmdb-fixtures.ts';
+import { skipWelcome } from '../tests/welcome.ts';
 
 /** Minimum scores, from 0 to 100, by Lighthouse category. Lowering one needs the owner's approval. */
 interface MinimumScores {
@@ -322,6 +324,9 @@ try {
 		const context = playwright.contexts()[0];
 		if (context === undefined) throw new Error('Chromium has no browser context');
 		await routeTmdbFixtures(context);
+		// Lighthouse clears the storage before each run: every run would be a first start, measuring
+		// the welcome screen over the page rather than the page.
+		await skipWelcome(context);
 		const sites =
 			requestedPages.length > 0
 				? SITES.filter((site) => site.name === 'app').map((site) => ({
