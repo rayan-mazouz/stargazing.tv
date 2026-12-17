@@ -5,7 +5,8 @@ root layout so it stays the same field from one to the other: what is typed show
 page's results after a short pause, among the page's own titles (movies, series, anime; from All,
 movies, series and people), a scope the search page keeps, or at once on the keyboard's
 search key (a TV's on-screen keyboard included) or the search button inside the field (a
-magnifier alone on a narrow screen, with its tooltip), which also move the focus to the button:
+magnifier alone on a narrow screen, with its tooltip: the field has no icon of its own, so one
+magnifier shows), which also move the focus to the button:
 out of the field, an on-screen keyboard closes, and a remote's Down reaches the results. The first search from a browse page opens the
 search page as a new history entry, at its top, so Back returns to that page; the next ones
 replace it. The field keeps the focus and what the user typed meanwhile. It shows the query of
@@ -151,7 +152,6 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 		enterkeyhint="search"
 		oninput={follow}
 	>
-		{#snippet start()}<SearchIcon aria-hidden="true" />{/snippet}
 		{#snippet end()}
 			<Tooltip content={m.search_action()} triggerId={buttonId} disabled={!iconOnly.current}>
 				{#snippet trigger(props)}
