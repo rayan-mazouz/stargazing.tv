@@ -7,5 +7,10 @@
 		"Origin": "https://megaplay.buzz",
 		"Referer": "https://megaplay.buzz/",
 		"X-Requested-With": "XMLHttpRequest"
+	},
+	"castle": {},
+	"kisskh": {
+		"Origin": "https://kisskh.co",
+		"Referer": "https://kisskh.co/"
 	}
 }

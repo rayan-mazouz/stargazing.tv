@@ -33,6 +33,8 @@ describe('contentSecurityPolicyDirectives', () => {
 				'https://api2.wing.st',
 				'https://subs2.wing.st',
 				'https://api.theintrodb.org',
+				'https://api.hlowb.com',
+				'https://api.fstcy.com',
 				'https://api.stargazing.tv',
 				'wss://api.stargazing.tv'
 			],
@@ -54,6 +56,8 @@ describe('contentSecurityPolicyDirectives', () => {
 			'https://api2.wing.st',
 			'https://subs2.wing.st',
 			'https://api.theintrodb.org',
+			'https://api.hlowb.com',
+			'https://api.fstcy.com',
 			'http://localhost:8787',
 			'ws://localhost:8787'
 		]);

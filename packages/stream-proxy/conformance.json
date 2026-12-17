@@ -53,6 +53,60 @@
 		}
 	},
 	{
+		"name": "the castle header set sends no playback header",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8",
+			"headerSet": "castle"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/vnd.apple.mpegurl",
+					"Content-Length": "7"
+				},
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"],
+			"passed": {
+				"Content-Type": "application/vnd.apple.mpegurl",
+				"Content-Length": "7"
+			},
+			"body": "#EXTM3U"
+		}
+	},
+	{
+		"name": "the kisskh header set sends KissKH's playback headers",
+		"request": {
+			"url": "https://cdn.example.com/hls/master.m3u8",
+			"headerSet": "kisskh"
+		},
+		"hosts": [
+			{
+				"kind": "answer",
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/vnd.apple.mpegurl",
+					"Content-Length": "7"
+				},
+				"body": "#EXTM3U"
+			}
+		],
+		"expect": {
+			"status": 200,
+			"asked": ["https://cdn.example.com/hls/master.m3u8"],
+			"passed": {
+				"Content-Type": "application/vnd.apple.mpegurl",
+				"Content-Length": "7"
+			},
+			"body": "#EXTM3U"
+		}
+	},
+	{
 		"name": "the parameters are read in any order",
 		"request": {
 			"query": "headers=megaplay&url=https%3A%2F%2Fcdn.example.com%2Fhls%2Fmaster.m3u8",

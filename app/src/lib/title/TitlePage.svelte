@@ -20,6 +20,7 @@ title makes it the room's).
 	import { success } from '#lib/result.ts';
 	import { seconds } from '#lib/seconds.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { titleNames } from '#lib/streams/stream-media.ts';
 	import PersonRow from '#lib/person/PersonRow.svelte';
 	import type { LibraryCatalog } from '#lib/library/library-titles.ts';
 	import { getWatchChoices } from '#lib/player/watch-choice.ts';
@@ -76,7 +77,13 @@ title makes it the room's).
 			posterPath: details.posterPath,
 			runtime:
 				details.runtimeMinutes === undefined ? undefined : seconds(details.runtimeMinutes * 60),
-			episodePlace: undefined
+			episodePlace: undefined,
+			titleNames: titleNames({
+				name: details.name,
+				originalName: details.originalName,
+				date: details.releaseDate,
+				countries: details.originCountries
+			})
 		};
 	});
 

@@ -26,7 +26,7 @@ import { playableStream, type PlayableStream } from './playable-stream.ts';
 import type { ProviderHistory } from './provider-history.ts';
 import type { StreamAudio } from './stream-audio.ts';
 import { decideStream, isPreferredProvider, type PendingProvider } from './stream-choice.ts';
-import { telescopeMedia, type StreamMedia } from './stream-media.ts';
+import { telescopeMedia, type StreamMedia, type TitleNames } from './stream-media.ts';
 import { streamsErrorOf, type StreamsError } from './streams-error.ts';
 
 /**
@@ -60,6 +60,8 @@ export interface StreamHints {
 	readonly runtime: Seconds | undefined;
 	/** For an episode, its place among the series' numbered seasons, by which Vega finds anime. */
 	readonly episodePlace: EpisodePlace | undefined;
+	/** Its title's names, year and countries, by which Rigel and Capella find it. */
+	readonly title: TitleNames | undefined;
 }
 
 /** What a lookup needs besides the media. */
@@ -325,12 +327,13 @@ export async function lookUpStreams(
 	find: FindStreams = findStreams,
 	probe: ProbeVariant = probeVariant
 ): Promise<Result<StreamLookup, StreamsError>> {
-	const { runtime, episodePlace } = options.hints;
+	const { runtime, episodePlace, title } = options.hints;
 	const found: Awaited<ReturnType<FindStreams>> = await find(telescopeMedia(media), {
 		fetch: options.fetch,
 		signal: options.signal,
 		...(runtime === undefined ? {} : { runtimeSeconds: runtime }),
-		...(episodePlace === undefined ? {} : { episodePlace })
+		...(episodePlace === undefined ? {} : { episodePlace }),
+		...(title === undefined ? {} : { title })
 	});
 	if (!found.ok) return failure(streamsErrorOf(found.error));
 	const reports: TelescopeLookup = found.value;

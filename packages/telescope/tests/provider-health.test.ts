@@ -15,6 +15,7 @@ function available(provider: string): ProviderReport {
 	const stream: Stream = {
 		provider,
 		url: 'https://host/master.m3u8',
+		progressiveMp4: undefined,
 		headerSet: 'cinejoy',
 		variants: [],
 		probedVariantUrl: undefined,
@@ -28,6 +29,7 @@ function available(provider: string): ProviderReport {
 		thumbnailsUrl: undefined,
 		chaptersUrl: undefined,
 		audio: undefined,
+		muxedAudio: [],
 		skipTimes: undefined
 	};
 	return { provider, status: 'available', stream };
@@ -109,7 +111,7 @@ describe('judgeProviders', () => {
 		]);
 	});
 
-	it("judges Vega's providers as verified ones the site never lists", () => {
+	it("judges telescope's own providers as verified ones the site never lists", () => {
 		const healthy = judgeProviders(LISTED, [...HEALTHY, available('Vega'), available('Vega Dub')]);
 		expect(healthy).toStrictEqual({ errors: [], warnings: [] });
 		const broken = judgeProviders(LISTED, [
@@ -124,10 +126,10 @@ describe('judgeProviders', () => {
 		]);
 	});
 
-	it("fails when the site lists a provider named like one of Vega's", () => {
+	it("fails when the site lists a provider named like one of telescope's own", () => {
 		const clash = judgeProviders([...LISTED, 'Vega'], [...HEALTHY, available('Vega')]);
 		expect(clash.errors).toStrictEqual([
-			'The site lists a provider named "Vega", like one of telescope\'s own: rename telescope\'s in vega.ts'
+			'The site lists a provider named "Vega", like one of telescope\'s own: rename telescope\'s'
 		]);
 	});
 

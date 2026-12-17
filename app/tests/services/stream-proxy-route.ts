@@ -27,9 +27,10 @@ export async function routeStreamProxy(context: BrowserContext, host: StreamHost
 				await route.fulfill({ status: 400 });
 				return;
 			}
+			const headers: Readonly<Record<string, string>> = PLAYBACK_HEADERS[headerSet];
 			const answer = host(new URL(strict.value), {
-				origin: PLAYBACK_HEADERS[headerSet].Origin,
-				referer: PLAYBACK_HEADERS[headerSet].Referer,
+				origin: headers['Origin'],
+				referer: headers['Referer'],
 				range: (await request.headerValue('range')) ?? undefined
 			});
 			await route.fulfill({ status: answer.status, headers: answer.headers, body: answer.body });

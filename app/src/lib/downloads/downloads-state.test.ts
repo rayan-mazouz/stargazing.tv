@@ -34,7 +34,8 @@ function movie(id: number): DownloadItem {
 		episodeName: undefined,
 		posterPath: undefined,
 		runtime: seconds(5400),
-		episodePlace: undefined
+		episodePlace: undefined,
+		titleNames: undefined
 	};
 }
 

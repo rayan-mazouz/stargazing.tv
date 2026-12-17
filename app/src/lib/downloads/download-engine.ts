@@ -2,9 +2,11 @@
  * The download engine (AGENTS.md, Downloads), the same for both shells, run in the downloads
  * worker: it chooses a stream with the player's rules (verified providers, no placeholders, the
  * best variant this device decodes, the next provider when one can't be read), reads its
- * segment lists, then fetches every piece of the file one after the other through the stream
- * proxy, unwraps PNG-wrapped segments, decrypts AES-128 ones, muxes separate audio into the
- * video (`fragmented-mp4.ts`), and hands each piece to the page to write at its offset, reporting
+ * segment lists (an MP4 file's from its index), then fetches every piece of the file one after
+ * the other through the stream proxy, unwraps PNG-wrapped segments, decrypts AES-128 ones, puts
+ * the audio track the player starts on first in segments carrying several, rebuilds an MP4
+ * file's ranges as fragmented MP4, muxes separate audio into the video (`fragmented-mp4.ts`),
+ * and hands each piece to the page to write at its offset, reporting
  * where it stands after each one. A saved point resumes the same provider and quality from the
  * next piece; anything else starts over. Last, the preferred language's subtitles are saved next
  * to the file, as SRT: their failure never fails the download.
@@ -13,9 +15,18 @@
 
 import type { PlaybackHeaderSet } from '#lib/platform/stream-proxy.ts';
 import { failure, success, type Result } from '#lib/result.ts';
-import type { MediaFile, MediaSegments } from '#lib/streams/media-segments.ts';
+import {
+	progressiveMediaSegments,
+	type MediaFile,
+	type MediaSegments
+} from '#lib/streams/media-segments.ts';
 import type { PlayableStream, PlayableVariant } from '#lib/streams/playable-stream.ts';
-import { unwrappedSegment } from '#lib/streams/segments.ts';
+import {
+	progressiveFileFragment,
+	progressiveFileInitSegment,
+	segmentWithAudio,
+	unwrappedSegment
+} from '#lib/streams/segments.ts';
 import type { StreamHints } from '#lib/streams/stream-lookup.ts';
 import type { StreamAudio } from '#lib/streams/stream-audio.ts';
 import type { StreamMedia } from '#lib/streams/stream-media.ts';
@@ -239,13 +250,19 @@ export class DownloadRun {
 		}
 	}
 
-	/** Reads the segment lists of `variant` of `stream` (and of its separate audio). */
+	/**
+	 * Reads the segment lists of `variant` of `stream` (and of its separate audio); an MP4 file's
+	 * come from its index.
+	 */
 	async #read(
 		stream: PlayableStream,
 		variant: PlayableVariant
 	): Promise<Result<DownloadSource, DownloadError>> {
+		const file = stream.progressiveFile;
 		const [video, audio] = await Promise.all([
-			this.#services.fetchMediaSegments(variant.url, stream.headerSet, this.#signal),
+			file === undefined
+				? this.#services.fetchMediaSegments(variant.url, stream.headerSet, this.#signal)
+				: Promise.resolve(success(progressiveMediaSegments(file, stream.headerSet))),
 			variant.audioPlaylistUrl === undefined
 				? Promise.resolve(success(undefined))
 				: this.#services.fetchMediaSegments(
@@ -322,6 +339,24 @@ export class DownloadRun {
 		sequenceNumber: number
 	): Promise<Result<{ bytes: Uint8Array<ArrayBuffer>; fragments: number }, DownloadError>> {
 		const { video, audio } = source;
+		const file = source.stream.progressiveFile;
+		if (file !== undefined) {
+			if (piece.kind === 'init') {
+				return success({ bytes: new Uint8Array(progressiveFileInitSegment(file)), fragments: 0 });
+			}
+			const segment = video.segments[piece.index];
+			const bytes = await this.#fileBytes(segment);
+			if (!bytes.ok) return bytes;
+			const fragment = progressiveFileFragment(
+				file,
+				segment?.byteRange?.offset ?? 0,
+				bytes.value.buffer,
+				sequenceNumber
+			);
+			return fragment === undefined
+				? failure({ kind: 'unreadableMedia' })
+				: success({ bytes: new Uint8Array(fragment), fragments: 1 });
+		}
 		if (piece.kind === 'init') {
 			const videoInit = await this.#fileBytes(video.initSegment);
 			if (!videoInit.ok || audio === undefined) {
@@ -335,13 +370,31 @@ export class DownloadRun {
 				: failure({ kind: merged.error });
 		}
 		const track = piece.kind === 'video' ? video : audio;
-		const bytes = await this.#fileBytes(track?.segments[piece.index]);
+		const fetched = await this.#fileBytes(track?.segments[piece.index]);
+		const bytes = fetched.ok ? this.#withStartAudio(source.stream, fetched.value) : fetched;
 		if (!bytes.ok || audio === undefined) {
 			return bytes.ok ? success({ bytes: bytes.value, fragments: 0 }) : bytes;
 		}
 		const trackId = piece.kind === 'video' ? VIDEO_TRACK_ID : AUDIO_TRACK_ID;
 		const rewritten = rewriteFragments(bytes.value, trackId, sequenceNumber);
 		return rewritten.ok ? success(rewritten.value) : failure({ kind: rewritten.error });
+	}
+
+	/**
+	 * A segment with the audio track the player starts on (English when carried) first, when the
+	 * stream's segments carry several; the others stay in the file after it.
+	 */
+	#withStartAudio(
+		stream: PlayableStream,
+		bytes: Uint8Array<ArrayBuffer>
+	): Result<Uint8Array<ArrayBuffer>, DownloadError> {
+		const track = stream.startMuxedAudio;
+		// The segments list their first track first already.
+		if (track === undefined || track === 0) return success(bytes);
+		const selected = segmentWithAudio(bytes.buffer, track);
+		return selected === undefined
+			? failure({ kind: 'unreadableMedia' })
+			: success(new Uint8Array(selected));
 	}
 
 	/** A file of the stream as written: fetched, unwrapped from its PNG, decrypted. */

@@ -33,6 +33,7 @@ import { ratingOf } from './rating.ts';
 import type { TitleDetailsBase } from './title-details.ts';
 import { nameField, seriesItemSchema, seriesSummary, type TitleSummary } from './title-summary.ts';
 import {
+	countryCodeField,
 	flagField,
 	listOf,
 	optionalCountField,
@@ -133,6 +134,7 @@ export const seriesDetailsSchema = v.object({
 	name: nameField,
 	original_name: optionalTextField,
 	original_language: optionalLanguageField,
+	origin_country: listOf(countryCodeField),
 	tagline: optionalTextField,
 	overview: optionalTextField,
 	poster_path: optionalImageField,
@@ -254,6 +256,7 @@ export function seriesDetails(
 		name: series.name,
 		originalName: series.original_name === series.name ? undefined : series.original_name,
 		originalLanguage: series.original_language,
+		originCountries: series.origin_country,
 		tagline: series.tagline,
 		overview: series.overview,
 		posterPath: series.poster_path,

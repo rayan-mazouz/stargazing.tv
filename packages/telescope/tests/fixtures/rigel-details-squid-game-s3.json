@@ -1,0 +1,146 @@
+{
+	"code": 200,
+	"msg": "OK",
+	"data": {
+		"id": "8727274197490688",
+		"title": "Squid Game",
+		"score": 8.0,
+		"movieType": 1,
+		"movieTypeName": "TV shows",
+		"unlockPlayback": false,
+		"seasonDescription": "Season 3",
+		"languages": ["Korean", "English", "Hindi", "Tamil", "Telugu"],
+		"memberLevel": 2,
+		"originalMemberLevel": 2,
+		"lastEpisodeCount": 3,
+		"serverTime": 1797464278410,
+		"totalNumber": 6,
+		"rating": 18,
+		"publishTime": 1751007600000,
+		"countries": ["South Korea"],
+		"isAuthorized": true,
+		"originalTitle": "",
+		"episodes": [
+			{
+				"id": "8875034118703104",
+				"title": "Keys and Knives",
+				"number": 1,
+				"coverImage": "https://img1.fodcyy.com/image/0a2d5b4e2f4dae2691d88297ac271fefa993de6b.jpg",
+				"duration": 3433,
+				"videos": [
+					{
+						"resolution": 1,
+						"resolutionDescription": "SD 480P",
+						"size": 229088891,
+						"premiumProPermission": false
+					},
+					{
+						"resolution": 2,
+						"resolutionDescription": "HD 720P",
+						"size": 358444512,
+						"premiumProPermission": false
+					},
+					{
+						"resolution": 3,
+						"resolutionDescription": "FHD 1080P",
+						"size": 1773735815,
+						"premiumProPermission": true
+					}
+				],
+				"playResolution": 2,
+				"mobileTrafficPlayResolution": 1,
+				"tracks": [
+					{
+						"languageId": 1005,
+						"languageName": "Korean",
+						"abbreviate": "ko",
+						"isDefault": true,
+						"existIndividualVideo": false,
+						"order": 999,
+						"index": 2
+					},
+					{
+						"languageId": 1003,
+						"languageName": "English",
+						"abbreviate": "en",
+						"isDefault": false,
+						"existIndividualVideo": false,
+						"order": 1,
+						"index": 0
+					},
+					{
+						"languageId": 1018,
+						"languageName": "Hindi",
+						"abbreviate": "hi",
+						"isDefault": false,
+						"existIndividualVideo": false,
+						"order": 2,
+						"index": 1
+					},
+					{
+						"languageId": 1033,
+						"languageName": "Tamil",
+						"abbreviate": "ta",
+						"isDefault": false,
+						"existIndividualVideo": false,
+						"order": 3,
+						"index": 3
+					},
+					{
+						"languageId": 1037,
+						"languageName": "Telugu",
+						"abbreviate": "te",
+						"isDefault": false,
+						"existIndividualVideo": false,
+						"order": 4,
+						"index": 4
+					}
+				],
+				"subtitles": [
+					{
+						"languageId": 1003,
+						"abbreviate": "en",
+						"title": "English",
+						"url": "https://img1.bhcxy.com/subtitle/2a2ba53cb824b7089364896e128d73026acd9f9c/English.vtt",
+						"isDefault": true,
+						"isAI": 0
+					},
+					{
+						"languageId": 1011,
+						"abbreviate": "ar",
+						"title": "Albanian",
+						"url": "https://img1.fhxod.com/subtitle/2a2ba53cb824b7089364896e128d73026acd9f9c/Arabic.vtt",
+						"isDefault": false,
+						"isAI": 0
+					}
+				],
+				"onlineTime": 1751011012000
+			}
+		],
+		"seasonNumber": 3,
+		"updateNumber": 6,
+		"watchCount": 63933,
+		"commentTotal": 797,
+		"previewTime": 600,
+		"seasons": [
+			{
+				"movieId": "5590108014787584",
+				"number": 1,
+				"description": "Season 1",
+				"isCurrent": false
+			},
+			{
+				"movieId": "8201079898053632",
+				"number": 2,
+				"description": "Season 2",
+				"isCurrent": false
+			},
+			{
+				"movieId": "8727274197490688",
+				"number": 3,
+				"description": "Season 3",
+				"isCurrent": true
+			}
+		]
+	}
+}

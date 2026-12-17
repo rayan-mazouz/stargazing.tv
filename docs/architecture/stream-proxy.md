@@ -27,7 +27,9 @@ Patterns are plain ASCII regular expressions that mean the same in JavaScript an
 matched against a whole value. Telescope's playback headers stay in telescope, as JSON, so the
 Android tests can read them too: an `Origin` and a `Referer` per family of stream hosts, by name
 (`cinejoy` for the stream API's providers, `megaplay` for Vega's, whose hosts refuse cinejoy's,
-with the `X-Requested-With` MegaPlay's sources require and its CORS answer lets no page send).
+with the `X-Requested-With` MegaPlay's sources require and its CORS answer lets no page send,
+`kisskh` for Capella's hosts and KissKH's API, which sends no CORS headers), and `castle`, empty,
+for Rigel's hosts, which serve anyone but change domains, so the policy can't list them.
 
 ## How both sides are held to them
 

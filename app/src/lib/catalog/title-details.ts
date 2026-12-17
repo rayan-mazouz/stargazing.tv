@@ -25,6 +25,8 @@ export interface TitleDetailsBase extends ContentFlags {
 	readonly originalName?: string | undefined;
 	/** The language of its original version, as an ISO 639-1 code (`ko`, `ja`). */
 	readonly originalLanguage?: string | undefined;
+	/** The countries it comes from (ISO 3166-1 codes), as TMDB lists them; empty when unknown. */
+	readonly originCountries: readonly string[];
 	readonly tagline?: string | undefined;
 	readonly overview?: string | undefined;
 	readonly posterPath?: ImagePath | undefined;

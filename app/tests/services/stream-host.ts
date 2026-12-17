@@ -16,6 +16,8 @@
  * - `/captions/en.vtt`: the provider's English captions.
  * - `megaplay.buzz`, asked with MegaPlay's headers (Vega's embed pages): MegaPlay's page for an
  *   episode it doesn't have, so Vega and Vega Dub find nothing, and no test reaches MegaPlay.
+ * - `kisskh.co`, asked with KissKH's headers (Capella's API): an empty search, so Capella finds
+ *   nothing, and no test reaches KissKH.
  *
  * `createStreamHost` makes the host, as a function; the Chromium suite reaches it through a
  * route that plays the stream proxy (`stream-proxy-route.ts`), the desktop suite through a real
@@ -197,6 +199,22 @@ function megaplayAnswer(headers: Readonly<Record<string, string | undefined>>): 
 	};
 }
 
+/** KissKH's answer: no title for any search, refused without its headers, as the real one does. */
+function kisskhAnswer(url: URL, headers: Readonly<Record<string, string | undefined>>): HostAnswer {
+	const kisskh = PLAYBACK_HEADERS.kisskh;
+	if (headers['origin'] !== kisskh.Origin || headers['referer'] !== kisskh.Referer) {
+		return { status: 403, headers: {}, body: Buffer.alloc(0) };
+	}
+	if (url.pathname !== '/api/DramaList/Search') {
+		return { status: 404, headers: {}, body: Buffer.alloc(0) };
+	}
+	return {
+		status: 200,
+		headers: { 'content-type': 'application/json; charset=utf-8' },
+		body: Buffer.from('[]')
+	};
+}
+
 /** The fake host, answering a `GET` of a URL with its headers (lower-case names). */
 export type StreamHost = (
 	url: URL,
@@ -217,6 +235,7 @@ export function createStreamHost(): StreamHost {
 			body: Buffer.alloc(0)
 		});
 		if (url.hostname === 'megaplay.buzz') return megaplayAnswer(headers);
+		if (url.hostname === 'kisskh.co') return kisskhAnswer(url, headers);
 		const playbackHeaders = Object.entries(PLAYBACK_HEADERS.cinejoy).every(
 			([name, value]) => headers[name.toLowerCase()] === value
 		);

@@ -45,6 +45,7 @@ const inception: MovieDetails = {
 	id: tmdbId(27205),
 	name: 'Inception',
 	releaseDate: date('2010-07-15'),
+	originCountries: [],
 	genres: [],
 	cast: [],
 	crew: [],

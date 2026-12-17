@@ -127,7 +127,11 @@ async function start(
 	const result = await lookUpStreams(
 		media,
 		{
-			hints: { runtime: seconds(2880), episodePlace: { inSeason: 13, acrossSeasons: 593 } },
+			hints: {
+				runtime: seconds(2880),
+				episodePlace: { inSeason: 13, acrossSeasons: 593 },
+				title: undefined
+			},
 			signal: controller.signal,
 			support: device,
 			history,
@@ -177,7 +181,7 @@ describe('lookUpStreams', () => {
 		const result = await lookUpStreams(
 			media,
 			{
-				hints: { runtime: undefined, episodePlace: undefined },
+				hints: { runtime: undefined, episodePlace: undefined, title: undefined },
 				signal: new AbortController().signal,
 				support: device,
 				history: new ProviderHistory(),
@@ -406,7 +410,7 @@ describe('lookUpStreams', () => {
 		const result = await lookUpStreams(
 			media,
 			{
-				hints: { runtime: undefined, episodePlace: undefined },
+				hints: { runtime: undefined, episodePlace: undefined, title: undefined },
 				signal: new AbortController().signal,
 				support: device,
 				history: new ProviderHistory(),
@@ -444,7 +448,7 @@ describe('lookUpStreams', () => {
 		const result = await lookUpStreams(
 			media,
 			{
-				hints: { runtime: undefined, episodePlace: undefined },
+				hints: { runtime: undefined, episodePlace: undefined, title: undefined },
 				signal: new AbortController().signal,
 				support: device,
 				history: new ProviderHistory(),

@@ -143,6 +143,30 @@ describe('playableStream', () => {
 		expect(start('englishDub')).toEqual(['https://a/en', true]);
 	});
 
+	it('starts on the English track of segments carrying several, or on their first', () => {
+		const rigel = (languages: readonly (string | undefined)[]) => {
+			const stream = {
+				...telescopeStream('Rigel', [telescopeVariant(720)]),
+				muxedAudio: languages.map((language, index) => ({ index, language }))
+			};
+			return playableStream(stream, stream.variants);
+		};
+		const squidGame = rigel(['ko', 'en', 'hi']);
+		expect(squidGame?.muxedAudio).toEqual([
+			{ index: 0, language: 'ko' },
+			{ index: 1, language: 'en' },
+			{ index: 2, language: 'hi' }
+		]);
+		expect(squidGame?.startMuxedAudio).toBe(1);
+		expect(squidGame?.englishAudio).toBe(true);
+		const korean = rigel(['ko', 'hi']);
+		expect(korean?.startMuxedAudio).toBe(0);
+		expect(korean?.englishAudio).toBe(false);
+		// A track in no named language counts as English, as a separate one does.
+		expect(rigel([undefined, 'ko'])?.englishAudio).toBe(true);
+		expect(rigel([])?.startMuxedAudio).toBeUndefined();
+	});
+
 	it('gives nothing when no variant decodes', () => {
 		expect(playableStream(stream, [])).toBeUndefined();
 	});

@@ -46,7 +46,7 @@ import {
 	type SkipSegments
 } from '#lib/streams/skip-times.ts';
 import type { ProviderState } from '#lib/streams/stream-lookup.ts';
-import type { StreamMedia } from '#lib/streams/stream-media.ts';
+import type { StreamMedia, TitleNames } from '#lib/streams/stream-media.ts';
 import type { StreamsError } from '#lib/streams/streams-error.ts';
 import {
 	subtitleSources,
@@ -74,6 +74,8 @@ export interface OpenOptions {
 	readonly runtime: Seconds | undefined;
 	/** For an episode, its place among the series' numbered seasons (see `StreamHints`). */
 	readonly episodePlace?: EpisodePlace | undefined;
+	/** Its title's names, year and countries (see `StreamHints`). */
+	readonly titleNames?: TitleNames | undefined;
 	/** Where to start (see `resumePosition`). */
 	readonly startPosition: Seconds;
 	/** Starts paused (a room that is paused, or a participant paused out of sync with it). */
@@ -442,7 +444,11 @@ export class PlayerState {
 		this.close();
 		const session = createPlayerSession(
 			options.media,
-			{ runtime: options.runtime, episodePlace: options.episodePlace },
+			{
+				runtime: options.runtime,
+				episodePlace: options.episodePlace,
+				title: options.titleNames
+			},
 			options.paused ?? false
 		);
 		this.#session = session;

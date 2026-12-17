@@ -88,7 +88,7 @@ export interface FileRequest {
  * returns its text, still unvalidated: the caller checks its content.
  */
 export function getText(url: string, request: FileRequest): Promise<Result<string>> {
-	return send(url, request, async (response) => {
+	return requestFile(url, request, async (response) => {
 		const body = await readBody(response, request.maxBytes);
 		if (!body.ok) return failure('invalidResponse', `${describeUrl(url)}: ${body.message}`);
 		return success(new TextDecoder().decode(body.value));
@@ -102,7 +102,7 @@ export function getText(url: string, request: FileRequest): Promise<Result<strin
  * shorter file comes back whole.
  */
 export function getHead(url: string, request: FileRequest): Promise<Result<Uint8Array>> {
-	return send(url, request, async (response) =>
+	return requestFile(url, request, async (response) =>
 		success(await readUpTo(response, request.maxBytes))
 	);
 }
@@ -112,7 +112,7 @@ export function getHead(url: string, request: FileRequest): Promise<Result<Uint8
  * answer with `read`. Every failure is a value: error statuses, timeouts,
  * aborts and network errors.
  */
-async function send<Value>(
+export async function requestFile<Value>(
 	url: string,
 	request: FileRequest,
 	read: (response: Response) => Promise<Result<Value>>

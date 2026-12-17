@@ -14,6 +14,7 @@ import {
 } from '@stargazing/telescope';
 import type { PlaybackHeaderSet } from '#lib/platform/stream-proxy.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
+import type { ProgressiveFile } from './segments.ts';
 import { skipSegmentsOf, type SkipSegments } from './skip-times.ts';
 import type { StreamAudio } from './stream-audio.ts';
 
@@ -57,17 +58,33 @@ export interface ProviderCaption {
 	readonly hearingImpaired: boolean;
 }
 
+/** An audio track the segments carry beside others (Rigel's: one per language). */
+export interface MuxedAudio {
+	/** Its place among the segments' audio tracks, from 0 (`segmentWithAudio`'s `track`). */
+	readonly index: number;
+	/** ISO 639-1, when the segments say. */
+	readonly language: string | undefined;
+}
+
 /** A provider's stream, as this device can play it. */
 export interface PlayableStream {
-	/** The provider's name ("Light", "Nebula", "Polaris", "Vega"). */
+	/** The provider's name ("Light", "Nebula", "Polaris", "Vega", "Rigel", "Capella"). */
 	readonly provider: string;
 	/**
 	 * Whether its provider plays first whenever it has a stream, whatever the others offer (Vega's
 	 * versions, the owner's decision: see `isPreferredProvider`).
 	 */
 	readonly preferred: boolean;
-	/** The HLS playlist (master or media), on the stream host. */
+	/**
+	 * The HLS playlist (master or media) on the stream host, or the MP4 file when
+	 * `progressiveFile` is set.
+	 */
 	readonly playlistUrl: string;
+	/**
+	 * The index of the MP4 file `playlistUrl` is (Capella's on some episodes), which is played as
+	 * HLS from it (`progressiveFilePlaylist` and the rest); `undefined` for an HLS playlist.
+	 */
+	readonly progressiveFile: ProgressiveFile | undefined;
 	/** The headers every file of the stream needs, by their set: the stream proxy sends them. */
 	readonly headerSet: PlaybackHeaderSet;
 	/** The variants this device decodes, best first; never empty. */
@@ -85,6 +102,17 @@ export interface PlayableStream {
 	readonly thumbnailsUrl: string | undefined;
 	/** The audio in its segments, when the provider says (a separate track says its own). */
 	readonly audio: StreamAudio | undefined;
+	/**
+	 * The audio tracks its segments carry, when several (Rigel's, one per language); empty
+	 * otherwise. The player's audio menu lists them, and every segment then goes through
+	 * `segmentWithAudio` with the one chosen.
+	 */
+	readonly muxedAudio: readonly MuxedAudio[];
+	/**
+	 * The track of `muxedAudio` to start on: English when the segments carry it (the owner's
+	 * decision), otherwise their own first; `undefined` without `muxedAudio`.
+	 */
+	readonly startMuxedAudio: number | undefined;
 	/**
 	 * Whether the audio it starts on counts as English (the owner's decision): Vega's original
 	 * version doesn't (Japanese), its dub does; another provider's does, unless the separate
@@ -157,9 +185,20 @@ function isEnglish(language: string): boolean | undefined {
 	return primary === 'en' || primary === 'eng';
 }
 
+/** The track of `stream`'s muxed audio to start on: see `PlayableStream.startMuxedAudio`. */
+function startMuxedAudio(stream: Stream): number | undefined {
+	const [first] = stream.muxedAudio;
+	if (first === undefined) return undefined;
+	const english = stream.muxedAudio.find(({ language }) => language === 'en');
+	return (english ?? first).index;
+}
+
 /** See `PlayableStream.englishAudio`: of `stream`, starting at `variant`. */
 function englishAudio(stream: Stream, variant: PlayableVariant): boolean {
 	if (stream.audio !== undefined) return stream.audio === 'englishDub';
+	// The muxed track it starts on: English when carried; one in no named language counts as English.
+	const muxed = stream.muxedAudio.find(({ index }) => index === startMuxedAudio(stream));
+	if (muxed !== undefined) return muxed.language === undefined || muxed.language === 'en';
 	// The separate track the variant plays first: an English one, when its group has one. One in
 	// no named language (undetermined, or none given) counts as English.
 	const track = stream.audioRenditions.find(({ url }) => url === variant.audioPlaylistUrl);
@@ -197,6 +236,7 @@ export function playableStream(
 		provider: stream.provider,
 		preferred,
 		playlistUrl: stream.url,
+		progressiveFile: stream.progressiveMp4,
 		headerSet,
 		variants,
 		startVariant: best,
@@ -205,6 +245,8 @@ export function playableStream(
 		captions: stream.captions.map((caption) => ({ ...caption, headerSet })),
 		thumbnailsUrl: stream.thumbnailsUrl,
 		audio: stream.audio,
+		muxedAudio: stream.muxedAudio,
+		startMuxedAudio: startMuxedAudio(stream),
 		englishAudio: englishAudio(stream, best),
 		skipSegments: skipTimes === undefined ? undefined : skipSegmentsOf(skipTimes)
 	};

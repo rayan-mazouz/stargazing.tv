@@ -8,13 +8,18 @@
 import type { Caption } from './captions.ts';
 import { startDeadline } from './deadline.ts';
 import { errorMessage, readUpTo } from './http.ts';
+import { capellaProviders } from './capella.ts';
 import {
 	assertValidEpisodePlace,
 	assertValidMedia,
+	assertValidTitleHints,
 	type EpisodePlace,
-	type Media
+	type Media,
+	type TitleHints
 } from './media.ts';
 import { readMediaFormat } from './media-format.ts';
+import { readMuxedAudio, type MuxedAudioTrack } from './muxed-audio.ts';
+import { withOwnProviders, type OwnProviderContext, type OwnProviders } from './own-providers.ts';
 import {
 	compareVariants,
 	isMasterPlaylist,
@@ -26,9 +31,16 @@ import {
 	type Variant
 } from './playlist.ts';
 import { probeGroupRendition, withProbedMedia } from './probe.ts';
-import { providerFailure, type FailureStatus, type ProviderResult } from './provider-failure.ts';
+import {
+	providerFailure,
+	type FailureStatus,
+	type ProviderFailure,
+	type ProviderResult
+} from './provider-failure.ts';
+import { readProgressiveMp4, type ProgressiveMp4 } from './progressive-mp4.ts';
 import type { ProviderReply, RequestReply, StreamAudio } from './provider-reply.ts';
 import { failure, success, type Result, type TelescopeError } from './result.ts';
+import { rigelProviders } from './rigel.ts';
 import type { SkipTimes } from './skip-times.ts';
 import {
 	detectSegmentFormat,
@@ -45,6 +57,7 @@ import {
 	type PlaybackHeaderSet,
 	type StreamHostFetch
 } from './stream-hosts.ts';
+import { runtimesAgree } from './title-match.ts';
 import type * as Vega from './vega.ts';
 import { verifiedProviders } from './verified-providers.ts';
 
@@ -110,17 +123,23 @@ export type ProviderReport =
 	| { readonly provider: string; readonly status: 'available'; readonly stream: Stream }
 	| { readonly provider: string; readonly status: FailureStatus; readonly reason: string };
 
-/** A playable HLS stream, with what a player and a downloader need to know about it. */
+/** A playable stream, read as HLS, with what a player and a downloader need to know about it. */
 export interface Stream {
-	/** Name of the provider, e.g. "Nebula", "Light", "Polaris", "Vega". */
+	/** Name of the provider, e.g. "Nebula", "Light", "Polaris", "Vega", "Rigel", "Capella". */
 	readonly provider: string;
 	/**
-	 * HLS playlist: a master playlist when the provider offers several
-	 * qualities, otherwise a single media playlist. Polaris URLs carry a signed
-	 * token that expires after about an hour (look the stream up again after
-	 * that). The others have no token, but their host domains may change.
+	 * An HLS playlist (a master playlist when the provider offers several qualities, otherwise a
+	 * single media playlist), or one MP4 file (`progressiveMp4`). Polaris's and Rigel's URLs carry
+	 * a signed token that expires after an hour or a few (look the stream up again after that).
+	 * The others have no token, but their host domains may change.
 	 */
 	readonly url: string;
+	/**
+	 * When `url` is one MP4 file with its index first (Capella's on some episodes), that index:
+	 * play it as HLS with `progressiveMp4Playlist`, `progressiveMp4InitSegment` and
+	 * `progressiveMp4Fragment`. `undefined` for an HLS playlist.
+	 */
+	readonly progressiveMp4: ProgressiveMp4 | undefined;
 	/**
 	 * The headers every playlist, key, segment, caption and thumbnail request needs: those of this
 	 * set (`PLAYBACK_HEADERS`).
@@ -187,6 +206,12 @@ export interface Stream {
 	 */
 	readonly audio: StreamAudio | undefined;
 	/**
+	 * The audio tracks of MPEG-TS segments that carry several (Rigel's, one per language), read
+	 * from the best variant's first segment; empty for one. The first plays unless every
+	 * segment goes through `selectMuxedAudio` first.
+	 */
+	readonly muxedAudio: readonly MuxedAudioTrack[];
+	/**
 	 * The intro and outro of this provider's cut, when it gives them (Vega, Vega Dub): use
 	 * them for this stream when TheIntroDB (`getSkipTimes`) has none.
 	 */
@@ -214,6 +239,11 @@ export interface LookupOptions {
 	 * across seasons are `notFound` on it.
 	 */
 	readonly episodePlace?: EpisodePlace;
+	/**
+	 * The title's names, year and countries on TMDB. Rigel and Capella know titles by name: they
+	 * are asked only with these (see `TitleHints`).
+	 */
+	readonly title?: TitleHints;
 }
 
 /**
@@ -226,15 +256,16 @@ export interface LookupOptions {
  */
 export interface StreamLookup extends AsyncIterable<ProviderReport> {
 	/**
-	 * Every provider asked: the verified ones the site lists, in the site's order, then Vega's when
-	 * the anime mapping knows the title.
+	 * Every provider asked: the verified ones the site lists, in the site's order, then
+	 * telescope's own (see `OwnProviders`): Vega's when the anime mapping knows the title, Rigel
+	 * and Capella when the title's names are given.
 	 */
 	readonly providers: readonly Provider[];
 	/**
-	 * Why none of the stream API's providers was asked, when Vega's were asked alone: its list
-	 * couldn't be fetched, or names none of the verified providers (`invalidResponse`); `undefined`
-	 * otherwise. When none of Vega's has the title either, that, not their answer, is why nothing
-	 * plays.
+	 * Why none of the stream API's providers was asked, when telescope's own were asked alone:
+	 * its list couldn't be fetched, or names none of the verified providers (`invalidResponse`);
+	 * `undefined` otherwise. When none of the own providers has the title either, that, not their
+	 * answer, is why nothing plays.
 	 */
 	readonly providerListFailure: TelescopeError | undefined;
 }
@@ -242,21 +273,24 @@ export interface StreamLookup extends AsyncIterable<ProviderReport> {
 /**
  * Looks up a movie or episode on every verified provider of the stream API
  * at once (see `VERIFIED_PROVIDERS`; the others the site lists are never
- * asked), and on Vega's (`VEGA_PROVIDERS`) when the anime mapping knows
- * the title.
+ * asked), and on telescope's own: Vega's (`VEGA_PROVIDERS`) when the anime
+ * mapping knows the title, Rigel and Capella when `options.title` is given.
  *
  * Fetches the stream API's provider list first: its failure is the only one
  * returned here (see `TelescopeError`), `invalidResponse` included when the
- * list names none of the verified providers, unless Vega's are asked, which
- * then are alone. Then each provider costs four requests (the stream API,
+ * list names none of the verified providers, unless own providers are asked,
+ * which then are alone. Then each provider costs four requests (the stream API,
  * the master and media playlists, and the first `MEDIA_HEAD_LENGTH` bytes of
- * the init segment or first segment; Vega one more, its embed page), two
- * more when the best variant's audio is separate and must be probed, and at
- * most `PROVIDER_TIMEOUT_MS`.
+ * the init segment or first segment; Vega one more, its embed page; Rigel and
+ * Capella a search and a title's details or two more, Rigel's security key
+ * once in a while), two more when the best variant's audio is separate and
+ * must be probed, and at most `PROVIDER_TIMEOUT_MS`.
  *
  * @throws RangeError when `media` holds an invalid id or number,
- *   `runtimeSeconds` isn't a non-negative finite number, or `episodePlace`
- *   holds a place that isn't a positive whole number.
+ *   `runtimeSeconds` isn't a non-negative finite number, `episodePlace`
+ *   holds a place that isn't a positive whole number, or `title` holds an
+ *   empty or overlong name, an impossible year or a country that isn't an
+ *   ISO 3166-1 code.
  * @example
  * const lookup = await findStreams({ kind: "movie", tmdbId: 27205 }, { fetch: proxyFetch, runtimeSeconds: 148 * 60 });
  * if (lookup.ok) {
@@ -277,34 +311,47 @@ export async function findStreams(
 	}
 	const place = options.episodePlace;
 	if (place !== undefined) assertValidEpisodePlace(place);
+	if (options.title !== undefined) assertValidTitleHints(options.title);
 	const [vegaModule, listed] = await Promise.all([loadVega(), fetchProviders(options.signal)]);
-	const mapping = vegaModule?.bundledAnimeMapping();
-	const vega =
-		vegaModule === undefined || mapping === undefined
-			? []
-			: vegaModule.vegaProvidersFor(media, mapping);
-	if (!listed.ok && vega.length === 0) return listed;
+	const families = ownProviderFamilies(media, options, vegaModule);
+	const own = families.flatMap((family) => family.providers);
+	if (!listed.ok && own.length === 0) return listed;
 	const verified = listed.ok ? verifiedProviders(listed.value) : [];
-	if (verified.length === 0 && vega.length === 0) {
+	if (verified.length === 0 && own.length === 0) {
 		return failure('invalidResponse', 'provider list names none of the verified providers');
 	}
-	const request =
-		vegaModule === undefined || mapping === undefined
-			? requestProviderReply
-			: vegaModule.withVega(requestProviderReply, {
-					mapping,
-					fetch: options.fetch ?? globalStreamHostFetch,
-					episodePlace: place
-				});
 	const listFailure: TelescopeError | undefined = !listed.ok
 		? listed.error
 		: verified.length === 0
 			? { kind: 'invalidResponse', message: 'provider list names none of the verified providers' }
 			: undefined;
+	const request = withOwnProviders(requestProviderReply, families);
 	return {
 		ok: true,
-		value: createStreamLookup([...verified, ...vega], media, options, request, listFailure)
+		value: createStreamLookup([...verified, ...own], media, options, request, listFailure)
 	};
+}
+
+/**
+ * The families of telescope's own providers for `media`: Vega's (when its module could be
+ * loaded), Rigel and Capella, each with those of its providers that may have it.
+ */
+export function ownProviderFamilies(
+	media: Media,
+	options: LookupOptions,
+	vega: typeof Vega | undefined
+): readonly OwnProviders[] {
+	const context: OwnProviderContext = {
+		fetch: options.fetch ?? globalStreamHostFetch,
+		episodePlace: options.episodePlace,
+		title: options.title,
+		runtime: options.runtimeSeconds
+	};
+	return [
+		...(vega === undefined ? [] : [vega.vegaProviders(media, vega.bundledAnimeMapping(), context)]),
+		rigelProviders(media, context),
+		capellaProviders(media, context)
+	];
 }
 
 let vegaModule: Promise<typeof Vega | undefined> | undefined;
@@ -438,7 +485,10 @@ async function inspectStream(
 	fetch: StreamHostFetch,
 	signal: AbortSignal
 ): Promise<ProviderResult<Stream>> {
-	const { playlistUrl: url, headerSet } = reply;
+	if (reply.format === 'progressiveMp4') {
+		return inspectProgressiveMp4(provider, reply, runtime, fetch, signal);
+	}
+	const { url, headerSet } = reply;
 	const playlist = await fetchPlaylist(fetch, url, headerSet, signal);
 	if (!playlist.ok) return playlist;
 	const master = isMasterPlaylist(playlist.value)
@@ -454,10 +504,8 @@ async function inspectStream(
 	const media = parseMediaPlaylist(mediaPlaylist.value, best.url);
 	if (!media.ok) return media;
 	const { duration, encryption, byteRangeSegments } = media.value;
-	if (isPlaceholder(duration, runtime)) {
-		const seconds = String(Math.round(duration));
-		return providerFailure('unreleased', `the stream is a ${seconds} s placeholder, not the title`);
-	}
+	const durationFailure = checkDuration(duration, runtime, reply.matchedByName);
+	if (durationFailure !== undefined) return durationFailure;
 	const mediaHead = mediaHeadOf(media.value);
 	const probing = best.codecs === undefined && mediaHead.holdsTracks;
 	const [head, rendition] = await Promise.all([
@@ -478,6 +526,7 @@ async function inspectStream(
 		value: {
 			provider,
 			url,
+			progressiveMp4: undefined,
 			headerSet,
 			variants: probing
 				? [probeBest(best, head.value, rendition), ...others].sort(compareVariants)
@@ -495,9 +544,113 @@ async function inspectStream(
 			thumbnailsUrl: reply.thumbnailsUrl,
 			chaptersUrl: reply.chaptersUrl,
 			audio: reply.audio,
+			muxedAudio: head.value.container === 'mpegTs' ? readMuxedAudio(head.value.data) : [],
 			skipTimes: reply.skipTimes
 		}
 	};
+}
+
+/**
+ * Why a stream of `duration` seconds isn't the title, if it isn't: a placeholder (see
+ * `isPlaceholder`), or, for a provider that found it by name, a runtime too far from TMDB's (see
+ * `runtimesAgree`): another title of the same name.
+ */
+function checkDuration(
+	duration: number,
+	runtime: number | undefined,
+	matchedByName: boolean
+): ProviderFailure | undefined {
+	if (isPlaceholder(duration, runtime)) {
+		const seconds = String(Math.round(duration));
+		return providerFailure('unreleased', `the stream is a ${seconds} s placeholder, not the title`);
+	}
+	if (matchedByName && !runtimesAgree(duration, runtime)) {
+		const minutes = String(Math.round(duration / 60));
+		return providerFailure('notFound', `its ${minutes}-minute stream is not the title's runtime`);
+	}
+	return undefined;
+}
+
+/**
+ * Reads an MP4 file's index (see `readProgressiveMp4`) to describe it as HLS would: one variant,
+ * fragmented MP4 in byte ranges of the file. Fails like `inspectStream`.
+ */
+async function inspectProgressiveMp4(
+	provider: string,
+	reply: ProviderReply,
+	runtime: number | undefined,
+	fetch: StreamHostFetch,
+	signal: AbortSignal
+): Promise<ProviderResult<Stream>> {
+	const { url, headerSet } = reply;
+	const file = await readProgressiveMp4(url, { headerSet, fetch, signal });
+	if (!file.ok) return providerFailureOf(file.error);
+	const { duration, video, audio } = file.value;
+	const durationFailure = checkDuration(duration, runtime, reply.matchedByName);
+	if (durationFailure !== undefined) return durationFailure;
+	return {
+		ok: true,
+		value: {
+			provider,
+			url,
+			progressiveMp4: file.value,
+			headerSet,
+			variants: [
+				{
+					url,
+					width: video.width,
+					height: video.height,
+					bandwidth: progressiveMp4Bandwidth(file.value),
+					codecs: [video.codec, audio?.codec ?? []].flat().join(','),
+					hdr: video.hdr,
+					frameRate: video.frameRate,
+					audioGroup: undefined
+				}
+			],
+			probedVariantUrl: undefined,
+			audioRenditions: [],
+			duration,
+			container: 'fragmentedMp4',
+			segmentsWrappedInPng: false,
+			encryption: undefined,
+			byteRangeSegments: true,
+			captions: reply.captions,
+			thumbnailsUrl: reply.thumbnailsUrl,
+			chaptersUrl: reply.chaptersUrl,
+			audio: reply.audio,
+			muxedAudio: [],
+			skipTimes: reply.skipTimes
+		}
+	};
+}
+
+/**
+ * The average bits per second of an MP4 file's fragments, as a playlist would declare its
+ * bandwidth; `undefined` for a file without duration.
+ */
+function progressiveMp4Bandwidth(file: ProgressiveMp4): number | undefined {
+	if (file.duration <= 0) return undefined;
+	const bytes = file.fragments.reduce((total, fragment) => total + fragment.byteRange.length, 0);
+	return Math.round((bytes * 8) / file.duration);
+}
+
+/** A provider check's failure for a request's: the host refused, failed, or the file is unread. */
+function providerFailureOf(error: TelescopeError): ProviderFailure {
+	switch (error.kind) {
+		case 'notFound':
+			return providerFailure('blocked', error.message);
+		case 'invalidResponse':
+			return providerFailure('outdated', error.message);
+		case 'network':
+		case 'timeout':
+		case 'aborted':
+		case 'upstream':
+			return providerFailure('failed', error.message);
+		default: {
+			const unhandled: never = error.kind;
+			throw new Error(`Unhandled error kind: ${String(unhandled)}`);
+		}
+	}
 }
 
 /**

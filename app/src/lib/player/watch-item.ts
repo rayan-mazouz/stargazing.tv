@@ -19,7 +19,7 @@ import type { MovieDetails } from '#lib/catalog/movie-details.ts';
 import { episodeBrowsable, type Episode, type Season } from '#lib/catalog/season.ts';
 import type { SeriesDetails } from '#lib/catalog/series-details.ts';
 import { seconds, type Seconds } from '#lib/seconds.ts';
-import type { StreamMedia } from '#lib/streams/stream-media.ts';
+import { titleNames, type StreamMedia, type TitleNames } from '#lib/streams/stream-media.ts';
 import { nextEpisode, type SeasonEpisodes } from './next-episode.ts';
 
 /** A movie or an episode, ready to play. */
@@ -36,6 +36,8 @@ export interface WatchItem {
 	readonly runtime: Seconds | undefined;
 	/** For an episode, its place among the series' numbered seasons, by which Vega finds anime. */
 	readonly episodePlace?: EpisodePlace | undefined;
+	/** Its title's names, year and countries, by which Rigel and Capella find it. */
+	readonly titleNames: TitleNames | undefined;
 	readonly backdropPath?: ImagePath | undefined;
 	readonly posterPath?: ImagePath | undefined;
 	/**
@@ -95,6 +97,12 @@ export function movieWatchItem(movie: MovieDetails): WatchItem {
 			softcore: movie.softcore
 		},
 		runtime: runtimeOf(movie.runtimeMinutes),
+		titleNames: titleNames({
+			name: movie.name,
+			originalName: movie.originalName,
+			date: movie.releaseDate,
+			countries: movie.originCountries
+		}),
 		backdropPath: movie.backdropPath,
 		posterPath: movie.posterPath,
 		seasonEpisodes: []
@@ -156,6 +164,12 @@ export function episodeWatchItem(
 		episode,
 		runtime: runtimeOf(episode.runtimeMinutes ?? series.episodeRuntimeMinutes),
 		episodePlace: episodePlace(series, season, episodeNumber),
+		titleNames: titleNames({
+			name: series.name,
+			originalName: series.originalName,
+			date: series.firstAirDate,
+			countries: series.originCountries
+		}),
 		backdropPath: series.backdropPath,
 		posterPath: series.posterPath,
 		seasonEpisodes: season.episodes.filter((each) => each === episode || each.aired),

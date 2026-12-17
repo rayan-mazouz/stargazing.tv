@@ -23,7 +23,7 @@ import { now } from '#lib/library/timestamp.ts';
 import type { DownloadFiles } from '#lib/platform/download-files.ts';
 import { failure, success, type Result } from '#lib/result.ts';
 import type { Seconds } from '#lib/seconds.ts';
-import type { StreamMedia } from '#lib/streams/stream-media.ts';
+import type { StreamMedia, TitleNames } from '#lib/streams/stream-media.ts';
 import { sameMedia } from '#lib/player/watch-item.ts';
 import type { StreamAudio } from '#lib/streams/stream-audio.ts';
 import type { DownloadJob } from './download-engine.ts';
@@ -62,6 +62,8 @@ export interface DownloadItem {
 	readonly runtime: Seconds | undefined;
 	/** For an episode, its place among the series' numbered seasons (see `StreamHints`). */
 	readonly episodePlace: EpisodePlace | undefined;
+	/** Its title's names, year and countries (see `StreamHints`). */
+	readonly titleNames: TitleNames | undefined;
 }
 
 /** Why a download couldn't be added: the list is full, or the shell couldn't save there. */
@@ -242,6 +244,7 @@ export class DownloadsState {
 			...(item.posterPath === undefined ? {} : { posterPath: item.posterPath }),
 			...(item.runtime === undefined ? {} : { runtime: item.runtime }),
 			...(item.episodePlace === undefined ? {} : { episodePlace: item.episodePlace }),
+			...(item.titleNames === undefined ? {} : { titleNames: item.titleNames }),
 			...(subtitleLanguage === undefined ? {} : { subtitleLanguage }),
 			audio,
 			target: target.value,
@@ -356,7 +359,11 @@ export class DownloadsState {
 		this.#update(id, { status: 'running' });
 		const job: DownloadJob = {
 			media: download.media,
-			hints: { runtime: download.runtime, episodePlace: download.episodePlace },
+			hints: {
+				runtime: download.runtime,
+				episodePlace: download.episodePlace,
+				title: download.titleNames
+			},
 			subtitleLanguage: download.subtitleLanguage,
 			audio: download.audio,
 			resume: download.resume

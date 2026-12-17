@@ -23,6 +23,7 @@ import { ratingOf } from './rating.ts';
 import { movieItemSchema, movieSummary, nameField, type TitleSummary } from './title-summary.ts';
 import type { TitleDetailsBase } from './title-details.ts';
 import {
+	countryCodeField,
 	flagField,
 	listOf,
 	optionalCountField,
@@ -73,6 +74,7 @@ export const movieDetailsSchema = v.object({
 	title: nameField,
 	original_title: optionalTextField,
 	original_language: optionalLanguageField,
+	origin_country: listOf(countryCodeField),
 	tagline: optionalTextField,
 	overview: optionalTextField,
 	poster_path: optionalImageField,
@@ -119,6 +121,7 @@ export function movieDetails(
 		name: movie.title,
 		originalName: movie.original_title === movie.title ? undefined : movie.original_title,
 		originalLanguage: movie.original_language,
+		originCountries: movie.origin_country,
 		tagline: movie.tagline,
 		overview: movie.overview,
 		posterPath: movie.poster_path,

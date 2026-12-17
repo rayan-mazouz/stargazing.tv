@@ -55,6 +55,7 @@ function item(media: StreamMedia): WatchItem {
 			softcore: false
 		},
 		runtime: seconds(8340),
+		titleNames: undefined,
 		seasonEpisodes: []
 	};
 }

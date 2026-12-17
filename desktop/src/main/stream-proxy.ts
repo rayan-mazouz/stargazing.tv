@@ -2,7 +2,8 @@
  * The stream proxy, at `app://stargazing/stream?url=…&headers=…`. Stream hosts serve their
  * playlists and segments only to requests carrying the playback headers telescope declares for
  * them (`PLAYBACK_HEADERS`: an `Origin` and a `Referer` per set of hosts, and MegaPlay's
- * `X-Requested-With`), which a page can't set.
+ * `X-Requested-With`; none for Castle's, whose hosts serve anyone but change domains), which a
+ * page can't set.
  * The player asks this same-origin URL instead, naming the file and its set, and the main process
  * fetches the file natively with that set's headers, so the content security policy allows no
  * stream host.

@@ -4,18 +4,20 @@
  * never call these services; this, with `update-crush-wasm.ts` and `update-anime-mapping.ts`, is
  * the one place that does.
  *
- * Looks up reference titles on every provider the site lists, verified or not, and on Vega's for
- * the anime ones, and prints a provider × title table (also added to the GitHub Actions job
+ * Looks up reference titles on every provider the site lists, verified or not, and on telescope's
+ * own (Vega's for the anime ones, Rigel and Capella), and prints a provider × title table (also added to the GitHub Actions job
  * summary). Exits with code 1 when something broke:
  * - a provider verdict of `judgeProviders` (`provider-health.ts`): a verified provider or one of
- *   Vega's `outdated` (MegaPlay's sources no longer decrypt, or its pages changed), `blocked` or
- *   missing every reference title, a verified provider no longer listed, a provider outside the
+ *   telescope's own `outdated` (MegaPlay's sources or Castle's replies no longer decrypt, or a
+ *   service changed its pages or replies), `blocked` (KissKH refusing its `kkey`) or missing
+ *   every reference title, a verified provider no longer listed, a provider outside the
  *   verified list serving them, or a new provider;
  * - the provider list can't be read;
  * - a thumbnail index or chapter list a stream lists can't be read;
  * - a stream's codecs can't be read from its media (`probeVariant`);
  * - a stream's first segment isn't in the format its init segment says (the lookup reads only
- *   the init segment), or unwrapping a PNG-wrapped segment no longer yields MPEG-TS;
+ *   the init segment), unwrapping a PNG-wrapped segment no longer yields MPEG-TS, or choosing
+ *   another of its muxed audio tracks (`selectMuxedAudio`) fails;
  * - a verified provider answers one of `PLACEHOLDER_CANDIDATES` with an `available` stream
  *   before its release date: a placeholder the library no longer recognises;
  * - subtitles or skip times stop coming back for a title known to have them.
@@ -41,6 +43,7 @@ import {
 	getThumbnails,
 	PLAYBACK_HEADERS,
 	probeVariant,
+	selectMuxedAudio,
 	unwrapSegment,
 	type Media,
 	type ProviderReport,
@@ -49,10 +52,10 @@ import {
 } from '../src/index.ts';
 import { detectSegmentFormat, MEDIA_HEAD_LENGTH } from '../src/segments.ts';
 import { fetchProviders, type Provider } from '../src/stream-api.ts';
-import { isVegaProvider } from '../src/vega.ts';
+import { OWN_PROVIDER_NAMES } from '../src/own-providers.ts';
 import { VERIFIED_PROVIDERS, verifiedProviders } from '../src/verified-providers.ts';
 import { judgeProviders } from './provider-health.ts';
-import { lookUpReferenceTitle, REFERENCE_TITLES, type ReferenceTitle } from './reference-titles.ts';
+import { lookUpReferenceTitle, REFERENCE_TITLES } from './reference-titles.ts';
 
 /** An announced title, and the date it comes out (the first, in the US). */
 interface PlaceholderCandidate {
@@ -97,6 +100,9 @@ const PLACEHOLDER_CANDIDATES: readonly PlaceholderCandidate[] = [
 	{ name: 'Avatar 4', media: { kind: 'movie', tmdbId: 216527 }, releaseDate: '2029-12-21' },
 	{ name: 'Avatar 5', media: { kind: 'movie', tmdbId: 393209 }, releaseDate: '2031-12-19' }
 ];
+
+/** Providers known to serve byte-range segments, which downloads and probing handle (Capella's HLS). */
+const BYTE_RANGE_PROVIDERS: readonly string[] = ['Capella'];
 
 /** The first byte of every MPEG-TS packet, and the length of a packet. */
 const MPEG_TS_SYNC_BYTE = 0x47;
@@ -143,15 +149,15 @@ for (const notice of new Set(notices)) print(`::notice::${notice}`);
 for (const error of new Set(errors)) print(`::error::${error}`);
 process.exitCode = errors.length > 0 ? 1 : 0;
 
-/** Whether `provider` is held to the verified providers' standard: verified, or Vega's. */
+/** Whether `provider` is held to the verified providers' standard: verified, or telescope's own. */
 function isChecked(provider: string): boolean {
-	return VERIFIED_PROVIDERS.includes(provider) || isVegaProvider(provider);
+	return VERIFIED_PROVIDERS.includes(provider) || OWN_PROVIDER_NAMES.includes(provider);
 }
 
-/** Every report for one title, of the given providers and of Vega's when it is anime. */
+/** Every report for one title, of the given providers and of telescope's own that may have it. */
 async function collectReports(
 	providers: readonly Provider[],
-	title: Pick<ReferenceTitle, 'media' | 'runtimeSeconds' | 'episodePlace'>
+	title: Parameters<typeof lookUpReferenceTitle>[1]
 ): Promise<ProviderReport[]> {
 	const reports: ProviderReport[] = [];
 	for await (const report of lookUpReferenceTitle(providers, title)) reports.push(report);
@@ -164,7 +170,7 @@ function checkDownloadFacts(stream: Stream): void {
 		const method = stream.encryption.method;
 		warnings.push(`${stream.provider} now encrypts segments (${method}): check downloads`);
 	}
-	if (stream.byteRangeSegments) {
+	if (stream.byteRangeSegments && !BYTE_RANGE_PROVIDERS.includes(stream.provider)) {
 		warnings.push(`${stream.provider} now uses byte-range segments: check downloads and probing`);
 	}
 }
@@ -199,8 +205,12 @@ async function checkFirstSegment(stream: Stream): Promise<void> {
 	}
 }
 
-/** What is wrong with a stream's first segment, or `undefined` when nothing is. */
+/**
+ * What is wrong with a stream's first segment, or `undefined` when nothing is. An MP4 file has
+ * none: the lookup read its index.
+ */
 async function firstSegmentProblem(stream: Stream): Promise<string | undefined> {
+	if (stream.progressiveMp4 !== undefined) return undefined;
 	const mediaPlaylistUrl = stream.variants[0]?.url ?? stream.url;
 	const headers = PLAYBACK_HEADERS[stream.headerSet];
 	const mediaPlaylist = await (await fetch(mediaPlaylistUrl, { headers })).text();
@@ -222,6 +232,12 @@ async function firstSegmentProblem(stream: Stream): Promise<string | undefined> 
 	) {
 		const found = `${format.value.container}${format.value.wrappedInPng ? ' in PNG' : ''}`;
 		return `in ${found}, not as its init segment says`;
+	}
+	const [, second] = stream.muxedAudio;
+	if (second !== undefined) {
+		const selected = selectMuxedAudio(bytes, second.index);
+		if (!selected.ok)
+			return `choosing its audio track ${String(second.index)} broke: ${selected.error.message}`;
 	}
 	if (!stream.segmentsWrappedInPng) return undefined;
 	const unwrapped = unwrapSegment(bytes);
@@ -290,6 +306,16 @@ function checkKnownStreamFiles(): void {
 		warnings.push(
 			'Vega no longer lists captions, thumbnails and skip times for One Piece: update the README'
 		);
+	}
+	const rigel = streamOf('Rigel', 'Squid Game S1E1 (TV)');
+	if (rigel && (rigel.muxedAudio.length < 2 || rigel.captions.length === 0)) {
+		warnings.push(
+			'Rigel no longer carries several audio tracks and captions for Squid Game S1E1: update the README'
+		);
+	}
+	const capella = streamOf('Capella', 'Sweet Home S1E1 (TV)');
+	if (capella?.captions.length === 0) {
+		warnings.push('Capella no longer lists captions for Sweet Home S1E1: update the README');
 	}
 	const polaris = streamOf('Polaris', 'Breaking Bad S1E1 (TV)');
 	if (polaris && polaris.captions.length < 10) {

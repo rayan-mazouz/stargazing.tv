@@ -22,7 +22,8 @@ describe('parseProviderReply', () => {
 		expect(parseProviderReply(fixtureJson('reply-light.json'))).toStrictEqual({
 			ok: true,
 			value: {
-				playlistUrl: `${base}master.m3u8`,
+				url: `${base}master.m3u8`,
+				format: 'hls',
 				headerSet: 'cinejoy',
 				captions: [
 					{
@@ -36,7 +37,8 @@ describe('parseProviderReply', () => {
 				thumbnailsUrl: `${base}thumbnails/thumbnails.vtt`,
 				chaptersUrl: `${base}chapters.vtt`,
 				audio: undefined,
-				skipTimes: undefined
+				skipTimes: undefined,
+				matchedByName: false
 			}
 		});
 	});
@@ -46,13 +48,15 @@ describe('parseProviderReply', () => {
 		expect(parseProviderReply(fixtureJson('reply-nebula.json'))).toStrictEqual({
 			ok: true,
 			value: {
-				playlistUrl: `${base}1daa855b-5c23-436b-92a3-d9d273dd13d6/master.m3u8`,
+				url: `${base}1daa855b-5c23-436b-92a3-d9d273dd13d6/master.m3u8`,
+				format: 'hls',
 				headerSet: 'cinejoy',
 				captions: [],
 				thumbnailsUrl: undefined,
 				chaptersUrl: undefined,
 				audio: undefined,
-				skipTimes: undefined
+				skipTimes: undefined,
+				matchedByName: false
 			}
 		});
 		const withCaptions = valueOf(parseProviderReply(fixtureJson('reply-nebula-captions.json')));
@@ -73,9 +77,7 @@ describe('parseProviderReply', () => {
 
 	it("reads Polaris's captions, naming the language it marks und from the file name", () => {
 		const reply = valueOf(parseProviderReply(fixtureJson('reply-polaris-fight-club.json')));
-		expect(reply.playlistUrl).toBe(
-			'https://erebus.cursed.st/playlists/movie/550/1080p.m3u8?token=TOKEN'
-		);
+		expect(reply.url).toBe('https://erebus.cursed.st/playlists/movie/550/1080p.m3u8?token=TOKEN');
 		expect(reply.captions.map((caption) => [caption.language, caption.label])).toStrictEqual([
 			['ca', 'catalan'],
 			['en', 'english'],
@@ -116,7 +118,8 @@ describe('parseProviderReply', () => {
 		expect(reply).toStrictEqual({
 			ok: true,
 			value: {
-				playlistUrl: 'https://host/master.m3u8',
+				url: 'https://host/master.m3u8',
+				format: 'hls',
 				headerSet: 'cinejoy',
 				captions: [
 					{
@@ -130,7 +133,8 @@ describe('parseProviderReply', () => {
 				thumbnailsUrl: undefined,
 				chaptersUrl: undefined,
 				audio: undefined,
-				skipTimes: undefined
+				skipTimes: undefined,
+				matchedByName: false
 			}
 		});
 		expect(

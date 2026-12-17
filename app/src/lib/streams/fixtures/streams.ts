@@ -1,11 +1,15 @@
 /**
- * Streams and variants for the streams module's tests, built from a few numbers.
+ * Streams and variants for the streams module's tests, built from a few numbers, and the media
+ * files telescope's tests record (a Rigel segment's start, a small MP4 file), read from its
+ * fixtures.
  * @module
  */
 
-import type { Stream, Variant } from '@stargazing/telescope';
+import { readFileSync } from 'node:fs';
+import { readProgressiveMp4, type Stream, type Variant } from '@stargazing/telescope';
 import { seconds } from '#lib/seconds.ts';
 import type { PlayableStream, PlayableVariant } from '../playable-stream.ts';
+import type { ProgressiveFile } from '../segments.ts';
 
 /** A telescope variant of `height` (undefined: unknown), H.264 unless `codecs` says otherwise. */
 export function telescopeVariant(
@@ -30,6 +34,7 @@ export function telescopeStream(provider: string, variants: readonly Variant[]):
 	return {
 		provider,
 		url: `https://${provider.toLowerCase()}.example.com/master.m3u8`,
+		progressiveMp4: undefined,
 		headerSet: 'cinejoy',
 		variants,
 		probedVariantUrl: undefined,
@@ -43,6 +48,7 @@ export function telescopeStream(provider: string, variants: readonly Variant[]):
 		thumbnailsUrl: undefined,
 		chaptersUrl: undefined,
 		audio: undefined,
+		muxedAudio: [],
 		skipTimes: undefined
 	};
 }
@@ -72,6 +78,7 @@ export function playable(
 		provider,
 		preferred: false,
 		playlistUrl: `https://${provider.toLowerCase()}.example.com/master.m3u8`,
+		progressiveFile: undefined,
 		headerSet: 'cinejoy',
 		variants: [variant],
 		startVariant: variant,
@@ -80,7 +87,32 @@ export function playable(
 		captions: [],
 		thumbnailsUrl: undefined,
 		audio: undefined,
+		muxedAudio: [],
+		startMuxedAudio: undefined,
 		englishAudio: true,
 		skipSegments: undefined
 	};
+}
+
+/** A file of telescope's test fixtures (`packages/telescope/tests/fixtures`). */
+export function telescopeFixture(name: string): Uint8Array<ArrayBuffer> {
+	const folder = new URL('../../../../../packages/telescope/tests/fixtures/', import.meta.url);
+	return new Uint8Array(readFileSync(new URL(name, folder)));
+}
+
+/** The URL `progressiveFixture` reads the MP4 file at. */
+export const PROGRESSIVE_URL = 'https://storage.example.com/episode.mp4';
+
+/**
+ * The index of telescope's 13-second MP4 file (`progressive.mp4`: H.264 at 64×48 and AAC, its
+ * `moov` first), as a lookup reads it.
+ */
+export async function progressiveFixture(): Promise<ProgressiveFile> {
+	const bytes = telescopeFixture('progressive.mp4');
+	const file = await readProgressiveMp4(PROGRESSIVE_URL, {
+		headerSet: 'kisskh',
+		fetch: () => Promise.resolve(new Response(bytes))
+	});
+	if (!file.ok) throw new Error(file.error.message);
+	return file.value;
 }

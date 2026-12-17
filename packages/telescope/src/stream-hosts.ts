@@ -5,36 +5,42 @@
  *
  * @module
  */
-import { describeUrl, getHead, getText, readBody, type FileRequest } from './http.ts';
+import { describeUrl, getHead, getText, readBody, requestFile, type FileRequest } from './http.ts';
 import playbackHeaders from './playback-headers.json' with { type: 'json' };
 import { providerFailure, type ProviderResult } from './provider-failure.ts';
 import type { Result } from './result.ts';
 
 /**
- * The sets of headers a stream host's files are requested with, one per family of hosts: each
- * serves only requests that appear to come from the site it serves (`cinejoy`: the stream API's
- * hosts, which refuse other origins; `megaplay`: Vega's, which refuse cinejoy's). A stream names
- * its set (`Stream.headerSet`), and every request for its files carries it. A page can't set these
- * headers; see `StreamHostFetch`.
+ * The sets of headers a stream host's files are requested with, one per family of hosts: most
+ * serve only requests that appear to come from the site they serve (`cinejoy`: the stream API's
+ * hosts, which refuse other origins; `megaplay`: Vega's, which refuse cinejoy's; `kisskh`:
+ * Capella's, whose API has no CORS headers, so a page can't read it). `castle` (Rigel's hosts)
+ * is empty: they serve anyone, but their domains change, so a page reaches them through the
+ * same proxy. A stream names its set (`Stream.headerSet`), and every request for its files
+ * carries it. A page can't set these headers; see `StreamHostFetch`.
  */
 export type PlaybackHeaderSet = keyof typeof playbackHeaders;
 
 /** Every header set, by name. */
 export const PLAYBACK_HEADER_SETS: readonly PlaybackHeaderSet[] = Object.freeze([
 	'cinejoy',
-	'megaplay'
+	'megaplay',
+	'castle',
+	'kisskh'
 ]);
 
 /**
- * The headers of each set: an `Origin` and a `Referer`, and for MegaPlay's, the
- * `X-Requested-With` its sources require (its hosts take it on every file). They live in
+ * The headers of each set: an `Origin` and a `Referer` (none for `castle`), and for MegaPlay's,
+ * the `X-Requested-With` its sources require (its hosts take it on every file). They live in
  * `playback-headers.json`, which the stream proxies send them from (Android's tests read it too).
  */
 export const PLAYBACK_HEADERS: Readonly<{
 	[Set in PlaybackHeaderSet]: Readonly<(typeof playbackHeaders)[Set]>;
 }> = Object.freeze({
 	cinejoy: Object.freeze({ ...playbackHeaders.cinejoy }),
-	megaplay: Object.freeze({ ...playbackHeaders.megaplay })
+	megaplay: Object.freeze({ ...playbackHeaders.megaplay }),
+	castle: Object.freeze({ ...playbackHeaders.castle }),
+	kisskh: Object.freeze({ ...playbackHeaders.kisskh })
 });
 
 /**
@@ -149,6 +155,19 @@ export function getStreamHostText(
 	options: StreamHostOptions
 ): Promise<Result<string>> {
 	return getText(url, streamHostRequest(options, maxBytes));
+}
+
+/**
+ * GETs a file from a stream host with its set's headers and a timeout, and reads a successful
+ * answer with `read` (see `requestFile`).
+ */
+export function readStreamHostFile<Value>(
+	url: string,
+	options: StreamHostOptions,
+	read: (response: Response) => Promise<Result<Value>>
+): Promise<Result<Value>> {
+	// `maxBytes` is `read`'s to enforce.
+	return requestFile(url, streamHostRequest(options, Number.POSITIVE_INFINITY), read);
 }
 
 /**

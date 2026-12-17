@@ -8,6 +8,7 @@
 import { parseElementaryStreamDescriptor } from './aac.ts';
 import { parseSequenceParameterSet } from './h264.ts';
 import type { AudioFormat, MediaFormat, VideoFormat } from './media-format.ts';
+import { readBoxes, readBoxHeader, readType, type Mp4Box } from './mp4-boxes.ts';
 import { failure, success, type Result } from './result.ts';
 
 /** Boxes on the way from a track's media (`mdia`) to its sample descriptions. */
@@ -28,12 +29,6 @@ const AUDIO_SAMPLE_ENTRY_EXTENSIONS: readonly number[] = [0, 16, 36];
 const QUICKTIME_DECOMPRESSION_PARAMETERS = 'wave';
 /** The zero that may end QuickTime's lists of boxes inside a sample entry. */
 const QUICKTIME_TERMINATOR_LENGTH = 4;
-
-/** One box: its type and content. */
-interface Box {
-	readonly type: string;
-	readonly content: Uint8Array;
-}
 
 /**
  * Reads the tracks of an fMP4 init segment: the first H.264 video track and the first AAC audio
@@ -76,7 +71,9 @@ export function parseInitSegment(bytes: Uint8Array): Result<MediaFormat> {
  * A track's handler type (`vide`, `soun`…) and first sample entry, from the content of its
  * `trak` box.
  */
-function readTrack(track: Uint8Array): Result<{ readonly handler: string; readonly entry: Box }> {
+function readTrack(
+	track: Uint8Array
+): Result<{ readonly handler: string; readonly entry: Mp4Box }> {
 	const media = findBox(track, 'mdia');
 	if (!media.ok) return media;
 	const mediaBoxes = readBoxes(media.value);
@@ -111,7 +108,7 @@ function findBox(bytes: Uint8Array, type: string): Result<Uint8Array> {
 }
 
 /** The video of an `avc1` or `avc3` sample entry, from the first parameter set of its `avcC`. */
-function readVideoEntry(entry: Box): Result<VideoFormat> {
+function readVideoEntry(entry: Mp4Box): Result<VideoFormat> {
 	if (!H264_SAMPLE_ENTRIES.has(entry.type)) {
 		return failure('invalidResponse', `MP4: unknown video sample entry ${entry.type}`);
 	}
@@ -132,7 +129,7 @@ function readVideoEntry(entry: Box): Result<VideoFormat> {
 }
 
 /** The audio of an `mp4a` sample entry, from its `esds` box. */
-function readAudioEntry(entry: Box): Result<AudioFormat> {
+function readAudioEntry(entry: Mp4Box): Result<AudioFormat> {
 	if (entry.type !== AUDIO_SAMPLE_ENTRY) {
 		return failure('invalidResponse', `MP4: unknown audio sample entry ${entry.type}`);
 	}
@@ -165,28 +162,11 @@ function readAudioEntry(entry: Box): Result<AudioFormat> {
  * The boxes of a sample entry after its fields. QuickTime may end them with a 32-bit zero, as
  * FFmpeg's reader allows; it is only looked for when they don't parse without it.
  */
-function readSampleEntryBoxes(bytes: Uint8Array): Result<readonly Box[]> {
+function readSampleEntryBoxes(bytes: Uint8Array): Result<readonly Mp4Box[]> {
 	const boxes = readBoxes(bytes);
 	const end = bytes.length - QUICKTIME_TERMINATOR_LENGTH;
 	if (boxes.ok || end < 0 || bytes.subarray(end).some((byte) => byte !== 0)) return boxes;
 	return readBoxes(bytes.subarray(0, end));
-}
-
-/** Boxes read from the start of some bytes, and why reading stopped before their end. */
-interface BoxList {
-	readonly boxes: readonly Box[];
-	/** Set when the bytes don't end where a box ends; `cut` when the next box runs past them. */
-	readonly stop: { readonly message: string; readonly cut: boolean } | undefined;
-}
-
-/**
- * Splits `bytes` into the boxes they hold, one after the other.
- *
- * Fails with `invalidResponse` when a box's size is invalid or runs past the end.
- */
-function readBoxes(bytes: Uint8Array): Result<readonly Box[]> {
-	const { boxes, stop } = splitBoxes(bytes);
-	return stop === undefined ? success(boxes) : failure('invalidResponse', stop.message);
 }
 
 /**
@@ -197,43 +177,24 @@ function readBoxes(bytes: Uint8Array): Result<readonly Box[]> {
  * Fails with `invalidResponse` when a box's size is invalid, or one runs past the end before
  * `moov` is whole.
  */
-function readTopLevelBoxes(bytes: Uint8Array): Result<readonly Box[]> {
-	const { boxes, stop } = splitBoxes(bytes);
-	if (stop === undefined || (stop.cut && boxes.some((box) => box.type === 'moov'))) {
-		return success(boxes);
-	}
-	return failure('invalidResponse', stop.message);
-}
-
-function splitBoxes(bytes: Uint8Array): BoxList {
-	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-	const boxes: Box[] = [];
-	const stop = (message: string, cut: boolean): BoxList => ({ boxes, stop: { message, cut } });
+function readTopLevelBoxes(bytes: Uint8Array): Result<readonly Mp4Box[]> {
+	const boxes: Mp4Box[] = [];
 	let offset = 0;
 	while (offset < bytes.length) {
-		if (offset + 8 > bytes.length) return stop('MP4: box is cut short', true);
-		let size = view.getUint32(offset);
-		let headerLength = 8;
-		if (size === 1) {
-			if (offset + 16 > bytes.length) return stop('MP4: box is cut short', true);
-			// A 64-bit size follows the type: only a media segment's mdat can need it.
-			size = view.getUint32(offset + 8) * 2 ** 32 + view.getUint32(offset + 12);
-			headerLength = 16;
-		} else if (size === 0) {
-			size = bytes.length - offset;
+		const header = readBoxHeader(bytes, offset);
+		const size = header?.size === 0 ? bytes.length - offset : header?.size;
+		const cut = header === undefined || size === undefined || offset + size > bytes.length;
+		if (cut && boxes.some((box) => box.type === 'moov')) return success(boxes);
+		if (header === undefined) return failure('invalidResponse', 'MP4: box is cut short');
+		if (size === undefined || cut || size < header.headerLength) {
+			return failure('invalidResponse', 'MP4: box is cut short or has an invalid size');
 		}
-		if (size < headerLength) return stop('MP4: box is cut short or has an invalid size', false);
-		if (offset + size > bytes.length) {
-			return stop('MP4: box is cut short or has an invalid size', true);
-		}
-		const type = readType(bytes, offset + 4);
-		boxes.push({ type, content: bytes.subarray(offset + headerLength, offset + size) });
+		boxes.push({
+			type: header.type,
+			content: bytes.subarray(offset + header.headerLength, offset + size),
+			bytes: bytes.subarray(offset, offset + size)
+		});
 		offset += size;
 	}
-	return { boxes, stop: undefined };
-}
-
-/** The four-character code at `offset`. */
-function readType(bytes: Uint8Array, offset: number): string {
-	return String.fromCharCode(...bytes.subarray(offset, offset + 4));
+	return success(boxes);
 }

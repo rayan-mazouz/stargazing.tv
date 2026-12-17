@@ -155,13 +155,15 @@ export function parseProviderReply(reply: unknown): ProviderResult<ProviderReply
 		return {
 			ok: true,
 			value: {
-				playlistUrl: stream.output.playlist,
+				url: stream.output.playlist,
+				format: 'hls',
 				headerSet: 'cinejoy',
 				captions: parseCaptions(stream.output.captions),
 				thumbnailsUrl: stream.output.thumbnails,
 				chaptersUrl: stream.output.chapters,
 				audio: undefined,
-				skipTimes: undefined
+				skipTimes: undefined,
+				matchedByName: false
 			}
 		};
 	}

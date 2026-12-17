@@ -1,6 +1,7 @@
 /**
  * Tests of the hls.js loader: every request goes to the stream proxy, hls.js sees the real URLs,
- * wrapped segments arrive unwrapped, and a URL the proxy would refuse fails without asking it.
+ * segments arrive as the stream's changes leave them, some files are answered without a request,
+ * and a URL the proxy would refuse fails without asking it.
  * @module
  */
 
@@ -15,7 +16,7 @@ import Hls, {
 } from 'hls.js';
 import { describe, expect, it } from 'vitest';
 import { failure, success, type Result } from '#lib/result.ts';
-import { proxyLoaderClass } from './proxy-loader.ts';
+import { proxyLoaderClass, type LoaderFile, type ProxyLoaderOptions } from './proxy-loader.ts';
 
 /** Empty load statistics. */
 function emptyStats(): LoaderStats {
@@ -77,11 +78,23 @@ function proxyUrl(url: string): Result<string, 'notAllowed'> {
 		: failure('notAllowed');
 }
 
+/** A proxy loader with the stream's changes `files` says. */
+function proxyLoader(
+	files: Partial<Pick<ProxyLoaderOptions, 'segmentData' | 'localFile'>> = {}
+): Loader<LoaderContext> {
+	const Loader = proxyLoaderClass(FakeLoader, {
+		proxyUrl,
+		segmentData: files.segmentData,
+		localFile: files.localFile
+	});
+	return new Loader(Hls.DefaultConfig);
+}
+
 /** Loads `context` through a proxy loader and returns what hls.js receives. */
 function load(
 	context: LoaderContext,
-	unwrapSegment: ((data: ArrayBuffer) => ArrayBuffer | undefined) | undefined,
-	loader = new (proxyLoaderClass(FakeLoader, { proxyUrl, unwrapSegment }))(Hls.DefaultConfig)
+	segmentData: ProxyLoaderOptions['segmentData'],
+	loader = proxyLoader({ segmentData })
 ): { success?: LoaderResponse; error?: string; context?: LoaderContext } {
 	const received: { success?: LoaderResponse; error?: string; context?: LoaderContext } = {};
 	loader.load(context, configuration, {
@@ -117,7 +130,7 @@ describe('proxyLoaderClass', () => {
 		expect(received.context?.url).toBe(url);
 	});
 
-	it('unwraps segments, and only segments', () => {
+	it('changes segments, and only segments', () => {
 		const wrapped = new Uint8Array([9, 9, 1, 2]).buffer;
 		answer = (callbacks, context) => {
 			callbacks.onSuccess({ url: context.url, data: wrapped }, emptyStats(), context, null);
@@ -162,7 +175,7 @@ describe('proxyLoaderClass', () => {
 			},
 			() => undefined
 		);
-		expect(received.error).toBe('unreadable wrapped segment');
+		expect(received.error).toBe('unreadable segment');
 	});
 
 	it('fails a ranged request answered with the whole file', () => {
@@ -199,10 +212,81 @@ describe('proxyLoaderClass', () => {
 		expect(context.url).toBe('https://192.168.1.1/a.m3u8');
 	});
 
-	it('reports no refusal once aborted', async () => {
-		const loader = new (proxyLoaderClass(FakeLoader, { proxyUrl, unwrapSegment: undefined }))(
-			Hls.DefaultConfig
+	it('hands a segment’s change where its range starts', () => {
+		answer = (callbacks, context) => {
+			callbacks.onSuccess(
+				{ url: context.url, data: new ArrayBuffer(4), code: 206 },
+				emptyStats(),
+				context,
+				null
+			);
+		};
+		const files: LoaderFile[] = [];
+		const segment = {
+			url: 'https://cdn.example.com/video.mp4',
+			type: LoaderContextType.MEDIA_FRAGMENT,
+			responseType: 'arraybuffer'
+		} as const;
+		const record = (data: ArrayBuffer, file: LoaderFile): ArrayBuffer => {
+			files.push(file);
+			return data;
+		};
+		load({ ...segment, rangeStart: 6242, rangeEnd: 15292 }, record);
+		load(segment, record);
+		const { url, type } = segment;
+		expect(files).toEqual([
+			{ url, type, rangeStart: 6242 },
+			{ url, type, rangeStart: undefined }
+		]);
+	});
+
+	it('answers a local file after loading returns, without asking the proxy', async () => {
+		seen.length = 0;
+		const playlist = '#EXTM3U\n#EXT-X-ENDLIST\n';
+		const loader = proxyLoader({
+			localFile: ({ url, type }) =>
+				url === 'https://cdn.example.com/video.mp4' && type === LoaderContextType.MANIFEST
+					? playlist
+					: undefined
+		});
+		const received = load(
+			{
+				url: 'https://cdn.example.com/video.mp4',
+				type: LoaderContextType.MANIFEST,
+				responseType: 'text'
+			},
+			undefined,
+			loader
 		);
+		expect(received.success).toBeUndefined();
+		await Promise.resolve();
+		expect(received.success).toEqual({
+			url: 'https://cdn.example.com/video.mp4',
+			data: playlist,
+			code: 200
+		});
+		expect(loader.stats.loaded).toBe(playlist.length);
+		expect(seen).toEqual([]);
+	});
+
+	it('gives no local answer once aborted', async () => {
+		const loader = proxyLoader({ localFile: () => new ArrayBuffer(8) });
+		const received = load(
+			{
+				url: 'https://cdn.example.com/video.mp4',
+				type: LoaderContextType.MEDIA_FRAGMENT,
+				responseType: 'arraybuffer'
+			},
+			undefined,
+			loader
+		);
+		loader.abort();
+		await Promise.resolve();
+		expect(received.success).toBeUndefined();
+	});
+
+	it('reports no refusal once aborted', async () => {
+		const loader = proxyLoader();
 		const received = load(
 			{ url: 'https://192.168.1.1/a.m3u8', type: LoaderContextType.LEVEL, responseType: 'text' },
 			undefined,

@@ -36,6 +36,58 @@ export const streamMediaSchema = v.variant('kind', [
 	})
 ]);
 
+/**
+ * What TMDB says of a movie's or series' title besides its id, for the providers that find titles
+ * by name (Rigel, Capella): its names, the year it came out, and its countries.
+ */
+export interface TitleNames {
+	readonly name: string;
+	/** Its name in its original language, when TMDB gives one apart. */
+	readonly originalName: string | undefined;
+	/** The year of the movie's release, or of the series' first episode, when known. */
+	readonly year: number | undefined;
+	/** ISO 3166-1 codes; empty when unknown. */
+	readonly countries: readonly string[];
+}
+
+/** Longest name a title has on TMDB, with room to spare (telescope refuses longer). */
+const MAX_NAME_LENGTH = 500;
+
+/** Validates stored title names (downloads), as telescope takes them. */
+export const titleNamesSchema = v.object({
+	name: v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(MAX_NAME_LENGTH)),
+	originalName: v.union([
+		v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(MAX_NAME_LENGTH)),
+		v.undefined()
+	]),
+	year: v.union([
+		v.pipe(v.number(), v.integer(), v.minValue(1870), v.maxValue(2200)),
+		v.undefined()
+	]),
+	countries: v.pipe(v.array(v.pipe(v.string(), v.regex(/^[A-Z]{2}$/))), v.readonly())
+});
+
+/**
+ * A title's names as the lookup takes them, from what its page shows: its name and original name,
+ * the date it came out (`YYYY-MM-DD`) and its countries. A name telescope wouldn't take (empty,
+ * or too long) leaves the names out: Rigel and Capella aren't asked then.
+ */
+export function titleNames(title: {
+	readonly name: string;
+	readonly originalName?: string | undefined;
+	readonly date?: string | undefined;
+	readonly countries: readonly string[];
+}): TitleNames | undefined {
+	const year = title.date === undefined ? undefined : Number(title.date.slice(0, 4));
+	const names = v.safeParse(titleNamesSchema, {
+		name: title.name,
+		originalName: title.originalName,
+		year,
+		countries: title.countries
+	});
+	return names.success ? names.output : undefined;
+}
+
 /** `media` as telescope takes it. Its ids are validated already, so telescope never throws. */
 export function telescopeMedia(media: StreamMedia): Media {
 	return media.kind === 'movie'

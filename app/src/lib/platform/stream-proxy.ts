@@ -21,9 +21,11 @@ const REFUSED_URL_STATUS = 400;
 /**
  * The playback headers a stream's hosts need, by the name of their set (telescope's
  * `PlaybackHeaderSet`, which the streams module checks this follows): `cinejoy` for the stream
- * API's providers, `megaplay` for Vega's.
+ * API's providers, `megaplay` for Vega's, `castle` for Rigel's (none: its hosts' domains change,
+ * so it goes through the proxy all the same), `kisskh` for Capella's (its API too, which a page
+ * can't read).
  */
-export type PlaybackHeaderSet = 'cinejoy' | 'megaplay';
+export type PlaybackHeaderSet = 'cinejoy' | 'megaplay' | 'castle' | 'kisskh';
 
 /**
  * The same-origin URL that fetches `url` (a stream host's file) through the proxy with the

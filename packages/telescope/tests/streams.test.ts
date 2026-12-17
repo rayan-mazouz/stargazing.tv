@@ -66,17 +66,19 @@ function provider(name: string, siteStatus = 'ok'): Provider {
 }
 
 /** A successful provider reply with only a playlist. */
-function reply(playlistUrl: string): ProviderResult<ProviderReply> {
+function reply(url: string): ProviderResult<ProviderReply> {
 	return {
 		ok: true,
 		value: {
-			playlistUrl,
+			url,
+			format: 'hls',
 			headerSet: 'cinejoy',
 			captions: [],
 			thumbnailsUrl: undefined,
 			chaptersUrl: undefined,
 			audio: undefined,
-			skipTimes: undefined
+			skipTimes: undefined,
+			matchedByName: false
 		}
 	};
 }
@@ -351,13 +353,15 @@ describe('stream lookup', () => {
 		} as const;
 		const skipTimes = { intro: [{ start: 0, end: 90 }], recap: [], outro: [], preview: [] };
 		const answer: ProviderReply = {
-			playlistUrl: `${LIGHT}master.m3u8`,
+			url: `${LIGHT}master.m3u8`,
+			format: 'hls',
 			headerSet: 'cinejoy',
 			captions: [caption],
 			thumbnailsUrl: `${LIGHT}thumbnails/thumbnails.vtt`,
 			chaptersUrl: `${LIGHT}chapters.vtt`,
 			audio: 'original',
-			skipTimes
+			skipTimes,
+			matchedByName: false
 		};
 		const stream = streamOf((await lookUp([provider('Light')], { Light: answer })).get('Light'));
 		expect(stream.captions).toStrictEqual([caption]);
@@ -550,5 +554,131 @@ describe('compareStreams', () => {
 			'Nebula',
 			'Polaris'
 		]);
+	});
+});
+
+describe("telescope's own providers in a lookup", () => {
+	const RIGEL = 'https://img1.hscow.com/hls_mps/243938856/720/';
+	const RIGEL_SEGMENT = 'https://img.hscow.com/hls_mps/243938856/720/0.jpg?t=1777028041';
+	const MP4 = 'https://storage.host/Queen-Woo.Ep1.mp4?X-Amz-Signature=SIGNATURE';
+	const OWN_HOSTS = {
+		[`${RIGEL}index_287.m3u8`]: fixtureText('rigel-720p.m3u8'),
+		[RIGEL_SEGMENT]: fixtureBytes('rigel-segment-head.bin'),
+		[MP4]: fixtureBytes('progressive.mp4')
+	};
+
+	/** A reply of a provider that found the title by its name. */
+	function byName(url: string, format: 'hls' | 'progressiveMp4'): ProviderReply {
+		return {
+			url,
+			format,
+			headerSet: 'castle',
+			captions: [],
+			thumbnailsUrl: undefined,
+			chaptersUrl: undefined,
+			audio: undefined,
+			skipTimes: undefined,
+			matchedByName: true
+		};
+	}
+
+	it('reads the audio tracks a segment carries', async () => {
+		const reports = await lookUp(
+			[provider('Rigel')],
+			{ Rigel: byName(`${RIGEL}index_287.m3u8`, 'hls') },
+			OWN_HOSTS
+		);
+		const stream = streamOf(reports.get('Rigel'));
+		expect(stream.muxedAudio.map(({ language }) => language)).toStrictEqual([
+			'en',
+			'hi',
+			'ko',
+			'ta',
+			'te'
+		]);
+		expect(
+			stream.variants.map(({ width, height, codecs }) => [width, height, codecs])
+		).toStrictEqual([[1280, 720, 'avc1.64001f,mp4a.40.2']]);
+		expect(stream.progressiveMp4).toBeUndefined();
+	});
+
+	it('takes a title found by name only when its stream’s duration agrees with the runtime', async () => {
+		// Two hours: not a 61-minute episode, whose runtime allows 18.3 minutes either way.
+		const twoHours = `#EXTM3U\n#EXT-X-TARGETDURATION:3600\n#EXTINF:3600,\n${RIGEL_SEGMENT}\n#EXTINF:3600,\n${RIGEL_SEGMENT}\n#EXT-X-ENDLIST\n`;
+		const hosts = { ...OWN_HOSTS, [`${RIGEL}index_287.m3u8`]: twoHours };
+		const answers = { Rigel: byName(`${RIGEL}index_287.m3u8`, 'hls') };
+		expect((await lookUp([provider('Rigel')], answers, hosts, 61 * 60)).get('Rigel')).toStrictEqual(
+			{
+				provider: 'Rigel',
+				status: 'notFound',
+				reason: "its 120-minute stream is not the title's runtime"
+			}
+		);
+		// The same stream for a two-hour title, or one found by its id, is taken.
+		expect((await lookUp([provider('Rigel')], answers, hosts, 7200)).get('Rigel')?.status).toBe(
+			'available'
+		);
+		const byId = { Rigel: { ...byName(`${RIGEL}index_287.m3u8`, 'hls'), matchedByName: false } };
+		expect((await lookUp([provider('Rigel')], byId, hosts, 61 * 60)).get('Rigel')?.status).toBe(
+			'available'
+		);
+	});
+
+	it('describes an MP4 file as HLS, from its index', async () => {
+		// The 13-second fixture, with a runtime that keeps it from being a placeholder.
+		const reports = await lookUp(
+			[provider('Capella')],
+			{ Capella: byName(MP4, 'progressiveMp4') },
+			OWN_HOSTS,
+			13
+		);
+		const stream = streamOf(reports.get('Capella'));
+		expect(stream.url).toBe(MP4);
+		expect(stream.progressiveMp4?.duration).toBe(13);
+		expect(stream.container).toBe('fragmentedMp4');
+		expect(stream.byteRangeSegments).toBe(true);
+		expect(stream.muxedAudio).toStrictEqual([]);
+		// ffprobe: H.264 High, level 1.0, 64×48, and AAC-LC.
+		expect(
+			stream.variants.map(({ width, height, codecs }) => [width, height, codecs])
+		).toStrictEqual([[64, 48, 'avc1.64000a,mp4a.40.2']]);
+	});
+
+	it('reports an MP4 file it can’t read', async () => {
+		const reports = await lookUp(
+			[provider('Capella')],
+			{ Capella: byName(MP4, 'progressiveMp4') },
+			{ [MP4]: 'not an MP4 file' },
+			13
+		);
+		expect(reports.get('Capella')?.status).toBe('outdated');
+	});
+
+	it('asks Rigel and Capella when the title’s names are given', async () => {
+		vi.stubGlobal('fetch', () =>
+			Promise.resolve(Response.json({ servers: [{ name: 'Light', status: 'ok', '4k': true }] }))
+		);
+		const title = { name: 'Inception', originalName: undefined, year: 2010, countries: ['US'] };
+		const named = await findStreams(INCEPTION, { title, signal: AbortSignal.abort() });
+		if (!named.ok) expect.unreachable(named.error.message);
+		expect(named.value.providers.map(({ name }) => name)).toStrictEqual([
+			'Light',
+			'Rigel',
+			'Capella'
+		]);
+		const unnamed = await findStreams(INCEPTION, { signal: AbortSignal.abort() });
+		if (!unnamed.ok) expect.unreachable(unnamed.error.message);
+		expect(unnamed.value.providers.map(({ name }) => name)).toStrictEqual(['Light']);
+	});
+
+	it('refuses title names, years or countries that are a bug in the caller', async () => {
+		const title = { name: 'Inception', originalName: undefined, year: 2010, countries: ['US'] };
+		for (const invalid of [
+			{ ...title, name: ' ' },
+			{ ...title, year: 20100 },
+			{ ...title, countries: ['usa'] }
+		]) {
+			await expect(findStreams(INCEPTION, { title: invalid })).rejects.toThrow(RangeError);
+		}
 	});
 });
