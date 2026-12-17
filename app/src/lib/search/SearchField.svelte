@@ -141,7 +141,7 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 	}}
 >
 	<Input
-		class="w-full pe-1"
+		class="w-full rounded-full ps-5 pe-0"
 		type="search"
 		size="lg"
 		bind:value={text}
@@ -160,9 +160,9 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 						id={buttonId}
 						type="submit"
 						variant="tint"
-						size="md"
+						size="lg"
 						pill
-						class="shrink-0 px-4 max-sm:w-control-md max-sm:px-0"
+						class="-me-px shrink-0 max-sm:w-control-lg max-sm:px-0"
 					>
 						<!-- On a narrow screen, the field keeps the room: the button shows a magnifier alone. -->
 						<SearchIcon aria-hidden="true" class="text-current! sm:hidden" />
