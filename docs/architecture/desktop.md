@@ -36,8 +36,12 @@ fetches the file (`stream-proxy.ts`). Its rules come from `@stargazing/stream-pr
 Android's proxy is held to as well, and its unit tests run every shared conformance case against
 it (`stream-proxy-conformance.test.ts`); see [the stream proxy's rules](stream-proxy.md).
 
-- `GET` only (405). The query holds `url` alone, once (400 otherwise): the page never chooses a
-  header. `url` is `https:`, at most 8 KiB, written with URL characters only (no space, line
+- `GET` only (405), but for the one `POST` the rules allow, Moviez's stream request: exactly its
+  URL and header set, and a body holding one token (400 otherwise), sent with the set's headers
+  and `Content-Type: application/json`, never redirected, its answer read whole up to 64 KiB
+  with only its status and `Content-Type` passed back (see
+  [the stream proxy's rules](stream-proxy.md#the-one-post)). The query holds `url` alone, once
+  (400 otherwise): the page never chooses a header. `url` is `https:`, at most 8 KiB, written with URL characters only (no space, line
   break, non-ASCII character or broken escape: a malformed URL is refused, never repaired), without
   credentials or a fragment, on a public domain name (dotted labels of letters, digits and inner
   hyphens, the last starting with a letter: no IP address in any notation, no `localhost`) and

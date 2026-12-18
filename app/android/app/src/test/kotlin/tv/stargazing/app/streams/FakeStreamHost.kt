@@ -2,7 +2,7 @@
  * A stream host for the proxy's tests, on a local socket: it answers its connections in order,
  * each with the next answer given, written as raw HTTP/1.1 exactly as given (unlike the JDK's
  * HttpServer, which rewrites lengths and buffers partial bodies), and records each request's
- * headers. It can also stay silent, or stop in the middle of a body, until it is closed.
+ * method, headers and body. It can also stay silent, or stop in the middle of a body, until it is closed.
  */
 package tv.stargazing.app.streams
 
@@ -41,6 +41,12 @@ class FakeStreamHost : Closeable {
     /** The headers of each request received, in order, their names lowercased. */
     val requests: MutableList<Map<String, String>> = Collections.synchronizedList(mutableListOf())
 
+    /** The method of each request received, in order. */
+    val methods: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+    /** The body of each request received, in order, read as ISO-8859-1 (one character a byte). */
+    val bodies: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
     init {
         thread(isDaemon = true, name = "fake-stream-host") {
             while (!server.isClosed) {
@@ -67,7 +73,17 @@ class FakeStreamHost : Closeable {
     private fun serve(socket: Socket) {
         val input = socket.getInputStream().bufferedReader(Charsets.ISO_8859_1)
         val lines = generateSequence { input.readLine() }.takeWhile { it.isNotEmpty() }.toList()
-        requests += lines.drop(1).associate { it.substringBefore(':').trim().lowercase() to it.substringAfter(':').trim() }
+        val headers = lines.drop(1).associate { it.substringBefore(':').trim().lowercase() to it.substringAfter(':').trim() }
+        val body = CharArray(headers["content-length"]?.toIntOrNull() ?: 0)
+        var read = 0
+        while (read < body.size) {
+            val count = input.read(body, read, body.size - read)
+            if (count < 0) break
+            read += count
+        }
+        methods += lines.firstOrNull()?.substringBefore(' ') ?: ""
+        requests += headers
+        bodies += String(body, 0, read)
         when (val answer = answers.poll() ?: Answer.Respond(500)) {
             Answer.Silent -> closed.await()
             is Answer.Respond -> respond(socket.getOutputStream(), answer)

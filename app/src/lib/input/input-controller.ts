@@ -1,7 +1,8 @@
 /**
  * The app's input (AGENTS.md, Input, focus and navigation): keys (keyboards, remotes, and
- * controllers the system shows as keys) and controllers (the Gamepad API, loaded on demand when
- * one connects) become actions, one per press, and each action goes to the handlers the app
+ * controllers the system shows as keys), a mouse's Back button (taken as Back, not the browser's
+ * own history back) and controllers (the Gamepad API, loaded on demand when one connects) become
+ * actions, one per press, and each action goes to the handlers the app
  * registers (the latest first), then to its default:
  *
  * - a direction moves focus spatially, unless the focused control uses that arrow itself (a
@@ -22,9 +23,12 @@
  */
 
 import { createContext } from 'svelte';
+import { goto } from '$app/navigation';
+import { resolve } from '$app/paths';
 import {
 	isDirection,
 	keyAction,
+	MOUSE_BACK_BUTTON,
 	type Direction,
 	type InputAction,
 	type InputSource
@@ -82,10 +86,17 @@ export interface BackRules {
 	readonly leavesApp: () => boolean;
 }
 
-/** What `back` does by default, when nothing takes it: back in history, never out of the app. */
+/**
+ * What `back` does by default, when nothing takes it: back to the latest page that is neither
+ * the one shown nor a player's page (see `history-back`, loaded on the first Back, off the first
+ * screen), or home when there is none, never out of the app.
+ */
 const HISTORY_BACK: BackRules = {
 	goBack: () => {
-		history.back();
+		void import('#lib/shell/history-back.ts').then(({ goBackInHistory }) => {
+			const home = resolve('/');
+			if (!goBackInHistory() && location.pathname !== home) void goto(home, { replace: true });
+		});
 	},
 	leavesApp: () => false
 };
@@ -262,6 +273,7 @@ export class InputController {
 		addEventListener('keydown', this.#onKeyDown, { capture: true });
 		addEventListener('keyup', this.#onKeyUp, { capture: true });
 		addEventListener('pointerdown', this.#onPointerDown, { capture: true });
+		addEventListener('mouseup', this.#onMouseUp, { capture: true });
 		addEventListener('focusout', this.#onFocusOut, { capture: true });
 		addEventListener('gamepadconnected', onGamepadConnected);
 		return () => {
@@ -271,6 +283,7 @@ export class InputController {
 			removeEventListener('keydown', this.#onKeyDown, { capture: true });
 			removeEventListener('keyup', this.#onKeyUp, { capture: true });
 			removeEventListener('pointerdown', this.#onPointerDown, { capture: true });
+			removeEventListener('mouseup', this.#onMouseUp, { capture: true });
 			this.#cancelHold();
 			removeEventListener('focusout', this.#onFocusOut, { capture: true });
 			removeEventListener('gamepadconnected', onGamepadConnected);
@@ -293,6 +306,17 @@ export class InputController {
 		if (!event.isTrusted) return;
 		this.#lastInput = 'pointer';
 		this.#takeFirstInput({ kind: 'pointer' });
+	};
+
+	/**
+	 * A mouse's Back button, which the browser would take as a history back of its own on its
+	 * release: it is the app's `back` instead (a preview or a dialog closes first; then the app's
+	 * own Back, which never brings a stream back).
+	 */
+	readonly #onMouseUp = (event: MouseEvent): void => {
+		if (!event.isTrusted || event.button !== MOUSE_BACK_BUTTON) return;
+		event.preventDefault();
+		this.#press({ action: 'back', source: 'keys', time: performance.now(), repeat: false });
 	};
 
 	readonly #onKeyDown = (event: KeyboardEvent): void => {

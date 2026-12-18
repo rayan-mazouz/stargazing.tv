@@ -42,8 +42,9 @@ couldn't be added shows beside it, in a live region. Nothing shows outside the s
 		problem = undefined;
 		const added = await downloads.add(
 			item,
-			settings.subtitles.subtitleLanguage,
-			settings.player.animeAudio
+			settings.subtitles,
+			settings.player.animeAudio,
+			settings.player.audioLanguage
 		);
 		adding = false;
 		if (!added.ok) {

@@ -22,7 +22,12 @@ import type { CatalogError, CatalogResult } from '#lib/catalog/catalog-error.ts'
 import type { TitleKind } from '#lib/catalog/ids.ts';
 import type { Page, PageLoader } from '#lib/catalog/list-cursor.ts';
 import { mergedFirstPageOf, positionRanked } from '#lib/catalog/merged-list.ts';
-import type { FoundPerson, SearchResult } from '#lib/catalog/search.ts';
+import {
+	inScope,
+	type FoundPerson,
+	type SearchResult,
+	type SearchScope
+} from '#lib/catalog/search.ts';
 import { titleSummaryOf } from '#lib/catalog/title-details.ts';
 import type { CatalogContext } from '#lib/catalog/tmdb-endpoint.ts';
 import { failure, success } from '#lib/result.ts';
@@ -139,7 +144,7 @@ async function placePhrase(
 }
 
 /**
- * The titles like the one `name` names: that title (the match of that exact name,
+ * The titles like the one `name` names among `scope`: that title (the match of that exact name,
  * else the first), then TMDB's recommendations for it of `kinds` (any kind when empty: "movies
  * like Dark" asks for movies); `undefined` when no title matches or TMDB can't be asked (then
  * the query is searched by name alone); only an aborted search fails.
@@ -148,10 +153,11 @@ async function likeTitles(
 	catalog: SearchCatalog,
 	name: string,
 	kinds: readonly TitleKind[],
+	scope: SearchScope,
 	context: CatalogContext
 ): Promise<CatalogResult<readonly SearchResult[] | undefined>> {
 	const words = queryWords(name);
-	const found = await catalog.search(name, context, (result) => result.kind !== 'person');
+	const found = await catalog.search(name, context, 'all', (result) => result.kind !== 'person');
 	if (!found.ok) return found.error.kind === 'aborted' ? found : success(undefined);
 	const { items } = found.value;
 	const match = items.find((result) => namedExactly(result.name, words)) ?? items[0];
@@ -165,7 +171,8 @@ async function likeTitles(
 	const recommendations = details.value.recommendations.filter(
 		(recommendation) => kinds.length === 0 || kinds.includes(recommendation.kind)
 	);
-	return success([...(title === undefined ? [] : [title]), ...recommendations]);
+	const titles = [...(title === undefined ? [] : [title]), ...recommendations];
+	return success(titles.filter((result) => inScope(result, scope)));
 }
 
 /** The list loaded by `first`, ended after its first page. */
@@ -176,19 +183,20 @@ function firstPageOnly(first: PageLoader<SearchResult>): PageLoader<SearchResult
 	};
 }
 
-/** The first page of what `query` finds (see the module's comment). */
+/** The first page of what `query` finds among `scope` (see the module's comment). */
 export async function searchTitles(
 	catalog: SearchCatalog,
 	understanding: Pick<SearchUnderstanding, 'index'>,
 	query: string,
+	scope: SearchScope,
 	context: CatalogContext
 ): Promise<CatalogResult<Page<SearchResult>>> {
 	const text = query.trim();
 	const words = queryWords(text);
-	if (words.length === 0) return catalog.search(text, context);
+	if (words.length === 0) return catalog.search(text, context, scope);
 	const index = await understanding.index();
 	if (context.signal.aborted) return failure({ kind: 'aborted' });
-	if (index === undefined) return catalog.search(text, context);
+	if (index === undefined) return catalog.search(text, context, scope);
 	const reading = readQuery(words, index);
 
 	const phrases = reading.unknownPhrases;
@@ -200,7 +208,7 @@ export async function searchTitles(
 		),
 		reading.likeTitle === undefined
 			? Promise.resolve(success(undefined))
-			: likeTitles(catalog, reading.likeTitle, reading.kinds, context)
+			: likeTitles(catalog, reading.likeTitle, reading.kinds, scope, context)
 	]);
 	const placed: PlacedPhrase[] = [];
 	for (const result of placedResults) {
@@ -212,16 +220,16 @@ export async function searchTitles(
 	const likeItems = like.value;
 	if (reading.likeTitle !== undefined && likeItems === undefined) placed.push({ kind: 'unknown' });
 
-	const topic = readingTopic(reading, placed);
+	const topic = readingTopic(reading, placed, scope);
 	// Only a query the device read whole is a description: a phrase TMDB placed may as well be a
 	// name ("dune" is also a keyword), whose every match stays.
 	const described = reading.unknownPhrases.length === 0;
-	if (topic === undefined && likeItems === undefined) return catalog.search(text, context);
+	if (topic === undefined && likeItems === undefined) return catalog.search(text, context, scope);
 
 	const lanes: PageLoader<SearchResult>[] = [];
 	if (likeItems !== undefined) lanes.push(() => Promise.resolve(success({ items: likeItems })));
 	const byName: PageLoader<SearchResult> = (laneContext) =>
-		catalog.search(text, laneContext, described ? wellKnownOrNamed(words) : undefined);
+		catalog.search(text, laneContext, scope, described ? wellKnownOrNamed(words) : undefined);
 	lanes.push(described ? firstPageOnly(byName) : byName);
 	if (topic !== undefined) lanes.push((laneContext) => catalog.topic(topic, laneContext));
 	return mergedFirstPageOf(

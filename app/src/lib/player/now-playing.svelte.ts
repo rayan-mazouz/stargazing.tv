@@ -492,6 +492,7 @@ export class NowPlaying {
 			media: item.media,
 			runtime: item.runtime,
 			episodePlace: item.episodePlace,
+			titleNames: item.titleNames,
 			startPosition: position,
 			paused: opening?.paused ?? false
 		});

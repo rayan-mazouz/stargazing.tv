@@ -4,8 +4,14 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { seconds } from '#lib/seconds.ts';
 import { playable, telescopeStream, telescopeVariant } from './fixtures/streams.ts';
-import { comparePlayableStreams, playableStream, qualityHeight } from './playable-stream.ts';
+import {
+	comparePlayableStreams,
+	languageOf,
+	playableStream,
+	qualityHeight
+} from './playable-stream.ts';
 
 describe('playableStream', () => {
 	const stream = telescopeStream('Light', [
@@ -43,14 +49,14 @@ describe('playableStream', () => {
 		const result = playableStream(vega, vega.variants);
 		expect(result?.headerSet).toBe('megaplay');
 		expect(result?.audio).toBe('original');
-		expect(result?.englishAudio).toBe(false);
+		expect(result?.inAudioLanguage).toBe(false);
 		expect(result?.skipSegments).toEqual({
 			intro: [{ start: 0, end: 163 }],
 			recap: [],
 			outro: [{ start: 1430, end: 1440 }]
 		});
 		const dub = { ...vega, audio: 'englishDub', skipTimes: undefined } as const;
-		expect(playableStream(dub, dub.variants)?.englishAudio).toBe(true);
+		expect(playableStream(dub, dub.variants)?.inAudioLanguage).toBe(true);
 		expect(playableStream(dub, dub.variants)?.skipSegments).toBeUndefined();
 	});
 
@@ -67,7 +73,7 @@ describe('playableStream', () => {
 		const variants = [telescopeVariant(1080, { audioGroup: 'audio' })];
 		const withTracks = (...tracks: ReturnType<typeof rendition>[]) => {
 			const separate = { ...telescopeStream('Light', variants), audioRenditions: tracks };
-			return playableStream(separate, separate.variants)?.englishAudio;
+			return playableStream(separate, separate.variants)?.inAudioLanguage;
 		};
 		expect(withTracks(rendition('ja', 'https/ja'), rendition('en-US', 'https/en'))).toBe(true);
 		expect(withTracks(rendition('eng', 'https/en'))).toBe(true);
@@ -76,7 +82,7 @@ describe('playableStream', () => {
 		expect(withTracks(rendition(undefined, 'https/unknown'))).toBe(true);
 		expect(withTracks(rendition('und', 'https/und'))).toBe(true);
 		expect(withTracks(rendition('mul', 'https/mul'))).toBe(true);
-		expect(playableStream(stream, [telescopeVariant(1080)])?.englishAudio).toBe(true);
+		expect(playableStream(stream, [telescopeVariant(1080)])?.inAudioLanguage).toBe(true);
 	});
 
 	it('ranks the variants as probed, by nominal height', () => {
@@ -137,10 +143,141 @@ describe('playableStream', () => {
 		});
 		const start = (audio: 'original' | 'englishDub') => {
 			const result = playableStream(shared(audio), [telescopeVariant(1080, { audioGroup: 'aac' })]);
-			return [result?.startVariant.audioPlaylistUrl, result?.englishAudio];
+			return [result?.startVariant.audioPlaylistUrl, result?.inAudioLanguage];
 		};
 		expect(start('original')).toEqual(['https://a/ja', false]);
 		expect(start('englishDub')).toEqual(['https://a/en', true]);
+	});
+
+	it('starts on the English track of segments carrying several, or on their first', () => {
+		const rigel = (languages: readonly (string | undefined)[]) => {
+			const stream = {
+				...telescopeStream('Rigel', [telescopeVariant(720)]),
+				muxedAudio: languages.map((language, index) => ({ index, language }))
+			};
+			return playableStream(stream, stream.variants);
+		};
+		const squidGame = rigel(['ko', 'en', 'hi']);
+		expect(squidGame?.muxedAudio).toEqual([
+			{ index: 0, language: 'ko' },
+			{ index: 1, language: 'en' },
+			{ index: 2, language: 'hi' }
+		]);
+		expect(squidGame?.startMuxedAudio).toBe(1);
+		expect(squidGame?.inAudioLanguage).toBe(true);
+		const korean = rigel(['ko', 'hi']);
+		expect(korean?.startMuxedAudio).toBe(0);
+		expect(korean?.inAudioLanguage).toBe(false);
+		// A track in no named language counts as English, as a separate one does.
+		expect(rigel([undefined, 'ko'])?.inAudioLanguage).toBe(true);
+		expect(rigel([])?.startMuxedAudio).toBeUndefined();
+	});
+
+	it('starts on the track in the audio language when the stream has one', () => {
+		const muxed = {
+			...telescopeStream('Rigel', [telescopeVariant(720)]),
+			muxedAudio: [
+				{ index: 0, language: 'ko' },
+				{ index: 1, language: 'en' },
+				{ index: 2, language: 'hi' }
+			]
+		};
+		const hindi = playableStream(muxed, muxed.variants, false, 2, 'hi');
+		expect(hindi?.startMuxedAudio).toBe(2);
+		expect(hindi?.startLanguage).toBe('hi');
+		expect(hindi?.inAudioLanguage).toBe(true);
+		expect(hindi?.audioLanguages).toEqual(['hi', 'ko', 'en']);
+		const french = playableStream(muxed, muxed.variants, false, 2, 'fr');
+		expect([french?.startMuxedAudio, french?.startLanguage, french?.inAudioLanguage]).toEqual([
+			1,
+			'en',
+			false
+		]);
+		const track = (language: string) => ({
+			url: `https://a/${language}`,
+			name: language,
+			language,
+			group: 'aac',
+			isDefault: language === 'en',
+			channels: undefined,
+			codec: undefined
+		});
+		const separate = {
+			...telescopeStream('Light', [telescopeVariant(1080, { audioGroup: 'aac' })]),
+			audioRenditions: [track('en'), track('fr')]
+		};
+		const vf = playableStream(separate, separate.variants, false, 1, 'fr');
+		expect(vf?.startVariant.audioPlaylistUrl).toBe('https://a/fr');
+		expect(vf?.inAudioLanguage).toBe(true);
+		const dubbed = { ...telescopeStream('Betelgeuse', [telescopeVariant(720)]), language: 'fr' };
+		expect(playableStream(dubbed, dubbed.variants, false, 2, 'fr')?.inAudioLanguage).toBe(true);
+	});
+
+	it('keeps the thumbnails a provider lists, their images through the stream proxy', () => {
+		const sprite = 'https://img1.host/sprite/1.jpg';
+		const rigel = {
+			...telescopeStream('Rigel', [telescopeVariant(720)]),
+			headerSet: 'castle',
+			thumbnails: [
+				{ start: 0, end: 5, imageUrl: sprite, rectangle: { x: 192, y: 0, width: 192, height: 108 } }
+			]
+		} as const;
+		const playableRigel = playableStream(rigel, rigel.variants);
+		expect(playableRigel?.thumbnails?.at(seconds(2))).toEqual({
+			start: 0,
+			end: 5,
+			imageUrl: `/stream?url=${encodeURIComponent(sprite)}&headers=castle`,
+			rectangle: { x: 192, y: 0, width: 192, height: 108 }
+		});
+		expect(playableStream(stream, stream.variants)?.thumbnails).toBeUndefined();
+	});
+
+	it('names the languages a stream plays, the one it starts on first', () => {
+		const betelgeuse = {
+			...telescopeStream('Betelgeuse', [telescopeVariant(720)]),
+			language: 'fr'
+		};
+		const vf = playableStream(betelgeuse, betelgeuse.variants);
+		expect(vf?.audioLanguages).toEqual(['fr']);
+		expect(vf?.inAudioLanguage).toBe(false);
+		const rigel = {
+			...telescopeStream('Rigel', [telescopeVariant(720)]),
+			muxedAudio: [
+				{ index: 0, language: 'ko' },
+				{ index: 1, language: 'en' }
+			]
+		};
+		expect(playableStream(rigel, rigel.variants)?.audioLanguages).toEqual(['en', 'ko']);
+		// Audio that names no language counts as English.
+		expect(playableStream(stream, stream.variants)?.audioLanguages).toEqual(['en']);
+	});
+
+	it('names the track a dubbed provider’s file starts on, before the provider’s language', () => {
+		const track = (language: string) => ({
+			url: `https://a/${language}`,
+			name: language,
+			language,
+			group: 'aac',
+			isDefault: language === 'fr',
+			channels: undefined,
+			codec: undefined
+		});
+		const multi = {
+			...telescopeStream('Betelgeuse', [telescopeVariant(1080, { audioGroup: 'aac' })]),
+			language: 'fr',
+			audioRenditions: [track('fr'), track('en')]
+		};
+		const english = playableStream(multi, multi.variants, false, 2, 'en');
+		expect([english?.startLanguage, english?.inAudioLanguage]).toEqual(['en', true]);
+		expect(english?.audioLanguages).toEqual(['en', 'fr']);
+		const french = playableStream(multi, multi.variants, false, 2, 'fr');
+		expect([french?.startLanguage, french?.inAudioLanguage]).toEqual(['fr', true]);
+	});
+
+	it('reads ISO 639-2 and RFC 5646 tags as ISO 639-1', () => {
+		expect(
+			['fre', 'fra', 'eng', 'en-US', 'pt-BR', 'kor', 'und', 'mul', '', 'english'].map(languageOf)
+		).toEqual(['fr', 'fr', 'en', 'en', 'pt', 'ko', undefined, undefined, undefined, undefined]);
 	});
 
 	it('gives nothing when no variant decodes', () => {

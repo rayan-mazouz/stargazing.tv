@@ -1,6 +1,7 @@
 /**
  * Browsing the catalog (AGENTS.md, What the interface shows), from TMDB's recorded fixtures: the
- * home page's featured title and rows, a card to its title page, the browse pages (All mixing
+ * home page's featured title and rows, a card to its title page, a mouse's Back button closing a
+ * card's preview before it goes back, the browse pages (All mixing
  * movies and series), the search field of the browse pages as the user types (a name, and a
  * description), a movie's page, a series with its seasons and episodes, and a person's page.
  * @module
@@ -25,7 +26,7 @@ test('the home page features a title and lists the trending ones, each leading t
 	await expect(page.getByRole('link', { name: 'Play', exact: true })).toBeVisible();
 });
 
-test('a finger held on a card opens its preview, and a tap elsewhere closes it', async ({
+test('a finger held on a card opens its preview, and a tap elsewhere closes it as it lifts', async ({
 	page
 }) => {
 	await page.goto('/');
@@ -50,11 +51,41 @@ test('a finger held on a card opens its preview, and a tap elsewhere closes it',
 	// A long touch's dialog takes the focus itself: none of its actions shows as chosen.
 	await expect(preview).toBeFocused();
 	await expect(preview.getByRole('link', { name: 'Play' })).not.toBeFocused();
-	await page.locator('h1').dispatchEvent('pointerdown', { pointerType: 'touch' });
+	await page.locator('h1').dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 7 });
+	// The finger still down, the preview stays: it closes as the finger lifts.
+	await expect(preview).toBeVisible();
+	await page.locator('h1').dispatchEvent('pointerup', { pointerType: 'touch', pointerId: 7 });
 	await expect(preview).toBeHidden();
 	await expect(page).toHaveURL('/');
 	// Closing it puts the page back where the finger left it, not at its top.
 	expect(await page.evaluate(() => scrollY)).toBe(scroll);
+});
+
+test("a finger held again on the open preview's card keeps it", async ({ page }) => {
+	await page.clock.install();
+	await page.goto('/');
+	const card = page
+		.getByRole('region', { name: 'Trending movies' })
+		.getByRole('link')
+		.filter({ hasText: 'The Man with the Bag' });
+	await card.scrollIntoViewIfNeeded();
+	const box = await card.boundingBox();
+	if (box === null) throw new Error('the card has no box');
+	const press = async (pointerId: number): Promise<void> => {
+		await card.dispatchEvent('pointerdown', {
+			pointerType: 'touch',
+			pointerId,
+			clientX: box.x + box.width / 2,
+			clientY: box.y + box.height / 2
+		});
+		await page.clock.runFor(600);
+		await card.dispatchEvent('pointerup', { pointerType: 'touch', pointerId });
+	};
+	await press(1);
+	const preview = page.getByRole('dialog', { name: 'The Man with the Bag' });
+	await expect(preview).toBeVisible();
+	await press(2);
+	await expect(preview).toBeVisible();
 });
 
 test('only the card a long press rests on shows its preview', async ({ page }) => {
@@ -125,6 +156,57 @@ test('watch later closes the preview', async ({ page }) => {
 	await expect(page).toHaveURL('/');
 });
 
+test("a mouse's Back button closes the preview the pointer opened, then goes back", async ({
+	page
+}) => {
+	await page.goto('/movies');
+	await page.goto('/');
+	const card = page
+		.getByRole('region', { name: 'Trending movies' })
+		.locator('[data-title-card]')
+		.filter({ hasText: 'The Man with the Bag' });
+	await card.scrollIntoViewIfNeeded();
+	const box = await card.boundingBox();
+	if (box === null) throw new Error('the card has no box');
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+	// The pointer's preview is no dialog: it is hidden from assistive technology, like a tooltip.
+	const preview = page.locator('[data-title-preview]');
+	await expect(preview).toBeVisible();
+	// Playwright's mouse has no Back button: the browser's own input sends one, as a real mouse's.
+	const session = await page.context().newCDPSession(page);
+	const pressBack = async (): Promise<void> => {
+		const at = { x: box.x + box.width / 2, y: box.y + box.height / 2, button: 'back' as const };
+		await session.send('Input.dispatchMouseEvent', { type: 'mousePressed', clickCount: 1, ...at });
+		await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', clickCount: 1, ...at });
+	};
+	await pressBack();
+	await expect(preview).toBeHidden();
+	await expect(page).toHaveURL('/');
+	await page.mouse.move(0, 0);
+	await pressBack();
+	await expect(page).toHaveURL('/movies');
+});
+
+test('Escape closes the preview the pointer opened, then goes back', async ({ page }) => {
+	await page.goto('/movies');
+	await page.goto('/');
+	const card = page
+		.getByRole('region', { name: 'Trending movies' })
+		.locator('[data-title-card]')
+		.filter({ hasText: 'The Man with the Bag' });
+	await card.scrollIntoViewIfNeeded();
+	const box = await card.boundingBox();
+	if (box === null) throw new Error('the card has no box');
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+	const preview = page.locator('[data-title-preview]');
+	await expect(preview).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(preview).toBeHidden();
+	await expect(page).toHaveURL('/');
+	await page.keyboard.press('Escape');
+	await expect(page).toHaveURL('/movies');
+});
+
 test('a press anywhere cancels a hover the pointer has started', async ({ page }) => {
 	await page.goto('/');
 	const card = page
@@ -170,6 +252,25 @@ test('the search field shows results as the user types, and Back returns', async
 	await page.goBack();
 	await expect(page).toHaveURL('/movies');
 	await expect(field).toHaveValue('');
+});
+
+test('the arrows reach the clear button, which empties the field', async ({ page }) => {
+	await page.goto('/movies');
+	const field = page.getByRole('searchbox', { name: 'Search movies' });
+	const clear = page.getByRole('button', { name: 'Clear search' });
+	await expect(clear).toHaveCount(0);
+	await field.fill('dune');
+	await expect(page).toHaveURL('/search?query=dune&in=movies');
+	// Right past the caret's end leaves the field for the clear button, then the search button.
+	await page.keyboard.press('ArrowRight');
+	await expect(clear).toBeFocused();
+	await page.keyboard.press('ArrowRight');
+	await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeFocused();
+	await page.keyboard.press('ArrowLeft');
+	await page.keyboard.press('Enter');
+	await expect(field).toHaveValue('');
+	await expect(field).toBeFocused();
+	await expect(clear).toHaveCount(0);
 });
 
 test('a search describing titles lists the titles about it', async ({ page }) => {

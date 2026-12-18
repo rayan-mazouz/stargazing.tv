@@ -19,7 +19,10 @@ export interface StatusRange {
 export interface StreamProxyRules {
 	/** The proxy's path on the app's origin. */
 	readonly path: string;
-	/** The only method accepted; any other is refused with `statuses.methodNotAllowed`. */
+	/**
+	 * The method of every request but `post`'s; any other is refused with
+	 * `statuses.methodNotAllowed`.
+	 */
 	readonly method: string;
 	/** The query's parameter naming the file's URL. */
 	readonly queryParameter: string;
@@ -64,6 +67,30 @@ export interface StreamProxyRules {
 	 * set its query names, and a request naming none of them is refused.
 	 */
 	readonly playbackHeaders: string;
+	/**
+	 * The one request the proxy sends with a body, the only exception to `method` (the owner's
+	 * decision): Moviez's stream request, a `POST` its API checks by `Origin`, which a page can't
+	 * send. The page asks the proxy's path with this method, the query naming exactly `url` and
+	 * `headerSet`, and a body matching `body`; anything else sent with this method is a bad
+	 * request. The proxy sends the set's playback headers, `Accept-Encoding` and `contentType`,
+	 * never follows a redirect (a bad gateway), and reads the answer whole, passing back only its
+	 * status and `Content-Type`.
+	 */
+	readonly post: {
+		readonly method: string;
+		/** The only URL, matched exactly. */
+		readonly url: string;
+		/** The only header set. */
+		readonly headerSet: string;
+		/** The `Content-Type` sent with the body, whatever the page sent. */
+		readonly contentType: string;
+		/** The body: one JSON object holding Moviez's signed token, as UTF-8. */
+		readonly body: string;
+		/** The longest body read from the page, in bytes; a longer one is a bad request. */
+		readonly maxBodyBytes: number;
+		/** The longest answer read from the host, in bytes; a longer one is a bad gateway. */
+		readonly maxResponseBytes: number;
+	};
 	/** The `Accept-Encoding` sent; a body with any other `Content-Encoding` is a bad gateway. */
 	readonly encoding: string;
 	readonly redirects: {

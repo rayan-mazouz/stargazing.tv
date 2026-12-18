@@ -45,6 +45,7 @@ const inception: MovieDetails = {
 	id: tmdbId(27205),
 	name: 'Inception',
 	releaseDate: date('2010-07-15'),
+	originCountries: [],
 	genres: [],
 	cast: [],
 	crew: [],
@@ -70,7 +71,7 @@ function fakeCatalog(
 	const topics: TitleTopic[] = [];
 	const topicTitles = [title('tv', 1, 'Topic one'), title('tv', 2, 'Topic two')];
 	const catalog: SearchCatalog = {
-		search: (query, _context, keep) =>
+		search: (query, _context, _scope, keep) =>
 			Promise.resolve(
 				success({
 					items: (names[query.toLowerCase()] ?? []).filter(
@@ -98,7 +99,7 @@ function names(result: CatalogResult<Page<SearchResult>>): string[] | undefined 
 describe('searchTitles', () => {
 	it('searches by name alone what it can’t place', async () => {
 		const { catalog, topics } = fakeCatalog({ dune: [title('movie', 438631, 'Dune', 3)] });
-		const result = await searchTitles(catalog, understanding, 'Dune', context);
+		const result = await searchTitles(catalog, understanding, 'Dune', 'all', context);
 		expect(names(result)).toEqual(['Dune']);
 		expect(topics).toEqual([]);
 	});
@@ -110,7 +111,7 @@ describe('searchTitles', () => {
 				title('tv', 4, 'Known K Drama Story', 900)
 			]
 		});
-		const result = await searchTitles(catalog, understanding, 'k drama', context);
+		const result = await searchTitles(catalog, understanding, 'k drama', 'all', context);
 		expect(names(result)).toEqual(['Known K Drama Story', 'Topic one', 'Topic two']);
 		expect(topics).toHaveLength(1);
 		expect(topics[0]).toMatchObject({ kinds: ['tv'], originCountries: ['KR'] });
@@ -124,7 +125,7 @@ describe('searchTitles', () => {
 			{},
 			{ 'tom cruise': [{ id: tmdbId(500), name: 'Tom Cruise', popularity: 12 }] }
 		);
-		const result = await searchTitles(catalog, understanding, 'Tom Cruise', context);
+		const result = await searchTitles(catalog, understanding, 'Tom Cruise', 'all', context);
 		// The phrase was placed by TMDB, so the name matches all stay.
 		expect(names(result)).toEqual([
 			'Tom Cruise',
@@ -150,8 +151,8 @@ describe('searchTitles', () => {
 				]
 			}
 		);
-		await searchTitles(catalog, understanding, 'keanu', context);
-		await searchTitles(catalog, understanding, 'lee', context);
+		await searchTitles(catalog, understanding, 'keanu', 'all', context);
+		await searchTitles(catalog, understanding, 'lee', 'all', context);
 		expect(topics.map((topic) => topic.people)).toEqual([[6384], [9]]);
 	});
 
@@ -167,13 +168,19 @@ describe('searchTitles', () => {
 				]
 			}
 		);
-		await searchTitles(catalog, understanding, 'submarines', context);
-		expect(topics[0]).toMatchObject({ kinds: ['movie', 'tv'], keywordGroups: [[1, 2]] });
+		await searchTitles(catalog, understanding, 'submarines', 'movies', context);
+		expect(topics[0]).toMatchObject({ kinds: ['movie'], keywordGroups: [[1, 2]] });
 	});
 
 	it('lists a title and its recommendations for "like", of the kind asked', async () => {
 		const { catalog } = fakeCatalog({ inception: [title('movie', 27205, 'Inception', 30000)] });
-		const result = await searchTitles(catalog, understanding, 'movies like Inception', context);
+		const result = await searchTitles(
+			catalog,
+			understanding,
+			'movies like Inception',
+			'all',
+			context
+		);
 		expect(names(result)).toEqual(['Inception', 'Interstellar']);
 	});
 
@@ -187,7 +194,9 @@ describe('searchTitles', () => {
 				]
 			}
 		);
-		expect(names(await searchTitles(catalog, understanding, 'dune', context))).toEqual(['Dune']);
+		expect(names(await searchTitles(catalog, understanding, 'dune', 'all', context))).toEqual([
+			'Dune'
+		]);
 		expect(topics).toEqual([]);
 	});
 
@@ -197,13 +206,13 @@ describe('searchTitles', () => {
 			...catalog,
 			keywords: () => Promise.resolve(failure({ kind: 'network' }))
 		};
-		const result = await searchTitles(failing, understanding, 'zeppelin', context);
+		const result = await searchTitles(failing, understanding, 'zeppelin', 'all', context);
 		expect(names(result)).toEqual(['Zeppelin']);
 		const aborted: SearchCatalog = {
 			...catalog,
 			people: () => Promise.resolve(failure({ kind: 'aborted' }))
 		};
-		expect(await searchTitles(aborted, understanding, 'zeppelin', context)).toEqual(
+		expect(await searchTitles(aborted, understanding, 'zeppelin', 'all', context)).toEqual(
 			failure({ kind: 'aborted' })
 		);
 	});
@@ -211,7 +220,7 @@ describe('searchTitles', () => {
 	it('searches by name alone when the understanding can’t load', async () => {
 		const { catalog, topics } = fakeCatalog({ 'k drama': [title('tv', 4, 'K Drama Story', 3)] });
 		const none = { index: () => Promise.resolve(undefined) };
-		const result = await searchTitles(catalog, none, 'k drama', context);
+		const result = await searchTitles(catalog, none, 'k drama', 'all', context);
 		expect(names(result)).toEqual(['K Drama Story']);
 		expect(topics).toEqual([]);
 	});

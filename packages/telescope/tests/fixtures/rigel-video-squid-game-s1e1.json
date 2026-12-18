@@ -1,0 +1,64 @@
+{
+	"videoUrl": "https://img1.hscow.com/hls_mps/243938856/720/index_287.m3u8?Expires=1797475254&KeyName=Signature&Signature=SIGNATURE",
+	"expireTime": 1797475254039,
+	"isPreview": false,
+	"videos": [
+		{
+			"resolution": 1,
+			"resolutionDescription": "SD 480P",
+			"size": 280276982,
+			"premiumProPermission": false
+		},
+		{
+			"resolution": 2,
+			"resolutionDescription": "HD 720P",
+			"size": 457877160,
+			"premiumProPermission": false
+		},
+		{
+			"resolution": 3,
+			"resolutionDescription": "FHD 1080P",
+			"size": 1744456323,
+			"premiumProPermission": true
+		}
+	],
+	"subtitles": [
+		{
+			"languageId": 1003,
+			"abbreviate": "en",
+			"title": "English",
+			"url": "https://img1.fodcyy.com/subtitle/243938856/English (CC).vtt",
+			"isDefault": true,
+			"isAI": 0
+		},
+		{
+			"languageId": 1011,
+			"abbreviate": "ar",
+			"title": "Albanian",
+			"url": "https://img1.fodcyy.com/subtitle/243938856/Arabic.vtt",
+			"isDefault": false,
+			"isAI": 0
+		},
+		{
+			"languageId": 1017,
+			"abbreviate": "iw",
+			"title": "Hebrew",
+			"url": "https://img1.fodcyy.com/subtitle/243938856/Hebrew.vtt",
+			"isDefault": false,
+			"isAI": 0
+		},
+		{
+			"languageId": 1004,
+			"abbreviate": "ja",
+			"title": "Japanese",
+			"url": "https://img1.fhxod.com/subtitle/243938856/Japanese.vtt",
+			"isDefault": false,
+			"isAI": 0
+		}
+	],
+	"inBlacklist": false,
+	"permissionDenied": false,
+	"vipCdnEnable": false,
+	"episodeOpeningTime": 161,
+	"episodeEndingTime": 3499
+}

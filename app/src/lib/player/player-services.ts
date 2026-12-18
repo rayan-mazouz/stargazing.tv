@@ -51,16 +51,20 @@ export interface StreamSource {
 	subscribe(listener: () => void): () => void;
 	pick(
 		excluded: ReadonlySet<string>,
-		audio: StreamAudio
+		audio: StreamAudio,
+		language: string | undefined,
+		languageProvider: string | undefined
 	): Promise<Result<PlayableStream, StreamsError>>;
 }
 
 /** The services the player state class plays with. */
 export interface PlayerServices {
+	/** Looks `media` up, its streams starting on `audioLanguage` (the setting's) when they have it. */
 	readonly lookUp: (
 		media: StreamMedia,
 		hints: StreamHints,
-		signal: AbortSignal
+		signal: AbortSignal,
+		audioLanguage: string
 	) => Promise<Result<StreamSource, StreamsError>>;
 	readonly fetchSkipSegments: (
 		media: StreamMedia,
@@ -74,7 +78,8 @@ export interface PlayerServices {
 		video: PlayerVideo,
 		stream: PlayableStream,
 		startPosition: Seconds,
-		listener: (event: EngineEvent) => void
+		listener: (event: EngineEvent) => void,
+		language: string | undefined
 	) => PlaybackEngine;
 	readonly keepScreenAwake: () => () => void;
 	/**
@@ -95,23 +100,24 @@ export function createPlayerServices(): PlayerServices {
 	const history = new ProviderHistory();
 	const support = pageMediaSupport();
 	return {
-		lookUp: async (media, hints, signal) => {
+		lookUp: async (media, hints, signal, audioLanguage) => {
 			if (support === undefined) return failure({ kind: 'unsupported' });
 			return lookUpStreams(media, {
 				hints,
 				signal,
 				support,
 				history,
-				fetch: fetchThroughStreamProxy
+				fetch: fetchThroughStreamProxy,
+				audioLanguage
 			});
 		},
 		fetchSkipSegments,
 		fetchListedSubtitles,
-		startEngine: (video, stream, startPosition, listener) => {
+		startEngine: (video, stream, startPosition, listener, language) => {
 			if (!(video instanceof HTMLVideoElement)) {
 				throw new TypeError('the player plays in a <video> element');
 			}
-			return startPlaybackEngine(video, stream, startPosition, listener);
+			return startPlaybackEngine(video, stream, startPosition, listener, language);
 		},
 		keepScreenAwake: () => keepScreenAwake(),
 		connectPictureInPicture: async (video, listener) =>

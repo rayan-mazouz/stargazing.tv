@@ -1,6 +1,6 @@
 /**
  * Tests of the next-episode card: when it shows, its countdown (with fake timers), what cancels
- * it, and what "Skip outro" and a room change.
+ * it, and what "Skip credits automatically" and a room change.
  * @module
  */
 
@@ -76,7 +76,7 @@ describe('NextEpisodeCard', () => {
 		expect(card.state).toEqual({ kind: 'shown', secondsLeft: 10 });
 	});
 
-	it('plays at once with "Skip outro", offers only without autoplay or in a room', () => {
+	it('plays at once with "Skip credits automatically", offers only without autoplay or in a room', () => {
 		card.update(at(2600), true, { ...autoplay, skipOutros: true });
 		expect(played).toBe(1);
 		card.reset();

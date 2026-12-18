@@ -6,7 +6,7 @@ always there, empty without a problem, so screen readers announce one as it appe
 plays on, on its own.
 -->
 <script lang="ts">
-	import { Alert, Button } from 'horizon-design';
+	import { Button } from 'horizon-design';
 	import { systemClock } from '#lib/clock.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { problemMessage } from './problem-message.ts';
@@ -17,20 +17,22 @@ plays on, on its own.
 
 <div role="status">
 	{#if together.problem !== undefined}
-		<Alert
-			variant="warning"
-			title={m.together_heading()}
-			description={problemMessage(together.problem, systemClock.now())}
-		>
-			<Button
-				variant="tint"
-				size="md"
-				onclick={() => {
-					together.dismissProblem();
-				}}
+		{#await import('#lib/shell/NoticeAlert.svelte') then { default: NoticeAlert }}
+			<NoticeAlert
+				variant="warning"
+				title={m.together_heading()}
+				description={problemMessage(together.problem, systemClock.now())}
 			>
-				{m.action_dismiss()}
-			</Button>
-		</Alert>
+				<Button
+					variant="tint"
+					size="md"
+					onclick={() => {
+						together.dismissProblem();
+					}}
+				>
+					{m.action_dismiss()}
+				</Button>
+			</NoticeAlert>
+		{/await}
 	{/if}
 </div>

@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { findStreams, PLAYBACK_HEADERS, type ProviderReport, type Stream } from '../src/index.ts';
 import { readEmbedPage, readSources } from '../src/megaplay.ts';
 import { providerFailure } from '../src/provider-failure.ts';
+import { withOwnProviders } from '../src/own-providers.ts';
 import type { RequestReply } from '../src/provider-reply.ts';
 import { createStreamLookup } from '../src/streams.ts';
 import { parseThumbnails } from '../src/thumbnails.ts';
@@ -17,10 +18,15 @@ import {
 	bundledAnimeMapping,
 	parseLabelledCaptions,
 	VEGA_PROVIDERS,
-	vegaProvidersFor,
-	withVega
+	vegaProviders
 } from '../src/vega.ts';
-import { fakeStreamHost, fixtureBytes, fixtureJson, fixtureText } from './helpers.ts';
+import {
+	fakeStreamHost,
+	fixtureBytes,
+	fixtureJson,
+	fixtureText,
+	FRENCH_PROVIDERS
+} from './helpers.ts';
 
 const FILES =
 	'https://fetch1.nexabloom.top/anime/f899139df5e1059396431415e770c6dd/49eabe593edfbe00d302e469f1807612/';
@@ -176,16 +182,17 @@ describe('Vega in a lookup', () => {
 		host: ReturnType<typeof fakeStreamHost>;
 	}> {
 		const host = fakeStreamHost(HOSTS);
-		const request = withVega(noStreamApi, {
-			mapping: bundledAnimeMapping(),
+		const vega = vegaProviders(ONE_PIECE_593, bundledAnimeMapping(), {
 			fetch: host.fetch,
-			episodePlace: ONE_PIECE_593_PLACE
+			episodePlace: ONE_PIECE_593_PLACE,
+			title: undefined,
+			runtime: undefined
 		});
 		const lookup = createStreamLookup(
-			vegaProvidersFor(ONE_PIECE_593, bundledAnimeMapping()),
+			vega.providers,
 			ONE_PIECE_593,
 			{ fetch: host.fetch },
-			request
+			withOwnProviders(noStreamApi, [vega])
 		);
 		const reports = new Map<string, ProviderReport>();
 		for await (const report of lookup) reports.set(report.provider, report);
@@ -194,14 +201,21 @@ describe('Vega in a lookup', () => {
 
 	it('asks both versions of an anime the mapping knows, and nothing else', () => {
 		const mapping = bundledAnimeMapping();
-		expect(vegaProvidersFor(ONE_PIECE_593, mapping)).toBe(VEGA_PROVIDERS);
+		const context = {
+			fetch: fakeStreamHost({}).fetch,
+			episodePlace: undefined,
+			title: undefined,
+			runtime: undefined
+		};
+		expect(vegaProviders(ONE_PIECE_593, mapping, context).providers).toBe(VEGA_PROVIDERS);
 		expect(
 			VEGA_PROVIDERS.map(({ name, audio, versionOf }) => [name, audio, versionOf])
 		).toStrictEqual([
 			['Vega', 'original', undefined],
 			['Vega Dub', 'englishDub', 'Vega']
 		]);
-		expect(vegaProvidersFor({ kind: 'movie', tmdbId: 27205 }, mapping)).toStrictEqual([]);
+		const movie = { kind: 'movie', tmdbId: 27205 } as const;
+		expect(vegaProviders(movie, mapping, context).providers).toStrictEqual([]);
 	});
 
 	it('describes the stream like any provider’s', async () => {
@@ -253,11 +267,13 @@ describe('Vega in a lookup', () => {
 	it('reports an episode the mapping doesn’t know', async () => {
 		const host = fakeStreamHost(HOSTS);
 		const unknown = { kind: 'episode', tmdbId: 37854, season: 99, episode: 1 } as const;
-		const request = withVega(noStreamApi, {
-			mapping: bundledAnimeMapping(),
+		const vega = vegaProviders(unknown, bundledAnimeMapping(), {
 			fetch: host.fetch,
-			episodePlace: undefined
+			episodePlace: undefined,
+			title: undefined,
+			runtime: undefined
 		});
+		const request = withOwnProviders(noStreamApi, [vega]);
 		const lookup = createStreamLookup(VEGA_PROVIDERS.slice(0, 1), unknown, {}, request);
 		const reports: ProviderReport[] = [];
 		for await (const report of lookup) reports.push(report);
@@ -279,11 +295,22 @@ describe('Vega in a lookup', () => {
 			episodePlace: ONE_PIECE_593_PLACE
 		});
 		if (!lookup.ok) expect.unreachable('Vega must be asked');
-		expect(lookup.value.providers.map(({ name }) => name)).toStrictEqual(['Vega', 'Vega Dub']);
+		expect(lookup.value.providers.map(({ name }) => name)).toStrictEqual([
+			'Vega',
+			'Vega Dub',
+			...FRENCH_PROVIDERS
+		]);
 		expect(lookup.value.providerListFailure?.kind).toBe('network');
 		const statuses: string[] = [];
 		for await (const report of lookup.value) statuses.push(`${report.provider}: ${report.status}`);
-		expect([...statuses].sort()).toStrictEqual(['Vega Dub: blocked', 'Vega: notFound']);
+		// The French providers' services answer 404 on the fake host: they don't have it.
+		expect([...statuses].sort()).toStrictEqual([
+			'Betelgeuse: notFound',
+			'Deneb: notFound',
+			'Spica: notFound',
+			'Vega Dub: blocked',
+			'Vega: notFound'
+		]);
 	});
 
 	it('says why when the stream API lists none of the verified providers', async () => {
@@ -296,7 +323,11 @@ describe('Vega in a lookup', () => {
 			episodePlace: ONE_PIECE_593_PLACE
 		});
 		if (!lookup.ok) expect.unreachable('Vega must be asked');
-		expect(lookup.value.providers.map(({ name }) => name)).toStrictEqual(['Vega', 'Vega Dub']);
+		expect(lookup.value.providers.map(({ name }) => name)).toStrictEqual([
+			'Vega',
+			'Vega Dub',
+			...FRENCH_PROVIDERS
+		]);
 		expect(lookup.value.providerListFailure?.kind).toBe('invalidResponse');
 	});
 });

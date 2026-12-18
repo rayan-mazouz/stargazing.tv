@@ -10,14 +10,14 @@ Every key and controller button becomes one of ten actions (`actions.ts`): `up`,
 `right`, `select`, `back`, `playPause`, `seekForward`, `seekBackward`, `menu`. Keys are matched
 by `KeyboardEvent.key` only; a key pressed with a modifier is left to the browser.
 
-| Action                        | Keys                                | Controller (standard mapping) |
-| ----------------------------- | ----------------------------------- | ----------------------------- |
-| directions                    | arrows                              | D-pad, left stick past 0.5    |
-| `select`                      | Enter                               | A                             |
-| `back`                        | Escape, `GoBack`, `BrowserBack`     | B, View                       |
-| `playPause`                   | `MediaPlayPause`                    | X                             |
-| `seekBackward`, `seekForward` | `MediaRewind`, `MediaFastForward`   | LB, RB                        |
-| `menu`                        | `ContextMenu` (a remote's Menu key) | Y, Menu                       |
+| Action                        | Keys                                                   | Controller (standard mapping) |
+| ----------------------------- | ------------------------------------------------------ | ----------------------------- |
+| directions                    | arrows                                                 | D-pad, left stick past 0.5    |
+| `select`                      | Enter                                                  | A                             |
+| `back`                        | Escape, `GoBack`, `BrowserBack`, a mouse's Back button | B, View                       |
+| `playPause`                   | `MediaPlayPause`                                       | X                             |
+| `seekBackward`, `seekForward` | `MediaRewind`, `MediaFastForward`                      | LB, RB                        |
+| `menu`                        | `ContextMenu` (a remote's Menu key)                    | Y, Menu                       |
 
 The player takes the actions first while it shows (`PlayerScreen.action`): `playPause` and
 seeking wherever it plays (picture-in-picture included), and on its page, with the focus on the
@@ -67,7 +67,12 @@ setup), then to its default:
   before then cancels it.
 - **`back`** closes the open `horizon-design` dialog, menu or list (Escape reaches it by itself;
   other Backs send it the Escape it closes on), then lets a handler close its layer, then goes
-  back in history. Escape in a search field with text clears it instead. On Android, the system's
+  back to the latest page of the history that is neither the page shown nor a player's page
+  (`shell/history-back.ts`, through the Navigation API's entries), so Back never brings a stream
+  back; home when there is none. Escape in a search field with text clears it instead. A mouse's
+  Back button, which Chromium would take as a history back of its own as it is released, is this
+  `back` (`mouseup`, its default prevented), and no press on the page: a card's preview the
+  pointer opened closes first, and only the next Back leaves. On Android, the system's
   Back arrives from the shell as a `back` key press (`systemBack`), and when nothing takes it the
   shell's rules replace going back in history (`goBackWith`: leave the app from the home page;
   see [the Android app](android.md)).
@@ -103,7 +108,8 @@ module that imports it. It moves real DOM focus, and components configure it wit
   from one row lands on the next row's cards, and up from the cards reaches the row's "See all".
   Cards therefore carry element ids unique in the page.
 - `data-block-exit` keeps focus in a group in some directions: a grid whose next page is coming
-  keeps `down` (`title/list-focus.ts`), and the hero's actions keep `left` and `right`.
+  keeps `down` (`title/list-focus.ts`), the hero's actions keep `left` and `right`, and the
+  header's navigation keeps `left`, so Left stays on its first link (`shell/AppFrame.svelte`).
 - `WHOLE_AREA` measures a group by its whole box: a slider, whose thumb alone is small.
 - `NOT_NAVIGABLE` (`lrud-ignore`) takes an element out: the skip link, which Tab still reaches.
 - The library counts links, buttons, inputs and elements with a `tabindex`.
@@ -111,9 +117,7 @@ module that imports it. It moves real DOM focus, and components configure it wit
 From the page's content, a direction prefers the page's own elements (even scrolled away above,
 a banner's buttons), and from the header the header's own: only up and down cross between them,
 so going up a page reaches its top before the header, and right along the header stops at its
-end. The sidebar (`SIDE_NAVIGATION`) keeps its own too: Left from the page or the header, once
-they have nothing that way, enters it at the current page's link; Right leaves it for the nearest
-of the two; up and down stay in it. An element scrolled out of sight in a list the focus isn't in is never a candidate: its place past
+end (Settings). An element scrolled out of sight in a list the focus isn't in is never a candidate: its place past
 the list's edge could be nearer than what shows (the button under the player's scrolled list of
 subtitle languages). Within its own list it is, and focusing it scrolls to it, as in a row of
 cards. A group of radio buttons is entered at its checked one. In a column of radio buttons (the
@@ -155,7 +159,9 @@ as their larger text needs, with little space around it, and whose focus rings a
 3 px out. The app's own targets use the kit's `touch-target` size (`min-h-touch-target`).
 
 Text entry uses the system's on-screen keyboard: Android TV has one, opened by selecting the
-field, and its search key submits the search at once. A keyboard of our own would duplicate the
+field, and its search key, like the search button inside the field, submits the search at once
+and moves the focus to that button, which closes the keyboard (it would otherwise stay open over
+the results) and leaves Down to reach them. A keyboard of our own would duplicate the
 system's and break with its languages and voice input, so there is none.
 
 ## Screen border
@@ -168,9 +174,11 @@ the sticky header, the bottom navigation, the dialogs and the page's scroll padd
 
 The setup (`ScreenBorderSetup.svelte`) draws a frame along the border, with a slider per edge
 (`ScreenBorderSliders.svelte`, the setup's own: the settings page opens the setup) to widen it: up and down go from one
-slider to the next, left and right change the focused one. It opens from Settings ("Set up
+slider to the next, left and right change the focused one. It opens from Settings and the welcome screen ("Set up
 screen border"). On the first start, the session's first input
-decides (`screen-border-check.ts`): a direction or `select` from a controller, or from keys on a
-device with no pointing device, shows the setup before anything else, and that press (and its
+decides (`screen-border-check.ts`): a direction or `select` from a controller or from keys shows
+the setup before anything else (keys whatever pointing device the device reports: TVs often
+report one, through their remote's Bluetooth profile or an "air mouse", so a remote's keys can't
+be told from a keyboard's), and that press (and its
 copy from the other source, on Android) does nothing more. Any first input ends the check for good (`screenBorderChecked`), but only when the
 settings are saved: otherwise the check would come back at every start.

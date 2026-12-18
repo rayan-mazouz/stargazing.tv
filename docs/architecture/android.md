@@ -125,9 +125,21 @@ To run the instrumented tests or try the app on an emulator, create one with the
   player covers the app's window (its page; see
   [the player](player.md)), the navigation bar hides too (`Shell.setImmersive`,
   `systembars/SystemBars.kt`), transient on a swipe from an edge, and is shown again when the
-  player no longer covers the window. The WebView draws edge to edge all the same, and the app's
-  frame keeps its content clear of the bars with the safe-area insets, so no other behaviour
-  changes.
+  player no longer covers the window, the status bar staying transient (the window's bars share
+  one behaviour). The WebView draws edge to edge all the same, and the app's frame keeps its
+  content clear of the bars with the safe-area insets, so no other behaviour changes.
+- **Insets and the camera hole.** The window draws behind the camera hole on the short edges
+  (`MainActivity`; Android 15 does by itself for an app drawing edge to edge). The shell, not
+  Capacitor's SystemBars plugin (`insetsHandling: 'disable'`), decides what the page keeps clear
+  of (`systembars/PageInsets.kt`, on the decor view): the bars on screen (the navigation bar;
+  the status bar and a window's caption only where the system keeps them shown) and the
+  keyboard, not the camera hole. Capacitor's handling also kept clear of the hole, merged into
+  every bar's insets, which left a band of the background along the hole's edge, held sideways
+  above all. Capacitor's plugin still shows every bar as it loads; the activity hides the status
+  bar again right after. The hole is small and in the middle of an edge: over the header's empty middle in
+  portrait, in the page's side margin held sideways. From Chromium 140 the WebView turns the
+  insets into the page's safe-area insets, which the frame pads with; before, the decor view is
+  padded instead, as Capacitor does.
 
 ## The stream proxy
 
@@ -188,6 +200,17 @@ host's status + Content-Type, Content-Length, Content-Range, Accept-Ranges, body
 - The body is streamed: the WebView reads the connection's own stream, and closing it (done or
   cancelled) closes the connection. A body that receives nothing for 30 s fails, and the WebView
   fails the request.
+
+**The one POST** (`streams/StreamPost.kt`; [the rules](stream-proxy.md#the-one-post)). Moviez's
+stream request is a `POST`, and `shouldInterceptRequest` never sees a request's body, so the
+WebView's own `POST` to `/stream` is refused (405) like any other method. The page asks our
+plugin instead (`Shell.postStream`, `{ url, headerSet, body }`, on a pool of two threads of its
+own, so a slow host never holds up the plugin's other methods): `parseStreamPostRequest` checks
+the rule (exactly its URL and set, the body's form and size, else 400), and `StreamProxy.post`
+sends it once with the set's headers, `Accept-Encoding: identity` and `Content-Type`, never
+following a redirect (502), with the same timeouts, statuses and cookie refusal as a `GET`. The
+answer is read whole up to 64 KiB (502 past it) and resolves as `{ status, contentType?, body }`,
+the body in base64; the call never rejects.
 
 **No cookies.** Capacitor's cookie plugin would install a process-wide `CookieHandler` when it
 loads, and Android's `HttpURLConnection` sends that handler's cookies (the WebView's). The plugin
@@ -405,8 +428,9 @@ counts once:
 1. An open dialog, menu or list closes, then a title's preview or the screen-border setup.
 2. When nothing in the app took it, `backAction` (`android-navigation.ts`) decides, in place of
    going back in history (`InputController.goBackWith`): on the home page, the app exits
-   (`App.exitApp`), as TV and phone apps do; elsewhere, back in history (`navigation.canGoBack`),
-   or to the home page when the page was opened with no history (from an invite link).
+   (`App.exitApp`), as TV and phone apps do; elsewhere, back to the latest page of the history
+   that is neither the page shown nor a player's page (`history-back.ts`), or to the home page
+   when there is none (a page opened from an invite link).
 
 The player and a room add their own steps, as handlers of the `back` action: in a room, the Back
 that would leave the player's page, or exit the app from the home page, asks first

@@ -45,6 +45,8 @@ describe('seriesDetails', () => {
 			id: 105248,
 			name: 'Cyberpunk: Edgerunners',
 			originalName: undefined,
+			originalLanguage: 'en',
+			originCountries: ['JP', 'PL', 'US'],
 			tagline: 'New legends. Same Night City.',
 			logo: { path: '/sNhrCQwDbvu6hGm8yKNQAh3njKf.png', aspectRatio: 4.066 },
 			firstAirDate: '2022-09-13',

@@ -79,6 +79,7 @@ function watchItem(
 		},
 		episode: browsable.episode === false ? { ...of, airDate: date('2027-01-09') } : of,
 		runtime: seconds(2820),
+		titleNames: undefined,
 		seasonEpisodes: [episode(1), episode(2)]
 	};
 }

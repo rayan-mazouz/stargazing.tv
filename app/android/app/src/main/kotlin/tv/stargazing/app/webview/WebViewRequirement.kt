@@ -18,14 +18,22 @@ private val LEADING_NUMBER = Regex("^\\d+")
 private val OWN_VERSIONING_PACKAGES = setOf("com.huawei.webview")
 
 /**
- * Whether the WebView package [packageName], at [versionName], is recent enough. Chromium-based
- * WebViews (Android System WebView, Chrome, Amazon's) name their version after Chromium's, so its
- * leading number is the Chromium major version. When the app can't tell (a package that numbers
- * its own releases, a version that doesn't start with a number), it lets the WebView through:
- * refusing would lock out a device that may well work.
+ * The Chromium major version of the WebView package [packageName], at [versionName]: the leading
+ * number of Chromium-based WebViews' versions (Android System WebView, Chrome, Amazon's), which
+ * name theirs after Chromium's. Unknown for a package that numbers its own releases, or a version
+ * that doesn't start with a number.
+ */
+fun chromiumMajorVersion(packageName: String, versionName: String?): Int? {
+    if (packageName in OWN_VERSIONING_PACKAGES) return null
+    return versionName?.let { LEADING_NUMBER.find(it.trim())?.value?.toIntOrNull() }
+}
+
+/**
+ * Whether the WebView package [packageName], at [versionName], is recent enough. When the app
+ * can't tell its Chromium version, it lets the WebView through: refusing would lock out a device
+ * that may well work.
  */
 fun isWebViewSupported(packageName: String, versionName: String?): Boolean {
-    if (packageName in OWN_VERSIONING_PACKAGES) return true
-    val major = versionName?.let { LEADING_NUMBER.find(it.trim())?.value?.toIntOrNull() } ?: return true
+    val major = chromiumMajorVersion(packageName, versionName) ?: return true
     return major >= MINIMUM_CHROMIUM_VERSION
 }

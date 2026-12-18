@@ -34,9 +34,13 @@ function movie(id: number): DownloadItem {
 		episodeName: undefined,
 		posterPath: undefined,
 		runtime: seconds(5400),
-		episodePlace: undefined
+		episodePlace: undefined,
+		titleNames: undefined
 	};
 }
+
+/** The settings' subtitle languages, both off. */
+const NO_SUBTITLES = { subtitleLanguage: undefined, animeSubtitleLanguage: undefined };
 
 const POINT: ResumePoint = {
 	provider: 'Light',
@@ -164,7 +168,7 @@ describe('DownloadsState', () => {
 	it('asks the shell where to save, and adds nothing when the user cancels', async () => {
 		const { state, files } = await setUp();
 		files.cancelChoice = true;
-		expect(await state.add(movie(1), undefined, 'original')).toEqual({
+		expect(await state.add(movie(1), NO_SUBTITLES, 'original', 'en')).toEqual({
 			ok: true,
 			value: undefined
 		});
@@ -174,7 +178,7 @@ describe('DownloadsState', () => {
 
 	it('runs two downloads at once, the third when one is paused', async () => {
 		const { state, runner } = await setUp();
-		for (const id of [1, 2, 3]) await state.add(movie(id), undefined, 'original');
+		for (const id of [1, 2, 3]) await state.add(movie(id), NO_SUBTITLES, 'original', 'en');
 		expect(state.downloads.map((download) => download.status)).toEqual([
 			'running',
 			'running',
@@ -193,7 +197,7 @@ describe('DownloadsState', () => {
 
 	it('resumes a paused download from where it stopped', async () => {
 		const { state, runner } = await setUp();
-		await state.add(movie(1), undefined, 'original');
+		await state.add(movie(1), NO_SUBTITLES, 'original', 'en');
 		const id = idOf(state, movie(1).media);
 		runner.runs.get(id)?.progress(POINT, 0.25);
 		state.pause(id);
@@ -207,7 +211,7 @@ describe('DownloadsState', () => {
 
 	it('runs a download paused and resumed at once only once its first run ended', async () => {
 		const { state, runner } = await setUp();
-		await state.add(movie(1), undefined, 'original');
+		await state.add(movie(1), NO_SUBTITLES, 'original', 'en');
 		const id = idOf(state, movie(1).media);
 		const first = runner.runs.get(id);
 		// A run that takes its time to stop.
@@ -226,11 +230,19 @@ describe('DownloadsState', () => {
 
 	it('finishes a download with its subtitles, and announces it', async () => {
 		const { state, files, runner } = await setUp();
-		await state.add(movie(1), 'en', 'englishDub');
+		await state.add(
+			movie(1),
+			{ subtitleLanguage: 'en', animeSubtitleLanguage: 'es' },
+			'englishDub',
+			'en'
+		);
 		const id = idOf(state, movie(1).media);
 		const run = runner.runs.get(id);
 		if (run === undefined) expect.unreachable('a run');
-		expect([run.job.subtitleLanguage, run.job.audio]).toEqual(['en', 'englishDub']);
+		expect([run.job.subtitles, run.job.audio]).toEqual([
+			{ subtitleLanguage: 'en', animeSubtitleLanguage: 'es' },
+			'englishDub'
+		]);
 		await run.file({ kind: 'open', extension: 'mp4' });
 		await run.file({ kind: 'subtitles', language: 'en', text: '1\r\n' });
 		run.end(success(undefined));
@@ -250,7 +262,7 @@ describe('DownloadsState', () => {
 
 	it('keeps why a download failed, and tries again', async () => {
 		const { state, runner } = await setUp();
-		await state.add(movie(1), undefined, 'original');
+		await state.add(movie(1), NO_SUBTITLES, 'original', 'en');
 		const id = idOf(state, movie(1).media);
 		runner.runs.get(id)?.end(failure({ kind: 'file', error: { kind: 'full' } }));
 		await settle();
@@ -262,7 +274,7 @@ describe('DownloadsState', () => {
 
 	it('deletes the partial file of a cancelled download once its run stops', async () => {
 		const { state, files, runner, store } = await setUp();
-		await state.add(movie(1), undefined, 'original');
+		await state.add(movie(1), NO_SUBTITLES, 'original', 'en');
 		const id = idOf(state, movie(1).media);
 		await runner.runs.get(id)?.file({ kind: 'open', extension: 'mp4' });
 		state.remove(id);
@@ -275,7 +287,7 @@ describe('DownloadsState', () => {
 
 	it('forgets the target of a download removed before it opened its file', async () => {
 		const { state, files } = await setUp();
-		for (const id of [1, 2, 3]) await state.add(movie(id), undefined, 'original');
+		for (const id of [1, 2, 3]) await state.add(movie(id), NO_SUBTITLES, 'original', 'en');
 		const running = idOf(state, movie(1).media);
 		const queued = idOf(state, movie(3).media);
 		state.remove(running);
@@ -290,7 +302,7 @@ describe('DownloadsState', () => {
 
 	it('drops a finished download whose file is gone, and keeps every other', async () => {
 		const { state, files, runner, store } = await setUp();
-		for (const id of [1, 2, 3, 4, 5, 6]) await state.add(movie(id), undefined, 'original');
+		for (const id of [1, 2, 3, 4, 5, 6]) await state.add(movie(id), NO_SUBTITLES, 'original', 'en');
 		const ids = [1, 2, 3, 4, 5, 6].map((id) => idOf(state, movie(id).media));
 		const [gone, present, unknown, paused, failed, running] = ids;
 		/** Ends the run of download `id` with `result`, after it opened its file. */
@@ -346,7 +358,7 @@ describe('DownloadsState', () => {
 
 	it('forgets the target of a finished download removed by hand, leaving its file', async () => {
 		const { state, files, runner } = await setUp();
-		await state.add(movie(1), undefined, 'original');
+		await state.add(movie(1), NO_SUBTITLES, 'original', 'en');
 		const id = idOf(state, movie(1).media);
 		await runner.runs.get(id)?.file({ kind: 'open', extension: 'mp4' });
 		runner.runs.get(id)?.end(success(undefined));
@@ -360,7 +372,7 @@ describe('DownloadsState', () => {
 
 	it('reads the list back, restarting what ran and setting aside what it cannot read', async () => {
 		const first = await setUp();
-		await first.state.add(movie(1), undefined, 'original');
+		await first.state.add(movie(1), NO_SUBTITLES, 'original', 'en');
 		const id = idOf(first.state, movie(1).media);
 		first.runner.runs.get(id)?.progress(POINT, 0.5);
 		await settle();

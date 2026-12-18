@@ -10,6 +10,12 @@ import type { PlaybackHeaderSet, StreamHostFetch } from '../src/index.ts';
 
 const FIXTURES = new URL('./fixtures/', import.meta.url);
 
+/**
+ * telescope's own French providers, in the order a lookup lists them: asked for every movie and
+ * episode but specials.
+ */
+export const FRENCH_PROVIDERS: readonly string[] = ['Betelgeuse', 'Deneb', 'Spica'];
+
 /** A fixture's text. */
 export function fixtureText(name: string): string {
 	return readFileSync(new URL(name, FIXTURES), 'utf8');
@@ -25,29 +31,40 @@ export function fixtureJson(name: string): unknown {
 	return JSON.parse(fixtureText(name));
 }
 
-/** One request a fake stream host received. */
+/** One request a fake stream host received: a `POST` of `body` when it has one. */
 export interface RecordedRequest {
 	readonly url: string;
 	readonly headers: Readonly<Record<string, string>>;
 	readonly headerSet: PlaybackHeaderSet;
+	readonly body?: string;
+}
+
+/** An answer of a fake stream host with an error status and a body. */
+export interface FakeReply {
+	readonly status: number;
+	readonly body: string;
 }
 
 /**
- * A fake stream host: answers each URL from `files` (text or bytes, or a
- * number to answer with that HTTP status), 404 for anything else.
+ * A fake stream host: answers each URL from `files` (text or bytes, a number to answer with that
+ * HTTP status, or a `FakeReply`), 404 for anything else.
  */
 export function fakeStreamHost(
-	files: Readonly<Record<string, string | Uint8Array<ArrayBuffer> | number>>
+	files: Readonly<Record<string, string | Uint8Array<ArrayBuffer> | number | FakeReply>>
 ): { fetch: StreamHostFetch; requests: RecordedRequest[] } {
 	const requests: RecordedRequest[] = [];
-	const fetch: StreamHostFetch = (url, { headers, headerSet, signal }) => {
-		requests.push({ url, headers, headerSet });
+	const fetch: StreamHostFetch = (url, { headers, headerSet, signal, body }) => {
+		requests.push(
+			body === undefined ? { url, headers, headerSet } : { url, headers, headerSet, body }
+		);
 		signal.throwIfAborted();
 		const file = files[url];
 		if (typeof file === 'number') return Promise.resolve(new Response('refused', { status: file }));
-		return Promise.resolve(
-			file === undefined ? new Response('Not Found', { status: 404 }) : new Response(file)
-		);
+		if (file === undefined) return Promise.resolve(new Response('Not Found', { status: 404 }));
+		if (typeof file === 'string' || file instanceof Uint8Array) {
+			return Promise.resolve(new Response(file));
+		}
+		return Promise.resolve(new Response(file.body, { status: file.status }));
 	};
 	return { fetch, requests };
 }

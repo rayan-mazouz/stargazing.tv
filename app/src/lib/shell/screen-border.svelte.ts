@@ -2,7 +2,7 @@
  * The screen border (AGENTS.md, Input, focus and navigation): the setting insets the whole
  * interface from each of the screen's edges, which TVs may crop, through `--screen-border-top`,
  * `-right`, `-bottom` and `-left` on `<html>` (see `app.css`); and its setup, a screen of its own shown on the first start when the first
- * input looks like a TV's (see `screen-border-check`), and from Settings. The check runs once per
+ * input is a key's or a controller's (see `screen-border-check`), and from Settings and the welcome screen. The check runs once per
  * installation, and only when the settings are saved: otherwise it would come back at every
  * start.
  * @module
@@ -13,7 +13,6 @@ import type { InputController } from '#lib/input/input-controller.ts';
 import { moveFocus, navigationScope, startElement } from '#lib/input/spatial-navigation.ts';
 import type { SettingsState } from '#lib/library/settings-state.svelte.ts';
 import { SCREEN_EDGES } from '#lib/library/settings.ts';
-import { TV_LAYOUT } from './density.ts';
 import { offersScreenBorderSetup } from './screen-border-check.ts';
 
 /** The screen border and its setup. */
@@ -29,9 +28,7 @@ export class ScreenBorder {
 		input.onFirstInput((first) => {
 			if (settings.screenBorderChecked || settings.storage.kind !== 'saving') return false;
 			settings.checkScreenBorder();
-			if (!offersScreenBorderSetup(first, !matchMedia(TV_LAYOUT).matches)) {
-				return false;
-			}
+			if (!offersScreenBorderSetup(first)) return false;
 			this.openSetup();
 			return true;
 		});

@@ -18,7 +18,9 @@
  * leaves the window, and hears of it as events: the activity entering or leaving it
  * (`pictureInPictureChanged`), stopping while in it (`pictureInPictureStopped`: the window closed,
  * or the screen went off, and the video pauses), and the window's buttons
- * (`pictureInPictureControl`). Every method is harmless whatever page calls it: each checks every
+ * (`pictureInPictureControl`). And the stream proxy's one POST (streams/StreamPost.kt), which the
+ * WebView's own requests can't carry: their body never reaches shouldInterceptRequest. Every
+ * method is harmless whatever page calls it: each checks every
  * argument, the downloads folder holds only the files the plugin made there, the backup folder
  * only backups, the permissions are asked of the user, and an update only ever comes from the
  * download origin, verified, and Android checks its signature. Capacitor runs the methods on its
@@ -53,6 +55,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
+import java.util.Base64
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import org.json.JSONException
@@ -76,6 +79,12 @@ import tv.stargazing.app.json.parseJson
 import tv.stargazing.app.pictureinpicture.PictureInPictureWindow
 import tv.stargazing.app.pictureinpicture.readWindowPlayback
 import tv.stargazing.app.screenorientation.requestedOrientation
+import tv.stargazing.app.streams.BAD_GATEWAY
+import tv.stargazing.app.streams.ProxyResponse
+import tv.stargazing.app.streams.StreamPostRequest
+import tv.stargazing.app.streams.StreamProxy
+import tv.stargazing.app.streams.emptyResponse
+import tv.stargazing.app.streams.parseStreamPostRequest
 import tv.stargazing.app.systembars.SystemBars
 import tv.stargazing.app.trailers.clearTrailerData as clearTrailerPlayerData
 import tv.stargazing.app.updates.AppUpdater
@@ -88,6 +97,12 @@ private const val STORAGE = "storage"
 
 /** The folder downloads go to, inside the shared Downloads folder. */
 private const val DOWNLOADS_FOLDER_NAME = "stargazing.tv"
+
+/**
+ * The stream proxy's POSTs sent at once: a lookup asks one per title, and a host that stalls
+ * holds its thread until the proxy's timeouts end it.
+ */
+private const val STREAM_POST_THREADS = 2
 
 /** The states of the shared storage in which a download's file can be looked for. */
 private val READABLE_STORAGE_STATES = setOf(Environment.MEDIA_MOUNTED, Environment.MEDIA_MOUNTED_READ_ONLY)
@@ -127,6 +142,14 @@ class ShellPlugin : Plugin() {
     /** The system's bars, hidden while the player covers the app's whole window. */
     private val systemBars = SystemBars()
 
+    /**
+     * Sends the stream proxy's one POST, off Capacitor's plugins' thread, which a slow host would
+     * otherwise hold up for every other method.
+     */
+    private val streamPosts: ExecutorService = Executors.newFixedThreadPool(STREAM_POST_THREADS)
+
+    private val streamProxy = StreamProxy()
+
     override fun load() {
         pictureInPicture =
             PictureInPictureWindow(
@@ -160,6 +183,7 @@ class ShellPlugin : Plugin() {
         InstallFailures.listener = null
         InstallConfirmations.listener = null
         updateSteps.shutdown()
+        streamPosts.shutdown()
     }
 
     /** Shows Android's waiting confirmation of an installation, if the activity is in front. */
@@ -213,6 +237,29 @@ class ShellPlugin : Plugin() {
     @PluginMethod
     fun installUpdate(call: PluginCall) {
         runUpdateStep(call, "install") { updater.install() }
+    }
+
+    /**
+     * `{ url, headerSet, body }`: the stream proxy's one POST (streams/StreamPost.kt), refused
+     * with `400` without contacting anything when it breaks the rules. Answers
+     * `{ status, contentType?, body }`, the body in base64; never rejects.
+     */
+    @PluginMethod
+    fun postStream(call: PluginCall) {
+        val request = parseStreamPostRequest(stringArgument(call, "url"), stringArgument(call, "headerSet"), stringArgument(call, "body"))
+        streamPosts.execute {
+            val response =
+                try {
+                    when (request) {
+                        is StreamPostRequest.Accepted -> streamProxy.post(request)
+                        is StreamPostRequest.Refused -> emptyResponse(request.status)
+                    }
+                } catch (_: RuntimeException) {
+                    // Capacitor would never answer the call; the page reads a failed host.
+                    emptyResponse(BAD_GATEWAY)
+                }
+            call.resolve(postAnswer(response))
+        }
     }
 
     /** Whether this device has picture-in-picture: `{ supported }`. */
@@ -537,6 +584,16 @@ class ShellPlugin : Plugin() {
         fun done(value: Any): JSObject = JSObject().put("ok", true).put("value", value)
 
         fun failed(error: FolderError): JSObject = JSObject().put("ok", false).put("error", JSObject().put("kind", error.kind))
+
+        /** The page's view of the stream proxy's answer to its POST, whose body is already whole. */
+        fun postAnswer(response: ProxyResponse): JSObject {
+            val body = response.body.use { it.readBytes() }
+            val contentType = response.mimeType?.let { type -> response.charset?.let { "$type; charset=$it" } ?: type }
+            return JSObject()
+                .put("status", response.status)
+                .put("body", Base64.getEncoder().encodeToString(body))
+                .apply { contentType?.let { put("contentType", it) } }
+        }
 
         fun outcome(result: FolderResult<Unit>): JSObject =
             when (result) {

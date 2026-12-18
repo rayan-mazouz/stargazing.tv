@@ -7,7 +7,7 @@ otherwise. It sits under the header, in a live region, so it is announced when i
 goes once a backup succeeds or automatic backups are turned off.
 -->
 <script lang="ts">
-	import { Alert, buttonVariants } from 'horizon-design';
+	import { buttonVariants } from 'horizon-design';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { problemMessage } from '#lib/library/backup/backup-messages.ts';
@@ -20,17 +20,18 @@ goes once a backup succeeds or automatic backups are turned off.
 
 <div role="status" class="contents">
 	{#if backups.failing !== undefined}
-		<Alert
-			variant="warning"
-			title={m.backups_failing_title()}
-			description={m.backups_failing({
-				count: String(backups.backupSettings.current.failuresInARow),
-				reason: problemMessage(backups.failing)
-			})}
-			class="mx-4 mt-3 sm:mx-8"
-		>
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the resolved path, with the section's fragment -->
-			<a href={settingsHref} class={linkClass}>{m.backups_failing_open()}</a>
-		</Alert>
+		{#await import('./NoticeAlert.svelte') then { default: NoticeAlert }}
+			<NoticeAlert
+				variant="warning"
+				title={m.backups_failing_title()}
+				description={m.backups_failing({
+					count: String(backups.backupSettings.current.failuresInARow),
+					reason: problemMessage(backups.failing)
+				})}
+			>
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the resolved path, with the section's fragment -->
+				<a href={settingsHref} class={linkClass}>{m.backups_failing_open()}</a>
+			</NoticeAlert>
+		{/await}
 	{/if}
 </div>

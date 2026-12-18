@@ -175,8 +175,10 @@ async function focused(page: Page): Promise<{ id: string; visible: boolean } | u
 	return page.evaluate(() => {
 		const element = document.activeElement;
 		if (!(element instanceof HTMLElement) || element === document.body) return undefined;
-		// A field's ring is drawn by its frame, around the input.
-		const style = getComputedStyle(element.closest('[data-field-frame]') ?? element);
+		// A field's ring is drawn by its frame, around the input; a button in the frame (the search
+		// field's) draws its own.
+		const frame = element.matches('input, textarea') ? element.closest('[data-field-frame]') : null;
+		const style = getComputedStyle(frame ?? element);
 		const outline = style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0;
 		const ring = style.boxShadow !== 'none';
 		const label = element.getAttribute('aria-label') ?? element.textContent.trim().slice(0, 30);

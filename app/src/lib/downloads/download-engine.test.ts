@@ -1,18 +1,25 @@
 /**
- * Tests of the download engine's resume points: a run that starts over saves a point of its own
+ * Tests of the download engine's resume points (a run that starts over saves a point of its own
  * before writing anything, so a pause never resumes another run's point onto its bytes; a run
- * that resumes writes on from the saved point.
+ * that resumes writes on from the saved point), of an MP4 file written as fragmented MP4, and of
+ * segments carrying several audio tracks written with the player's first.
  * @module
  */
 
 import { describe, expect, it } from 'vitest';
 import { tmdbId } from '#lib/catalog/fixtures/values.ts';
 import { failure, success } from '#lib/result.ts';
-import { playable } from '#lib/streams/fixtures/streams.ts';
+import {
+	playable,
+	progressiveFixture,
+	PROGRESSIVE_URL,
+	telescopeFixture
+} from '#lib/streams/fixtures/streams.ts';
 import type { MediaSegments } from '#lib/streams/media-segments.ts';
 import type { PlayableStream } from '#lib/streams/playable-stream.ts';
 import {
 	DownloadRun,
+	type DownloadJob,
 	type DownloadLookup,
 	type DownloadOutput,
 	type DownloadServices
@@ -105,17 +112,22 @@ function lightPoint(written: number): ResumePoint {
 	};
 }
 
+/** A download of Inception, from `resume` if set. */
+function job(resume: ResumePoint | undefined): DownloadJob {
+	return {
+		media: { kind: 'movie', id: tmdbId(27205) },
+		hints: { runtime: undefined, episodePlace: undefined, title: undefined },
+		subtitles: { subtitleLanguage: undefined, animeSubtitleLanguage: undefined },
+		audio: 'original',
+		audioLanguage: 'en',
+		resume
+	};
+}
+
 async function run(resume: ResumePoint | undefined): Promise<Step[]> {
 	const steps: Step[] = [];
-	const job = {
-		media: { kind: 'movie', id: tmdbId(27205) },
-		hints: { runtime: undefined, episodePlace: undefined },
-		subtitleLanguage: undefined,
-		audio: 'original',
-		resume
-	} as const;
 	const result = await new DownloadRun(
-		job,
+		job(resume),
 		recordingOutput(steps),
 		services([light]),
 		new AbortController().signal
@@ -157,5 +169,101 @@ describe('DownloadRun', () => {
 			{ kind: 'write', offset: 3 },
 			{ kind: 'progress', point: lightPoint(2) }
 		]);
+	});
+});
+
+/** The type of the box that starts `bytes`. */
+function firstBox(bytes: Uint8Array): string {
+	return String.fromCharCode(...bytes.subarray(4, 8));
+}
+
+describe('DownloadRun of an MP4 file', () => {
+	it('writes its index as an init segment, then each of its ranges rebuilt as a fragment', async () => {
+		const file = await progressiveFixture();
+		const capella = {
+			...playable('Capella', 48),
+			playlistUrl: PROGRESSIVE_URL,
+			progressiveFile: file
+		};
+		const mp4 = telescopeFixture('progressive.mp4');
+		const asked: (string | undefined)[] = [];
+		const written: Uint8Array[] = [];
+		let extension: string | undefined;
+		const output: DownloadOutput = {
+			open: (opened) => {
+				extension = opened;
+				return Promise.resolve(success(undefined));
+			},
+			write: (_offset, bytes) => {
+				written.push(bytes);
+				return Promise.resolve(success(undefined));
+			},
+			writeSubtitles: () => Promise.resolve(success(undefined)),
+			progress: () => undefined
+		};
+		const result = await new DownloadRun(
+			{ ...job(undefined), media: { kind: 'movie', id: tmdbId(1) } },
+			output,
+			{
+				...services([capella]),
+				fetchMediaSegments: () => Promise.reject(new Error('an MP4 file has no playlist')),
+				fetchMediaFile: ({ url, byteRange }) => {
+					asked.push(
+						byteRange === undefined
+							? url
+							: `${url} ${String(byteRange.offset)}+${String(byteRange.length)}`
+					);
+					const range = byteRange ?? { offset: 0, length: mp4.length };
+					return Promise.resolve(success(mp4.slice(range.offset, range.offset + range.length)));
+				}
+			},
+			new AbortController().signal
+		).run();
+		expect(result).toEqual(success(undefined));
+		expect(extension).toBe('mp4');
+		// The fixture's fragments, from FFmpeg's packet positions: 9050@6242, 8899@15292, 1831@24191.
+		expect(asked).toEqual([
+			`${PROGRESSIVE_URL} 6242+9050`,
+			`${PROGRESSIVE_URL} 15292+8899`,
+			`${PROGRESSIVE_URL} 24191+1831`
+		]);
+		expect(written.map(firstBox)).toEqual(['ftyp', 'moof', 'moof', 'moof']);
+	});
+});
+
+describe('DownloadRun of segments carrying several audio tracks', () => {
+	it('lists the track the player starts on first in every segment', async () => {
+		const segment = telescopeFixture('rigel-segment-head.bin');
+		const rigel = {
+			...playable('Rigel', 720),
+			muxedAudio: [
+				{ index: 0, language: 'en' },
+				{ index: 1, language: 'hi' },
+				{ index: 2, language: 'ko' }
+			],
+			startMuxedAudio: 2
+		};
+		const written: Uint8Array[] = [];
+		const output: DownloadOutput = {
+			...recordingOutput([]),
+			write: (_offset, bytes) => {
+				written.push(bytes);
+				return Promise.resolve(success(undefined));
+			}
+		};
+		await new DownloadRun(
+			job(undefined),
+			output,
+			{ ...services([rigel]), fetchMediaFile: () => Promise.resolve(success(segment.slice())) },
+			new AbortController().signal
+		).run();
+		// The program map table is the third packet; its first stream entry follows the pointer
+		// field, 12 bytes of table header and its program descriptors.
+		const table = written[0]?.subarray(2 * 188 + 5) ?? new Uint8Array();
+		const entries = 12 + (((table[10] ?? 0) & 0x0f) << 8) + (table[11] ?? 0);
+		// ffprobe: the Korean track is PID 0x103, ADTS AAC (stream type 0x0f).
+		expect(table[entries]).toBe(0x0f);
+		expect((((table[entries + 1] ?? 0) & 0x1f) << 8) + (table[entries + 2] ?? 0)).toBe(0x103);
+		expect(written).toHaveLength(2);
 	});
 });

@@ -33,11 +33,13 @@ import { ratingOf } from './rating.ts';
 import type { TitleDetailsBase } from './title-details.ts';
 import { nameField, seriesItemSchema, seriesSummary, type TitleSummary } from './title-summary.ts';
 import {
+	countryCodeField,
 	flagField,
 	listOf,
 	optionalCountField,
 	optionalDateField,
 	optionalImageField,
+	optionalLanguageField,
 	optionalTextField
 } from './tmdb-fields.ts';
 import type { TmdbRequest } from './tmdb-request.ts';
@@ -131,7 +133,8 @@ export const seriesDetailsSchema = v.object({
 	id: tmdbIdSchema,
 	name: nameField,
 	original_name: optionalTextField,
-	original_language: optionalTextField,
+	original_language: optionalLanguageField,
+	origin_country: listOf(countryCodeField),
 	tagline: optionalTextField,
 	overview: optionalTextField,
 	poster_path: optionalImageField,
@@ -252,6 +255,8 @@ export function seriesDetails(
 		id: series.id,
 		name: series.name,
 		originalName: series.original_name === series.name ? undefined : series.original_name,
+		originalLanguage: series.original_language,
+		originCountries: series.origin_country,
 		tagline: series.tagline,
 		overview: series.overview,
 		posterPath: series.poster_path,
@@ -262,7 +267,6 @@ export function seriesDetails(
 		status: series.status === undefined ? undefined : STATUSES.get(series.status),
 		episodeRuntimeMinutes: series.episode_run_time[0] ?? lastAired?.runtime,
 		genres: series.genres,
-		originalLanguage: series.original_language,
 		contentRating: seriesContentRating(series.content_ratings),
 		rating: ratingOf(series.vote_average, series.vote_count),
 		creators: series.created_by,

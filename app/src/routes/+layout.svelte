@@ -114,14 +114,15 @@ once.
 		services.settings.storage.kind === 'saving' && !services.settings.welcomed
 	);
 
-	/** Ends the welcome screen, if it shows; whether it did. */
-	function closeWelcome(): boolean {
-		if (!welcomeOpen) return false;
-		services.settings.welcome();
-		return true;
-	}
+	/** The pages the search field shows above: the browse pages and the search page itself. */
+	const searchShown = $derived(
+		page.route.id === '/[category=browse-category]' || page.route.id === '/search'
+	);
 
-	const player = new PlayerState(undefined, () => services.settings.player.animeAudio);
+	const player = new PlayerState(undefined, () => ({
+		anime: services.settings.player.animeAudio,
+		language: services.settings.player.audioLanguage
+	}));
 	const nowPlaying = new NowPlaying(
 		player,
 		(media, signal) =>
@@ -218,7 +219,6 @@ once.
 	{@attach services.watchChoices.attach}
 	{@attach screenBorder.attach}
 	{@attach () => input.handle('back', screenBorder.closeSetup)}
-	{@attach () => input.handle('back', closeWelcome)}
 	{@attach () => input.handle('back', preview.dismiss)}
 	{@attach attachAndroidShell(input)}
 	{@attach markFullscreenSupport}
@@ -228,12 +228,15 @@ once.
 >
 	<div class="contents" inert={screenBorder.setupOpen || welcomeOpen}>
 		<AppFrame immersive={nowPlaying.immersive}>
-			{#snippet search()}
-				<SearchField understanding={services.searchUnderstanding} class="w-full max-w-2xl" />
-			{/snippet}
 			<RoomBanner />
 			<PlayerHost />
 			<div class={nowPlaying.immersive ? 'hidden' : 'contents'}>
+				{#if searchShown}
+					<SearchField
+						understanding={services.searchUnderstanding}
+						class="max-w-xl px-4 pt-8 sm:px-8"
+					/>
+				{/if}
 				{@render children()}
 			</div>
 		</AppFrame>
@@ -250,7 +253,11 @@ once.
 	{#if welcomeOpen}
 		<div class="contents" inert={screenBorder.setupOpen}>
 			{#await import('#lib/shell/WelcomeScreen.svelte') then { default: WelcomeScreen }}
-				<WelcomeScreen onstart={closeWelcome} />
+				<WelcomeScreen
+					onstart={() => {
+						services.settings.welcome();
+					}}
+				/>
 			{/await}
 		</div>
 	{/if}

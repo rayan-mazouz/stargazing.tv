@@ -13,36 +13,40 @@ functions run in the browser only.
 
 - A "Skip to content" link (`horizon-design`'s `SkipNav`), first in the tab order, that moves
   focus to `<main id="content">`.
-- The main navigation (Home, All, Movies, Series, Anime, Library), whose current entry carries
-  `aria-current="page"`, with Watch together, Downloads and Settings. From the `md` breakpoint
-  (48 rem) it is `horizon-design`'s `Sidebar` on the left, sticky like the header, as on a TV's
-  home screen: from 80 rem it names its links and the wordmark tops it, below it narrows to its
-  icons, each with a tooltip (a TV's layout is 48 rem wide, so a TV gets the icons). Below `md`
-  it is `horizon-design`'s `BottomNavigation`, and Watch together, Downloads and Settings are icons
-  at the header's end. Each target is at least 48 px tall. `horizon-design`'s collapsed sidebar
-  hides its links' names by its width, which the touch densities let overflow: `app.css` hides
-  them instead, a fix that belongs in `horizon-design`.
 - The header, a translucent `glass` surface that stays at the top: a Back button on a title's or a
-  person's page and on the search page (back in history, which shows the page left as it was, its
-  search, filters and sort included; home when the app opened on that page), the wordmark (branding
-  only: not a link, not focusable, not selectable) unless the sidebar shows it, and the search
-  field. It shows the wordmark only where its width has room for it beside the search field,
-  measured in rem (a `ResizeObserver`), not by breakpoints: the TV layout raises the root font
-  size, so a TV's header is always 48 rem wide whatever its CSS width. The frame keeps the
-  header's height in `--header-height` on `<html>`, which the page's `scroll-padding` keeps clear.
+  person's page and on the search page (back to the latest page of the history that is neither
+  this one nor a player's page, as every Back goes, see `history-back.ts`, shown as it was left,
+  its search, filters and sort included; home when there is none), the wordmark (branding only: not
+  a link, not focusable, not selectable), the main navigation (Home, All, Movies, Series, Anime,
+  Library), whose current entry carries `aria-current="page"`, and Watch together, Downloads and
+  Settings. Below the `md` breakpoint
+  the navigation moves to `horizon-design`'s `BottomNavigation`. Links use `horizon-design`'s button
+  styles, which carry its focus ring on `:focus-visible` only. Each target is at least 48 px tall.
+- The header shows what its width has room for, measured in rem (a `ResizeObserver`), not by
+  breakpoints: the TV layout raises the root font size, so a TV's header is always 48 rem wide
+  whatever its CSS width, which media queries can't see. The navigation's links show their names
+  only on a wide header (otherwise their icons, each with a tooltip), and the wordmark only where
+  it fits.
 - The welcome screen (`WelcomeScreen.svelte`), over the app on the first start until the user
-  starts (the device setting `welcomed`): light, dark or the system's theme and a colour theme,
-  applied live; Back starts too. It shows only while the settings are saved, so it never comes
+  starts (the device setting `welcomed`), in three steps so each one's button stays in sight on a
+  phone: light, dark or the system's theme and a colour theme, applied live, and the screen
+  border's setup; then the audio language, the preferred subtitle language, the anime audio and
+  the anime subtitles; then the content settings (specials, sexually suggestive and adult
+  titles); Back goes to the step before (from the first, it goes on as anywhere else). Each
+  step's first choice takes the focus only after a key or controller press: Chromium draws the
+  focus ring of an element focused before any input, which a mouse or touch user never asked
+  for. The settings it shares with the settings page are components of their own in
+  `app/src/lib/settings/`. It shows only while the settings are saved, so it never comes
   back at every start.
-- The search field (`SearchField.svelte`), in the header of every page but the player's, rendered
-  by the root layout so it stays the same field from page to page, searches movies, series, anime
-  and people together (see [search](search.md)). It searches as the user types: after a short
-  pause it opens the search page (`/search?query=…`) as a new history entry, then replaces it as
-  the query changes, keeping the focus and the text in the field; Back returns to the page the
-  search started from. The keyboard's search key and the search button inside the field's right
-  end (a magnifier alone on a narrow screen) search at once and move the focus to that button,
-  which closes an on-screen keyboard. The field shows the search page's query, and is empty on
-  any other page.
+- The search field (`SearchField.svelte`) sits at the top of the browse pages (All, Movies, Series,
+  Anime) and of the search page, rendered by the root layout so it stays the same field between
+  them. It searches among the page's own titles (Movies, Series, Anime; from All, movies, series and
+  people), a scope the search page keeps in its URL (`/search?query=…&in=movies`): TMDB's multi
+  search, filtered to the scope (anime by TMDB's Animation genre, since search results carry no
+  keywords). It searches as the user types: after a short pause it opens the search page as a new
+  history entry, then replaces it as the query changes, keeping the focus and the text in the
+  field; Back returns to the page the search started from. The field shows the search page's
+  query, and is empty on a browse page.
 - The Anime page's genre filter lists its own genres (`anime-genres.ts`): TMDB's genres are the
   same broad ones for every title, so each anime genre is a TMDB keyword (isekai, shounen,
   mecha…), compiled from the keywords of TMDB's 1,000 most popular anime, ANDed with the
@@ -111,7 +115,8 @@ images reads as the view scrolling or morphing, which is why there is none. Whil
 idle, the main
 navigation's destinations are prefetched
 (`destination-prefetch.ts`, SvelteKit's `preloadData`): their code and their first page load in
-the background shortly after the app starts, and again when it returns to the front after the
+the background 4 s after the app starts (later than the first page's own requests, its backdrop
+above all: see [Performance](performance.md)), and again when it returns to the front after the
 prefetched lists can have expired (they live 15 minutes; the prefetch leaves a margin below
 that). Touch has no hover, so SvelteKit's own prefetching never covers a phone's taps, and a
 destination's load would otherwise run with nothing showing the tap's effect — the better part
@@ -136,8 +141,8 @@ short press opens the title page, as the press is let go. While a card has such 
 takes the focus itself rather than one of its actions; a press that slides hands itself to the
 card the finger settles on, and a preview already open follows the finger at once; the gesture a
 row scroll takes over (`pointercancel`) no longer opens one, so a drag along a row shows nothing.
-A tap anywhere outside closes the preview, and only it: the click of that press is swallowed so
-nothing under the finger opens either. The click that would follow the lifted finger is swallowed
+A tap anywhere outside closes the preview as the finger lifts, and only it: the click of that tap is swallowed so
+nothing under the finger opens either; until the finger lifts, the preview counts as closing, so it doesn't follow that finger, and a press held on its own card keeps it. A mouse's press closes it as it goes down, its click going on to what it points at. The click that would follow the lifted finger is swallowed
 the same way, so the title page doesn't open too. The
 card keeps the browser's own long press out of the way (`data-title-card`: no selection, no
 drag of the poster, no menu of the link), since on Android the gesture it takes over can outlive
@@ -177,7 +182,8 @@ the status colours stay the kit's.
   its contrast and depth stay Cobalt's, at an intensity that fits its name: Ocean at Cobalt's full
   intensity, Forest a little under it, Sunset and Orchid calmer, the softer companions at about
   three quarters of it, Sage and Fog greyer, Sakura blossom pink on plum-tinted surfaces (a lighter
-  accent in the dark theme, a blushing page in the light one), Graphite without hue. A primary colour too dark or too light for the contrast rules moves along the
+  accent in the dark theme, a blushing page in the light one, whose primary colour is the dark theme's pale blossom
+  pink, with the same dark text on it), Graphite without hue. A primary colour too dark or too light for the contrast rules moves along the
   ladder until it holds, and every chroma is cut to what sRGB shows. In the light theme, the page
   carries a little of the theme's hue (Graphite's stays neutral grey), so each theme is
   recognisable in light mode too.
@@ -185,7 +191,10 @@ the status colours stay the kit's.
   their one source. Their unit test checks every palette, dark and light: every replaced token
   present and inside sRGB, text (`fg`, `fg-2`, `muted`, `faint`) at 4.5:1 on every surface, text on
   the primary colour and the primary colour as text at 4.5:1, and the focus ring (the primary
-  colour) at 3:1 on every surface, hover and active fills included.
+  colour) at 3:1 on every surface, hover and active fills included. One exception, by the owner's
+  decision: Sakura's pale light-theme pink is held to 1.5:1 only, so everything drawn in it on a light page
+  (pink text, the focus ring, progress bars, selected states, the screen-border frame) may be
+  almost invisible.
 - The setting belongs to the library (it is backed up). The root layout applies it as
   `data-colour-theme` on `<html>` and keeps a copy under `stargazing-colour-theme` in
   `localStorage`, which `theme.js` applies before the first paint, so the next start never
@@ -195,8 +204,9 @@ the status colours stay the kit's.
   system's theme) are the page background of the colour theme and theme in effect, converted
   from OKLCH (`oklch.ts`), or `horizon-design/tokens`' value for Cobalt.
 - The setting lays its options out two to a row, a theme beside its companion (each label sized
-  from the container's width, `cqw`), and one to a row when the container is too narrow for two
-  (21rem).
+  from the container's width, `cqw`), each swatch beside its name, or above it where the row is
+  too narrow for both (under 21rem, as on a phone), so the list stays six rows long and the
+  welcome screen's "Start watching" stays in sight.
 - The settings' swatches preview each theme by setting `data-colour-theme` and `data-theme` on
   the swatch itself, which draws the theme's own tokens.
 

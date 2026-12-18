@@ -43,6 +43,65 @@ export interface EpisodePlace {
 }
 
 /**
+ * What TMDB says of a title besides its id, for the providers that know titles by name rather than
+ * by TMDB id (Rigel, Capella): they are searched by name, and a result is taken only when its
+ * name, kind, year and countries agree with these.
+ *
+ * @example
+ * const squidGame: TitleHints = { name: "Squid Game", originalName: "오징어 게임", year: 2021, countries: ["KR"] };
+ */
+export interface TitleHints {
+	/** Its name on TMDB, in English. */
+	readonly name: string;
+	/** Its name in its original language, when TMDB gives one. */
+	readonly originalName: string | undefined;
+	/**
+	 * The year of the movie's release, or of the series' first episode (not of the episode's
+	 * season), when known.
+	 */
+	readonly year: number | undefined;
+	/** Its countries on TMDB (a series' origin countries, a movie's production countries): ISO 3166-1 codes. */
+	readonly countries: readonly string[];
+}
+
+/** Longest title name accepted (TMDB's longest are about 200 characters). */
+const MAX_TITLE_NAME_LENGTH = 500;
+
+/** Years a title can have: from the first films to well past any release. */
+const TITLE_YEARS = { min: 1870, max: 2200 } as const;
+
+/**
+ * Checks `TitleHints`: names non-empty and at most `MAX_TITLE_NAME_LENGTH` characters, a year
+ * between `TITLE_YEARS`' bounds, countries ISO 3166-1 codes.
+ *
+ * @throws RangeError when one isn't, since that is a bug in the caller.
+ */
+export function assertValidTitleHints(title: TitleHints): void {
+	for (const [field, name] of [
+		['name', title.name],
+		['originalName', title.originalName ?? title.name]
+	] as const) {
+		if (name.trim() === '' || name.length > MAX_TITLE_NAME_LENGTH) {
+			throw new RangeError(
+				`title.${field} must be 1 to ${String(MAX_TITLE_NAME_LENGTH)} characters`
+			);
+		}
+	}
+	const year = title.year;
+	if (
+		year !== undefined &&
+		!(Number.isSafeInteger(year) && year >= TITLE_YEARS.min && year <= TITLE_YEARS.max)
+	) {
+		throw new RangeError(`title.year must be a year, got ${String(year)}`);
+	}
+	for (const country of title.countries) {
+		if (!/^[A-Z]{2}$/.test(country)) {
+			throw new RangeError(`title.countries must hold ISO 3166-1 codes, got ${country}`);
+		}
+	}
+}
+
+/**
  * Checks an `EpisodePlace`: each place a positive safe integer.
  *
  * @throws RangeError when one isn't, since that is a bug in the caller.

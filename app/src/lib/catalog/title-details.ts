@@ -23,6 +23,10 @@ export interface TitleDetailsBase extends ContentFlags {
 	readonly name: string;
 	/** The original title, when it differs from {@link name}. */
 	readonly originalName?: string | undefined;
+	/** The language of its original version, as an ISO 639-1 code (`ko`, `ja`). */
+	readonly originalLanguage?: string | undefined;
+	/** The countries it comes from (ISO 3166-1 codes), as TMDB lists them; empty when unknown. */
+	readonly originCountries: readonly string[];
 	readonly tagline?: string | undefined;
 	readonly overview?: string | undefined;
 	readonly posterPath?: ImagePath | undefined;
@@ -30,8 +34,6 @@ export interface TitleDetailsBase extends ContentFlags {
 	/** The title's logo, in English or without text. */
 	readonly logo?: Logo | undefined;
 	readonly genres: readonly Genre[];
-	/** The language the title was made in, as TMDB gives it (an ISO 639-1 code: `ja`). */
-	readonly originalLanguage?: string | undefined;
 	/** The content rating in the United States, the one the app shows to everyone. */
 	readonly contentRating?: string | undefined;
 	readonly rating?: Rating | undefined;
@@ -63,7 +65,6 @@ export function titleSummaryOf(details: TitleDetails): TitleSummary | undefined 
 		backdropPath: details.backdropPath,
 		releaseDate,
 		rating: details.rating,
-		genreIds: details.genres.map((genre) => genre.id),
-		originalLanguage: details.originalLanguage
+		genreIds: details.genres.map((genre) => genre.id)
 	};
 }

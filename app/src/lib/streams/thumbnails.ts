@@ -1,7 +1,8 @@
 /**
  * Seek-preview thumbnails, from the sprites some providers serve with their stream (Light's, some
- * of Nebula's). The index and the sprite images are on the stream host, so both go through the
- * stream proxy: an image's URL is the proxy's, ready for an `<img>`.
+ * of Nebula's, through a WebVTT index; Rigel's, listed in its reply). The index and the sprite
+ * images are on the stream host, so both go through the stream proxy: an image's URL is the
+ * proxy's, ready for an `<img>`.
  * @module
  */
 

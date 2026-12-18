@@ -8,7 +8,6 @@ region, so each change is announced. A check that found nothing, or failed befor
 release, shows nothing here: the settings tell.
 -->
 <script lang="ts">
-	import { Alert } from 'horizon-design';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import UpdateActions from './UpdateActions.svelte';
 	import { updateMessage } from './update-message.ts';
@@ -45,15 +44,12 @@ release, shows nothing here: the settings tell.
 
 <div role="status" class="contents">
 	{#if shown && message !== undefined}
-		<Alert
-			variant="info"
-			title={m.updates_banner_title()}
-			description={message}
-			class="mx-4 mt-3 sm:mx-8"
-		>
-			<div class="mt-2 flex flex-wrap gap-2 empty:hidden">
-				<UpdateActions />
-			</div>
-		</Alert>
+		{#await import('#lib/shell/NoticeAlert.svelte') then { default: NoticeAlert }}
+			<NoticeAlert variant="info" title={m.updates_banner_title()} description={message}>
+				<div class="mt-2 flex flex-wrap gap-2 empty:hidden">
+					<UpdateActions />
+				</div>
+			</NoticeAlert>
+		{/await}
 	{/if}
 </div>

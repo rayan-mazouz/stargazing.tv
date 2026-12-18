@@ -10,9 +10,12 @@ import { parseTransportStreamHead } from './mpeg-ts.ts';
 import type { Result } from './result.ts';
 import type { Container } from './segments.ts';
 
-/** The video track of a stream, as its H.264 sequence parameter set describes it. */
+/**
+ * The video track of a stream: as its H.264 sequence parameter set describes it, or for HEVC, as
+ * its MP4 sample entry does (see `hevc.ts`).
+ */
 export interface VideoFormat {
-	/** RFC 6381 codec, e.g. "avc1.4d4032" (H.264 Main profile, level 5.0). */
+	/** RFC 6381 codec, e.g. "avc1.4d4032" (H.264 Main profile, level 5.0) or "hvc1.1.6.L120.90". */
 	readonly codec: string;
 	/** Picture width in pixels, after cropping. */
 	readonly width: number;

@@ -9,7 +9,7 @@ details arriving grow the box, they don't move it). The mouse's preview repeats 
 title page shows: it is hidden from assistive technology and out of the Tab order and of spatial
 navigation. One a held `select` opened is a modal dialog, its first action focused (Play), the
 focus kept in it until Back (the arrows by spatial navigation, Tab here). One a long touch opened
-is a modal dialog too, which takes the focus itself: a tap outside closes it, and the page under
+is a modal dialog too, which takes the focus itself: a tap outside closes it as the finger lifts, and the page under
 the finger stays where it is. Either closes when the page scrolls, and goes with the kit's
 zoom-out (a quick fade with a slight shrink, held at the place it was drawn at). While a card has
 the focus of a keyboard, remote or controller, a hint under it says a held `select` opens it.
@@ -17,6 +17,7 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 <script lang="ts">
 	import { Button, buttonVariants, prefersReducedMotion } from 'horizon-design';
 	import { cubicIn } from 'svelte/easing';
+	import { isNavigationButton } from '#lib/input/actions.ts';
 	import { focusables } from '#lib/input/spatial-navigation.ts';
 	import type { Attachment } from 'svelte/attachments';
 	import AddIcon from '~icons/mingcute/add-line';
@@ -200,18 +201,36 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 
 	/**
 	 * A press anywhere cancels a hover the pointer has started, and a press outside a preview that
-	 * is open closes it. A tap only closes it: the click of that press is swallowed, so closing
-	 * never opens what was under the finger, which couldn't see past the preview. A mouse's click
-	 * goes on to what it points at, as anywhere else on a desktop. The swallow lasts a moment, for
-	 * the click of the same press; a press that produced no click never eats a later one.
+	 * is open closes it: a mouse's as it goes down, its click going on to what it points at, as
+	 * anywhere else on a desktop; a finger's once it lifts, as a tap ends. A tap only closes it: the
+	 * click of that press is swallowed, so closing never opens what was under the finger, which
+	 * couldn't see past the preview. The swallow lasts a moment, for the click of the same press; a
+	 * press that produced no click never eats a later one.
 	 */
 	function closeIfOutside(event: PointerEvent): void {
+		// A mouse's Back and Forward buttons are no press: Back closes the preview as any Back does.
+		if (isNavigationButton(event.button)) return;
 		preview.cancelScheduled();
 		const target = event.target;
 		if (target instanceof Element && target.closest('[data-title-preview]') !== null) return;
 		if (preview.current === undefined) return;
+		if (event.pointerType === 'touch') {
+			preview.tapOutside(event.pointerId);
+			return;
+		}
 		preview.close();
-		if (event.pointerType === 'touch') swallowClickUntil = performance.now() + CLICK_SWALLOW_MS;
+	}
+
+	/** A finger lifts: a tap outside the preview closes it, and its click is swallowed. */
+	function closeOnLift(event: PointerEvent): void {
+		if (preview.liftTap(event.pointerId)) {
+			swallowClickUntil = performance.now() + CLICK_SWALLOW_MS;
+		}
+	}
+
+	/** The page took a finger's gesture over (a scroll): it is no tap. */
+	function forgetTap(event: PointerEvent): void {
+		preview.forgetTap(event.pointerId);
 	}
 
 	/** Refuses the click of the press that closed the preview. */
@@ -246,6 +265,8 @@ the focus of a keyboard, remote or controller, a hint under it says a held `sele
 	bind:innerHeight={viewportHeight}
 	onresize={preview.close}
 	onpointerdowncapture={closeIfOutside}
+	onpointerupcapture={closeOnLift}
+	onpointercancelcapture={forgetTap}
 />
 <svelte:document onscrollcapture={scrolled} onclickcapture={swallowClosedClick} />
 

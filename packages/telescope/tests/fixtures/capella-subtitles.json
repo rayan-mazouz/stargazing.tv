@@ -1,0 +1,38 @@
+[
+	{
+		"src": "https://sub.cdnvideo11.shop/Queen.of.Tears.2024.Ep1.en.srt",
+		"label": "English",
+		"land": "en",
+		"default": true
+	},
+	{
+		"src": "https://sub.cdnvideo11.shop/Queen.of.Tears.2024.Ep1.id.srt",
+		"label": "Indonesia",
+		"land": "id",
+		"default": false
+	},
+	{
+		"src": "https://sub.cdnvideo11.shop/Queen.of.Tears.2024.Ep1.ms.srt",
+		"label": "Malay",
+		"land": "ms",
+		"default": false
+	},
+	{
+		"src": "https://sub.cdnvideo11.shop/Queen.of.Tears.2024.Ep1.ar.srt",
+		"label": "Arabic",
+		"land": "ar",
+		"default": false
+	},
+	{
+		"src": "https://sub.cdnvideo11.shop/mul/km/x4djf1pu.srt",
+		"label": "Khmer",
+		"land": "km",
+		"default": false
+	},
+	{
+		"src": "https://auto.cdnvideo11.shop/180150/6b192c12eb67e7feaec64d837682b701.fr.srt",
+		"label": "French",
+		"land": "fr",
+		"default": false
+	}
+]

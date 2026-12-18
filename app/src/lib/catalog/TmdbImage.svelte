@@ -33,7 +33,8 @@ nothing without a path: the caller shows its own placeholder.
 		/** Which width the image takes, for the browser to pick from the `srcset`. */
 		sizes: string;
 		loading?: 'lazy' | 'eager';
-		fetchpriority?: 'high' | 'auto';
+		/** `high` for the image the screen is about (a backdrop), `low` for many small ones (posters). */
+		fetchpriority?: 'high' | 'auto' | 'low';
 		/** The image's width over its height, when it differs from its kind's usual one. */
 		aspectRatio?: number | undefined;
 		class?: string;

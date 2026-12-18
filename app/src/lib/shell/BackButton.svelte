@@ -1,8 +1,9 @@
 <!--
 @component
-The header's Back button, on a title's or a person's page and on the search page: back in history,
-which shows the page left as it was (its URL with its search, filters and sort, its loaded lists
-and its scroll position), or home when the app opened on this page.
+The header's Back button, on a title's or a person's page and on the search page: back to the
+latest page of the history that is neither this one nor a player's page (see `history-back`),
+shown as it was left (its URL with its search, filters and sort, its loaded lists and its scroll
+position), or home when there is none.
 -->
 <script lang="ts">
 	import { IconButton } from 'horizon-design';
@@ -10,13 +11,10 @@ and its scroll position), or home when the app opened on this page.
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/i18n/messages/messages.js';
+	import { goBackInHistory } from './history-back.ts';
 
 	function goBack(): void {
-		if (navigation.canGoBack) {
-			history.back();
-			return;
-		}
-		void goto(resolve('/'));
+		if (!goBackInHistory()) void goto(resolve('/'), { replace: true });
 	}
 </script>
 

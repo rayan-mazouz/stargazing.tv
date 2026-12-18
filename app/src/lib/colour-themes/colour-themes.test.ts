@@ -1,7 +1,8 @@
 /**
  * Tests the colour themes' palettes: every theme defines every token it replaces, in sRGB, for
  * the dark and the light theme, with WCAG 2.2 AA contrast for text (4.5:1) and for the focus ring
- * and other non-text marks drawn in the primary colour (3:1), and the colours the shells take.
+ * and other non-text marks drawn in the primary colour (3:1), except light Sakura's pale primary
+ * colour (see {@link PALE_PRIMARY_CONTRAST}), and the colours the shells take.
  * @module
  */
 
@@ -36,8 +37,21 @@ const TEXT_TOKENS = ['fg', 'fg-2', 'muted', 'faint'];
 const PAGE_TOKENS = ['background', 'sunken', 'surface', 'raised'];
 const TEXT_CONTRAST = 4.5;
 const NON_TEXT_CONTRAST = 3;
+/**
+ * Sakura's light primary colour is its dark theme's pale blossom pink, by the owner's decision: text
+ * on it keeps 4.5:1, while the pink itself, as text and as the focus ring, keeps only this.
+ */
+const PALE_PRIMARY_CONTRAST = 1.5;
 
 const THEMED = COLOUR_THEMES.filter((colourTheme) => colourTheme !== 'cobalt');
+
+function primaryContrast(
+	colourTheme: (typeof THEMED)[number],
+	mode: 'dark' | 'light',
+	required: number
+): number {
+	return colourTheme === 'sakura' && mode === 'light' ? PALE_PRIMARY_CONTRAST : required;
+}
 
 function colour(
 	colourTheme: (typeof THEMED)[number],
@@ -88,7 +102,7 @@ describe('the colour themes', () => {
 						expect(
 							contrastRatio(colour(colourTheme, mode, 'primary'), colour(colourTheme, mode, page)),
 							`--primary on --${page}`
-						).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+						).toBeGreaterThanOrEqual(primaryContrast(colourTheme, mode, TEXT_CONTRAST));
 					}
 				});
 
@@ -97,7 +111,7 @@ describe('the colour themes', () => {
 						expect(
 							contrastRatio(colour(colourTheme, mode, 'primary'), colour(colourTheme, mode, page)),
 							`--primary on --${page}`
-						).toBeGreaterThanOrEqual(NON_TEXT_CONTRAST);
+						).toBeGreaterThanOrEqual(primaryContrast(colourTheme, mode, NON_TEXT_CONTRAST));
 					}
 				});
 			});

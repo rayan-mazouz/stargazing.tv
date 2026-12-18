@@ -50,8 +50,23 @@ export const optionalCountField = v.fallback(
 	undefined
 );
 
+/**
+ * An ISO 639-1 language code (`ko`, `ja`) that may be missing; anything else, TMDB's `xx` for no
+ * language included, reads as missing.
+ */
+export const optionalLanguageField = v.fallback(
+	v.pipe(
+		v.nullish(v.pipe(v.string(), v.regex(/^[a-z]{2}$/u), v.notValue('xx'))),
+		v.transform((language) => language ?? undefined)
+	),
+	undefined
+);
+
 /** A boolean that may be missing; anything else reads as `false`. */
 export const flagField = v.fallback(v.boolean(), false);
+
+/** An ISO 3166-1 country code, as TMDB's `origin_country` lists them ("KR"). */
+export const countryCodeField = v.pipe(v.string(), v.regex(/^[A-Z]{2}$/));
 
 /**
  * A list of `items`, where an item that fails `itemSchema` is dropped instead of failing the

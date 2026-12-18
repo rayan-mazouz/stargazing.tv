@@ -23,6 +23,15 @@
 		"pattern": "bytes=([0-9]{1,15})?-([0-9]{1,15})?"
 	},
 	"playbackHeaders": "packages/telescope/src/playback-headers.json",
+	"post": {
+		"method": "POST",
+		"url": "https://api.moviez.ac/api/v2/stream",
+		"headerSet": "moviez",
+		"contentType": "application/json",
+		"body": "\\{\"t\":\"[A-Za-z0-9._~+/=-]{1,2048}\"\\}",
+		"maxBodyBytes": 4096,
+		"maxResponseBytes": 65536
+	},
 	"encoding": "identity",
 	"redirects": {
 		"statuses": [301, 302, 303, 307, 308],

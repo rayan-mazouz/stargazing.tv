@@ -23,11 +23,13 @@ import { ratingOf } from './rating.ts';
 import { movieItemSchema, movieSummary, nameField, type TitleSummary } from './title-summary.ts';
 import type { TitleDetailsBase } from './title-details.ts';
 import {
+	countryCodeField,
 	flagField,
 	listOf,
 	optionalCountField,
 	optionalDateField,
 	optionalImageField,
+	optionalLanguageField,
 	optionalTextField
 } from './tmdb-fields.ts';
 import type { TmdbRequest } from './tmdb-request.ts';
@@ -71,7 +73,8 @@ export const movieDetailsSchema = v.object({
 	id: tmdbIdSchema,
 	title: nameField,
 	original_title: optionalTextField,
-	original_language: optionalTextField,
+	original_language: optionalLanguageField,
+	origin_country: listOf(countryCodeField),
 	tagline: optionalTextField,
 	overview: optionalTextField,
 	poster_path: optionalImageField,
@@ -117,6 +120,8 @@ export function movieDetails(
 		id: movie.id,
 		name: movie.title,
 		originalName: movie.original_title === movie.title ? undefined : movie.original_title,
+		originalLanguage: movie.original_language,
+		originCountries: movie.origin_country,
 		tagline: movie.tagline,
 		overview: movie.overview,
 		posterPath: movie.poster_path,
@@ -125,7 +130,6 @@ export function movieDetails(
 		releaseDate: movie.release_date,
 		runtimeMinutes: movie.runtime === 0 ? undefined : movie.runtime,
 		genres: movie.genres,
-		originalLanguage: movie.original_language,
 		contentRating: movieContentRating(movie.release_dates),
 		rating: ratingOf(movie.vote_average, movie.vote_count),
 		directors: movie.credits.directors,

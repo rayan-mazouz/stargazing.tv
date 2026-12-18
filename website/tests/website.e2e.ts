@@ -72,6 +72,21 @@ test('a page gives its canonical address', async ({ page }) => {
 });
 
 /**
+ * Waits until the page has started. The download page is prerendered, so a press before its
+ * scripts have run reaches none of its handlers (its form would even submit natively, which the
+ * policy refuses). SvelteKit adds its route announcer only once the page has mounted.
+ */
+async function waitUntilStarted(page: Page): Promise<void> {
+	await expect(page.locator('#svelte-announcer')).toBeAttached();
+}
+
+/** Opens `path`, then waits until the page has started. */
+async function openStarted(page: Page, path: string): Promise<void> {
+	await page.goto(path);
+	await waitUntilStarted(page);
+}
+
+/**
  * Chooses a theme with its button, and waits for the page to take it. The page is prerendered and a
  * click before it hydrates does nothing (the prerendered switch even shows "System" pressed), so
  * the click is repeated until the page's theme is the one expected; choosing a theme twice is the
@@ -155,7 +170,7 @@ test.describe('the download page', () => {
 		page
 	}) => {
 		const requests = await fakeBucket(page);
-		await page.goto('/download');
+		await openStarted(page, '/download');
 		const allPlatforms = page.getByRole('region', { name: 'All platforms' });
 		await expect(page.getByText(/select “More info”, then “Run anyway”/)).toBeVisible();
 		await expect(allPlatforms.getByRole('link')).toHaveCount(0);
@@ -202,9 +217,7 @@ test.describe('the download page', () => {
 		await page.goto('/download', { waitUntil: 'commit' });
 		await page.getByLabel('Invite code').fill('stargazing-2026');
 		typed();
-		// Started, the page has its scripts, its own form handling among them: a press before would
-		// submit the form natively, which the policy refuses.
-		await page.waitForLoadState('networkidle');
+		await waitUntilStarted(page);
 		await expect(page.getByLabel('Invite code')).toHaveValue('stargazing-2026');
 		await page.getByRole('button', { name: 'Show the downloads' }).click();
 		await expect(page.getByRole('status')).toHaveText('Version 1.4.0');
@@ -212,7 +225,7 @@ test.describe('the download page', () => {
 
 	test('refuses a wrong code, and an empty one', async ({ page }) => {
 		await fakeBucket(page);
-		await page.goto('/download');
+		await openStarted(page, '/download');
 		const code = page.getByLabel('Invite code');
 		await page.getByRole('button', { name: 'Show the downloads' }).click();
 		await expect(page.getByRole('status')).toHaveText("This isn't an invite code.");
@@ -225,7 +238,7 @@ test.describe('the download page', () => {
 
 	test('says the first release is coming when the code works before it', async ({ page }) => {
 		await fakeBucket(page, { release: false });
-		await page.goto('/download');
+		await openStarted(page, '/download');
 		await page.getByLabel('Invite code').fill('STARGAZING2026');
 		await page.getByRole('button', { name: 'Show the downloads' }).click();
 		await expect(page.getByText('The first release is coming soon')).toBeVisible();
@@ -262,7 +275,7 @@ test.describe('the download page', () => {
 				await route.fulfill({ status: 200, headers, body: '{"format":"something else"}' });
 			} else await route.fallback();
 		});
-		await page.goto('/download');
+		await openStarted(page, '/download');
 		const code = page.getByLabel('Invite code');
 		const submit = page.getByRole('button', { name: 'Show the downloads' });
 		await code.fill('STARGAZING2026');
@@ -291,7 +304,7 @@ test.describe('the download page', () => {
 
 	test('reads a code from a link opened on the page already shown', async ({ page }) => {
 		await fakeBucket(page);
-		await page.goto('/download');
+		await openStarted(page, '/download');
 		await page.evaluate(() => {
 			location.hash = 'code=STARGAZING2026';
 		});

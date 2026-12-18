@@ -13,8 +13,8 @@ project owner's approval.
 
 | Budget                                           | Limit           | Checked by                           |
 | ------------------------------------------------ | --------------- | ------------------------------------ |
-| JavaScript for the first screen (gzip)           | 180 KiB at most | `app/scripts/check-bundle-budget.ts` |
-| Largest JavaScript chunk except hls.js (gzip)    | 62 KiB at most  | `app/scripts/check-bundle-budget.ts` |
+| JavaScript for the first screen (gzip)           | 184 KiB at most | `app/scripts/check-bundle-budget.ts` |
+| Largest JavaScript chunk except hls.js (gzip)    | 80 KiB at most  | `app/scripts/check-bundle-budget.ts` |
 | hls.js's chunk (gzip)                            | 185 KiB at most | `app/scripts/check-bundle-budget.ts` |
 | Lighthouse performance score, the app's pages    | 60 at least     | `app/scripts/check-lighthouse.ts`    |
 | Lighthouse performance score, the website's      | 90 at least     | `app/scripts/check-lighthouse.ts`    |
@@ -22,22 +22,32 @@ project owner's approval.
 
 Why these figures (set in M11, once the player, the library, downloads and backups existed):
 
-- **First screen, 180 KiB**: what the home page needs today (179.8 KiB). It was 175 KiB until
+- **First screen, 184 KiB**: what the home page needed (182.1 KiB) with a little room; 171.3 KiB
+  since the cards' progress bar and the frame's rare banners (their alert) load on demand. It
+  was 175 KiB until
   Vega's versions came in (one provider with an audio menu, the "Anime audio" setting, an
   episode's place), raised by the owner: the player state, which they extend, lives in the root
   layout so picture-in-picture outlives the player's page; then 177 KiB until search by
   description and the home page's recommendations, raised by the owner again: the catalog's
   topic, keyword and person requests live in the catalog client the root layout creates, and the
-  recommendation rows in the home page (their loading and scoring load on demand). It holds
+  recommendation rows in the home page (their loading and scoring load on demand); then 180 KiB
+  until Back learned to skip the player's pages, raised by the owner again, with room for the
+  next small changes (Back's history rules load on the first Back); then 182 KiB until the
+  audio language and the menus across providers (the player state switches to another
+  provider's language or quality, and remembers a language picked for a title), raised by the
+  owner again (the stream proxy's `POST`, Betelgeuse's alone, loads on demand). It holds
   the shell, the catalog, the library, input and focus, i18n, and `horizon-design`'s components,
   among them the tooltip's positioning code, which the kit loaded eagerly then (about 18 KiB;
   on demand since `horizon-design` 3.5.0). Everything else (the player, downloads, backups, a
   watch-together room, dialogs) loads on demand.
-- **Largest chunk, 62 KiB**: no chunk of ours, nor any other dependency's, may grow past it, so
-  code keeps being split by route and feature. The largest today is the downloads worker (60.5
-  KiB). It was 60 KiB until Vega (anime from MegaPlay) came in, raised by the owner: Vega's
-  code and its anime mapping load on the first lookup, in a chunk of their own (48 KiB), but the
-  worker keeps the part of Valibot both share, and the streams' new fields.
+- **Largest chunk, 80 KiB**: no chunk of ours, nor any other dependency's, may grow past it, so
+  code keeps being split by route and feature. The largest today is the downloads worker (75.6
+  KiB), which loads only when a download runs. It was 60 KiB until Vega (anime from MegaPlay)
+  came in, then 62 KiB, raised by the owner: Vega's code and its anime mapping load on the first
+  lookup, in a chunk of their own (48 KiB), but the worker keeps the part of Valibot both share,
+  and the streams' new fields. The owner raised it to 80 KiB for telescope's own providers
+  (Rigel, Capella, Betelgeuse, Deneb, Spica) and the MP4 files played as HLS, which every
+  download's lookup needs.
 - **hls.js, 185 KiB**: hls.js is one module of about 174 KiB that can't be split, and it loads
   only with the player. Its light build is smaller but drops alternate audio renditions, which
   some providers' streams need. The build puts it in a chunk of its own, named `hls`
@@ -45,7 +55,7 @@ Why these figures (set in M11, once the player, the library, downloads and backu
 - **The app's performance score, 60**: a guard against regressions, not a target. Lighthouse
   measures the app as a website fetched over a slow network, while the shells read it from the
   device; what it still measures faithfully (TMDB's requests and images, the main thread's work)
-  is what the score guards. The scores today are 73 to 76 here, 60 to 73 on a CI runner whose
+  is what the score guards. The scores today are 75 to 76 here, 60 to 73 on a CI runner whose
   speed decides the emulated profile's ceiling; 60 keeps the guard usable there, where a run that
   dipped below 65 passed on the page itself.
 - **The website's performance score, 90**: the website is a real website, small and prerendered,
@@ -59,7 +69,9 @@ Sizes are gzip at level 9, a stable measure of how much code the app loads and p
 it comes from the website or from the files bundled into the desktop and Android apps.
 
 **Lighthouse** runs on the production builds served by Vite's preview server: the app's home
-page and a title page (`/movie/129`), with TMDB answered from the recorded fixtures
+page and a title page (`/movie/129`), as an installation past its welcome screen (Lighthouse
+clears the storage before each run, which would measure the welcome screen over every page), with
+TMDB answered from the recorded fixtures
 (`app/tests/tmdb-fixtures.ts`: lists, details with their card's artwork, and images of a
 realistic weight, logos of their own shape), and the website's landing and download pages. It
 drives Playwright's Chromium, started as a plain headless browser on a debugging port of its own
@@ -141,6 +153,12 @@ response): the backdrop shows at once in the space the banner takes, and the log
 synopsis and actions appear when the details do, inside that space, so nothing moves. Measured
 against waiting for the details (three runs each, twice): LCP 6.94 s and 7.02 s down to 6.79 s
 and 6.80 s, performance 74 to 75, CLS 0 either way.
+
+The first screen leaves the network to the page's own images: the prefetch of the navigation's
+destinations (their code and TMDB lists) starts 4 s after the app does (`destination-prefetch.ts`),
+and the rows' posters (under a backdrop) load at a low priority, so the backdrop comes first. Measured (five runs
+each, past the welcome screen): the home page's LCP 7.18 s down to 6.57 s, the title page's 7.46 s
+down to 6.20 s, performance 74 and 75 up to 76.
 
 ## Browser target
 

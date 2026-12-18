@@ -7,8 +7,8 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { recordedFixture } from './fixtures/recorded-fixtures.ts';
-import { rulesOn } from './fixtures/values.ts';
-import { searchPageSchema, searchResult } from './search.ts';
+import { date, genreId, rulesOn, tmdbId } from './fixtures/values.ts';
+import { inScope, searchPageSchema, searchResult, type SearchResult } from './search.ts';
 
 describe('searchResult', () => {
 	it('keeps the recorded titles that are out, and the people', () => {
@@ -65,5 +65,44 @@ describe('searchResult', () => {
 		expect(
 			page.results.map((item) => searchResult(item, rulesOn('2026-12-07', { showAdult: true }))?.id)
 		).toEqual([1, 2]);
+	});
+});
+
+describe('inScope', () => {
+	const title = (kind: 'movie' | 'tv', genres: number[]): SearchResult => ({
+		kind,
+		id: tmdbId(1),
+		name: 'A title',
+		releaseDate: date('2020-01-01'),
+		genreIds: genres.map(genreId)
+	});
+	const person: SearchResult = { kind: 'person', id: tmdbId(2), name: 'A person' };
+	const animatedSeries = title('tv', [16, 18]);
+	const liveMovie = title('movie', [18]);
+
+	it('keeps everything for all, and one kind for movies and series', () => {
+		expect([animatedSeries, liveMovie, person].map((result) => inScope(result, 'all'))).toEqual([
+			true,
+			true,
+			true
+		]);
+		expect([animatedSeries, liveMovie, person].map((result) => inScope(result, 'movies'))).toEqual([
+			false,
+			true,
+			false
+		]);
+		expect([animatedSeries, liveMovie, person].map((result) => inScope(result, 'series'))).toEqual([
+			true,
+			false,
+			false
+		]);
+	});
+
+	it('keeps animated titles only for anime, never people', () => {
+		expect([animatedSeries, liveMovie, person].map((result) => inScope(result, 'anime'))).toEqual([
+			true,
+			false,
+			false
+		]);
 	});
 });

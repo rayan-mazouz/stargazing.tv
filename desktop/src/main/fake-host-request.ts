@@ -28,6 +28,8 @@ export class FakeMessage extends Readable {
 export class FakeRequest extends EventEmitter {
 	aborts = 0;
 	sent = false;
+	/** The body the request was sent with, if any. */
+	body: string | undefined;
 	private message: FakeMessage | undefined;
 
 	abort(): void {
@@ -40,8 +42,9 @@ export class FakeRequest extends EventEmitter {
 		this.message?.destroy();
 	}
 
-	end(): void {
+	end(body?: string): void {
 		this.sent = true;
+		this.body = body;
 	}
 
 	/** Answers with `message` as the host's response. */

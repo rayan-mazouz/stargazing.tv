@@ -43,13 +43,10 @@
 		--screen-border-left: 0px;
 	}
 
-	/* Scrolling to an element keeps it clear of the screen border, the sticky header (its height
-	   measured by the app's frame, `--header-height`) and, on narrow screens, the bottom
-	   navigation. */
+	/* Scrolling to an element keeps it clear of the screen border, the sticky header and, on
+	   narrow screens, the bottom navigation. */
 	html {
-		scroll-padding: calc(
-				var(--header-height, 0px) + var(--screen-border-top) + env(safe-area-inset-top)
-			)
+		scroll-padding: calc(var(--spacing) * 16 + var(--screen-border-top) + env(safe-area-inset-top))
 			calc(var(--screen-border-right) + env(safe-area-inset-right))
 			calc(var(--screen-border-bottom) + env(safe-area-inset-bottom))
 			calc(var(--screen-border-left) + env(safe-area-inset-left));
@@ -86,21 +83,4 @@
 	user-select: none;
 	-webkit-user-drag: none;
 	-webkit-touch-callout: none;
-}
-
-/* horizon-design's sidebar, narrowed to its icons, hides its links' names by its width, which the
-   touch densities let overflow for the links' hit areas: a sliver of each name would show beside
-   its icon. The names are hidden here instead, still read by assistive technology, and the icons
-   centred. A fix that belongs in horizon-design's `SidebarItem`. */
-[data-slot='sidebar'][data-collapsed='true'] [data-slot='sidebar-item'] {
-	justify-content: center;
-}
-
-[data-slot='sidebar'][data-collapsed='true'] [data-slot='sidebar-item-label'] {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	overflow: hidden;
-	clip-path: inset(50%);
-	white-space: nowrap;
 }

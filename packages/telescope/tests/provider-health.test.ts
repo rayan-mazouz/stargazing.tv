@@ -15,6 +15,7 @@ function available(provider: string): ProviderReport {
 	const stream: Stream = {
 		provider,
 		url: 'https://host/master.m3u8',
+		progressiveMp4: undefined,
 		headerSet: 'cinejoy',
 		variants: [],
 		probedVariantUrl: undefined,
@@ -26,8 +27,11 @@ function available(provider: string): ProviderReport {
 		byteRangeSegments: false,
 		captions: [],
 		thumbnailsUrl: undefined,
+		thumbnails: [],
 		chaptersUrl: undefined,
 		audio: undefined,
+		language: undefined,
+		muxedAudio: [],
 		skipTimes: undefined
 	};
 	return { provider, status: 'available', stream };
@@ -99,17 +103,20 @@ describe('judgeProviders', () => {
 	});
 
 	it('fails when the site lists a new provider, serving or not', () => {
-		const quiet = judgeProviders([...LISTED, 'Deneb'], [...HEALTHY, failed('Deneb', 'notFound')]);
+		const quiet = judgeProviders(
+			[...LISTED, 'Antares'],
+			[...HEALTHY, failed('Antares', 'notFound')]
+		);
 		expect(quiet.errors).toStrictEqual([
-			'New provider "Deneb": check it, then add it to VERIFIED_PROVIDERS or KNOWN_UNVERIFIED_PROVIDERS'
+			'New provider "Antares": check it, then add it to VERIFIED_PROVIDERS or KNOWN_UNVERIFIED_PROVIDERS'
 		]);
-		const serving = judgeProviders([...LISTED, 'Deneb'], [...HEALTHY, available('Deneb')]);
+		const serving = judgeProviders([...LISTED, 'Antares'], [...HEALTHY, available('Antares')]);
 		expect(serving.errors).toStrictEqual([
-			"Deneb serves the reference titles but isn't verified: check its streams, then add it to VERIFIED_PROVIDERS"
+			"Antares serves the reference titles but isn't verified: check its streams, then add it to VERIFIED_PROVIDERS"
 		]);
 	});
 
-	it("judges Vega's providers as verified ones the site never lists", () => {
+	it("judges telescope's own providers as verified ones the site never lists", () => {
 		const healthy = judgeProviders(LISTED, [...HEALTHY, available('Vega'), available('Vega Dub')]);
 		expect(healthy).toStrictEqual({ errors: [], warnings: [] });
 		const broken = judgeProviders(LISTED, [
@@ -124,10 +131,10 @@ describe('judgeProviders', () => {
 		]);
 	});
 
-	it("fails when the site lists a provider named like one of Vega's", () => {
+	it("fails when the site lists a provider named like one of telescope's own", () => {
 		const clash = judgeProviders([...LISTED, 'Vega'], [...HEALTHY, available('Vega')]);
 		expect(clash.errors).toStrictEqual([
-			'The site lists a provider named "Vega", like one of telescope\'s own: rename telescope\'s in vega.ts'
+			'The site lists a provider named "Vega", like one of telescope\'s own: rename telescope\'s'
 		]);
 	});
 

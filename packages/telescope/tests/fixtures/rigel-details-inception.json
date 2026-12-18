@@ -1,0 +1,139 @@
+{
+	"code": 200,
+	"msg": "OK",
+	"data": {
+		"id": "5846690106509312",
+		"title": "Inception",
+		"score": 8.8,
+		"movieType": 2,
+		"movieTypeName": "Movies",
+		"unlockPlayback": false,
+		"languages": ["English", "Tamil", "OST"],
+		"resolution": 4,
+		"indiaResolutionLabel": "FHD",
+		"serverTime": 1797464242224,
+		"woolUser": true,
+		"rating": 12,
+		"publishTime": 1279274400000,
+		"countries": ["United States", "United Kingdom"],
+		"isAuthorized": true,
+		"originalTitle": "",
+		"episodes": [
+			{
+				"id": "7578995015239680",
+				"title": "1",
+				"number": 1,
+				"coverImage": "https://img1.bhcxy.com/image/2a161c02d693ab1ced3b82c30901b9ea.jpg",
+				"duration": 8884,
+				"videos": [
+					{
+						"resolution": 1,
+						"resolutionDescription": "SD 480P",
+						"size": 339461951,
+						"premiumProPermission": false
+					},
+					{
+						"resolution": 2,
+						"resolutionDescription": "HD 720P",
+						"size": 598688055,
+						"premiumProPermission": false
+					},
+					{
+						"resolution": 3,
+						"resolutionDescription": "FHD 1080P",
+						"size": 2881983522,
+						"premiumProPermission": true
+					}
+				],
+				"playResolution": 2,
+				"mobileTrafficPlayResolution": 1,
+				"tracks": [
+					{
+						"languageId": 1003,
+						"languageName": "English",
+						"abbreviate": "en",
+						"isDefault": true,
+						"existIndividualVideo": false,
+						"order": 1,
+						"index": 0
+					},
+					{
+						"languageId": 1033,
+						"languageName": "Tamil",
+						"abbreviate": "ta",
+						"isDefault": false,
+						"existIndividualVideo": true,
+						"order": 3,
+						"index": 0,
+						"videos": [
+							{
+								"resolution": 1,
+								"resolutionDescription": "SD 480P",
+								"size": 439206488,
+								"premiumProPermission": false
+							},
+							{
+								"resolution": 2,
+								"resolutionDescription": "HD 720P",
+								"size": 1388076059,
+								"premiumProPermission": false
+							}
+						]
+					},
+					{
+						"languageId": 1080,
+						"languageName": "OST",
+						"abbreviate": "ost",
+						"isDefault": false,
+						"existIndividualVideo": true,
+						"subtitles": [
+							{
+								"languageId": 1003,
+								"abbreviate": "en",
+								"title": "English",
+								"url": "https://img1.bhcxy.com/subtitle/dd9878c19cae1fb53af34161ff05b178/English.vtt",
+								"isDefault": true,
+								"isAI": 0
+							}
+						],
+						"index": 0,
+						"videos": [
+							{
+								"resolution": 1,
+								"resolutionDescription": "SD 480P",
+								"size": 423630934,
+								"premiumProPermission": false
+							},
+							{
+								"resolution": 2,
+								"resolutionDescription": "HD 720P",
+								"size": 786438867,
+								"premiumProPermission": false
+							},
+							{
+								"resolution": 3,
+								"resolutionDescription": "FHD 1080P",
+								"size": 2058038462,
+								"premiumProPermission": true
+							}
+						]
+					}
+				],
+				"subtitles": [
+					{
+						"languageId": 1003,
+						"abbreviate": "en",
+						"title": "English",
+						"url": "https://img1.fhxod.com/subtitle/210544560/English (CC).vtt",
+						"isDefault": true,
+						"isAI": 0
+					}
+				],
+				"onlineTime": 1711459038000
+			}
+		],
+		"watchCount": 13453,
+		"commentTotal": 211,
+		"previewTime": 600
+	}
+}

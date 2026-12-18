@@ -1,11 +1,14 @@
 /**
  * What the page and the downloads worker tell each other. The worker runs the engine; the page
- * owns the files (the shell's bridge lives on the page) and the list of downloads. Both sides
+ * owns the files (the shell's bridge lives on the page) and the list of downloads, and sends the
+ * stream proxy's one `POST` for the worker (Betelgeuse's stream request: on Android only the
+ * page reaches the shell's plugin, which sends it). Both sides
  * come from the same build, so the messages are typed, not versioned: they never cross a
  * process or a release.
  * @module
  */
 
+import type { PlaybackHeaderSet } from '#lib/platform/stream-proxy.ts';
 import type { Result } from '#lib/result.ts';
 import type { DownloadJob } from './download-engine.ts';
 import type { DownloadError, DownloadFileError } from './download-error.ts';
@@ -41,6 +44,14 @@ export type PageMessage =
 			readonly type: 'answer';
 			readonly request: number;
 			readonly result: Result<undefined, DownloadFileError>;
+	  }
+	/** The answer to the worker's `post`: its status, `Content-Type` and body. */
+	| {
+			readonly type: 'posted';
+			readonly request: number;
+			readonly status: number;
+			readonly contentType: string | undefined;
+			readonly body: ArrayBuffer;
 	  };
 
 /** The worker to the page. */
@@ -61,4 +72,12 @@ export type WorkerMessage =
 			readonly type: 'ended';
 			readonly id: string;
 			readonly result: Result<undefined, DownloadError>;
+	  }
+	/** The stream proxy's one `POST`, for the page to send (see `postThroughStreamProxy`). */
+	| {
+			readonly type: 'post';
+			readonly request: number;
+			readonly url: string;
+			readonly headerSet: PlaybackHeaderSet;
+			readonly body: string;
 	  };

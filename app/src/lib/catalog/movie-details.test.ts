@@ -31,6 +31,8 @@ describe('movieDetails', () => {
 			id: 129,
 			name: 'Spirited Away',
 			originalName: '千と千尋の神隠し',
+			originalLanguage: 'ja',
+			originCountries: ['JP'],
 			tagline: 'Prepare to be spirited away.',
 			posterPath: '/jUo8cNmU400WtZiJss45HNXlQ2e.jpg',
 			backdropPath: '/mSDsSDwaP3E7dEfUPWy4J0djt4O.jpg',

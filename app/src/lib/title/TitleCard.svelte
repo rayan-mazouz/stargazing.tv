@@ -11,7 +11,6 @@ with it (the poster alone would cover the ring's top). Its element id, unique
 in the page, lets its row remember it as the card last focused (see `spatial-navigation`).
 -->
 <script lang="ts">
-	import { Progress } from 'horizon-design';
 	import { getInput, HOLD_SELECT, HOLD_SELECT_EVENT } from '#lib/input/input-controller.ts';
 	import { TITLE_PRESS_FOLLOW, TITLE_PRESS_MOVE } from './title-preview.svelte.ts';
 	import StarIcon from '~icons/mingcute/star-fill';
@@ -28,6 +27,7 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 		title,
 		sizes,
 		loading = 'lazy',
+		fetchpriority = 'auto',
 		note
 	}: {
 		/** The card's element id. */
@@ -38,6 +38,8 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 		/** The card's width, for the poster's `srcset`. */
 		sizes: string;
 		loading?: 'lazy' | 'eager';
+		/** `low` where the page's backdrop matters more than its posters (see `TitleRow`). */
+		fetchpriority?: 'auto' | 'low';
 	} = $props();
 
 	/** How long a touch rests on the card before its preview opens. */
@@ -139,11 +141,11 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 		settleTimer = undefined;
 		if (target === undefined || target === null) {
 			if (preview.touchPressPending) preview.cancelTouchPress();
-			if (preview.current?.cause === 'touch') preview.close();
+			if (preview.touchOpen) preview.close();
 			return;
 		}
 		target.dispatchEvent(
-			new CustomEvent(preview.current?.cause === 'touch' ? TITLE_PRESS_FOLLOW : TITLE_PRESS_MOVE)
+			new CustomEvent(preview.touchOpen ? TITLE_PRESS_FOLLOW : TITLE_PRESS_MOVE)
 		);
 	}
 
@@ -156,7 +158,7 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 	function movePress(event: PointerEvent): void {
 		if (!pressing) return;
 		const pending = preview.touchPressPending;
-		const open = preview.current?.cause === 'touch';
+		const open = preview.touchOpen;
 		if (!pending && !open) return;
 		const under = document.elementFromPoint(event.clientX, event.clientY);
 		// The finger is over the preview it holds: the press keeps it, wherever it drifted.
@@ -229,6 +231,7 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 			alt=""
 			{sizes}
 			{loading}
+			{fetchpriority}
 			class="size-full object-cover"
 		/>
 		{#if title.posterPath === undefined}
@@ -238,13 +241,9 @@ in the page, lets its row remember it as the card last focused (see `spatial-nav
 		{/if}
 		{#if progress !== undefined}
 			<!-- The bar is drawn for the eye; its text says the same to assistive technology. -->
-			<Progress
-				label={m.library_progress()}
-				hideLabel
-				value={progress * 100}
-				aria-hidden="true"
-				class="absolute inset-x-2 bottom-2 w-auto rounded-full bg-background/70 p-0.5"
-			/>
+			{#await import('./CardProgress.svelte') then { default: CardProgress }}
+				<CardProgress {progress} />
+			{/await}
 			<span class="sr-only">
 				{m.library_progress_percent({ percent: formatPercent(Math.round(progress * 100)) })}
 			</span>

@@ -13,6 +13,8 @@ const light: ProviderState = {
 	name: 'Light',
 	audio: undefined,
 	versionOf: undefined,
+	tier: 1,
+	language: undefined,
 	status: 'playable',
 	stream: playable('Light', 1080)
 };
@@ -20,6 +22,8 @@ const vega: ProviderState = {
 	name: 'Vega',
 	audio: 'original',
 	versionOf: undefined,
+	tier: 1,
+	language: undefined,
 	status: 'playable',
 	stream: { ...playable('Vega', 1080), audio: 'original' }
 };
@@ -27,6 +31,8 @@ const dub: ProviderState = {
 	name: 'Vega Dub',
 	audio: 'englishDub',
 	versionOf: 'Vega',
+	tier: 1,
+	language: undefined,
 	status: 'playable',
 	stream: { ...playable('Vega Dub', 1080), audio: 'englishDub' }
 };
@@ -58,6 +64,8 @@ describe('providerMenu', () => {
 			name: 'Vega Dub',
 			audio: 'englishDub',
 			versionOf: 'Vega',
+			tier: 1,
+			language: undefined,
 			status: 'pending'
 		};
 		const noOriginal: ProviderState = { ...vega, status: 'notFound' };

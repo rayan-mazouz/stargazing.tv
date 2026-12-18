@@ -12,6 +12,7 @@ import {
 	optionalCountField,
 	optionalDateField,
 	optionalImageField,
+	optionalLanguageField,
 	optionalTextField,
 	pageOf
 } from './tmdb-fields.ts';
@@ -21,6 +22,7 @@ const schema = v.object({
 	image: optionalImageField,
 	date: optionalDateField,
 	count: optionalCountField,
+	language: optionalLanguageField,
 	flag: flagField
 });
 
@@ -31,19 +33,30 @@ describe('optional fields', () => {
 
 	it('read null, empty and invalid values as absent', () => {
 		expect(
-			v.parse(schema, { text: '  ', image: '/../x.jpg', date: '', count: -1, flag: 'yes' })
+			v.parse(schema, {
+				text: '  ',
+				image: '/../x.jpg',
+				date: '',
+				count: -1,
+				language: 'xx',
+				flag: 'yes'
+			})
 		).toEqual({
 			text: undefined,
 			image: undefined,
 			date: undefined,
 			count: undefined,
+			language: undefined,
 			flag: false
 		});
-		expect(v.parse(schema, { text: null, image: null, date: null, count: null })).toEqual({
+		expect(
+			v.parse(schema, { text: null, image: null, date: null, count: null, language: 'eng' })
+		).toEqual({
 			text: undefined,
 			image: undefined,
 			date: undefined,
 			count: undefined,
+			language: undefined,
 			flag: false
 		});
 	});
@@ -55,9 +68,17 @@ describe('optional fields', () => {
 				image: '/a.jpg',
 				date: '2001-07-20',
 				count: 8.5,
+				language: 'ko',
 				flag: true
 			})
-		).toEqual({ text: 'A tale', image: '/a.jpg', date: '2001-07-20', count: 8.5, flag: true });
+		).toEqual({
+			text: 'A tale',
+			image: '/a.jpg',
+			date: '2001-07-20',
+			count: 8.5,
+			language: 'ko',
+			flag: true
+		});
 	});
 });
 

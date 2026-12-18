@@ -1,13 +1,14 @@
 /**
  * Every segment of one of a stream's media playlists (a variant's, or its separate audio's), as
  * a download fetches them one after the other: telescope's `getSegmentList`, through the stream
- * proxy, in the app's own types.
+ * proxy, in the app's own types; or an MP4 file's, from its index.
  * @module
  */
 
 import { getSegmentList, type SegmentFile } from '@stargazing/telescope';
 import type { PlaybackHeaderSet, StreamHostFetch } from '#lib/platform/stream-proxy.ts';
 import { failure, success, type Result } from '#lib/result.ts';
+import type { ProgressiveFile } from './segments.ts';
 import { streamsErrorOf, type StreamsError } from './streams-error.ts';
 
 /** A file to fetch: a whole file, or the byte range of it. */
@@ -56,4 +57,28 @@ export async function fetchMediaSegments(
 		initSegment: initSegment === undefined ? undefined : mediaFile(initSegment),
 		segments: segments.map((segment) => ({ ...mediaFile(segment), duration: segment.duration }))
 	});
+}
+
+/**
+ * The segments of an MP4 file, from its index (`progressiveFilePlaylist` lists the same): its
+ * index as the init segment, which `progressiveFileInitSegment` makes, and each fragment's byte
+ * range, which `progressiveFileFragment` rebuilds.
+ */
+export function progressiveMediaSegments(
+	file: ProgressiveFile,
+	headerSet: PlaybackHeaderSet
+): MediaSegments {
+	const mediaFile = (byteRange: MediaFile['byteRange']): MediaFile => ({
+		url: file.url,
+		headerSet,
+		byteRange,
+		key: undefined
+	});
+	return {
+		initSegment: mediaFile({ offset: 0, length: file.indexLength }),
+		segments: file.fragments.map(({ byteRange, duration }) => ({
+			...mediaFile(byteRange),
+			duration
+		}))
+	};
 }
