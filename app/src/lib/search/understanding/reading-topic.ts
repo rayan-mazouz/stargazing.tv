@@ -7,7 +7,6 @@
  */
 
 import type { TitleKind, TmdbId } from '#lib/catalog/ids.ts';
-import type { SearchScope } from '#lib/catalog/search.ts';
 import type { TitleTopic, TopicGenre } from '#lib/catalog/topic-lists.ts';
 import type { QueryReading } from './query-reading.ts';
 
@@ -20,29 +19,16 @@ export type PlacedPhrase =
 const BOTH_KINDS: readonly TitleKind[] = ['movie', 'tv'];
 
 /**
- * The kinds of title listed: the scope's, else those the query names ("movies"), else those its
- * concepts name ("k drama": series), else both.
+ * The kinds of title listed: those the query names ("movies"), else those its concepts name
+ * ("k drama": series), else both.
  */
-function topicKindsOf(reading: QueryReading, scope: SearchScope): readonly TitleKind[] {
-	switch (scope) {
-		case 'movies':
-			return ['movie'];
-		case 'series':
-			return ['tv'];
-		case 'all':
-		case 'anime': {
-			if (reading.kinds.length > 0) return reading.kinds;
-			const implied = new Set<TitleKind>();
-			for (const concept of reading.concepts) {
-				if (concept.impliedKind !== undefined) implied.add(concept.impliedKind);
-			}
-			return implied.size > 0 ? [...implied] : BOTH_KINDS;
-		}
-		default: {
-			const unknownScope: never = scope;
-			return unknownScope;
-		}
+function topicKindsOf(reading: QueryReading): readonly TitleKind[] {
+	if (reading.kinds.length > 0) return reading.kinds;
+	const implied = new Set<TitleKind>();
+	for (const concept of reading.concepts) {
+		if (concept.impliedKind !== undefined) implied.add(concept.impliedKind);
 	}
+	return implied.size > 0 ? [...implied] : BOTH_KINDS;
 }
 
 /**
@@ -61,14 +47,13 @@ function narrowsAnything(reading: QueryReading, placed: readonly PlacedPhrase[])
 }
 
 /**
- * The topic of a query among `scope`, from its reading and its phrases as TMDB placed them (in the
+ * The topic of a query, from its reading and its phrases as TMDB placed them (in the
  * order of `reading.unknownPhrases`); `undefined` when a phrase is unplaced or nothing narrows the
  * list.
  */
 export function readingTopic(
 	reading: QueryReading,
-	placed: readonly PlacedPhrase[],
-	scope: SearchScope
+	placed: readonly PlacedPhrase[]
 ): TitleTopic | undefined {
 	if (placed.some((phrase) => phrase.kind === 'unknown')) return undefined;
 	if (!narrowsAnything(reading, placed)) return undefined;
@@ -77,7 +62,7 @@ export function readingTopic(
 	const originCountries = new Set<string>();
 	const originalLanguages = new Set<string>();
 	const people: TmdbId[] = [];
-	let anime = scope === 'anime';
+	let anime = false;
 	for (const concept of reading.concepts) {
 		for (const genre of concept.genres ?? []) genres.add(genre);
 		if (concept.keywords !== undefined) keywordGroups.push(concept.keywords);
@@ -90,7 +75,7 @@ export function readingTopic(
 		if (phrase.kind === 'keywords') keywordGroups.push(phrase.ids);
 	}
 	return {
-		kinds: topicKindsOf(reading, scope),
+		kinds: topicKindsOf(reading),
 		anime,
 		genres: [...genres],
 		keywordGroups,

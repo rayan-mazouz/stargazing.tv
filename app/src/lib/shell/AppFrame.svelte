@@ -1,52 +1,61 @@
 <!--
 @component
-The app's frame around every page: a link that skips to the content, the header with a Back
-button on a title's or a person's page and on the search page (back in history, to the page the user came from as they
-left it, its search, filters and sort included; home when the app opened on that page), the
-wordmark
-(plain branding, neither a link nor focusable), the main navigation (home, the browse pages and
-the Library page; a bar at the bottom on narrow screens) and the links to watch together and the Downloads and Settings pages, the storage notice, the
-failing-backups banner and the update banner, and the page in `<main>`. The header is a
-translucent surface over the page's artwork. It shows what its width has room for, measured in
-rem, so the TV layout's larger rem counts: the navigation's links show their names only on a wide
-header (each has a tooltip while it shows its icon alone), and the wordmark only where it fits. The frame keeps within the screen border (the page scrolls under the header out
-of sight, the border above it included), and within the system bars' safe-area insets on a
-platform that draws edge to edge: the header and the page never sit under the status or
-navigation bar, and the bottom navigation's surface reaches the screen's bottom edge (its own
-padding keeps its items above the navigation bar), but stays above the screen border. The skip link, which Tab reaches, stays out of spatial
-navigation; entering the navigation with the arrows focuses the current page's link, and Left
-stays on its first link. The frame also keeps the browser's `theme-color` in step with the colour
-theme and the light or dark theme in effect (the page background, see `page-background`). On the player's page (`immersive`), the player covers the window: the header,
-the notice and the navigation are hidden.
+The app's frame around every page: a link that skips to the content, the main navigation (home,
+the browse pages and the Library page) with the links to watch together and the Downloads and
+Settings pages, the header with a Back button on a title's or a person's page and on the search
+page (back in history, to the page the user came from as they left it, its search, filters and
+sort included; home when the app opened on that page), the wordmark (plain branding, neither a
+link nor focusable) and the search field (`search`), so it is on every page, the storage notice,
+the failing-backups banner and the update banner, and the page in `<main>`. From 48 rem wide, the
+navigation is a sidebar on the left, as on a TV's home screen, its links named on a wide screen
+(80 rem) and narrowed to their icons, each with a tooltip, below; on narrow screens it is a bar at
+the bottom, and the three other links are icons at the header's end, or on a phone (below 40 rem),
+items of a "More" menu there, so the search field keeps its room. The wordmark tops the sidebar while it
+names its links; otherwise the header shows it, only where it fits beside the search field,
+measured in rem, so the TV layout's larger rem counts. The header is a translucent surface over
+the page's artwork. The frame keeps within the screen
+border (the page scrolls under the header out of sight, the border above it included), and within
+the system bars' safe-area insets on a platform that draws edge to edge: the header, the sidebar
+and the page never sit under the status or navigation bar, and the bottom navigation's surface
+reaches the screen's bottom edge (its own padding keeps its items above the navigation bar), but
+stays above the screen border. The skip link, which Tab reaches, stays out of spatial navigation;
+entering the sidebar with the arrows focuses the current page's link (see `spatial-navigation`).
+The frame also keeps the browser's `theme-color` in step with the colour theme and the light or
+dark theme in effect (the page background, see `page-background`). On the player's page
+(`immersive`), the player covers the window: the header, the notice and the navigation are hidden.
 -->
 <script lang="ts">
 	import {
 		BottomNavigation,
-		buttonVariants,
 		iconButtonVariants,
+		Menu,
+		MenuItem,
+		Sidebar,
+		SidebarItem,
 		SkipNav,
 		theme,
 		Tooltip
 	} from 'horizon-design';
 	import type { Snippet } from 'svelte';
-	import type { HTMLAttributes } from 'svelte/elements';
 	import { MediaQuery } from 'svelte/reactivity';
 	import AllIcon from '~icons/mingcute/grid-line';
 	import AnimeIcon from '~icons/mingcute/planet-line';
 	import DownloadsIcon from '~icons/mingcute/download-2-line';
 	import HomeIcon from '~icons/mingcute/home-4-line';
 	import LibraryIcon from '~icons/mingcute/bookmarks-line';
+	import MoreIcon from '~icons/mingcute/more-2-line';
 	import MoviesIcon from '~icons/mingcute/movie-line';
 	import SeriesIcon from '~icons/mingcute/tv-2-line';
 	import SettingsIcon from '~icons/mingcute/settings-3-line';
 	import TogetherIcon from '~icons/mingcute/group-line';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { ResolvedPathname } from '$app/types';
 	import { page } from '$app/state';
 	import { pageBackground } from '#lib/colour-themes/page-background.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import { getSettings } from '#lib/library/settings-state.svelte.ts';
-	import { NOT_NAVIGABLE } from '#lib/input/spatial-navigation.ts';
+	import { NOT_NAVIGABLE, SIDE_NAVIGATION } from '#lib/input/spatial-navigation.ts';
 	import { DESTINATION_HREFS } from './destinations.ts';
 	import UpdateBanner from '#lib/updates/UpdateBanner.svelte';
 	import BackupFailingBanner from './BackupFailingBanner.svelte';
@@ -55,9 +64,12 @@ the notice and the navigation are hidden.
 
 	let {
 		immersive = false,
+		search,
 		children
 	}: {
 		immersive?: boolean;
+		/** The search field, in the header. */
+		search: Snippet;
 		children: Snippet;
 	} = $props();
 
@@ -75,12 +87,7 @@ the notice and the navigation are hidden.
 
 	const destinations: readonly Destination[] = [
 		{ id: 'home', label: m.navigation_home(), href: DESTINATION_HREFS.home, icon: homeIcon },
-		{
-			id: 'all',
-			label: m.navigation_all(),
-			href: DESTINATION_HREFS.all,
-			icon: allIcon
-		},
+		{ id: 'all', label: m.navigation_all(), href: DESTINATION_HREFS.all, icon: allIcon },
 		{
 			id: 'movies',
 			label: m.navigation_movies(),
@@ -93,12 +100,7 @@ the notice and the navigation are hidden.
 			href: DESTINATION_HREFS.series,
 			icon: seriesIcon
 		},
-		{
-			id: 'anime',
-			label: m.navigation_anime(),
-			href: DESTINATION_HREFS.anime,
-			icon: animeIcon
-		},
+		{ id: 'anime', label: m.navigation_anime(), href: DESTINATION_HREFS.anime, icon: animeIcon },
 		{
 			id: 'library',
 			label: m.navigation_library(),
@@ -107,12 +109,30 @@ the notice and the navigation are hidden.
 		}
 	];
 
-	/** The look of the current page's link. */
-	const CURRENT_PAGE = 'aria-[current=page]:bg-active aria-[current=page]:text-fg';
+	/** Watch together, the Downloads and the Settings pages: links beside the navigation's. */
+	const otherLinks: readonly Destination[] = [
+		{
+			id: 'together',
+			label: m.navigation_together(),
+			href: resolve('/together'),
+			icon: togetherIcon
+		},
+		{
+			id: 'downloads',
+			label: m.navigation_downloads(),
+			href: resolve('/downloads'),
+			icon: downloadsIcon
+		},
+		{
+			id: 'settings',
+			label: m.navigation_settings(),
+			href: resolve('/settings'),
+			icon: settingsIcon
+		}
+	];
 
-	const settingsHref = resolve('/settings');
-	const downloadsHref = resolve('/downloads');
-	const togetherHref = resolve('/together');
+	/** The look of the current page's link among the header's icons. */
+	const CURRENT_PAGE = 'aria-[current=page]:bg-active aria-[current=page]:text-fg';
 
 	/**
 	 * The pages a Back button leads away from: a title's (its seasons included), a person's, and
@@ -125,47 +145,55 @@ the notice and the navigation are hidden.
 			DETAIL_ROUTES.some((route) => page.route.id?.startsWith(route) === true)
 	);
 
-	function isCurrent(href: string): boolean {
-		return page.url.pathname === href;
+	/** Whether `link` leads to the current page (watch together's, its room's too). */
+	function isCurrent(link: Destination): boolean {
+		if (link.id === 'together') return page.url.pathname.startsWith(link.href);
+		return page.url.pathname === link.href;
 	}
 
-	function linkId(destination: Destination): string {
-		return `${navigationId}-${destination.id}`;
+	function linkId(link: Destination): string {
+		return `${navigationId}-${link.id}`;
 	}
 
-	const current = $derived(destinations.find((destination) => isCurrent(destination.href)));
+	/** Where the navigation is a sidebar rather than a bar at the bottom. */
+	const sidebarShown = new MediaQuery('min-width: 48rem');
 
-	/** Where the navigation is in the header rather than at the bottom: `md`, as its classes say. */
-	const navigationInHeader = new MediaQuery('min-width: 48rem');
+	/** Where the header has room for the three other links' icons; below, a menu holds them. */
+	const headerLinksShown = new MediaQuery('min-width: 40rem');
 
-	/**
-	 * The header widths, in rem without its padding, from which it has room for the navigation's
-	 * names (and the wordmark), or for the wordmark beside the navigation's icons or alone.
-	 */
-	const LABELS_WIDTH = 64;
-	const WORDMARK_WITH_NAVIGATION_WIDTH = 46;
-	const WORDMARK_ALONE_WIDTH = 22;
+	/** Where the sidebar has room to name its links. */
+	const sidebarWide = new MediaQuery('min-width: 80rem');
+
+	/** The header widths, in rem without its padding, from which the wordmark fits beside the search. */
+	const WORDMARK_WIDTH = 40;
 	/** The room the Back button takes, in rem, when it shows. */
 	const BACK_WIDTH = 3.5;
 
 	let headerWidth = $state(0);
-	/** The header's width left for the rest once the Back button has its place. */
-	const roomLeft = $derived(headerWidth - (backShown ? BACK_WIDTH : 0));
-	const labelsShown = $derived(navigationInHeader.current && roomLeft >= LABELS_WIDTH);
+	const wordmarkInSidebar = $derived(sidebarShown.current && sidebarWide.current);
 	const wordmarkShown = $derived(
-		roomLeft >= (navigationInHeader.current ? WORDMARK_WITH_NAVIGATION_WIDTH : WORDMARK_ALONE_WIDTH)
+		!wordmarkInSidebar && headerWidth - (backShown ? BACK_WIDTH : 0) >= WORDMARK_WIDTH
 	);
 
-	/** Keeps {@link headerWidth} in step with the header's, in rem (the root font size's). */
+	/** The custom property of `<html>` holding the header's height, which scrolling keeps clear. */
+	const HEADER_HEIGHT_PROPERTY = '--header-height';
+
+	/**
+	 * Keeps {@link headerWidth} in step with the header's, in rem (the root font size's), and
+	 * {@link HEADER_HEIGHT_PROPERTY} with its height, which the density and the text size set.
+	 */
 	function measureHeader(header: HTMLElement): () => void {
+		const root = document.documentElement;
 		const observer = new ResizeObserver(([entry]) => {
 			if (entry === undefined) return;
-			const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+			const rem = Number.parseFloat(getComputedStyle(root).fontSize);
 			headerWidth = entry.contentRect.width / rem;
+			root.style.setProperty(HEADER_HEIGHT_PROPERTY, `${String(header.offsetHeight)}px`);
 		});
 		observer.observe(header);
 		return () => {
 			observer.disconnect();
+			root.style.removeProperty(HEADER_HEIGHT_PROPERTY);
 		};
 	}
 </script>
@@ -176,7 +204,7 @@ the notice and the navigation are hidden.
 
 <div
 	class={[
-		'flex flex-col bg-background pt-[calc(env(safe-area-inset-top)+var(--screen-border-top))] pr-[calc(env(safe-area-inset-right)+var(--screen-border-right))] pl-[calc(env(safe-area-inset-left)+var(--screen-border-left))] text-fg',
+		'flex flex-col bg-background pt-[calc(env(safe-area-inset-top)+var(--screen-border-top))] pr-[calc(env(safe-area-inset-right)+var(--screen-border-right))] pl-[calc(env(safe-area-inset-left)+var(--screen-border-left))] text-fg md:flex-row',
 		'min-h-dvh',
 		immersive
 			? 'pb-(--screen-border-bottom)'
@@ -184,109 +212,99 @@ the notice and the navigation are hidden.
 	]}
 >
 	<SkipNav href="#content" class={NOT_NAVIGABLE}>{m.skip_to_content()}</SkipNav>
-	<header
-		hidden={immersive}
-		data-always-in-view
-		class="sticky top-[calc(env(safe-area-inset-top)+var(--screen-border-top))] z-30 flex h-16 items-center gap-2 border-b border-border glass px-4 before:absolute before:inset-x-0 before:bottom-full before:h-(--screen-border-top) before:bg-background sm:gap-4 sm:px-8"
-		{@attach measureHeader}
-	>
-		{#if backShown}
-			<!-- Loaded on demand: the first screen, home, has no Back button. -->
-			{#await import('./BackButton.svelte') then { default: BackButton }}
-				<BackButton />
-			{/await}
-		{/if}
-		{#if wordmarkShown}
-			<!-- Branding only: Home is in the navigation. Its text names the app once to assistive technology. -->
-			<span class="shrink-0 cursor-default px-2 select-none">
-				<Wordmark />
-			</span>
-		{/if}
-		<nav
-			aria-label={m.navigation_label()}
-			class="hidden shrink-0 md:block"
-			data-focus={current === undefined ? undefined : linkId(current)}
-			data-block-exit="left"
+	{#if sidebarShown.current && !immersive}
+		<div
+			{...SIDE_NAVIGATION}
+			data-always-in-view
+			class="sticky top-[calc(env(safe-area-inset-top)+var(--screen-border-top))] z-30 h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-var(--screen-border-top)-var(--screen-border-bottom))] shrink-0 before:absolute before:inset-x-0 before:bottom-full before:h-(--screen-border-top) before:bg-background"
 		>
-			<ul class="flex items-center gap-1">
-				{#each destinations as destination (destination.href)}
-					<li>
-						{#if labelsShown}
-							{@render navigationLink(destination, {})}
-						{:else}
-							<Tooltip content={destination.label} triggerId={linkId(destination)}>
-								{#snippet trigger(props)}
-									{@render navigationLink(destination, props)}
-								{/snippet}
-							</Tooltip>
-						{/if}
-					</li>
+			<Sidebar label={m.navigation_label()} collapsed={!sidebarWide.current}>
+				{#snippet header({ collapsed })}
+					{#if !collapsed}
+						{@render wordmark()}
+					{/if}
+				{/snippet}
+				{#each destinations as destination (destination.id)}
+					{@render sidebarLink(destination)}
 				{/each}
-			</ul>
-		</nav>
-		<span class="ms-auto flex shrink-0 items-center gap-1">
-			<Tooltip content={m.navigation_together()}>
-				{#snippet trigger(props)}
-					<a
-						{...props}
-						href={togetherHref}
-						aria-label={m.navigation_together()}
-						aria-current={page.url.pathname.startsWith(togetherHref) ? 'page' : undefined}
-						class={iconButtonVariants({
-							size: 'lg',
-							className: CURRENT_PAGE
-						})}
-					>
-						<TogetherIcon aria-hidden="true" />
-					</a>
+				{#snippet footer()}
+					{#each otherLinks as link (link.id)}
+						{@render sidebarLink(link)}
+					{/each}
 				{/snippet}
-			</Tooltip>
-			<Tooltip content={m.navigation_downloads()}>
-				{#snippet trigger(props)}
-					<a
-						{...props}
-						href={downloadsHref}
-						aria-label={m.navigation_downloads()}
-						aria-current={isCurrent(downloadsHref) ? 'page' : undefined}
-						class={iconButtonVariants({
-							size: 'lg',
-							className: CURRENT_PAGE
-						})}
-					>
-						<DownloadsIcon aria-hidden="true" />
-					</a>
-				{/snippet}
-			</Tooltip>
-			<Tooltip content={m.navigation_settings()}>
-				{#snippet trigger(props)}
-					<a
-						{...props}
-						href={settingsHref}
-						aria-label={m.navigation_settings()}
-						aria-current={isCurrent(settingsHref) ? 'page' : undefined}
-						class={iconButtonVariants({
-							size: 'lg',
-							className: CURRENT_PAGE
-						})}
-					>
-						<SettingsIcon aria-hidden="true" />
-					</a>
-				{/snippet}
-			</Tooltip>
-		</span>
-	</header>
-	{#if !immersive}
-		<!-- Spaced above and below once one shows, so a notice never touches a page that starts
-		with full-width artwork. -->
-		<div class="flex flex-col gap-3 px-4 has-[[data-slot=alert]]:py-3 sm:px-8">
-			<StorageNotice />
-			<BackupFailingBanner />
-			<UpdateBanner />
+			</Sidebar>
 		</div>
 	{/if}
-	<main id="content" tabindex="-1" class="flex-1 focus-visible:outline-none">
-		{@render children()}
-	</main>
+	<div class="flex min-w-0 flex-1 flex-col">
+		<header
+			hidden={immersive}
+			data-always-in-view
+			class="sticky top-[calc(env(safe-area-inset-top)+var(--screen-border-top))] z-30 flex h-16 items-center gap-2 border-b border-border glass px-4 before:absolute before:inset-x-0 before:bottom-full before:h-(--screen-border-top) before:bg-background sm:gap-4 sm:px-8 touch:h-20"
+			{@attach measureHeader}
+		>
+			{#if backShown}
+				<!-- Loaded on demand: the first screen, home, has no Back button. -->
+				{#await import('./BackButton.svelte') then { default: BackButton }}
+					<BackButton />
+				{/await}
+			{/if}
+			{#if wordmarkShown}
+				{@render wordmark()}
+			{/if}
+			<div class="flex min-w-0 flex-1 justify-center">
+				{@render search()}
+			</div>
+			{#if !sidebarShown.current && !headerLinksShown.current}
+				<Menu
+					triggerLabel={m.navigation_more()}
+					triggerClass={iconButtonVariants({ size: 'lg', className: 'shrink-0' })}
+					positioning={{ placement: 'bottom-end' }}
+					onSelect={(event: { value: string }) => {
+						const link = otherLinks.find((other) => other.id === event.value);
+						if (link !== undefined) void goto(link.href);
+					}}
+				>
+					{#snippet triggerIcon()}<MoreIcon aria-hidden="true" />{/snippet}
+					{#each otherLinks as link (link.id)}
+						<MenuItem value={link.id}>
+							{@render link.icon()}
+							{link.label}
+						</MenuItem>
+					{/each}
+				</Menu>
+			{:else if !sidebarShown.current}
+				<span class="flex shrink-0 items-center gap-1">
+					{#each otherLinks as link (link.id)}
+						<Tooltip content={link.label}>
+							{#snippet trigger(props)}
+								<a
+									{...props}
+									href={link.href}
+									aria-label={link.label}
+									aria-current={isCurrent(link) ? 'page' : undefined}
+									class={iconButtonVariants({ size: 'lg', className: CURRENT_PAGE })}
+								>
+									{@render link.icon()}
+								</a>
+							{/snippet}
+						</Tooltip>
+					{/each}
+				</span>
+			{/if}
+		</header>
+		{#if !immersive}
+			<!-- Spaced above and below once one shows, so a notice never touches a page that starts
+			with full-width artwork. -->
+			<div class="flex flex-col gap-3 px-4 has-[[data-slot=alert]]:py-3 sm:px-8">
+				<StorageNotice />
+				<BackupFailingBanner />
+				<UpdateBanner />
+			</div>
+		{/if}
+		<main id="content" tabindex="-1" class="flex-1 focus-visible:outline-none">
+			{@render children()}
+		</main>
+	</div>
 	<BottomNavigation
 		label={m.navigation_label()}
 		class={immersive
@@ -295,25 +313,27 @@ the notice and the navigation are hidden.
 		items={destinations.map((destination) => ({
 			label: destination.label,
 			href: destination.href,
-			active: isCurrent(destination.href),
+			active: isCurrent(destination),
 			icon: destination.icon
 		}))}
 	/>
 </div>
 
-{#snippet navigationLink(destination: Destination, props: HTMLAttributes<HTMLElement>)}
-	<a
-		{...props}
-		id={linkId(destination)}
-		href={destination.href}
-		aria-current={isCurrent(destination.href) ? 'page' : undefined}
-		class={labelsShown
-			? buttonVariants({ variant: 'ghost', size: 'lg', className: CURRENT_PAGE })
-			: iconButtonVariants({ size: 'lg', className: CURRENT_PAGE })}
-	>
-		{@render destination.icon()}
-		<span class={[!labelsShown && 'sr-only']}>{destination.label}</span>
-	</a>
+<!-- Branding only: Home is in the navigation. Its text names the app once to assistive technology. -->
+{#snippet wordmark()}
+	<span class="shrink-0 cursor-default px-2 select-none">
+		<Wordmark />
+	</span>
+{/snippet}
+
+{#snippet sidebarLink(link: Destination)}
+	<SidebarItem
+		id={linkId(link)}
+		href={link.href}
+		label={link.label}
+		active={isCurrent(link)}
+		icon={link.icon}
+	/>
 {/snippet}
 
 {#snippet homeIcon()}<HomeIcon aria-hidden="true" />{/snippet}
@@ -322,3 +342,6 @@ the notice and the navigation are hidden.
 {#snippet seriesIcon()}<SeriesIcon aria-hidden="true" />{/snippet}
 {#snippet animeIcon()}<AnimeIcon aria-hidden="true" />{/snippet}
 {#snippet libraryIcon()}<LibraryIcon aria-hidden="true" />{/snippet}
+{#snippet togetherIcon()}<TogetherIcon aria-hidden="true" />{/snippet}
+{#snippet downloadsIcon()}<DownloadsIcon aria-hidden="true" />{/snippet}
+{#snippet settingsIcon()}<SettingsIcon aria-hidden="true" />{/snippet}

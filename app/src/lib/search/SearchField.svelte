@@ -1,18 +1,16 @@
 <!--
 @component
-The search field, above the browse pages (All, Movies, Series, Anime) and the search page, in the
-root layout so it stays the same field from one to the other: what is typed shows the search
-page's results after a short pause, among the page's own titles (movies, series, anime; from All,
-movies, series and people), a scope the search page keeps, or at once on the keyboard's
-search key (a TV's on-screen keyboard included) or the search button inside the field (a
-magnifier alone on a narrow screen, with its tooltip: the field has no icon of its own, so one
-magnifier shows), which also move the focus to the button:
-out of the field, an on-screen keyboard closes, and a remote's Down reaches the results. Once
-something is typed, a clear button before it empties the field (in place of the browser's own,
-which no remote reaches). The first search from a browse page opens the
-search page as a new history entry, at its top, so Back returns to that page; the next ones
+The search field, in the header of every page but the player's, in the root layout so it stays
+the same field from page to page: what is typed shows the search page's results, among movies,
+series, anime and people, after a short pause, or at once on the keyboard's search key (a TV's
+on-screen keyboard included) or the search button inside the field (a magnifier alone on a narrow
+screen, with its tooltip: the field has no icon of its own, so one magnifier shows), which also
+move the focus to the button: out of the field, an on-screen keyboard closes, and a remote's Down
+reaches the results. Once something is typed, a clear button before it empties the field (in
+place of the browser's own, which no remote reaches). The first search from another page opens
+the search page as a new history entry, at its top, so Back returns to that page; the next ones
 replace it. The field keeps the focus and what the user typed meanwhile. It shows the query of
-the search page's URL (going back or forward to it), and is empty on a browse page; leaving for
+the search page's URL (going back or forward to it), and is empty on any other page; leaving for
 another page drops a search not sent yet. Focusing it starts loading the search's understanding
 (see `search-understanding`), so the first search doesn't wait for it.
 -->
@@ -24,15 +22,12 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 	import { afterNavigate, beforeNavigate, goto, type NavigationTarget } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import type { SearchScope } from '#lib/catalog/search.ts';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import type { SearchUnderstanding } from './understanding/search-understanding.ts';
 	import {
 		MAXIMUM_QUERY_LENGTH,
 		querySearch,
 		readQuery,
-		isSearchScope,
-		readScope,
 		SEARCH_DEBOUNCE_MS
 	} from './search-query.ts';
 
@@ -55,20 +50,6 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 	let pending: ReturnType<typeof setTimeout> | undefined;
 
 	const onSearchPage = $derived(page.route.id === SEARCH_ROUTE);
-
-	/** What the field searches among: the browse page's titles, or the search page's scope. */
-	const scope: SearchScope = $derived.by(() => {
-		if (onSearchPage) return readScope(page.url.searchParams);
-		const category = page.params.category;
-		return isSearchScope(category) ? category : 'all';
-	});
-
-	const LABELS: Readonly<Record<SearchScope, () => string>> = {
-		all: m.search_label,
-		movies: m.search_label_movies,
-		series: m.search_label_series,
-		anime: m.search_label_anime
-	};
 
 	/** Whether `target` is the search this field started. */
 	function isSent(target: NavigationTarget | null): boolean {
@@ -121,9 +102,9 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 	}
 
 	async function search(): Promise<void> {
-		const query = querySearch(text, scope);
+		const query = querySearch(text);
 		// A blank query empties the search page; elsewhere it has nothing to search.
-		if (text.trim() === '' && !onSearchPage) return;
+		if (query === '' && !onSearchPage) return;
 		const opening = !onSearchPage;
 		sent = readQuery(new URLSearchParams(query));
 		await goto(query === '' ? resolve('/search') : resolve(`/search?${query}`), {
@@ -159,8 +140,8 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 		size="lg"
 		bind:value={text}
 		maxlength={MAXIMUM_QUERY_LENGTH}
-		aria-label={LABELS[scope]()}
-		placeholder={LABELS[scope]()}
+		aria-label={m.search_label()}
+		placeholder={m.search_label()}
 		autocomplete="off"
 		enterkeyhint="search"
 		oninput={follow}

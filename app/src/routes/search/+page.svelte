@@ -1,10 +1,10 @@
 <!--
 @component
-The search page: the results of the query in its URL among its scope (movies, series and people,
-or one browse page's titles), which the search field above it (`SearchField`) writes as the user
-types. Titles and people are listed
-apart, and more results load as the user reaches the end; going back to the page shows every page loaded, scrolled
-where the user was (see `list-place`).
+The search page: the results of the query in its URL, which the search field in the header
+(`SearchField`) writes as the user types, in a section per category (movies, series, anime,
+people; see `search-categories`), the category of the best match first. More results load as the
+user reaches the end, each joining its section; going back to the page shows every page loaded,
+scrolled where the user was (see `list-place`).
 -->
 <script lang="ts" module>
 	import type { SearchResult } from '#lib/catalog/search.ts';
@@ -17,12 +17,12 @@ where the user was (see `list-place`).
 <script lang="ts">
 	import { Button } from 'horizon-design';
 	import { invalidate } from '$app/navigation';
-	import type { TitleSummary } from '#lib/catalog/title-summary.ts';
 	import SearchIcon from '~icons/mingcute/search-line';
 	import { m } from '#lib/i18n/messages/messages.js';
 	import EmptyState from '#lib/shell/EmptyState.svelte';
 	import PersonCard from '#lib/person/PersonCard.svelte';
 	import { PERSON_GRID_CLASS, TITLE_GRID_CLASS, TITLE_GRID_SIZES } from '#lib/title/card-grid.ts';
+	import { searchSections, type SearchSection } from '#lib/search/search-categories.ts';
 	import { SEARCH_DEPENDENCY } from '#lib/search/search-query.ts';
 	import { FOCUS_GROUP } from '#lib/input/spatial-navigation.ts';
 	import { catalogErrorMessage } from '#lib/shell/catalog-error-message.ts';
@@ -50,19 +50,18 @@ where the user was (see `list-place`).
 			? (place.restored('results') ?? new PagedList<SearchResult>(data.results.value))
 			: undefined
 	);
-	const titles = $derived(
-		(results?.items ?? []).filter((item): item is TitleSummary => item.kind !== 'person')
-	);
-	const people = $derived(
-		(results?.items ?? []).flatMap((item) => (item.kind === 'person' ? [item] : []))
-	);
+	const sections = $derived(searchSections(results?.items ?? []));
 
-	const TITLES_HEADINGS = {
-		all: m.search_titles,
+	const HEADINGS: Readonly<Record<SearchSection['category'], () => string>> = {
 		movies: m.navigation_movies,
 		series: m.navigation_series,
-		anime: m.navigation_anime
-	} as const;
+		anime: m.navigation_anime,
+		people: m.search_people
+	};
+
+	function headingId(section: SearchSection): string {
+		return `${resultsId}-${section.category}-heading`;
+	}
 </script>
 
 <svelte:head>
@@ -95,47 +94,51 @@ where the user was (see `list-place`).
 				{#snippet icon()}<SearchIcon aria-hidden="true" />{/snippet}
 			</EmptyState>
 		{/if}
-		{#if people.length > 0}
-			<section class="flex flex-col gap-4" aria-labelledby="people-heading">
-				<h2 id="people-heading" class="text-xl font-semibold">{m.search_people()}</h2>
-				<ul class={PERSON_GRID_CLASS}>
-					{#each people as person (person.id)}
-						<li>
-							<PersonCard
-								elementId={`${resultsId}-person-${String(person.id)}`}
-								id={person.id}
-								name={person.name}
-								profilePath={person.profilePath}
-								role={person.knownForDepartment}
-							/>
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
-		<section class="flex flex-col gap-4" aria-labelledby="titles-heading">
-			{#if titles.length > 0}
-				<h2 id="titles-heading" class="text-xl font-semibold">
-					{TITLES_HEADINGS[data.scope]()}
-				</h2>
-			{/if}
-			<ul
-				aria-labelledby="titles-heading"
-				data-block-exit={blocksDown(results) ? 'down' : undefined}
-				class={[FOCUS_GROUP, TITLE_GRID_CLASS]}
-				{@attach results.attach}
-			>
-				{#each titles as title (`${title.kind}:${String(title.id)}`)}
-					<li>
-						<TitleCard
-							elementId={`${resultsId}-${title.kind}-${String(title.id)}`}
-							{title}
-							sizes={TITLE_GRID_SIZES}
-						/>
-					</li>
-				{/each}
+		<div class="flex flex-col gap-8" {@attach results.attach}>
+			{#each sections as section, index (section.category)}
+				{@const blockExit = index === sections.length - 1 && blocksDown(results)}
+				<section class="flex flex-col gap-4" aria-labelledby={headingId(section)}>
+					<h2 id={headingId(section)} class="text-xl font-semibold">
+						{HEADINGS[section.category]()}
+					</h2>
+					{#if section.category === 'people'}
+						<ul
+							class={[FOCUS_GROUP, PERSON_GRID_CLASS]}
+							data-block-exit={blockExit ? 'down' : undefined}
+						>
+							{#each section.people as person (person.id)}
+								<li>
+									<PersonCard
+										elementId={`${resultsId}-person-${String(person.id)}`}
+										id={person.id}
+										name={person.name}
+										profilePath={person.profilePath}
+										role={person.knownForDepartment}
+									/>
+								</li>
+							{/each}
+						</ul>
+					{:else}
+						<ul
+							class={[FOCUS_GROUP, TITLE_GRID_CLASS]}
+							data-block-exit={blockExit ? 'down' : undefined}
+						>
+							{#each section.titles as title (`${title.kind}:${String(title.id)}`)}
+								<li>
+									<TitleCard
+										elementId={`${resultsId}-${title.kind}-${String(title.id)}`}
+										{title}
+										sizes={TITLE_GRID_SIZES}
+									/>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</section>
+			{/each}
+			<ul class={TITLE_GRID_CLASS}>
 				<ListStatus list={results} skeletons={6} nearness={{ margin: '800px 0px' }} />
 			</ul>
-		</section>
+		</div>
 	{/if}
 </div>

@@ -1,10 +1,10 @@
 /**
- * Tests of the search page's query and scope in its URL.
+ * Tests of the search page's query in its URL.
  * @module
  */
 
 import { describe, expect, it } from 'vitest';
-import { MAXIMUM_QUERY_LENGTH, querySearch, readQuery, readScope } from './search-query.ts';
+import { MAXIMUM_QUERY_LENGTH, querySearch, readQuery } from './search-query.ts';
 
 describe('readQuery', () => {
 	it('reads the query, cut to its maximum length', () => {
@@ -18,20 +18,7 @@ describe('readQuery', () => {
 
 describe('querySearch', () => {
 	it('writes the trimmed query, and nothing for a blank one', () => {
-		expect(querySearch('  la haine ', 'all')).toBe('query=la+haine');
-		expect(querySearch('   ', 'all')).toBe('');
-	});
-
-	it('writes the scope, unless it is everything', () => {
-		expect(querySearch('dune', 'movies')).toBe('query=dune&in=movies');
-		expect(querySearch(' ', 'anime')).toBe('in=anime');
-	});
-});
-
-describe('readScope', () => {
-	it('reads the scope, everything when missing or unknown', () => {
-		expect(readScope(new URLSearchParams('query=dune&in=series'))).toBe('series');
-		expect(readScope(new URLSearchParams('in=people'))).toBe('all');
-		expect(readScope(new URLSearchParams())).toBe('all');
+		expect(querySearch('  la haine ')).toBe('query=la+haine');
+		expect(querySearch('   ')).toBe('');
 	});
 });

@@ -65,6 +65,7 @@ export function titleSummaryOf(details: TitleDetails): TitleSummary | undefined 
 		backdropPath: details.backdropPath,
 		releaseDate,
 		rating: details.rating,
-		genreIds: details.genres.map((genre) => genre.id)
+		genreIds: details.genres.map((genre) => genre.id),
+		originalLanguage: details.originalLanguage
 	};
 }

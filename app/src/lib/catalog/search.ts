@@ -7,7 +7,6 @@
  */
 
 import * as v from 'valibot';
-import { ANIMATION_GENRE_ID } from './anime.ts';
 import { tmdbIdSchema, type TmdbId } from './ids.ts';
 import type { ImagePath } from './images.ts';
 import type { CatalogRules } from './content-rules.ts';
@@ -28,31 +27,6 @@ import {
 	pageOf
 } from './tmdb-fields.ts';
 import type { TmdbRequest } from './tmdb-request.ts';
-
-/**
- * What a search looks among: everything (movies, series and people), or one browse page's titles
- * (movies, series, or anime: animated movies and series, by TMDB's Animation genre, since search
- * results carry no keywords).
- */
-export type SearchScope = 'all' | 'movies' | 'series' | 'anime';
-
-/** Whether `result` belongs in a search among `scope`. */
-export function inScope(result: SearchResult, scope: SearchScope): boolean {
-	switch (scope) {
-		case 'all':
-			return true;
-		case 'movies':
-			return result.kind === 'movie';
-		case 'series':
-			return result.kind === 'tv';
-		case 'anime':
-			return result.kind !== 'person' && result.genreIds.includes(ANIMATION_GENRE_ID);
-		default: {
-			const unknownScope: never = scope;
-			return unknownScope;
-		}
-	}
-}
 
 /** A person as search results show them. */
 export interface PersonSummary {
