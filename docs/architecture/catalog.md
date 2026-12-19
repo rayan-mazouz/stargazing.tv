@@ -142,8 +142,8 @@ accepted it.
 (`app/src/lib/clock.ts`), so tests fix it. `aired.ts` holds the rule; every list and page goes
 through it.
 
-The app uses no region: everything is in English (`language=en-US`), and the rules are the same
-for every user.
+The app uses no region: TMDB's data (titles, synopses, names) is in English (`language=en-US`)
+whatever the app's language, and the rules are the same for every user.
 
 - **A movie's page**: its primary release date (TMDB's `release_date`, its earliest release
   anywhere) must be today or earlier; TMDB's status isn't used, since list items don't carry it. A movie that fails is

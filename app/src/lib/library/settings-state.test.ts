@@ -19,6 +19,7 @@ const STORED_SETTINGS = {
 		showAdult: true,
 		showSoftcore: false,
 		showSpecials: false,
+		language: 'fr',
 		autoplayNextEpisode: false,
 		skipIntros: true,
 		skipOutros: true,
@@ -83,7 +84,7 @@ class FakeStore implements SettingsStore {
 }
 
 async function openWith(store: FakeStore): Promise<SettingsState> {
-	return SettingsState.open(success(store));
+	return SettingsState.open(success(store), []);
 }
 
 /** Lets the state's writes finish. */
@@ -194,6 +195,7 @@ describe('SettingsState', () => {
 				showAdult: false,
 				showSoftcore: true,
 				showSpecials: true,
+				language: 'en',
 				autoplayNextEpisode: true,
 				skipIntros: false,
 				skipOutros: false,
@@ -216,6 +218,47 @@ describe('SettingsState', () => {
 				installUpdatesAutomatically: true
 			}
 		});
+	});
+
+	it("starts a new installation in the device's first language the interface has", async () => {
+		const store = new FakeStore({});
+		const settings = await SettingsState.open(success(store), ['de-DE', 'fr-CA', 'en-US']);
+		expect(settings.language).toBe('fr');
+		settings.update({ showAdult: true });
+		await settle();
+		expect(store.records.get('settings')).toMatchObject({ value: { language: 'fr' } });
+	});
+
+	it('starts in English when the interface has none of the device’s languages', async () => {
+		const settings = await SettingsState.open(success(new FakeStore({})), ['de-DE', 'ja']);
+		expect(settings.language).toBe('en');
+	});
+
+	it('starts in the device’s language without storage', async () => {
+		const settings = await SettingsState.open(failure({ kind: 'unavailable' }), ['fr-FR']);
+		expect(settings.language).toBe('fr');
+	});
+
+	it('keeps the stored language, whatever the device’s', async () => {
+		const store = new FakeStore({ settings: STORED_SETTINGS, device: STORED_DEVICE });
+		const settings = await SettingsState.open(success(store), ['en-GB']);
+		expect(settings.language).toBe('fr');
+		settings.update({ language: 'en' });
+		await settle();
+		expect(store.records.get('settings')).toEqual({
+			...STORED_SETTINGS,
+			value: { ...STORED_SETTINGS.value, language: 'en' }
+		});
+	});
+
+	it('resets stored settings in a language the interface lacks to the device’s', async () => {
+		const stored = { ...STORED_SETTINGS, value: { ...STORED_SETTINGS.value, language: 'de' } };
+		const store = new FakeStore({ settings: stored, device: STORED_DEVICE });
+		const settings = await SettingsState.open(success(store), ['fr-BE']);
+		await settle();
+		expect(settings.language).toBe('fr');
+		expect(settings.showAdult).toBe(false);
+		expect(store.records.get('settings')).toMatchObject({ value: { language: 'fr' } });
 	});
 
 	it('keeps each edge’s screen border on the device, in whole percents from 0 to 10', async () => {

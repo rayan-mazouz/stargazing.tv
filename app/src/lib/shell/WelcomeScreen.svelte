@@ -1,8 +1,9 @@
 <!--
 @component
 The welcome screen, over the whole app on the first start, in three steps, so each step's button
-stays in sight on a phone: first how the app looks (light, dark or the system's, a colour theme,
-which change live behind the choices, and the screen border's setup for a TV); then the languages
+stays in sight on a phone: first the app's language and how it looks (light, dark or the
+system's, a colour theme, which change live behind the choices, as the language changes the
+screen's own words, and the screen border's setup for a TV); then the languages
 the user watches in (the audio language, the preferred subtitle language, then the anime's audio
 and subtitles); then which titles show (specials, sexually suggestive and adult titles); then the
 user starts. Back goes to the step before (from the first, it goes on as anywhere else, leaving
@@ -19,6 +20,7 @@ keeps the last input's way of showing it).
 	import AnimeAudioSetting from '#lib/settings/AnimeAudioSetting.svelte';
 	import AudioLanguageSetting from '#lib/settings/AudioLanguageSetting.svelte';
 	import ContentSettings from '#lib/settings/ContentSettings.svelte';
+	import LanguageSetting from '#lib/settings/LanguageSetting.svelte';
 	import ScreenBorderSetting from '#lib/settings/ScreenBorderSetting.svelte';
 	import SubtitleLanguageSetting from '#lib/settings/SubtitleLanguageSetting.svelte';
 	import { getScreenBorder } from './screen-border.svelte.ts';
@@ -98,6 +100,7 @@ keeps the last input's way of showing it).
 			</div>
 			{#if step === 'look'}
 				<div class="flex flex-col gap-6 rounded-xl border border-border bg-surface p-4">
+					<LanguageSetting />
 					<div class="flex flex-wrap items-center justify-between gap-4">
 						<span class="text-md font-medium">{m.settings_theme()}</span>
 						<ThemeSwitch

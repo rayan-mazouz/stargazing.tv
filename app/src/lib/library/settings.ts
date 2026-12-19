@@ -11,6 +11,7 @@ import { displayNameSchema, type DisplayName } from '@stargazing/room-protocol';
 import * as v from 'valibot';
 import { COLOUR_THEMES, type ColourTheme } from '#lib/colour-themes/colour-themes.ts';
 import { DEFAULT_CONTENT_FILTERS, type ContentFilters } from '#lib/catalog/content-rules.ts';
+import { LANGUAGES, type Language } from '#lib/i18n/language.ts';
 import {
 	DEFAULT_PLAYER_SETTINGS,
 	PLAYER_SETTINGS_ENTRIES,
@@ -28,6 +29,11 @@ export type VisualEffectsChoice = 'automatic' | 'full' | 'reduced';
 
 /** The settings of the library. */
 export interface Settings extends ContentFilters, PlayerSettings, SubtitleSettings {
+	/**
+	 * The interface's language. A new installation starts in the device's language when the
+	 * interface has it (`defaultLanguage`), so the default below is only the fallback.
+	 */
+	readonly language: Language;
 	readonly visualEffects: VisualEffectsChoice;
 	/** The palette over horizon-design's colours, for the dark and the light theme alike. */
 	readonly colourTheme: ColourTheme;
@@ -80,6 +86,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	...DEFAULT_CONTENT_FILTERS,
 	...DEFAULT_PLAYER_SETTINGS,
 	...DEFAULT_SUBTITLE_SETTINGS,
+	language: 'en',
 	visualEffects: 'automatic',
 	colourTheme: 'cobalt',
 	installUpdatesAutomatically: true
@@ -100,6 +107,7 @@ export const settingsSchema = v.object({
 	showAdult: v.boolean(),
 	showSoftcore: v.boolean(),
 	showSpecials: v.boolean(),
+	language: v.picklist(LANGUAGES),
 	visualEffects: v.picklist(['automatic', 'full', 'reduced']),
 	colourTheme: v.picklist(COLOUR_THEMES),
 	displayName: v.optional(displayNameSchema),

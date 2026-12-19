@@ -18,6 +18,7 @@ describe('readStoredRecord', () => {
 				showAdult: false,
 				showSoftcore: true,
 				showSpecials: true,
+				language: 'en',
 				autoplayNextEpisode: true,
 				skipIntros: false,
 				skipOutros: false,
@@ -70,6 +71,14 @@ describe('readStoredRecord', () => {
 				format: 'stargazing.settings',
 				version: 0,
 				value: { ...DEFAULT_SETTINGS, visualEffects: 'fancy' }
+			}
+		],
+		[
+			'a language the interface lacks',
+			{
+				format: 'stargazing.settings',
+				version: 0,
+				value: { ...DEFAULT_SETTINGS, language: 'de' }
 			}
 		]
 	])('refuses %s as invalid', (_case, record) => {

@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 export const messageCompilerOptions = {
 	project: fileURLToPath(new URL('project.inlang', import.meta.url)),
 	outdir: fileURLToPath(new URL('src/lib/i18n/messages', import.meta.url)),
-	// One locale for now: the base locale, with no detection or URL prefix.
+	// No detection, cookie or URL prefix: the "App language" setting chooses the locale, through
+	// `getLocale`, which `i18n/app-language.ts` points at it; the base locale until then.
 	strategy: ['baseLocale'],
 	emitTsDeclarations: true
 } as const;

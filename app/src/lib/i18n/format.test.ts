@@ -1,13 +1,37 @@
 /**
- * Tests of the formatting that doesn't depend on the locale: runtimes split into hours and
- * minutes, ages, and lists of names (in the interface's language).
+ * Tests of the formatting: runtimes split into hours and minutes, ages, playback times, and what
+ * follows the interface's language (lists of names, language names, numbers).
  * @module
  */
 
 import * as v from 'valibot';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calendarDateSchema } from '#lib/catalog/calendar-date.ts';
-import { formatNameList, formatPlaybackTime, yearsBetween } from './format.ts';
+import {
+	formatLanguage,
+	formatNameList,
+	formatPlaybackTime,
+	formatRating,
+	formatRuntime,
+	yearsBetween
+} from './format.ts';
+import type { Language } from './language.ts';
+import { baseLocale, overwriteGetLocale } from './messages/runtime.js';
+
+/** Makes the interface speak `language` until the test ends. */
+function speak(language: Language): void {
+	overwriteGetLocale(() => language);
+}
+
+// The device's languages choose the formatting's region: fixed, whatever the machine's.
+beforeEach(() => {
+	vi.stubGlobal('navigator', { languages: ['en-US'] });
+});
+
+afterEach(() => {
+	overwriteGetLocale(() => baseLocale);
+	vi.unstubAllGlobals();
+});
 
 const date = (text: string) => v.parse(calendarDateSchema, text);
 
@@ -29,6 +53,29 @@ describe('formatNameList', () => {
 		[['Alex', 'Sam', 'Kim'], 'Alex, Sam, and Kim']
 	])('%j: %s', (names, expected) => {
 		expect(formatNameList(names)).toBe(expected);
+	});
+});
+
+describe('in the interface’s language', () => {
+	it('formats in English', () => {
+		speak('en');
+		expect(formatNameList(['Alex', 'Sam', 'Kim'])).toBe('Alex, Sam, and Kim');
+		expect(formatLanguage('ja')).toBe('Japanese');
+		expect(formatRating(7.84)).toBe('7.8');
+	});
+
+	it('formats in French, language names starting with a capital', () => {
+		speak('fr');
+		expect(formatNameList(['Alex', 'Sam', 'Kim'])).toBe('Alex, Sam et Kim');
+		expect(formatLanguage('ja')).toBe('Japonais');
+		expect(formatRating(7.84)).toBe('7,8');
+		// `Intl` keeps a number and its unit together with a no-break space.
+		expect(formatRuntime(112)).toBe('1h 52\u00a0min');
+	});
+
+	it('shows a code `Intl` refuses as it is', () => {
+		speak('fr');
+		expect(formatLanguage('not a code')).toBe('not a code');
 	});
 });
 

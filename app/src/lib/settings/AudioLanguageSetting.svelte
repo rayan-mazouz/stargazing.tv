@@ -14,8 +14,11 @@ audio" instead.
 
 	const settings = getSettings();
 
-	const items = AUDIO_LANGUAGES.map((code) => ({ value: code, label: formatLanguage(code) })).sort(
-		(first, second) => first.label.localeCompare(second.label)
+	// Derived: the names, and their order, follow the app's language.
+	const items = $derived(
+		AUDIO_LANGUAGES.map((code) => ({ value: code, label: formatLanguage(code) })).sort(
+			(first, second) => first.label.localeCompare(second.label, settings.language)
+		)
 	);
 </script>
 

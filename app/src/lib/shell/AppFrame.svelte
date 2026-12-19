@@ -73,7 +73,8 @@ the notice and the navigation are hidden.
 		readonly icon: Snippet;
 	}
 
-	const destinations: readonly Destination[] = [
+	// Derived: the labels follow the interface's language.
+	const destinations: readonly Destination[] = $derived([
 		{ id: 'home', label: m.navigation_home(), href: DESTINATION_HREFS.home, icon: homeIcon },
 		{
 			id: 'all',
@@ -105,7 +106,7 @@ the notice and the navigation are hidden.
 			href: DESTINATION_HREFS.library,
 			icon: libraryIcon
 		}
-	];
+	]);
 
 	/** The look of the current page's link. */
 	const CURRENT_PAGE = 'aria-[current=page]:bg-active aria-[current=page]:text-fg';

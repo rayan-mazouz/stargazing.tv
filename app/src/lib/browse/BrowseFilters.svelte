@@ -54,7 +54,7 @@ new list and keeps it on going back.
 		...(anime
 			? ANIME_GENRE_LIST.filter((genre) => animeGenreShown(genre, settings.contentFilters))
 					.map((genre) => ({ value: genre, label: ANIME_GENRE_NAMES[genre]() }))
-					.sort((first, second) => first.label.localeCompare(second.label))
+					.sort((first, second) => first.label.localeCompare(second.label, settings.language))
 			: genres.map((genre) => ({ value: String(genre.id), label: genre.name })))
 	]);
 
@@ -66,15 +66,17 @@ new list and keeps it on going back.
 		})
 	]);
 
-	const ratingItems = [
+	const ratingItems = $derived([
 		{ value: ANY, label: m.browse_any_rating() },
 		...MINIMUM_RATINGS.map((rating) => ({
 			value: String(rating),
 			label: m.browse_rating_at_least({ rating: String(rating) })
 		}))
-	];
+	]);
 
-	const sortItems = BROWSE_SORTS.map((sort) => ({ value: sort, label: SORT_LABELS[sort]() }));
+	const sortItems = $derived(
+		BROWSE_SORTS.map((sort) => ({ value: sort, label: SORT_LABELS[sort]() }))
+	);
 
 	/** The value of an optional number filter's select. */
 	function valueOf(number: number | undefined): string[] {

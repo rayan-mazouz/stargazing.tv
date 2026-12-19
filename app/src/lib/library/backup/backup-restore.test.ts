@@ -44,7 +44,7 @@ async function thisDevice() {
 	const database = new MemoryDatabase();
 	const [library, settings, backupSettings] = await Promise.all([
 		LibraryState.open(success(database)),
-		SettingsState.open(success(database)),
+		SettingsState.open(success(database), []),
 		BackupSettingsState.open(success(database))
 	]);
 	library.replace(LIBRARY);
@@ -200,7 +200,7 @@ describe('restoreBackup', () => {
 		database.entries.progress.set('movie:550', { format: 'stargazing.progress', version: 9 });
 		const [library, settings] = await Promise.all([
 			LibraryState.open(success(database)),
-			SettingsState.open(success(database))
+			SettingsState.open(success(database), [])
 		]);
 		const context = {
 			library,
@@ -224,7 +224,7 @@ describe('restoreBackup', () => {
 		const database = new MemoryDatabase();
 		const library = await LibraryState.open(success(database));
 		database.failReads = true;
-		const settings = await SettingsState.open(success(database));
+		const settings = await SettingsState.open(success(database), []);
 		const context = {
 			library,
 			settings,
