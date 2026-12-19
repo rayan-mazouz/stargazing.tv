@@ -11,7 +11,7 @@ it comes back to the front), the backups, whether storage came back after the ap
 visual effects, the input, the screen border, the title preview, the player and watch together to
 every page, saves the player's watch progress into the library (also as the page is hidden), runs
 automatic backups (one that is due runs as the page is hidden, or as the desktop app closes),
-offers to restore an earlier install's backup when there is one, and wraps every page in the app's
+offers to restore an earlier install's backup when there is one (once the first start's screens are done), and wraps every page in the app's
 frame, with the player above the page, the watch-together bar and the room's notices; in a room,
 Back from the player asks first. Around each navigation it records whether it is the user's
 choice of a player's page (`watch-choice.ts`; history is told as the browser traverses it, and
@@ -242,7 +242,9 @@ once.
 		</AppFrame>
 		<TitlePreviewLayer />
 		<DownloadAnnouncer />
-		{#if services.backups.offered}
+		<!-- After the first start's screens: the dialog shows in a portal, out of the inert frame,
+		and would hold a remote's focus unseen behind them. -->
+		{#if services.backups.offered && !welcomeOpen && !screenBorder.setupOpen}
 			{#await import('#lib/library/backup/RestoreOfferDialog.svelte') then { default: RestoreOfferDialog }}
 				<RestoreOfferDialog />
 			{/await}
