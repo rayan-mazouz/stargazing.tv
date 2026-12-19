@@ -9,7 +9,8 @@ magnifier alone on a narrow screen, with its tooltip: the field has no icon of i
 magnifier shows), which also move the focus to the button:
 out of the field, an on-screen keyboard closes, and a remote's Down reaches the results. Once
 something is typed, a clear button before it empties the field (in place of the browser's own,
-which no remote reaches). The first search from a browse page opens the
+which no remote reaches). A hint under the field says what it searches among, which its
+placeholder only says until something is typed. The first search from a browse page opens the
 search page as a new history entry, at its top, so Back returns to that page; the next ones
 replace it. The field keeps the focus and what the user typed meanwhile. It shows the query of
 the search page's URL (going back or forward to it), and is empty on a browse page; leaving for
@@ -17,7 +18,7 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 (see `search-understanding`), so the first search doesn't wait for it.
 -->
 <script lang="ts">
-	import { Button, IconButton, Input, Tooltip } from 'horizon-design';
+	import { Button, Field, IconButton, Input, Tooltip } from 'horizon-design';
 	import { MediaQuery } from 'svelte/reactivity';
 	import CloseIcon from '~icons/mingcute/close-line';
 	import SearchIcon from '~icons/mingcute/search-line';
@@ -68,6 +69,14 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 		movies: m.search_label_movies,
 		series: m.search_label_series,
 		anime: m.search_label_anime
+	};
+
+	/** The hint under the field, which says what it searches among, even once something is typed. */
+	const HINTS: Readonly<Record<SearchScope, () => string>> = {
+		all: m.search_hint,
+		movies: m.search_hint_movies,
+		series: m.search_hint_series,
+		anime: m.search_hint_anime
 	};
 
 	/** Whether `target` is the search this field started. */
@@ -151,43 +160,45 @@ another page drops a search not sent yet. Focusing it starts loading the search'
 		void search();
 	}}
 >
-	<!-- The browser's own clear button takes no focus, so a remote can't reach it: ours replaces it. -->
-	<Input
-		id={fieldId}
-		class="w-full rounded-full ps-5 pe-0 [&_input::-webkit-search-cancel-button]:hidden"
-		type="search"
-		size="lg"
-		bind:value={text}
-		maxlength={MAXIMUM_QUERY_LENGTH}
-		aria-label={LABELS[scope]()}
-		placeholder={LABELS[scope]()}
-		autocomplete="off"
-		enterkeyhint="search"
-		oninput={follow}
-	>
-		{#snippet end()}
-			{#if text !== ''}
-				<IconButton label={m.search_clear()} size="md" class="rounded-full" onclick={clear}>
-					<CloseIcon />
-				</IconButton>
-			{/if}
-			<Tooltip content={m.search_action()} triggerId={buttonId} disabled={!iconOnly.current}>
-				{#snippet trigger(props)}
-					<Button
-						{...props}
-						id={buttonId}
-						type="submit"
-						variant="tint"
-						size="lg"
-						pill
-						class="-me-px shrink-0 max-sm:w-control-lg max-sm:px-0"
-					>
-						<!-- On a narrow screen, the field keeps the room: the button shows a magnifier alone. -->
-						<SearchIcon aria-hidden="true" class="text-current! sm:hidden" />
-						<span class="max-sm:sr-only">{m.search_action()}</span>
-					</Button>
-				{/snippet}
-			</Tooltip>
-		{/snippet}
-	</Input>
+	<Field helperText={HINTS[scope]()}>
+		<!-- The browser's own clear button takes no focus, so a remote can't reach it: ours replaces it. -->
+		<Input
+			id={fieldId}
+			class="w-full rounded-full ps-5 pe-0 [&_input::-webkit-search-cancel-button]:hidden"
+			type="search"
+			size="lg"
+			bind:value={text}
+			maxlength={MAXIMUM_QUERY_LENGTH}
+			aria-label={LABELS[scope]()}
+			placeholder={LABELS[scope]()}
+			autocomplete="off"
+			enterkeyhint="search"
+			oninput={follow}
+		>
+			{#snippet end()}
+				{#if text !== ''}
+					<IconButton label={m.search_clear()} size="md" class="rounded-full" onclick={clear}>
+						<CloseIcon />
+					</IconButton>
+				{/if}
+				<Tooltip content={m.search_action()} triggerId={buttonId} disabled={!iconOnly.current}>
+					{#snippet trigger(props)}
+						<Button
+							{...props}
+							id={buttonId}
+							type="submit"
+							variant="tint"
+							size="lg"
+							pill
+							class="-me-px shrink-0 max-sm:w-control-lg max-sm:px-0"
+						>
+							<!-- On a narrow screen, the field keeps the room: the button shows a magnifier alone. -->
+							<SearchIcon aria-hidden="true" class="text-current! sm:hidden" />
+							<span class="max-sm:sr-only">{m.search_action()}</span>
+						</Button>
+					{/snippet}
+				</Tooltip>
+			{/snippet}
+		</Input>
+	</Field>
 </form>
