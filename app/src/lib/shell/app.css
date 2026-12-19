@@ -65,11 +65,12 @@
 	}
 
 	/* The TV layout, for screens with no pointing device (a TV and its remote): the interface
-	   grows with the screen's width, as wide as a 48rem layout, so its text reads from three
-	   metres on a 1080p screen whatever the device's pixel ratio. */
+	   grows with the screen's width, as wide as an 80rem layout, a TV's home screen's scale, so its
+	   text reads from three metres on a 1080p screen whatever the device's pixel ratio, with room
+	   for a row of titles below the home page's banner. */
 	@media (any-pointer: none) {
 		html {
-			font-size: max(100%, 100vw / 48);
+			font-size: calc(100vw / 80);
 		}
 	}
 }

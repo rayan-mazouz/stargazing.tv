@@ -23,7 +23,7 @@ functions run in the browser only.
   the navigation moves to `horizon-design`'s `BottomNavigation`. Links use `horizon-design`'s button
   styles, which carry its focus ring on `:focus-visible` only. Each target is at least 48 px tall.
 - The header shows what its width has room for, measured in rem (a `ResizeObserver`), not by
-  breakpoints: the TV layout raises the root font size, so a TV's header is always 48 rem wide
+  breakpoints: the TV layout raises the root font size, so a TV's header is always 80 rem wide
   whatever its CSS width, which media queries can't see. The navigation's links show their names
   only on a wide header (otherwise their icons, each with a tooltip), and the wordmark only where
   it fits.
