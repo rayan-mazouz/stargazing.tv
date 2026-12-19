@@ -10,7 +10,8 @@
  *   a control that adjusts on `select` (the player's seek bar and volume) keeps no arrow until
  *   `select` starts adjusting it, and `select`, `back` or focus leaving it ends that;
  * - `select` activates the focused element where the browser doesn't (a controller's button or
- *   text field, a switch, a list's highlighted item); on an element that takes a held `select`
+ *   text field, a text field the arrows reached, whose on-screen keyboard it opens, a switch, a
+ *   list's highlighted item); on an element that takes a held `select`
  *   ({@link HOLD_SELECT}: a title card), a short press activates it as it is let go, and one held
  *   {@link HOLD_SELECT_MS} dispatches {@link HOLD_SELECT_EVENT} on it instead;
  * - `back` closes the open dialog or menu (leaving Escape untouched to it), then lets a handler
@@ -44,6 +45,7 @@ import {
 	keepsEscape
 } from './focused-control.ts';
 import type { GamepadListener } from './gamepad-loop.ts';
+import { keyboardWaits } from './on-screen-keyboard.ts';
 import { PressDeduplication, type Press } from './press-deduplication.ts';
 import {
 	isNavigable,
@@ -112,11 +114,49 @@ function stepOf(direction: Direction): -1 | 1 {
 	return direction === 'left' || direction === 'up' ? -1 : 1;
 }
 
-/** Whether `element` is a radio button with no other in its group `direction`'s way. */
+/**
+ * Whether `element` is a radio button with no other in its group `direction`'s way on its line:
+ * a group wrapped onto several lines (the colour themes, two to a line) ends each line, so the
+ * arrow never jumps to the far side of the next one.
+ */
 function radioGroupEnd(element: HTMLElement, direction: Direction): boolean {
-	if (!(element instanceof HTMLInputElement) || element.type !== 'radio') return false;
+	if (!isRadio(element)) return false;
 	const group = radioGroup(element);
-	return group[group.indexOf(element) + stepOf(direction)] === undefined;
+	const next = group[group.indexOf(element) + stepOf(direction)];
+	return next === undefined || !onOneLine(radioItem(element), radioItem(next));
+}
+
+function isRadio(element: Element): element is HTMLInputElement {
+	return element instanceof HTMLInputElement && element.type === 'radio';
+}
+
+function sideways(direction: Direction): boolean {
+	return direction === 'left' || direction === 'right';
+}
+
+/** Whether `element` shares any height with `line`'s box. */
+function overlapsLine(line: Element, element: Element): boolean {
+	const one = line.getBoundingClientRect();
+	const other = element.getBoundingClientRect();
+	return other.top < one.bottom && other.bottom > one.top;
+}
+
+/** The box a radio button shows as: its label, as the input itself is often hidden. */
+function radioItem(radio: HTMLInputElement): Element {
+	return radio.closest('label') ?? radio.labels?.[0] ?? radio;
+}
+
+/** Whether two elements sit on one line: the middle of each is within the other's height. */
+function onOneLine(first: Element, second: Element): boolean {
+	const one = first.getBoundingClientRect();
+	const other = second.getBoundingClientRect();
+	const middle = (box: DOMRect): number => box.top + box.height / 2;
+	return (
+		middle(one) >= other.top &&
+		middle(one) <= other.bottom &&
+		middle(other) >= one.top &&
+		middle(other) <= one.bottom
+	);
 }
 
 /** Dispatches a key press of `key` to `target`, for controls that read keys themselves. */
@@ -496,22 +536,33 @@ export class InputController {
 		// A row of radio buttons never wraps around: past its last choice, the arrow leaves it.
 		const atEnd = radioGroupEnd(focused, direction);
 		// A controller sends a control the arrow it reads; text fields and select fields get no
-		// arrows from a controller, which moves focus out of them.
+		// arrows from a controller, which moves focus out of them. A radio button's arrows are the
+		// app's for keys too: Android's WebView, whose own spatial navigation takes the arrows a
+		// page leaves, never moves along a radio group, and would focus the radio's label instead.
 		if (control.kind === 'choice' || control.kind === 'list') {
 			if (keepsDirection(control, direction) && !atEnd) {
-				if (source === 'gamepad') this.#sendArrow(focused, direction);
-				return source === 'gamepad';
+				const radio = isRadio(focused);
+				if (source === 'gamepad' || radio) this.#sendArrow(focused, direction);
+				return source === 'gamepad' || radio;
 			}
 		} else if (source === 'keys' && keepsDirection(control, direction)) {
 			return false;
 		}
-		const next = nextFocus(focused, direction, scope);
+		const found = nextFocus(focused, direction, scope);
+		// Past a line's end, a radio button's arrow leaves its group only for something on that
+		// line: the nearest element that side may be far above (the colour themes' last line
+		// would reach the theme switch at the top).
+		const next =
+			atEnd && found !== undefined && isRadio(focused) && sideways(direction)
+				? overlapsLine(radioItem(focused), found)
+					? found
+					: undefined
+				: found;
 		if (next !== undefined) moveFocus(next);
-		// A select field's own arrows would change its value unseen, and those of a control that
-		// adjusts on `select` would change it before it is adjusted.
-		return (
-			next !== undefined || atEnd || control.kind === 'select' || control.kind === 'adjustable'
-		);
+		// With nothing that way, focus stays: the key is still taken, or Android's WebView would
+		// move focus by its own spatial navigation, to wherever it finds something (a label, the
+		// far side of the screen).
+		return true;
 	}
 
 	/**
@@ -520,7 +571,7 @@ export class InputController {
 	 */
 	#sendArrow(control: HTMLElement, direction: Direction): void {
 		if (!sendKey(control, ARROW_KEYS[direction])) return;
-		if (!(control instanceof HTMLInputElement) || control.type !== 'radio') return;
+		if (!isRadio(control)) return;
 		const group = radioGroup(control);
 		const next = group[group.indexOf(control) + stepOf(direction)];
 		if (next === undefined || next === control) return;
@@ -541,6 +592,11 @@ export class InputController {
 		// search's "search" key, the list's highlighted item); a switch or a radio button only
 		// toggles on Space, so it is clicked here.
 		if (control.kind === 'text') {
+			// A field the arrows reached opens its on-screen keyboard now; Enter would search.
+			if (source === 'keys' && keyboardWaits(focused)) {
+				activateField(focused);
+				return true;
+			}
 			if (source === 'gamepad') activateField(focused);
 			// Not counted as handled: the key a controller also sends on Android, which carries the
 			// user activation the Gamepad API lacks, still reaches the field (see `#press`).

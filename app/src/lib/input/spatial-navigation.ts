@@ -33,12 +33,15 @@
  * focuses the first element of the page on screen. The element focused is scrolled into view
  * with room around it, from the `scroll-margin` the stylesheet gives every focusable element:
  * smoothly, or at once when presses follow each other quickly, so the scroll keeps up; an element
- * the page's first screen holds scrolls the page back to its top.
+ * the page's first screen holds scrolls the page back to its top. A text field focused this way
+ * opens its on-screen keyboard only on `select` (see `on-screen-keyboard`).
  * @module
  */
 
 import { getNextFocus } from '@bbc/tv-lrud-spatial';
 import type { Direction } from './actions.ts';
+import { describeControl } from './focused-control.ts';
+import { deferKeyboard } from './on-screen-keyboard.ts';
 
 /** The class that groups elements (see the module). */
 export const FOCUS_GROUP = 'lrud-container';
@@ -226,6 +229,7 @@ export function startElement(scope: HTMLElement): HTMLElement | undefined {
  * into view with room around it.
  */
 export function moveFocus(element: HTMLElement): void {
+	if (describeControl(element).kind === 'text') deferKeyboard(element);
 	element.focus({ preventScroll: true, focusVisible: true });
 	revealFocused(element);
 }

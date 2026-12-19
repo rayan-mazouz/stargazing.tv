@@ -6,7 +6,7 @@ which change live behind the choices, and the screen border's setup for a TV); t
 the user watches in (the audio language, the preferred subtitle language, then the anime's audio
 and subtitles); then which titles show (specials, sexually suggestive and adult titles); then the
 user starts. Back goes to the step before (from the first, it goes on as anywhere else, leaving
-the app on Android), keeping what is chosen. Everything here stays in Settings. Focus moves to each
+the app on Android), keeping what is chosen. Everything here stays in Settings. The screen keeps clear of the system bars. Focus moves to each
 step's first choice once the user has given any input: before the first one, Chromium would draw
 its focus ring unasked, while after a click or a tap it draws none (focus moved by a script
 keeps the last input's way of showing it).
@@ -84,7 +84,7 @@ keeps the last input's way of showing it).
 	aria-labelledby="{id}-title"
 	aria-describedby="{id}-message"
 	{@attach () => input.handle('back', goBack)}
-	class="fixed inset-0 z-80 overflow-y-auto bg-background pt-(--screen-border-top) pr-(--screen-border-right) pb-(--screen-border-bottom) pl-(--screen-border-left)"
+	class="fixed inset-0 z-80 overflow-y-auto bg-background pt-[calc(env(safe-area-inset-top)+var(--screen-border-top))] pr-[calc(env(safe-area-inset-right)+var(--screen-border-right))] pb-[calc(env(safe-area-inset-bottom)+var(--screen-border-bottom))] pl-[calc(env(safe-area-inset-left)+var(--screen-border-left))]"
 >
 	{#key step}
 		<div
