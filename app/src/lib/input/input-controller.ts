@@ -10,7 +10,8 @@
  *   a control that adjusts on `select` (the player's seek bar and volume) keeps no arrow until
  *   `select` starts adjusting it, and `select`, `back` or focus leaving it ends that;
  * - `select` activates the focused element where the browser doesn't (a controller's button or
- *   text field, a switch, a list's highlighted item); on an element that takes a held `select`
+ *   text field, a text field the arrows reached, whose on-screen keyboard it opens, a switch, a
+ *   list's highlighted item); on an element that takes a held `select`
  *   ({@link HOLD_SELECT}: a title card), a short press activates it as it is let go, and one held
  *   {@link HOLD_SELECT_MS} dispatches {@link HOLD_SELECT_EVENT} on it instead;
  * - `back` closes the open dialog or menu (leaving Escape untouched to it), then lets a handler
@@ -44,6 +45,7 @@ import {
 	keepsEscape
 } from './focused-control.ts';
 import type { GamepadListener } from './gamepad-loop.ts';
+import { keyboardWaits } from './on-screen-keyboard.ts';
 import { PressDeduplication, type Press } from './press-deduplication.ts';
 import {
 	isNavigable,
@@ -590,6 +592,11 @@ export class InputController {
 		// search's "search" key, the list's highlighted item); a switch or a radio button only
 		// toggles on Space, so it is clicked here.
 		if (control.kind === 'text') {
+			// A field the arrows reached opens its on-screen keyboard now; Enter would search.
+			if (source === 'keys' && keyboardWaits(focused)) {
+				activateField(focused);
+				return true;
+			}
 			if (source === 'gamepad') activateField(focused);
 			// Not counted as handled: the key a controller also sends on Android, which carries the
 			// user activation the Gamepad API lacks, still reaches the field (see `#press`).
