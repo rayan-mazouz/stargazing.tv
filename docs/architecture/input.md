@@ -152,11 +152,11 @@ scale: on a 1080p TV, whatever its WebView's pixel ratio, body text is about 24 
 readable from three metres, and the home page's banner leaves room for a row of titles below it. Breakpoints are unaffected (media queries use the initial font size). Focus styles
 are `horizon-design`'s, on `:focus-visible`.
 
-Every target is at least 48 × 48 CSS pixels through `horizon-design`'s densities, set on `<html>`
-by `shell/density.ts`: `touch` everywhere (its controls are 48 px high or more, and smaller ones,
-such as a switch, get a 48 px hit area), and `tv` under the TV layout, whose controls are as high
-as their larger text needs, with little space around it, and whose focus rings are 4 px wide,
-3 px out. The app's own targets use the kit's `touch-target` size (`min-h-touch-target`).
+Nothing else changes on a TV: it shows the interface of the desktop app, at the TV layout's
+scale. Every target is at least 48 × 48 CSS pixels through `horizon-design`'s `touch` density,
+set on `<html>` by `app.html` for every screen (its controls are 48 px high or more, and smaller
+ones, such as a switch, get a 48 px hit area). The app's own targets use the kit's
+`touch-target` size (`min-h-touch-target`).
 
 Text entry uses the system's on-screen keyboard: Android TV has one, opened by selecting the
 field, and its search key, like the search button inside the field, submits the search at once

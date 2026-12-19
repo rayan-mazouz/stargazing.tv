@@ -1,8 +1,7 @@
 <!--
 @component
 The root layout: loads the app's stylesheet, starts horizon-design's theme controller (which
-follows the OS until a mode is chosen, and keeps `data-theme` on `<html>` in step) and the
-density (see `density`), connects the shell the app runs in (Android's Back button and invite
+follows the OS until a mode is chosen, and keeps `data-theme` on `<html>` in step), connects the shell the app runs in (Android's Back button and invite
 links, the desktop app's invite links; each does nothing outside its shell), starts the update
 checks (an Android update installs only while no room is open, and no video either but a paused
 one in the background), provides the settings, the library, the downloads (and the live region
@@ -55,7 +54,6 @@ once.
 	import { startDestinationPrefetch } from '#lib/shell/destination-prefetch.ts';
 	import SearchField from '#lib/search/SearchField.svelte';
 	import { attachColourTheme } from '#lib/colour-themes/colour-theme-attachment.ts';
-	import { attachDensity } from '#lib/shell/density.ts';
 	import { ScreenBorder, setScreenBorder } from '#lib/shell/screen-border.svelte.ts';
 	import TitlePreviewLayer from '#lib/title/TitlePreviewLayer.svelte';
 	import { setTitlePreview, TitlePreview } from '#lib/title/title-preview.svelte.ts';
@@ -213,7 +211,6 @@ once.
 	{@attach () => theme.initialize()}
 	{@attach attachColourTheme(services.settings)}
 	{@attach recorder.attach}
-	{@attach attachDensity}
 	{@attach visualEffects.attach}
 	{@attach input.attach}
 	{@attach services.watchChoices.attach}
