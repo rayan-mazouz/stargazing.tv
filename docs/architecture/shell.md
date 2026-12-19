@@ -29,7 +29,8 @@ functions run in the browser only.
   it fits.
 - The welcome screen (`WelcomeScreen.svelte`), over the app on the first start until the user
   starts (the device setting `welcomed`), in three steps so each one's button stays in sight on a
-  phone: light, dark or the system's theme and a colour theme, applied live, and the screen
+  phone: the app's language (see [Text](#text)), light, dark or the system's theme and a colour
+  theme, applied live, and the screen
   border's setup; then the audio language, the preferred subtitle language, the anime audio and
   the anime subtitles; then the content settings (specials, sexually suggestive and adult
   titles); Back goes to the step before (from the first, it goes on as anywhere else). Each
@@ -231,12 +232,29 @@ notice.
 
 ## Text
 
-Every string of the interface is a message in `app/messages/en.json`, compiled by Paraglide into
-`#lib/i18n/messages/messages.js` (by its Vite plugin, and by `just generate` before lint and
-type checks) and called as `m.name()`. The interface ships in
-English only (the base locale; the `baseLocale` strategy), but no component holds a literal, so
-languages can be added. Paraglide's message-format plugin is a pinned dev dependency loaded from
-`node_modules` (`project.inlang/settings.json`), never fetched from a CDN at build time.
+Every string of the interface is a message of the catalogs in `app/messages/` (`en.json`, the
+base locale, and `fr.json`), compiled by Paraglide into `#lib/i18n/messages/messages.js` (by its
+Vite plugin, and by `just generate` before lint and type checks) and called as `m.name()`; no
+component holds a literal. A unit test (`message-catalogs.test.ts`) holds every catalog to the
+English one: the same messages, each with the same parameters and variants. Paraglide's
+message-format plugin is a pinned dev dependency loaded from `node_modules`
+(`project.inlang/settings.json`), never fetched from a CDN at build time.
+
+The interface ships in English and French, chosen by the "App language" setting (Settings >
+Appearance, and first on the welcome screen), a setting of the library like any other, so it is
+backed up and restored. A new installation starts in the first of the device's languages
+(`navigator.languages`) the app has, otherwise English, and stores it with the other settings
+(`i18n/language.ts`). Paraglide's compiler keeps its `baseLocale` strategy (no cookie, no URL
+prefix, no storage of its own): once the settings are read, `followLanguage`
+(`i18n/app-language.ts`) points Paraglide's `getLocale` at the setting, a reactive field of the
+settings state. Every message call reads it, so a change of language redraws the interface at
+once, without a reload; text computed outside a template or a `$derived` (an announcement, a
+status line) keeps the language it was made in until it is made again. The root layout keeps
+`<html lang>` the app's language. Dates, runtimes, numbers, lists and language names
+(`i18n/format.ts`) are formatted in the app's language, in the device's region when the device
+speaks that language (`fr-CA` dates for a Canadian device in French). The catalog's data stays
+in English (`language=en-US`, see [the catalog](catalog.md)), and the few native strings of the
+Android app (`res/values-fr/`) follow the device's language, as they show before the app.
 
 ## Brand
 
