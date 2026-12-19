@@ -1,8 +1,10 @@
 /**
  * The screen border (AGENTS.md, Input, focus and navigation): the setting insets the whole
  * interface from each of the screen's edges, which TVs may crop, through `--screen-border-top`,
- * `-right`, `-bottom` and `-left` on `<html>` (see `app.css`); and its setup, a screen of its own shown on the first start when the first
- * input is a key's or a controller's (see `screen-border-check`), and from Settings and the welcome screen. The check runs once per
+ * `-right`, `-bottom` and `-left` on `<html>` (see `app.css`); and its setup, a screen of its own shown on the first start: at once on a screen
+ * with no pointing device at all (a TV's, the TV layout's), so the welcome screen never shows
+ * before it, and otherwise when the first input is a key's or a controller's (see
+ * `screen-border-check`); and from Settings and the welcome screen. The check runs once per
  * installation, and only when the settings are saved: otherwise it would come back at every
  * start.
  * @module
@@ -15,6 +17,9 @@ import type { SettingsState } from '#lib/library/settings-state.svelte.ts';
 import { SCREEN_EDGES } from '#lib/library/settings.ts';
 import { offersScreenBorderSetup } from './screen-border-check.ts';
 
+/** A screen with no pointing device at all, as a TV with its remote has (the TV layout's, see `app.css`). */
+const NO_POINTING_DEVICE = '(any-pointer: none)';
+
 /** The screen border and its setup. */
 export class ScreenBorder {
 	setupOpen = $state(false);
@@ -25,13 +30,23 @@ export class ScreenBorder {
 
 	constructor(settings: SettingsState, input: InputController) {
 		this.#settings = settings;
+		if (this.#firstStart() && matchMedia(NO_POINTING_DEVICE).matches) {
+			settings.checkScreenBorder();
+			this.openSetup();
+			return;
+		}
 		input.onFirstInput((first) => {
-			if (settings.screenBorderChecked || settings.storage.kind !== 'saving') return false;
+			if (!this.#firstStart()) return false;
 			settings.checkScreenBorder();
 			if (!offersScreenBorderSetup(first)) return false;
 			this.openSetup();
 			return true;
 		});
+	}
+
+	/** Whether the first start's check is still to come: once per installation, with the settings saved. */
+	#firstStart(): boolean {
+		return !this.#settings.screenBorderChecked && this.#settings.storage.kind === 'saving';
 	}
 
 	/**
