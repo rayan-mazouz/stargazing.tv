@@ -147,9 +147,9 @@ left, once the page's lists and scroll position are back (`title/list-place.svel
 
 The layout reacts to the screen and the input, never to the device. On a screen with no pointing
 device at all (`@media (any-pointer: none)`: a TV and its remote), the root font size grows with
-the screen's width (`max(100%, 100vw / 48)`), so the interface is laid out as 48 rem wide: on a
-1080p TV, whatever its WebView's pixel ratio, body text is about 32 device pixels, readable from
-three metres. Breakpoints are unaffected (media queries use the initial font size). Focus styles
+the screen's width (`100vw / 80`), so the interface is laid out as 80 rem wide, a TV home screen's
+scale: on a 1080p TV, whatever its WebView's pixel ratio, body text is about 24 device pixels,
+readable from three metres, and the home page's banner leaves room for a row of titles below it. Breakpoints are unaffected (media queries use the initial font size). Focus styles
 are `horizon-design`'s, on `:focus-visible`.
 
 Every target is at least 48 × 48 CSS pixels through `horizon-design`'s densities, set on `<html>`

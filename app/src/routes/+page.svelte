@@ -203,7 +203,7 @@ shows each catalog and recommendation row as the user left it (see `list-place`)
 	<a
 		{href}
 		aria-label={m.action_see_all_of({ list })}
-		class={buttonVariants({ variant: 'link', size: 'md' })}
+		class={buttonVariants({ variant: 'link', size: 'md', className: 'min-w-touch-target' })}
 	>
 		{m.action_see_all()}
 	</a>
