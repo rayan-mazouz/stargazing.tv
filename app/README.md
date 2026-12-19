@@ -28,12 +28,12 @@ network (the website at `stargazing.tv` is a separate project, `website/`).
 | `src/lib/trailers/`                                | The trailer dialog and its YouTube player                                                                                                                         |
 | `src/lib/backend/`                                 | The typed client of the backend's routes (creating rooms, socket addresses)                                                                                       |
 | `src/lib/together/`                                | Watch together: the room socket, the clock, playback sync, the room's interface ([docs](../docs/architecture/watch-together.md))                                  |
-| `src/lib/i18n/format.ts`                           | Dates, runtimes and numbers formatted with `Intl`                                                                                                                 |
+| `src/lib/i18n/`                                    | The app's languages and the one in use, and dates, runtimes and numbers formatted with `Intl`                                                                     |
 | `src/params.ts`                                    | The route parameter matchers                                                                                                                                      |
 | `src/lib/i18n/messages/`                           | Paraglide's compiled messages (generated at build time, not committed)                                                                                            |
 | `src/env.ts`                                       | The environment variables SvelteKit exposes through `$app/env/public`                                                                                             |
 | `src/app.html`                                     | The page template                                                                                                                                                 |
-| `messages/en.json`                                 | The message catalog: every string of the interface                                                                                                                |
+| `messages/en.json`, `messages/fr.json`             | The message catalogs: every string of the interface, in English and in French                                                                                     |
 | `project.inlang/`                                  | Paraglide's project settings (its plugin is loaded from `node_modules`, never a CDN)                                                                              |
 | `static/`                                          | Files served as they are: the pre-paint theme script, and the search's model and keyword list (`search/`)                                                         |
 | `scripts/`                                         | The artwork generators, the messages' compiler, the budget checks, the TMDB recorder, search's model and keyword generators, the test media, the APK's smoke test |
@@ -55,9 +55,12 @@ the budgets.
 
 ## Writing text
 
-Every string of the interface is a message in `messages/en.json`, used as
+Every string of the interface is a message in `messages/en.json`, with its French version in
+`messages/fr.json` (the same keys and parameters, which a unit test checks), used as
 `m.message_name()` from `#lib/i18n/messages/messages.js`. Keys are full words in snake case.
-The interface ships in English only, and dates, runtimes and numbers are formatted with `Intl`.
+The interface ships in English and French, by the "App language" setting, and dates, runtimes
+and numbers are formatted with `Intl` in that language (see
+[the shell](../docs/architecture/shell.md#text)).
 
 ## Artwork
 

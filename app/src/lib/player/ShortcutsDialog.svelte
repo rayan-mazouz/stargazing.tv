@@ -9,22 +9,24 @@ on a control they move between the controls (the volume among them).
 
 	let { open = $bindable(false) }: { open?: boolean } = $props();
 
-	const SHORTCUTS: readonly { readonly keys: readonly string[]; readonly label: () => string }[] = [
-		{ keys: [m.key_space(), 'K'], label: m.player_play_pause },
-		{ keys: ['←', '→'], label: m.player_shortcut_seek },
-		{ keys: ['↑', '↓', m.key_enter()], label: m.player_shortcut_controls },
-		{ keys: ['F'], label: m.player_fullscreen },
-		{ keys: ['M'], label: m.player_mute },
-		{ keys: ['C'], label: m.player_subtitles },
-		{ keys: ['N'], label: m.player_next_episode },
-		{ keys: ['P'], label: m.player_picture_in_picture },
-		{ keys: ['<', '>'], label: m.player_shortcut_speed }
-	];
+	// Derived: the keys' names follow the interface's language.
+	const shortcuts: readonly { readonly keys: readonly string[]; readonly label: () => string }[] =
+		$derived([
+			{ keys: [m.key_space(), 'K'], label: m.player_play_pause },
+			{ keys: ['←', '→'], label: m.player_shortcut_seek },
+			{ keys: ['↑', '↓', m.key_enter()], label: m.player_shortcut_controls },
+			{ keys: ['F'], label: m.player_fullscreen },
+			{ keys: ['M'], label: m.player_mute },
+			{ keys: ['C'], label: m.player_subtitles },
+			{ keys: ['N'], label: m.player_next_episode },
+			{ keys: ['P'], label: m.player_picture_in_picture },
+			{ keys: ['<', '>'], label: m.player_shortcut_speed }
+		]);
 </script>
 
 <Dialog title={m.player_shortcuts()} closeLabel={m.action_close()} bind:open>
 	<dl class="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-3">
-		{#each SHORTCUTS as shortcut (shortcut.keys.join())}
+		{#each shortcuts as shortcut (shortcut.keys.join())}
 			<dt class="flex gap-1">
 				{#each shortcut.keys as key (key)}<Kbd>{key}</Kbd>{/each}
 			</dt>

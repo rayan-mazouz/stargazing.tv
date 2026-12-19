@@ -59,7 +59,7 @@ const EARLIER_BACKUP: ListedBackup = {
 async function setUp(database = new MemoryDatabase(), libraryDatabase = database) {
 	const [library, settings, backupSettings] = await Promise.all([
 		LibraryState.open(success(libraryDatabase)),
-		SettingsState.open(success(database)),
+		SettingsState.open(success(database), []),
 		BackupSettingsState.open(success(database), thisDeviceRandom)
 	]);
 	const runner = new FakeRunner();
@@ -201,7 +201,7 @@ describe('Backups', () => {
 		const database = new MemoryDatabase();
 		const [library, settings, backupSettings] = await Promise.all([
 			LibraryState.open(success(database)),
-			SettingsState.open(success(database)),
+			SettingsState.open(success(database), []),
 			BackupSettingsState.open(success(database), thisDeviceRandom)
 		]);
 		const backups = new Backups({

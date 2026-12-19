@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+The native app's text in French, for a device in French: the page shown when Android System
+WebView is too old (see values/strings.xml). It shows before the web app, so it follows the
+device's language, not the app's "App language" setting.
+-->
+<resources>
+    <string name="webview_update_title">Mettez à jour Android System WebView</string>
+    <string name="webview_update_message">stargazing.tv nécessite Android System WebView %1$d ou une version ultérieure. Mettez à jour « Android System WebView » depuis la boutique d’applications de votre appareil, puis rouvrez stargazing.tv.</string>
+    <string name="webview_update_installed">Version installée : %1$s</string>
+    <string name="webview_update_none">aucune</string>
+</resources>

@@ -19,12 +19,13 @@ instead of the preferred language for the others.
 	/** The value for no subtitles, which no language code takes. */
 	const NO_LANGUAGE = 'off';
 
-	const items = [
+	// Derived: the names, and their order, follow the app's language.
+	const items = $derived([
 		{ value: NO_LANGUAGE, label: m.subtitles_off() },
 		...SUBTITLE_LANGUAGES.map((code) => ({ value: code, label: formatLanguage(code) })).sort(
-			(first, second) => first.label.localeCompare(second.label)
+			(first, second) => first.label.localeCompare(second.label, settings.language)
 		)
-	];
+	]);
 
 	const language = $derived(
 		anime ? settings.subtitles.animeSubtitleLanguage : settings.subtitles.subtitleLanguage

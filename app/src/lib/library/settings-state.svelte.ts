@@ -12,6 +12,7 @@
 import type { DisplayName } from '@stargazing/room-protocol';
 import { createContext } from 'svelte';
 import type { ContentFilters } from '#lib/catalog/content-rules.ts';
+import { defaultLanguage } from '#lib/i18n/language.ts';
 import { playerSettingsOf, type PlayerSettings } from '#lib/player/player-settings.ts';
 import { subtitleSettingsOf, type SubtitleSettings } from '#lib/player/subtitles/subtitle-style.ts';
 import type { Result } from '#lib/result.ts';
@@ -61,9 +62,9 @@ interface StoredRecords {
 	readonly device: Loaded<DeviceSettings>;
 }
 
-async function readRecords(database: SettingsStore): Promise<StoredRecords> {
+async function readRecords(database: SettingsStore, defaults: Settings): Promise<StoredRecords> {
 	const [settings, device] = await Promise.all([
-		load(database, 'settings', SETTINGS_FORMAT, DEFAULT_SETTINGS),
+		load(database, 'settings', SETTINGS_FORMAT, defaults),
 		load(database, 'device', DEVICE_SETTINGS_FORMAT, DEFAULT_DEVICE_SETTINGS)
 	]);
 	return { settings, device };
@@ -74,6 +75,8 @@ export class SettingsState {
 	showAdult = $state(DEFAULT_SETTINGS.showAdult);
 	showSoftcore = $state(DEFAULT_SETTINGS.showSoftcore);
 	showSpecials = $state(DEFAULT_SETTINGS.showSpecials);
+	/** The interface's language, which every message follows (`i18n/app-language.ts`). */
+	language = $state(DEFAULT_SETTINGS.language);
 	visualEffects = $state(DEFAULT_SETTINGS.visualEffects);
 	colourTheme = $state(DEFAULT_SETTINGS.colourTheme);
 	/** The name for watch-together rooms, once picked: change it with {@link SettingsState.update}. */
@@ -94,25 +97,35 @@ export class SettingsState {
 	storage: SettingsStorageStatus = $state({ kind: 'saving' });
 
 	readonly #database: SettingsStore | undefined;
+	/** The settings of a new installation on this device. */
+	readonly #defaults: Settings;
 	#listeners: readonly (() => void)[] = [];
 
-	private constructor(database: SettingsStore | undefined) {
+	private constructor(database: SettingsStore | undefined, defaults: Settings) {
 		this.#database = database;
+		this.#defaults = defaults;
+		this.language = defaults.language;
 	}
 
 	/**
 	 * The settings stored on the device, or the defaults when there are none or no storage.
 	 *
 	 * @param opened The storage, as opening it went: the library database, or a fake one in tests.
+	 * @param deviceLanguages The device's languages, in its order of preference
+	 *   (`navigator.languages`), which choose a new installation's language.
 	 */
-	static async open(opened: Result<SettingsStore, StorageError>): Promise<SettingsState> {
+	static async open(
+		opened: Result<SettingsStore, StorageError>,
+		deviceLanguages: readonly string[]
+	): Promise<SettingsState> {
+		const defaults: Settings = { ...DEFAULT_SETTINGS, language: defaultLanguage(deviceLanguages) };
 		if (!opened.ok) {
-			const state = new SettingsState(undefined);
+			const state = new SettingsState(undefined, defaults);
 			state.storage = { kind: 'unavailable' };
 			return state;
 		}
-		const state = new SettingsState(opened.value);
-		state.#receive(await readRecords(opened.value));
+		const state = new SettingsState(opened.value, defaults);
+		state.#receive(await readRecords(opened.value, defaults));
 		return state;
 	}
 
@@ -190,7 +203,7 @@ export class SettingsState {
 		const database = this.#database;
 		const storage = this.storage;
 		if (database === undefined || storage.kind !== 'unread') return;
-		const records = await readRecords(database);
+		const records = await readRecords(database, this.#defaults);
 		// A reset meanwhile has replaced the stored settings: they are no longer what was read.
 		if (this.storage === storage) this.#receive(records);
 	}
@@ -205,7 +218,7 @@ export class SettingsState {
 	 */
 	#receive({ settings, device }: StoredRecords): void {
 		if (settings.kind !== 'storageError') {
-			this.#apply(settings.kind === 'value' ? settings.value : DEFAULT_SETTINGS);
+			this.#apply(settings.kind === 'value' ? settings.value : this.#defaults);
 		}
 		if (device.kind !== 'storageError') {
 			this.#applyDevice(device.kind === 'value' ? device.value : DEFAULT_DEVICE_SETTINGS);
@@ -223,6 +236,7 @@ export class SettingsState {
 			...this.contentFilters,
 			...this.player,
 			...this.subtitles,
+			language: this.language,
 			visualEffects: this.visualEffects,
 			colourTheme: this.colourTheme,
 			displayName: this.displayName,
@@ -234,6 +248,7 @@ export class SettingsState {
 		this.showAdult = settings.showAdult;
 		this.showSoftcore = settings.showSoftcore;
 		this.showSpecials = settings.showSpecials;
+		this.language = settings.language;
 		this.visualEffects = settings.visualEffects;
 		this.colourTheme = settings.colourTheme;
 		this.displayName = settings.displayName;

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
 The native app's text: its name, and the page shown when Android System WebView is too old.
-Everything else the app shows comes from the web app's message catalog (app/messages/en.json).
+Everything else the app shows comes from the web app's message catalogs (app/messages/).
+values-fr/ holds the French versions.
 -->
 <resources>
     <string name="app_name" translatable="false">stargazing.tv</string>

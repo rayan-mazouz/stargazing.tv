@@ -1,7 +1,8 @@
 /**
  * What the whole app shares, created once by the root layout's `load` function before any page
  * loads: the settings and the rest of the library (read from the device first, so the content
- * filters apply from the first request and the first page shows what was watched), the
+ * filters apply from the first request, the first page shows what was watched, and every message
+ * is in the settings' language), the
  * downloads (whose interrupted ones start again), the backups (their scheduler; writing and
  * restoring load on demand), whether storage came back after the app went on without it, the
  * catalog client, the search's understanding of queries (its model loads on the first search), the navigation's signal, the updates (which start checking once the root
@@ -18,6 +19,7 @@ import { systemClock } from '#lib/clock.ts';
 import { DownloadDatabase } from '#lib/downloads/download-database.ts';
 import { DownloadWorkerClient } from '#lib/downloads/download-worker-client.ts';
 import { DownloadsState } from '#lib/downloads/downloads-state.svelte.ts';
+import { followLanguage } from '#lib/i18n/app-language.ts';
 import { BackupSettingsState } from '#lib/library/backup/backup-settings-state.svelte.ts';
 import { Backups } from '#lib/library/backup/backups.svelte.ts';
 import { LibraryDatabase } from '#lib/library/library-database.ts';
@@ -58,11 +60,12 @@ export async function createAppServices(): Promise<AppServices> {
 		shellDownloadFiles()
 	]);
 	const [settings, library, backupSettings, downloads] = await Promise.all([
-		SettingsState.open(database),
+		SettingsState.open(database, navigator.languages),
 		LibraryState.open(database),
 		BackupSettingsState.open(database),
 		DownloadsState.open({ files, store: downloadDatabase, runner: new DownloadWorkerClient() })
 	]);
+	followLanguage(settings);
 	const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const catalog = new CatalogClient({
 		apiKey: PUBLIC_TMDB_API_KEY,

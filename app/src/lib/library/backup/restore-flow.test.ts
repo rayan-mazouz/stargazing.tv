@@ -32,7 +32,7 @@ async function flowWith(backUpNow: () => Promise<BackupOutcome>, hasFolder: bool
 	const database = new MemoryDatabase();
 	const [library, settings] = await Promise.all([
 		LibraryState.open(success(database)),
-		SettingsState.open(success(database))
+		SettingsState.open(success(database), [])
 	]);
 	const restored: string[] = [];
 	const flow = new RestoreFlow({

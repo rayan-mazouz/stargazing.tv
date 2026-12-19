@@ -2,8 +2,8 @@
 @component
 The settings that exist so far (AGENTS.md, What the interface shows): playback (autoplay next
 episode, skipping intros and outros, the seek step, the anime audio, the audio language), subtitles (the preferred language, the
-anime's, and the style), content (specials, softcore and adult titles), appearance (the theme, the colour theme, the visual
-effects, the screen border and its setup), watch together (the display name for rooms), backups
+anime's, and the style), content (specials, softcore and adult titles), appearance (the app's language, the theme, the colour
+theme, the visual effects, the screen border and its setup), watch together (the display name for rooms), backups
 (`BackupSettings`), the library (clearing it, after a confirmation), and updates (the version,
 "Install updates automatically", "Check for updates"). Each change applies at once and is saved
 on the device. Every control is one a remote reaches and drives: switches, segmented controls,
@@ -17,6 +17,7 @@ sliders, radio groups, and `horizon-design` selects, whose list opens on `select
 	import AnimeAudioSetting from './AnimeAudioSetting.svelte';
 	import AudioLanguageSetting from './AudioLanguageSetting.svelte';
 	import ContentSettings from './ContentSettings.svelte';
+	import LanguageSetting from './LanguageSetting.svelte';
 	import ScreenBorderSetting from './ScreenBorderSetting.svelte';
 	import SubtitleLanguageSetting from './SubtitleLanguageSetting.svelte';
 	import SwitchSetting from './SwitchSetting.svelte';
@@ -129,6 +130,7 @@ sliders, radio groups, and `horizon-design` selects, whose list opens on `select
 	<section class="flex flex-col gap-4" aria-labelledby="appearance-heading">
 		<h2 id="appearance-heading" class="text-xl font-semibold">{m.settings_appearance()}</h2>
 		<div class="flex flex-col gap-6 rounded-xl border border-border bg-surface p-4">
+			<LanguageSetting />
 			<div class="flex flex-wrap items-center justify-between gap-4">
 				<span class="text-md font-medium" id="theme-label">{m.settings_theme()}</span>
 				<ThemeSwitch

@@ -28,7 +28,7 @@ async function screen(): Promise<PlayerScreen> {
 		new WatchChoices(),
 		() => rulesOn('2026-12-09')
 	);
-	const settings = await SettingsState.open(failure({ kind: 'unavailable' }));
+	const settings = await SettingsState.open(failure({ kind: 'unavailable' }), []);
 	return new PlayerScreen(player, nowPlaying, settings, () => true);
 }
 
